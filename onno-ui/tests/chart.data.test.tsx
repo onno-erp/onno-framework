@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { chartConfig, rowHeadlineValue, rowSeriesData } from "@/components/widgets/chart";
 import { rowBucket, rowsAreDated, seriesFromRows } from "@/lib/row-series";
+import { rangeDays } from "@/lib/time-range";
 import { ISO_KEY, SINGLE_SERIES } from "@/lib/aggregate-data";
 
 vi.mock("@/providers/time-range-provider", () => ({
@@ -67,9 +68,35 @@ describe("rows → series", () => {
   });
 });
 
+describe("the page's time range", () => {
+  it("leaves out dated rows outside the window", () => {
+    const window = { from: Date.parse("2026-11-02"), to: Date.parse("2026-11-04") };
+    const data = seriesFromRows(days, { x: "day", value: "reach", window });
+    expect(data.rows.map((r) => r[ISO_KEY])).toEqual(["2026-11-02", "2026-11-03"]);
+    expect(data.total).toBe(150);
+  });
+
+  it("gives a page the range as calendar days", () => {
+    const now = new Date(2026, 10, 27, 15, 0).getTime();
+    expect(rangeDays({ kind: "relative", amount: 7, unit: "d" }, now)).toEqual({ from: "2026-11-20", to: "2026-11-27" });
+    expect(rangeDays({ kind: "absolute", from: "2026-11-03", to: "2026-11-10" })).toEqual({ from: "2026-11-03", to: "2026-11-10" });
+    expect(rangeDays({ kind: "absolute", from: "2026-11-03T00:00:00", to: "2026-11-11T00:00:00" })).toEqual({ from: "2026-11-03", to: "2026-11-10" });
+    expect(rangeDays({ kind: "all" })).toEqual({ from: null, to: null });
+  });
+
+  it("a data chart over dates follows the shared range; timeRange={false} plots every row", () => {
+    // The mocked range is January 2026: November's rows are outside it.
+    render(<Chart title="Reach" data={days} x="day" value="reach" />);
+    expect(screen.queryByTestId("headline")).toBeNull();
+    cleanup();
+    render(<Chart title="Reach" data={days} x="day" value="reach" timeRange={false} />);
+    expect(screen.getByTestId("headline").textContent).toBe("250");
+  });
+});
+
 describe("Chart with data", () => {
   it("plots rows without an entity or a request; headline sums, or takes the last bucket", () => {
-    render(<Chart title="Reach" data={days} x="day" value="reach" />);
+    render(<Chart title="Reach" data={days} x="day" value="reach" timeRange={false} />);
     expect(screen.getByText("Reach")).toBeTruthy();
     expect(screen.getByTestId("headline").textContent).toBe("250");
     expect(fetchSpy).not.toHaveBeenCalled();
