@@ -118,6 +118,13 @@ export const Kanban = KanbanImpl as <E extends EntityName>(props: KanbanProps<E>
 export const EntityMap = EntityMapImpl as <E extends EntityName>(props: EntityMapProps<E>) => El;
 /** The time-range picker every stat and chart on the page follows. */
 export { TimeRange } from "./components/widgets/chart";
+/**
+ * The page's shared time range, for a page that loads its own data for it:
+ * `const { range } = useTimeRange(); const { from, to } = rangeDays(range);` (yyyy-MM-dd, inclusive,
+ * null when open). Drag-zooming a chart changes it too.
+ */
+export { useTimeRange } from "./providers/time-range-provider";
+export { rangeDays, resolveRange } from "./lib/time-range";
 /** An editor for one `@Constant` setting: `<Setting constant="Store Name" />`. */
 export const Setting = SettingImpl as (props: SettingProps) => El;
 /** Period-close administration: closes in force, close/reopen forms and audit (managers only). */

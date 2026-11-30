@@ -60,7 +60,7 @@ import { TimeRangeFacet } from "../lists/date-range-facet";
 import { Boundary } from "../pages/boundary";
 import { useMessages } from "../../providers/messages-provider";
 import { logicalEntityKey } from "../../lib/entity-keys";
-import { seriesFromRows, type ChartRow } from "../../lib/row-series";
+import { rowsAreDated, seriesFromRows, type ChartRow } from "../../lib/row-series";
 
 /**
  * The compact figure beside a chart title must be a valid summary of the rendered data. Count and
@@ -169,8 +169,18 @@ export interface ChartProps {
   x?: string;
   /** With `data`: the key of the single series' number (default `"value"`). */
   value?: string;
-  /** With `data` and a date x: the bucket (default by span: day up to 120 days, week up to 500, else month). */
+  /**
+   * With `data` and a date x: the bucket. Default: the page's time range (the `TimeRange` picker's
+   * granularity, else by the range's span), or by the rows' span (day up to 120 days, week up to
+   * 500, else month) when the chart doesn't follow the range.
+   */
   bucket?: GroupByDate;
+  /**
+   * With `data` and a date x: follow the page's time range (default `true`) — only rows inside it are
+   * plotted, and dragging across the chart zooms the range like the entity charts. `false` plots every
+   * row and doesn't zoom.
+   */
+  timeRange?: boolean;
   /**
    * With `data`: the figure in the header — the sum of the plotted values (default), the last
    * bucket's (`"last"`, for levels such as a follower count), or none.
@@ -657,13 +667,19 @@ function ChartRows(props: ChartProps) {
  * One series of a `data` chart: its key summed per x bucket (split by `splitBy` when given). Pies drop
  * zero slices like the entity charts.
  */
-export function rowSeriesData(series: SeriesConfig, props: ChartProps, config: ChartConfig, opts: { splitBy?: string; round: boolean }): SeriesData {
+export function rowSeriesData(
+  series: SeriesConfig,
+  props: ChartProps,
+  config: ChartConfig,
+  opts: { splitBy?: string; round: boolean; window?: { from: number; to: number }; bucket?: GroupByDate }
+): SeriesData {
   const data = seriesFromRows(props.data ?? [], {
     x: props.x ?? "label",
     value: series.value ?? "value",
     splitBy: opts.splitBy,
-    bucket: props.bucket,
+    bucket: props.bucket ?? opts.bucket,
     maxSeries: config.maxSeries,
+    window: opts.window,
   });
   if (!opts.round) return data;
   return { ...data, rows: data.rows.filter((r) => data.seriesKeys.some((k) => Number(r[k]) !== 0)) };
@@ -801,10 +817,25 @@ function ChartBody({ props, config, resolved, rows }: { props: ChartProps; confi
 
   const fmts = useChartFormatters(config);
 
+  // A data chart over dates follows the shared range: rows outside it are left out, and its bucket is
+  // the picker's granularity (else the range's own). Date-only rows never go finer than a day.
+  const rowsDated = useMemo(() => !!rows && rowsAreDated(rows, props.x ?? "label"), [rows, props.x]);
+  const followsRange = rowsDated && props.timeRange !== false;
+  const rowWindow = followsRange ? windowRange : undefined;
+  const rowBucketChoice = useMemo<GroupByDate | undefined>(() => {
+    if (!followsRange) return undefined;
+    const chosen = granularityMode !== "auto" ? granularityMode : boundedGranularity ?? undefined;
+    if (!chosen || !rows) return chosen;
+    const x = props.x ?? "label";
+    const timed = rows.some((r) => r[x] instanceof Date || (typeof r[x] === "string" && (r[x] as string).includes("T")));
+    return !timed && (chosen === "minute" || chosen === "hour") ? "day" : chosen;
+  }, [followsRange, granularityMode, boundedGranularity, rows, props.x]);
+
   const data = useMemo(() => {
     if (rows) {
-      if (multi) return mergeSeries(config.series.map((s) => rowSeriesData(s, props, config, { round: false })), config.series.map((s) => s.key));
-      return applyScale(rowSeriesData(config.series[0], props, config, { splitBy: effSplitBy, round }), effScale);
+      const rowOpts = { window: rowWindow, bucket: rowBucketChoice };
+      if (multi) return mergeSeries(config.series.map((s) => rowSeriesData(s, props, config, { ...rowOpts, round: false })), config.series.map((s) => s.key));
+      return applyScale(rowSeriesData(config.series[0], props, config, { ...rowOpts, splitBy: effSplitBy, round }), effScale);
     }
     if (!resolved) return { rows: [], seriesKeys: [SINGLE_SERIES], total: 0 } as SeriesData;
     const opts = { granularity: effGranularity, round };
@@ -815,7 +846,7 @@ function ChartBody({ props, config, resolved, rows }: { props: ChartProps; confi
     const built = seriesData(resolved[0].series, config, resolved[0].entityType, results[0], { ...opts, splitBy: effSplitBy });
     return applyScale(built, effScale);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `props` matters only through `rows` and `config`
-  }, [rows, multi, resolved, config, results, effGranularity, round, effSplitBy, effScale]);
+  }, [rows, rowWindow, rowBucketChoice, multi, resolved, config, results, effGranularity, round, effSplitBy, effScale]);
 
   const colors = useMemo(() => {
     if (multi) {
@@ -845,11 +876,12 @@ function ChartBody({ props, config, resolved, rows }: { props: ChartProps; confi
         : chartHeadlineValue(config.series[0].measure?.aggregation ?? "sum", data)
       : null;
 
-  // Drag-select a region to set the shared absolute range (Grafana-style zoom). A data chart has no
-  // range to set: its rows are the page's, so it does not zoom.
+  // Drag-select a region to set the shared absolute range (Grafana-style zoom). A data chart zooms
+  // when it follows the range (dates on x); one of categories has nothing to zoom.
   const zoom = useDragZoom(data.rows, setAbsolute);
-  const dragProps = rows ? undefined : zoom.dragProps;
-  const refArea = rows ? null : zoom.refArea;
+  const zooms = !rows || followsRange;
+  const dragProps = zooms ? zoom.dragProps : undefined;
+  const refArea = zooms ? zoom.refArea : null;
 
   // Granularity follows the shared range unless the author fixed it. Split / type / scale don't
   // apply to a multi-measure chart.
@@ -1306,7 +1338,7 @@ function renderChart(
       <XAxis dataKey="label" {...axis} />
       {leftAxis.visible && <YAxis {...axis} width={52} tickFormatter={fmtAxis} domain={domain} scale={leftAxis.scale}
         label={leftAxis.label ? { value: leftAxis.label, angle: -90, position: "insideLeft" } : undefined} />}
-      <Tooltip wrapperStyle={TOOLTIP_WRAPPER} cursor={{ fill: "hsl(var(--accent) / 0.4)" }} content={<ChartTooltipContent format={tooltipValue} fallbackName={seriesName} />} />
+      <Tooltip wrapperStyle={TOOLTIP_WRAPPER} cursor={{ fill: "hsl(var(--accent) / 0.2)" }} content={<ChartTooltipContent format={tooltipValue} fallbackName={seriesName} />} />
       {seriesLegend}
       {thresholdLines}
       {seriesKeys.map((key, i) => {

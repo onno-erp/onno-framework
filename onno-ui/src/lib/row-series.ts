@@ -22,6 +22,8 @@ export interface RowSeriesSpec {
   bucket?: GroupByDate;
   /** Most split series before the rest fold into "Other" (default 8). */
   maxSeries?: number;
+  /** Epoch-ms window a date x must fall in (the page's time range); rows outside it are left out. */
+  window?: { from: number; to: number };
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
@@ -75,6 +77,15 @@ const toNumber = (v: unknown): number | null => {
  */
 export function seriesFromRows(rows: ChartRow[], spec: RowSeriesSpec): SeriesData {
   const dated = rowsAreDated(rows, spec.x);
+  const window = spec.window;
+  if (dated && window && (window.from > -Infinity || window.to < Infinity)) {
+    rows = rows.filter((row) => {
+      const v = row[spec.x];
+      if (!present(v)) return false;
+      const t = v instanceof Date ? v.getTime() : Date.parse(String(v));
+      return t >= window.from && t < window.to;
+    });
+  }
   const groupByDate = dated ? rowBucket(rows, spec.x, spec.bucket) : undefined;
   const buckets = new Map<string, BucketAcc>();
   const seriesTotals = new Map<string, number>();
