@@ -1338,7 +1338,7 @@ function renderChart(
       <XAxis dataKey="label" {...axis} />
       {leftAxis.visible && <YAxis {...axis} width={52} tickFormatter={fmtAxis} domain={domain} scale={leftAxis.scale}
         label={leftAxis.label ? { value: leftAxis.label, angle: -90, position: "insideLeft" } : undefined} />}
-      <Tooltip wrapperStyle={TOOLTIP_WRAPPER} cursor={{ fill: "hsl(var(--accent) / 0.2)" }} content={<ChartTooltipContent format={tooltipValue} fallbackName={seriesName} />} />
+      <Tooltip wrapperStyle={TOOLTIP_WRAPPER} cursor={{ fill: "hsl(var(--accent) / 0.2)", stroke: "none" }} content={<ChartTooltipContent format={tooltipValue} fallbackName={seriesName} />} />
       {seriesLegend}
       {thresholdLines}
       {seriesKeys.map((key, i) => {
@@ -1432,7 +1432,7 @@ function renderMulti(
           tickFormatter={axisFmt(side)} domain={[a.min ?? "auto", a.max ?? "auto"]} scale={a.scale}
           label={a.label ? { value: a.label, angle: side === "left" ? -90 : 90, position: side === "left" ? "insideLeft" : "insideRight" } : undefined} />;
       })}
-      <Tooltip wrapperStyle={TOOLTIP_WRAPPER} cursor={{ fill: "hsl(var(--accent) / 0.2)" }} content={<ChartTooltipContent format={tooltipValue} />} />
+      <Tooltip wrapperStyle={TOOLTIP_WRAPPER} cursor={{ fill: "hsl(var(--accent) / 0.2)", stroke: "none" }} content={<ChartTooltipContent format={tooltipValue} />} />
       {config.legend !== "hidden" && <Legend {...legendPlacement(config.legend)}
         wrapperStyle={{ fontSize: 12, paddingTop: config.legend === "bottom" ? 6 : 0, cursor: "pointer" }} iconType="circle" iconSize={8}
         onClick={(e: { dataKey?: unknown }) => {
