@@ -42,7 +42,8 @@ public class InformationRegisterQueryService {
 
     public InformationRegisterDescriptor require(String name) {
         return registry.allInformationRegisters().stream()
-                .filter(d -> d.logicalName().equalsIgnoreCase(name))
+                .filter(d -> d.logicalName().equalsIgnoreCase(name) || d.logicalName().replace(" ", "")
+                        .replaceAll("(?<!^)([A-Z])", "_$1").equalsIgnoreCase(name))
                 .findFirst().orElseThrow(() -> new ServiceException(ServiceException.Status.NOT_FOUND,
                         "Information register not found: " + name));
     }

@@ -1275,6 +1275,8 @@ Filesystem media keeps private filename/content-type sidecars across restarts.
 CRM audio playback lives in the inbox component; common audio formats are served inline by `MediaController`. Audio files use the existing media upload and message attachment flow. Channel delivery remains attachment-based.
 
 Information registers have a standard read-only React list at `/information-registers/{name}`.
+Its CSV/XLSX export uses the same scoped query windows, filters, sorting and optional dated
+latest-values slice as the grid; requested secret columns are omitted from exports.
 Their model entries carry `name` and `route`; default and authored client navigation resolve them.
 The descriptor comes from `/api/ui/view/information-registers/{name}`, while
 `/api/list/information-registers/{name}` pages scoped records or a dated latest-values slice.

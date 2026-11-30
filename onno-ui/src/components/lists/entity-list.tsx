@@ -2087,7 +2087,11 @@ export function EntityListView({
   const encodedFeed = `/api/list/${kind}/${encodeURIComponent(name)}`;
   const registerView = kind === "registers" ? (["movements", "balance"] as const).find(view =>
     list.feed === `${standardFeed}/${view}` || list.feed === `${encodedFeed}/${view}`) : undefined;
-  const exportableFeed = kind === "registers" ? !!registerView
+  const informationRegisterFeed = kind === "registers" && (
+    list.feed === `/api/list/information-registers/${name}`
+    || list.feed === `/api/list/information-registers/${encodeURIComponent(name)}`
+  );
+  const exportableFeed = kind === "registers" ? !!registerView || informationRegisterFeed
     : !list.feed || list.feed === standardFeed || list.feed === encodedFeed;
   const canExport = exportableFeed && columns.length > 0
     && user?.roles.some(role => listExportRoles.includes(role.trim().toUpperCase().replace(/^ROLE_/, "")));
@@ -2100,7 +2104,7 @@ export function EntityListView({
       [...new Set(params.keys())].map(key => [key, params.getAll(key)]),
     );
     try {
-      await downloadJson(`/api/list/export/${kind}/${encodeURIComponent(name)}`, {
+      await downloadJson(`/api/list/export/${informationRegisterFeed ? "information-registers" : kind}/${encodeURIComponent(name)}`, {
         format,
         view: registerView,
         columns: columns.map(column => ({ key: column.columnName, label: column.label })),

@@ -108,7 +108,7 @@ public class ListExportController {
                         "movements".equals(view), first(params, "asOf"));
             }
             case "information-registers" -> EntityListExport.informationRegister(informationRegisters, access, user,
-                    name, columns, cap, dateTime(terms.from()), dateTime(terms.to()), first(params, "where"));
+                    name, terms, columns, cap, dateTime(terms.from()), dateTime(terms.to()), dateTime(first(params, "at")));
             default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown list type");
         };
 

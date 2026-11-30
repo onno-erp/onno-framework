@@ -306,6 +306,8 @@ The standard list toolbar downloads CSV or XLSX with its current filters, search
 and displayed column order. It exports every matching authorized row, including rows beyond the
 loaded window. Embedded lists retain their authored `where` predicate. Custom data feeds must
 provide their own export; the standard button is withheld for them.
+Information-register lists support export in both history and dated latest-values modes, keeping
+the grid's dimension/resource filters and sort order. Nonperiodic registers export their current rows.
 
 Export is a CSRF-protected `POST`. In addition to the entity grant and record policies, the caller
 must have one of `onno.web.list.export-roles` (default `ADMIN`; an empty list disables export).
@@ -314,7 +316,8 @@ must have one of `onno.web.list.export-roles` (default `ADMIN`; an empty list di
 [the headless contract](../docs/HEADLESS_READ_API.md#list-export).
 
 References and enums export their readable labels; inaccessible references are masked and secrets
-cannot be selected. XLSX preserves numeric/date cells, except numbers that exceed Excel's precision
+are skipped without failing the other selected columns (an entirely secret selection returns 400).
+XLSX preserves numeric/date cells, except numbers that exceed Excel's precision
 (written as text). Cells above Excel's 32767-character limit return 422; CSV preserves long text.
 CSV escapes spreadsheet formula prefixes. Files are built on disk from bounded query windows in
 one repeatable-read transaction, then streamed to the caller. Temporary files are removed on

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EntityListView, type ListDescriptor } from "@/components/lists/entity-list";
+import { InformationRegisterSurface } from "@/components/lists/information-register-surface";
 import { MessagesProvider } from "@/providers/messages-provider";
 import { AuthProvider, useAuth } from "@/providers/auth-provider";
 import type { ReactNode } from "react";
@@ -117,6 +118,69 @@ it("exports the chosen register view with its structured filter", async () => {
   expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({
     format: "csv", view: "balance", query: { where: ['{"site":"A"}'] },
   });
+});
+
+it.each([false, true])("exports information-register history (periodic=%s) using the grid's filters and ordering", async (periodic) => {
+  const fetchMock = mockFeed();
+  const list: ListDescriptor = { ...plainList, kind: "registers", name: "Book Prices",
+    feed: "/api/list/information-registers/Book%20Prices", searchable: false,
+    baseWhere: { site: "A" }, sort: { column: "price", descending: true },
+    columns: [{ columnName: "price", label: "Price", width: "" }],
+  };
+  render(<InformationRegisterSurface register={{ periodic, list }} />, { wrapper });
+  fireEvent.click(await screen.findByRole("button", { name: "Export" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "CSV" }));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/list/export/information-registers/Book%20Prices",
+    expect.objectContaining({ method: "POST" })));
+  const call = fetchMock.mock.calls.find(([url]) => url.startsWith("/api/list/export/"));
+  const body = JSON.parse(String(call?.[1]?.body));
+  expect(body).toMatchObject({ format: "csv", columns: [{ key: "price", label: "Price" }],
+    query: { where: ['{"site":"A"}'], sort: ["price"], dir: ["desc"] } });
+  expect(body.view).toBeUndefined();
+  expect(body.query.at).toBeUndefined();
+  expect(screen.queryByRole("button", { name: "New" })).toBeNull();
+});
+
+it("exports the selected dated values and keeps a dimension filter when returning to history", async () => {
+  const fetchMock = mockFeed();
+  const list: ListDescriptor = { ...plainList, kind: "registers", name: "book_prices", searchable: false,
+    feed: "/api/list/information-registers/book_prices", sort: { column: "price", descending: false },
+    columns: [{ columnName: "price", label: "Price", width: "" }],
+    filters: [{ key: "site", column: "site", label: "Site", type: "multiOptions",
+      options: [{ value: "A", label: "Site A" }, { value: "B", label: "Site B" }] }],
+  };
+  render(<InformationRegisterSurface register={{ periodic: true, list }} />, { wrapper });
+  fireEvent.click(await screen.findByRole("button", { name: /^Site$/, expanded: false }));
+  fireEvent.click(await screen.findByText("Site A", { exact: true }));
+  fireEvent.keyDown(document, { key: "Escape" });
+  fireEvent.click(screen.getByText("Latest values"));
+  fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-11-10" } });
+  const exports: Record<string, unknown>[] = [];
+  for (const mode of ["latest", "history"]) {
+    if (mode === "history") fireEvent.click(screen.getByText("History", { exact: true }));
+    await waitFor(() => {
+      const grids = fetchMock.mock.calls.map(([url]) => new URL(url, "http://localhost"))
+        .filter(url => url.pathname === list.feed);
+      const params = grids.at(-1)?.searchParams;
+      expect(params?.getAll("in")).toContain("site,A");
+      expect(params?.has("at")).toBe(mode === "latest");
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Export" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "XLSX" }));
+    await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => url.startsWith("/api/list/export/")))
+      .toHaveLength(exports.length + 1));
+    const call = fetchMock.mock.calls.filter(([url]) => url.startsWith("/api/list/export/")).at(-1)!;
+    expect(call[0]).toBe("/api/list/export/information-registers/book_prices");
+    const body = JSON.parse(String(call[1]?.body));
+    const grid = fetchMock.mock.calls.map(([url]) => new URL(url, "http://localhost"))
+      .filter(url => url.pathname === list.feed).at(-1)!;
+    for (const key of ["in", "sort", "dir", "at"]) {
+      expect(body.query[key] ?? []).toEqual(grid.searchParams.getAll(key));
+    }
+    if (mode === "latest") expect(body.query.at).toEqual(["2026-11-10T23:59:59.999999"]);
+    exports.push(body);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Export" })).not.toBeDisabled());
+  }
 });
 
 it("uses the current search text even before the list's debounce completes", async () => {

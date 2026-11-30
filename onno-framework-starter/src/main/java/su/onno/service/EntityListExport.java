@@ -99,13 +99,41 @@ public final class EntityListExport {
     public static Data informationRegister(InformationRegisterQueryService query, AccessService access,
                                     AccessSubject.User user, String name, List<Column> columns,
                                     int rowCap, LocalDateTime from, LocalDateTime to, String where) {
+        var terms = new Query(null, true, null, null, null, List.of(), List.of(), List.of(),
+                List.of(), List.of(), List.of(), where);
+        return informationRegister(query, access, user, name, terms, columns, rowCap, from, to, null);
+    }
+
+    /** Uses the standard information-register grid's filters, ordering and optional dated slice. */
+    public static Data informationRegister(InformationRegisterQueryService query, AccessService access,
+                                    AccessSubject.User user, String name, Query terms, List<Column> columns,
+                                    int rowCap, LocalDateTime from, LocalDateTime to, LocalDateTime at) {
         var register = query.require(name);
         access.requireRead(user, register);
+        if ((register.periodicity() == Periodicity.NONE && (from != null || to != null))
+                || (from != null && to != null && from.isAfter(to))) {
+            throw new ServiceException(ServiceException.Status.BAD_REQUEST, "Invalid period range for this register");
+        }
+        var filters = ListFilter.parse(register, terms.eq(), terms.in(), terms.like(), terms.prefix(), terms.ge(), terms.le());
+        var predicate = new StringBuilder(filters.isEmpty() ? "1=1" : "(" + filters.sql() + ")");
+        var bindings = new java.util.LinkedHashMap<>(filters.bindings());
+        if (from != null) {
+            predicate.append(" AND _period >= :exportFrom");
+            bindings.put("exportFrom", from);
+        }
+        if (to != null) {
+            predicate.append(" AND _period <= :exportTo");
+            bindings.put("exportTo", to);
+        }
+        var combinedFilters = new ListFilter.Result(predicate.toString(), bindings);
         var attributes = Stream.of(register.dimensions(), register.resources(), register.attributes())
                 .flatMap(List::stream).toList();
         var systems = register.periodicity() == Periodicity.NONE ? Set.<String>of() : Set.of("_period");
-        return prepare(attributes, systems, columns, rowCap, null,
-                (cursor, limit) -> query.records(user, register, from, to, where, cursor, limit));
+        return prepare(attributes, systems, columns, rowCap, null, (cursor, limit) -> {
+            var page = query.listPage(user, register, combinedFilters, terms.where(), terms.sort(),
+                    terms.descending(), at, cursor, limit);
+            return new KeysetPage(page.rows(), page.nextCursor(), page.hasMore());
+        });
     }
 
     private static Data prepare(List<AttributeDescriptor> attributes, Set<String> systemColumns,
@@ -113,11 +141,17 @@ public final class EntityListExport {
         Map<String, AttributeDescriptor> fields = attributes.stream()
                 .filter(field -> !field.secret())
                 .collect(Collectors.toMap(AttributeDescriptor::columnName, field -> field));
+        Set<String> secrets = attributes.stream().filter(AttributeDescriptor::secret)
+                .map(AttributeDescriptor::columnName).collect(Collectors.toSet());
         if (columns.isEmpty() || columns.stream().anyMatch(
-                column -> !fields.containsKey(column.key()) && !systemColumns.contains(column.key()))) {
+                column -> !fields.containsKey(column.key()) && !systemColumns.contains(column.key())
+                        && !secrets.contains(column.key()))) {
             throw new ServiceException(ServiceException.Status.BAD_REQUEST, "Invalid export columns");
         }
-        var chosen = List.copyOf(columns);
+        var chosen = columns.stream().filter(column -> !secrets.contains(column.key())).toList();
+        if (chosen.isEmpty()) {
+            throw new ServiceException(ServiceException.Status.BAD_REQUEST, "No exportable columns");
+        }
         Function<Map<String, Object>, List<?>> project = row -> {
             List<Object> values = new ArrayList<>(chosen.size());
             for (Column column : chosen) {

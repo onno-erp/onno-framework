@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import su.onno.access.AccessSubject;
 import su.onno.service.CatalogQueryService;
 import su.onno.service.RegisterQueryService;
+import su.onno.service.InformationRegisterQueryService;
 import su.onno.service.AccessService;
 import su.onno.service.EntityListExport;
 import su.onno.service.RecordScopeCompiler;
@@ -29,6 +30,7 @@ import su.onno.annotations.Attribute;
 import su.onno.annotations.Catalog;
 import su.onno.annotations.Dimension;
 import su.onno.annotations.Resource;
+import su.onno.annotations.InformationRegister;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.DefaultNamingStrategy;
 import su.onno.metadata.MetadataRegistry;
@@ -36,6 +38,8 @@ import su.onno.metadata.MetadataScanner;
 import su.onno.model.AccumulationRecord;
 import su.onno.model.AccumulationType;
 import su.onno.model.CatalogObject;
+import su.onno.model.InformationRecord;
+import su.onno.model.Periodicity;
 import su.onno.schema.SchemaGenerator;
 
 import java.io.ByteArrayInputStream;
@@ -43,11 +47,18 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -70,6 +81,22 @@ class EntityListExportTest {
 
     @AccumulationRegister(name = "Export stock", type = AccumulationType.BALANCE)
     static class Stock extends AccumulationRecord {
+        @Dimension private String site;
+        @Resource private BigDecimal amount;
+    }
+
+    @InformationRegister(name = "ExportPrices", periodicity = Periodicity.SECOND)
+    @AccessControl(readRoles = "READER")
+    static class Price extends InformationRecord {
+        @Dimension private String site;
+        @Dimension private String region;
+        @Resource private BigDecimal amount;
+        @Attribute(secret = true) private String token;
+    }
+
+    @InformationRegister(name = "ExportCurrent")
+    @AccessControl(readRoles = "READER")
+    static class CurrentPrice extends InformationRecord {
         @Dimension private String site;
         @Resource private BigDecimal amount;
     }
@@ -97,9 +124,14 @@ class EntityListExportTest {
         registry = new MetadataRegistry();
         client = new MetadataScanner(new DefaultNamingStrategy()).scan(Client.class);
         registry.registerCatalog(client);
+        var scanner = new MetadataScanner(new DefaultNamingStrategy());
+        registry.registerInformationRegister(scanner.scanInformationRegister(Price.class));
+        registry.registerInformationRegister(scanner.scanInformationRegister(CurrentPrice.class));
         new SchemaGenerator(registry).execute(jdbi);
         scopes = new RecordScopeCompiler(new RecordPolicies(registry, List.of(
                 RecordAccessPolicy.forCatalog(Client.class).appliesTo("READER")
+                        .read(RecordScope.eq("region", "eu")),
+                RecordAccessPolicy.forRegister(Price.class).appliesTo("READER")
                         .read(RecordScope.eq("region", "eu")))));
         access = new AccessService(registry);
         query = new CatalogQueryService(registry, jdbi, scopes, access);
@@ -187,6 +219,200 @@ class EntityListExportTest {
                 List.of(new EntityListExport.Column("token", "Token")), 100))
                 .isInstanceOfSatisfying(ServiceException.class,
                         e -> assertThat(e.status()).isEqualTo(ServiceException.Status.BAD_REQUEST));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"csv", "xlsx"})
+    void skipsSecretColumnsWithoutFailingTheOtherColumns(String format) throws Exception {
+        insert("C-001", "match", "eu", "gold");
+        var mvc = exportMvc(10_000);
+        var response = mvc.perform(post("/api/list/export/catalogs/{name}", client.logicalName())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(Map.of(
+                                "format", format, "columns", List.of(
+                                        new EntityListExport.Column("token", "Token"),
+                                        new EntityListExport.Column("amount", "Amount"),
+                                        new EntityListExport.Column("_code", "Code")),
+                                "query", Map.of("sort", List.of("_code"), "dir", List.of("asc"))))))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var cells = exportCells(format, response.getContentAsByteArray());
+        assertThat(cells.getFirst()).containsExactly("Amount", "Code");
+        assertThat(cells).hasSize(2);
+        assertThat(cells.get(1).get(1)).isEqualTo("C-001");
+        assertThat(cells.toString()).doesNotContain("Token", "secret-value");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"csv,asc", "csv,desc", "xlsx,asc", "xlsx,desc"})
+    void informationExportUsesTheSameFilteredSortedLatestRowsAsTheGrid(String format, String direction) throws Exception {
+        insertPrice("A", 1, "10", "eu");
+        insertPrice("A", 3, "30", "eu");
+        insertPrice("A", 5, "99", "eu");
+        insertPrice("B", 1, "40", "eu");
+        insertPrice("B", 3, "5", "eu"); // Filter the current value, not the older matching 40.
+        insertPrice("C", 2, "35", "us"); // Outside the caller's record scope.
+        insertPrice("D", 5, "45", "eu"); // After the selected date.
+        insertPrice("E", 2, "25", "eu");
+        var mvc = exportMvc(10_000);
+        var params = Map.of("at", List.of("2026-01-04T23:59:59.999999"),
+                "sort", List.of("amount"), "dir", List.of(direction),
+                "in", List.of("site,A", "site,B", "site,C", "site,D", "site,E"),
+                "ge", List.of("amount,20"), "le", List.of("amount,50"),
+                "where", List.of("{\"region\":\"eu\"}"));
+        var gridRequest = org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .get("/api/list/information-registers/export_prices");
+        params.forEach((key, values) -> gridRequest.param(key, values.toArray(String[]::new)));
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var grid = json.readTree(mvc.perform(gridRequest).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray()).get("rows");
+        List<String> gridSites = new ArrayList<>();
+        grid.forEach(row -> gridSites.add(row.get("site").asText()));
+        assertThat(gridSites).containsExactlyElementsOf(direction.equals("asc") ? List.of("E", "A") : List.of("A", "E"));
+        var response = mvc.perform(post("/api/list/export/information-registers/export_prices")
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                                "format", format, "columns", List.of(
+                                        new EntityListExport.Column("site", "Site"),
+                                        new EntityListExport.Column("token", "Token"),
+                                        new EntityListExport.Column("amount", "Amount")), "query", params))))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var cells = exportCells(format, response.getContentAsByteArray());
+        assertThat(cells.getFirst()).containsExactly("Site", "Amount");
+        assertThat(cells.subList(1, cells.size()).stream().map(row -> row.getFirst()).toList())
+                .containsExactlyElementsOf(gridSites);
+        assertThat(cells.toString()).doesNotContain("Token", "secret-value");
+    }
+
+    @Test
+    void informationHistoryPreservesDateAndNumericFiltersAndRejectsInvalidOptions() throws Exception {
+        insertPrice("A", 1, "10", "eu");
+        insertPrice("A", 2, "25", "eu");
+        insertPrice("B", 3, "30", "eu");
+        insertPrice("C", 3, "35", "us");
+        var mvc = exportMvc(10_000);
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var columns = List.of(new EntityListExport.Column("site", "Site"), new EntityListExport.Column("amount", "Amount"));
+        var params = Map.of("ge", List.of("_period,2026-01-02", "amount,20"),
+                "le", List.of("_period,2026-01-03"), "sort", List.of("amount"), "dir", List.of("desc"));
+        var response = mvc.perform(post("/api/list/export/information-registers/export_prices")
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                                "format", "csv", "columns", columns, "query", params))))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(exportCells("csv", response.getContentAsByteArray()).stream().skip(1).map(row -> row.getFirst()).toList())
+                .containsExactly("B", "A");
+        for (var invalid : List.of(Map.of("at", List.of("invalid")), Map.of("sort", List.of("token")),
+                Map.of("where", List.of("{\"token\":\"secret-value\"}")))) {
+            mvc.perform(post("/api/list/export/information-registers/export_prices")
+                            .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                                    "format", "csv", "columns", columns, "query", invalid))))
+                    .andExpect(status().isBadRequest()).andExpect(header().doesNotExist("Content-Disposition"));
+        }
+        mvc.perform(post("/api/list/export/information-registers/export_current")
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                                "format", "csv", "columns", columns, "query", Map.of("at", List.of("2026-01-04T00:00:00"))))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void informationLatestDrainsMultipleWindowsAndEnforcesTheExportCap() throws Exception {
+        jdbi.useHandle(handle -> {
+            try (var batch = handle.prepareBatch("INSERT INTO inforeg_export_prices (_id,_period,site,region,amount)"
+                    + " VALUES (:id,:period,:site,'eu',:amount)")) {
+                for (int i = 0; i < 501; i++) {
+                    for (int day = 1; day <= 2; day++) {
+                        batch.bind("id", UUID.randomUUID()).bind("period", LocalDateTime.of(2026, 1, day, 0, 0))
+                                .bind("site", "S" + i).bind("amount", BigDecimal.valueOf(i + day * 1000L)).add();
+                    }
+                }
+                batch.execute();
+            }
+        });
+        String body = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(Map.of(
+                "format", "csv", "columns", List.of(new EntityListExport.Column("amount", "Amount")),
+                "query", Map.of("at", List.of("2026-01-03T00:00:00"), "sort", List.of("amount"),
+                        "dir", List.of("asc"), "limit", List.of("1"), "cursor", List.of("ignored-page-position"))));
+        var response = exportMvc(501).perform(post("/api/list/export/information-registers/export_prices")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var cells = exportCells("csv", response.getContentAsByteArray());
+        assertThat(cells).hasSize(502);
+        assertThat(new BigDecimal(cells.get(1).getFirst())).isEqualByComparingTo("2000");
+        assertThat(new BigDecimal(cells.get(501).getFirst())).isEqualByComparingTo("2500");
+        exportMvc(500).perform(post("/api/list/export/information-registers/export_prices")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isPayloadTooLarge()).andExpect(header().doesNotExist("Content-Disposition"));
+    }
+
+    @Test
+    void informationHistoryAcceptsLegacyBoundsAndAllColumnFilterChannels() throws Exception {
+        insertPrice("AA", 1, "10", "eu");
+        insertPrice("AA", 2, "20", "eu");
+        insertPrice("AB", 2, "30", "eu");
+        var body = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(Map.of(
+                "format", "csv", "columns", List.of(new EntityListExport.Column("site", "Site")),
+                "query", Map.of("from", List.of("2026-01-02T00:00:00"), "to", List.of("2026-01-02T23:59:59"),
+                        "eq", List.of("region,eu"), "like", List.of("site,A"), "prefix", List.of("site,AA"))));
+        var response = exportMvc(100).perform(post("/api/list/export/information-registers/ExportPrices")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(exportCells("csv", response.getContentAsByteArray())).containsExactly(List.of("Site"), List.of("AA"));
+    }
+
+    @Test
+    void nonperiodicInformationRegisterExportsCurrentRowsAndEmptyResults() throws Exception {
+        jdbi.useHandle(h -> h.execute("INSERT INTO inforeg_export_current (_id,site,amount) VALUES (?, 'A', 10)",
+                UUID.randomUUID()));
+        var mvc = exportMvc(100);
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        for (String site : List.of("A", "absent")) {
+            var body = json.writeValueAsString(Map.of("format", "csv", "columns", List.of(
+                    new EntityListExport.Column("site", "Site")), "query", Map.of("eq", List.of("site," + site))));
+            var response = mvc.perform(post("/api/list/export/information-registers/export_current")
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isOk()).andReturn().getResponse();
+            var rows = exportCells("csv", response.getContentAsByteArray());
+            assertThat(rows).hasSize(site.equals("A") ? 2 : 1);
+        }
+    }
+
+    private void insertPrice(String site, int day, String amount, String region) {
+        jdbi.useHandle(handle -> handle.createUpdate("INSERT INTO inforeg_export_prices"
+                        + " (_id,_period,site,region,amount,token) VALUES (:id,:period,:site,:region,:amount,'secret-value')")
+                .bind("id", UUID.randomUUID()).bind("period", LocalDateTime.of(2026, 1, day, 0, 0))
+                .bind("site", site).bind("region", region).bind("amount", new BigDecimal(amount)).execute());
+    }
+
+    private MockMvc exportMvc(int cap) {
+        var properties = new WebProperties();
+        properties.getList().setExportRoles(List.of("READER"));
+        properties.getList().setExportRowLimit(cap);
+        var journal = new ListExportJournal(jdbi);
+        journal.initialize();
+        var information = new InformationRegisterQueryService(registry, jdbi, scopes, access);
+        var controller = new ListExportController(query, null, null, information, access,
+                new UiMessages(Map.of()), properties, journal, new DataSourceTransactionManager(dataSource));
+        var list = new InformationRegisterListController(registry, information, access,
+                org.mockito.Mockito.mock(ResolvedMetadataService.class), new UiMessages(Map.of()));
+        return MockMvcBuilders.standaloneSetup(controller, list).setControllerAdvice(new ServiceExceptionHandler())
+                .setCustomArgumentResolvers(AccessSubjectArgumentResolver.fixed(READER)).build();
+    }
+
+    private static List<List<String>> exportCells(String format, byte[] bytes) throws IOException {
+        if (format.equals("csv")) {
+            try (var parser = org.apache.commons.csv.CSVFormat.RFC4180.parse(
+                    new java.io.StringReader(new String(bytes, StandardCharsets.UTF_8)))) {
+                return parser.getRecords().stream().map(record -> record.toList()).toList();
+            }
+        }
+        try (var workbook = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
+            var rows = new ArrayList<List<String>>();
+            var formatter = new org.apache.poi.ss.usermodel.DataFormatter(Locale.ROOT);
+            for (var row : workbook.getSheetAt(0)) {
+                var cells = new ArrayList<String>();
+                for (var cell : row) cells.add(formatter.formatCellValue(cell));
+                rows.add(cells);
+            }
+            return rows;
+        }
     }
 
     @Test
