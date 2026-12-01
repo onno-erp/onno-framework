@@ -11,8 +11,8 @@ import { PageGutterContext } from "../../lib/page-gutter";
 import { ArrowDown, ArrowLeftRight, ArrowUp, CalendarDays, Check, ChevronsUpDown, Copy, ExternalLink, FileSpreadsheet, FileText, GanttChart, LayoutGrid, Link2, ListFilter, Loader2, Map as MapIcon, PanelLeftClose, PanelLeftOpen, Plus, Rows3, Search, SquarePlus, Table2, Trash2, X } from "lucide-react";
 import { CalendarDate, getLocalTimeZone, parseDate, startOfMonth, startOfYear, today } from "@internationalized/date";
 import { toast } from "../ui/toast";
-import { ListMapView, type ListMapConfig } from "../maps/list-map-view";
-import { ListCalendarView, ListTimelineView } from "./list-schedule-view";
+import type { ListMapConfig } from "../maps/list-map-view";
+import { lazyComponent } from "../../lib/lazy-component";
 import type { ListCalendarConfig, ListTimelineConfig } from "../../lib/schedule";
 import { CommandFormDialog, type CommandFormValues } from "../actions/command-form-dialog";
 import {
@@ -69,6 +69,10 @@ import { useListExportRoles, useMessages } from "../../providers/messages-provid
 import { RestrictedRef, isRestrictedRef } from "../fields/restricted-ref";
 import type { Translate } from "../../lib/messages";
 import { localeOutsideReact } from "../../lib/messages-outside-react";
+
+const ListMapView = lazyComponent(async () => ({ default: (await import("../maps/list-map-view")).ListMapView }), "Map");
+const ListCalendarView = lazyComponent(async () => ({ default: (await import("./list-schedule-view")).ListCalendarView }), "Calendar");
+const ListTimelineView = lazyComponent(async () => ({ default: (await import("./list-schedule-view")).ListTimelineView }), "Timeline");
 
 /**
  * An entity's list: a virtualized, server-paged data grid. The server's default view is only a

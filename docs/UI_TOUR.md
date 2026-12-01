@@ -97,6 +97,14 @@ Both in `onno-web-starter/src/main/java/su/onno/web/`.
 | `src/lib/api.ts` | The REST client. |
 | `src/lib/record-presentation.ts` | Shared widget record labels and reference photos, selected from entity metadata; widget callbacks customize them. |
 
+Heavy public widgets enter through `components/widgets/lazy-widgets.ts` and the shared
+`lib/lazy-component.tsx` loading/error boundary. Maps and calendar list modes have the same
+on-demand boundary at their call sites; stat trends defer their Recharts renderer. The time picker
+lives separately in `components/widgets/time-range.tsx`. `views/authenticated-workspace.tsx`
+loads the workspace after authentication. The Vite preset's automatic splitting applies to the
+shell and generated application alike. `npm run test:bundle --workspace=@onno/ui` verifies both
+initial JS/CSS graphs stay under 400 kB gzip and exclude the heavy widget dependencies.
+
 Row-shaped widgets read bounded list windows and retain `hasMore`. A visible notice reports a
 partial result, including a board/list/map's own display limit. `api.listCatalogPage`,
 `listDocumentsPage` and `listCatalogWindowPage` keep the continuation envelope; array-only

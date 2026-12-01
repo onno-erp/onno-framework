@@ -72,6 +72,23 @@ val testFrontend by tasks.registering(com.github.gradle.node.npm.task.NpmTask::c
     inputs.file("$frontend/vite.config.ts")
 }
 
+// Verify the production loading graph in both the default shell and the generated app template.
+val checkFrontendBundle by tasks.registering(com.github.gradle.node.npm.task.NpmTask::class) {
+    dependsOn(tasks.named("npmInstall"))
+    args.set(listOf("run", "test:bundle"))
+    workingDir.set(file(frontend))
+    inputs.dir("$frontend/src")
+    inputs.dir("$frontend/public")
+    inputs.dir("$frontend/scripts")
+    inputs.dir("../onno-ui-gradle-plugin/src/main/resources/su/onno/ui/template")
+    inputs.file("$frontend/index.html")
+    inputs.file("$frontend/package.json")
+    inputs.file("$frontend/vite.config.ts")
+    inputs.file("$frontend/vite-preset.js")
+    inputs.file("$frontend/tailwind.config.js")
+    inputs.file("../package-lock.json")
+}
+
 // ESLint over the package (eslint.config.js): typescript-eslint, the rules of hooks, and the onno
 // rules in eslint-plugin/ (also exported to apps as @onno/ui/eslint). Warnings report, errors fail.
 val lintFrontend by tasks.registering(com.github.gradle.node.npm.task.NpmTask::class) {
@@ -93,6 +110,7 @@ val lintFrontend by tasks.registering(com.github.gradle.node.npm.task.NpmTask::c
 
 tasks.named("check") {
     dependsOn(testFrontend)
+    dependsOn(checkFrontendBundle)
     dependsOn(lintFrontend)
 }
 
