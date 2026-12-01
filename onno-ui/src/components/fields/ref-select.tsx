@@ -582,9 +582,9 @@ function RefRow({
   const subText = sub == null ? "" : String(sub);
   const toneClass: Record<string, string> = {
     neutral: "bg-muted text-muted-foreground",
-    success: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
-    warning: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
-    danger: "bg-red-500/15 text-red-700 dark:text-red-400",
+    success: "bg-success/15 text-success-text",
+    warning: "bg-warning/15 text-warning-text",
+    danger: "bg-destructive/15 text-destructive-text",
     accent: "bg-primary/15 text-primary",
   };
   return (

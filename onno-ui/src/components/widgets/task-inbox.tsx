@@ -262,7 +262,7 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
     <div className="pointer-events-auto w-full">
       <div className="mb-3 flex flex-wrap items-center gap-2 overflow-hidden rounded-card border border-border/70 bg-card px-2.5 py-2">
         <div className="mr-1 flex min-w-0 shrink-0 items-center gap-2">
-          <h1 className="max-w-40 truncate whitespace-nowrap text-base font-semibold text-foreground">
+          <h1 className="max-w-40 truncate whitespace-nowrap text-base font-medium text-foreground">
             {title || "My tasks"}
           </h1>
           {hint ? <HintIcon text={hint} /> : null}

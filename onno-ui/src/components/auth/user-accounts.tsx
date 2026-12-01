@@ -153,7 +153,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
                       {!a.enabled ? (
                         <span className="text-muted-foreground">Disabled</span>
                       ) : a.passwordChangeRequired ? (
-                        <span className="text-amber-700 dark:text-amber-300">Must set password</span>
+                        <span className="text-warning-text">Must set password</span>
                       ) : (
                         <span>Active</span>
                       )}

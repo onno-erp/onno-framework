@@ -188,10 +188,10 @@ export function LoginLayout({ children, title, subtitle, footer, error }: {
             }}
           />
         ) : (
-          <div className="text-sm font-semibold">{branding.appName ?? "onno"}</div>
+          <div className="text-sm font-medium">{branding.appName ?? "onno"}</div>
         )}
         <div className="max-w-md">
-          <p className="text-3xl font-semibold tracking-tight">{title ?? t("login.hero.title")}</p>
+          <p className="text-3xl font-medium tracking-tight">{title ?? t("login.hero.title")}</p>
           <p className="mt-4 text-sm leading-6 text-muted-foreground">{subtitle ?? t("login.hero.subtitle")}</p>
         </div>
         <p className="text-xs text-muted-foreground">{footer ?? t("login.footer")}</p>

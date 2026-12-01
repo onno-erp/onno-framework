@@ -47,7 +47,11 @@ The exports in `src/index.ts` remain the stable entry point for applications.
 - **Icons** — 14px in navigation and 20px as the standard card/dialog icon.
 - **Colors** — semantic vars (light + dark) plus `--chart-1..8`. Overridable at runtime through
   `onno.ui.theme.*` → `/api/theme` → CSS vars (`providers/theme-provider.tsx`). Never hardcode a
-  hex; widgets use `hsl(var(--primary))` etc.
+  hex; widgets use `hsl(var(--primary))` etc. Status colours are tokens too: `success`,
+  `warning`, `destructive` for tints (`bg-warning/10`, `border-success/30`), their `-text` shade for
+  readable text on the page (`text-warning-text`, `text-success-text`, `text-destructive-text`,
+  `text-info-text`) and `-solid` for filled buttons (`bg-success-solid`). Never a Tailwind palette
+  class (`text-amber-700`) or `font-semibold`/`font-bold`: `onno/design-tokens` rejects both.
 
 ## Islands
 

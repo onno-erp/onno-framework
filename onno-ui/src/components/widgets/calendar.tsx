@@ -1023,7 +1023,7 @@ function CardHeading({ eyebrow, title, dot, onBack, onClose }: {
       ) : null}
       <div className="min-w-0 flex-1">
         <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{eyebrow}</p>
-        <p className="mt-0.5 break-words text-sm font-semibold leading-snug">{title}</p>
+        <p className="mt-0.5 break-words text-sm font-medium leading-snug">{title}</p>
       </div>
       <Button variant="ghost" size="icon" className="-mr-2 -mt-1 h-7 w-7 shrink-0" onClick={onClose} aria-label={t("calendar.close")}>
         <X className="h-3.5 w-3.5" />
@@ -1201,7 +1201,7 @@ function PeriodPicker({ title, focus, yearOnly, onPick }: {
           <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => changeYear(pickerYear - 1)} aria-label={t("calendar.previous")}>
             <ChevronLeft className="h-3.5 w-3.5" />
           </Button>
-          <span className="text-sm font-semibold tabular-nums" aria-label={t("calendar.yearPicker")}>{pickerYear}</span>
+          <span className="text-sm font-medium tabular-nums" aria-label={t("calendar.yearPicker")}>{pickerYear}</span>
           <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => changeYear(pickerYear + 1)} aria-label={t("calendar.next")}>
             <ChevronRight className="h-3.5 w-3.5" />
           </Button>

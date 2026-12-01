@@ -73,7 +73,7 @@ function PaneErrorState({
       <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
         <Icon className="h-6 w-6" aria-hidden />
       </div>
-      <div className="text-base font-semibold text-foreground">{t(`error.${kind}.title`)}</div>
+      <div className="text-base font-medium text-foreground">{t(`error.${kind}.title`)}</div>
       <p className="mt-1 max-w-sm text-sm text-muted-foreground">{t(`error.${kind}.body`)}</p>
       {error.detail ? (
         <p className="mt-2 max-w-sm text-xs text-muted-foreground/70">{error.detail}</p>

@@ -12,7 +12,7 @@ export function ChangePasswordView() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-background p-3">
       <div className="w-full max-w-sm rounded-card border border-border bg-card px-6 py-8">
-        <h1 className="text-lg font-semibold tracking-tight">Set a new password</h1>
+        <h1 className="text-lg font-medium tracking-tight">Set a new password</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {user?.username ? <span className="font-medium text-foreground">{user.username}</span> : "This account"} signed
           in with a one-time password. Choose your own to continue.

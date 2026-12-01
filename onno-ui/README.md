@@ -322,6 +322,7 @@ rules in `eslint-plugin/`. Each onno rule's message states the fix:
 | `onno/icon-component` | `icon: "truck"` or `icon="truck"`: icons are imported Lucide components. |
 | `onno/no-raw-api-fetch` | `fetch("/api/...")`: use the typed hooks or `api` from `@onno/ui`. |
 | `onno/notify-caught-error` | `toast.error(caught)` in a `catch`: report it with `notifyError` (one failed request, one toast). Package-internal. |
+| `onno/design-tokens` | Fixed Tailwind palette colours (`text-amber-700`) and `font-semibold`/`font-bold` in class names: use semantic tokens (`text-warning-text`, `bg-success/15`) and `font-medium`. Package-internal. |
 
 An app on `@onno/ui` gets the app-facing rules from `@onno/ui/eslint`. ESLint is an optional peer
 dependency; the export imports nothing, and it does not configure a parser, so pair it with

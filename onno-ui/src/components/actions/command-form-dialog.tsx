@@ -330,7 +330,7 @@ export function CommandFormDialog({
   const groupGrid = (g: CommandFormGroup) => (
     <div key={g.key} className="rounded-card border border-border bg-card p-4 sm:p-5">
       <div className="mb-3 flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-foreground">
+        <h3 className="text-sm font-medium text-foreground">
           {g.label}
           {g.required ? <span className="ml-0.5 text-destructive">*</span> : null}
         </h3>

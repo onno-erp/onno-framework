@@ -213,9 +213,9 @@ export type PickRowState = {
 /** Badge tones of a picker row; the same palette the dropdown's option badges use. */
 const PICK_TONE_CLASS: Record<string, string> = {
   neutral: "bg-muted text-muted-foreground",
-  success: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
-  warning: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
-  danger: "bg-red-500/15 text-red-700 dark:text-red-400",
+  success: "bg-success/15 text-success-text",
+  warning: "bg-warning/15 text-warning-text",
+  danger: "bg-destructive/15 text-destructive-text",
   accent: "bg-primary/15 text-primary",
 };
 
@@ -665,7 +665,7 @@ export function OptionsFacet({
   };
 
   if (inline) return <fieldset className="w-full min-w-0 space-y-2">
-    <legend className="text-xs font-semibold text-muted-foreground">{label}</legend>
+    <legend className="text-xs font-medium text-muted-foreground">{label}</legend>
     {searchable && <Input aria-label={`${t("list.searchLabel")} ${label}`} value={query} onChange={event => setQuery(event.target.value)} placeholder={t("list.searchLabel")} />}
     <div className="flex max-h-64 flex-col gap-1 overflow-y-auto">
       <Button size="sm" className="min-h-10 w-full justify-between rounded-field px-3 text-left" variant={!active ? "secondary" : "ghost"} aria-pressed={!active} onClick={() => onChange([])}>{t("list.all")}{!active && <Check className="size-4 shrink-0" />}</Button>
@@ -3204,7 +3204,7 @@ export function EntityListView({
             Balance/Movements toggle) sits between the fixed title and the count, so a changing
             count (or the "…" while it loads) never shifts the control the user is clicking. */}
         <div className="mr-1 flex min-h-8 min-w-0 items-center gap-2">
-          {showControl("title") && toolbarOptions?.title !== false && <h1 className="max-w-40 truncate whitespace-nowrap text-base font-semibold text-foreground">{list.title}</h1>}
+          {showControl("title") && toolbarOptions?.title !== false && <h1 className="max-w-40 truncate whitespace-nowrap text-base font-medium text-foreground">{list.title}</h1>}
           {headerExtra}
           {selected.size > 0 && <ExtensionSlot name="entity.list.selection" className="flex items-center gap-2" context={{execute:async(key,input)=>{const c=allCommands.find(c=>c.key===key&&c.target!=="collection");if(!c)throw new Error("Unknown selection command");await runBatchCommand(c,[...selected],input as CommandFormValues,true);},surface:"entity-list",kind,name,selectedIds:[...selected],permissions:{canWrite},refresh:reload,openRecord:(kind,name,id)=>openRoute(`onno://${kind}/${name}/${id}`)}} />}
           {showControl("count") && toolbarOptions?.count !== false && <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
@@ -3463,7 +3463,7 @@ export function EntityListView({
           <div className="p-4">{filterContents}{toolbarFooter && <div className="mt-4 border-t pt-3">{toolbarFooter}</div>}</div>
         </FacetSheet>
       </> : <ResponsiveActionPanel label={t("list.filters")} open={filterSheetOpen} onOpenChange={setFilterSheetOpen} trigger={filterTrigger}>
-        <div className="w-80 max-w-full max-h-[65vh] overflow-y-auto"><div className="px-2.5 pb-2 text-sm font-semibold">{t("list.filters")}</div>{filterContents}{toolbarFooter && <div className="mt-3 border-t pt-2">{toolbarFooter}</div>}</div>
+        <div className="w-80 max-w-full max-h-[65vh] overflow-y-auto"><div className="px-2.5 pb-2 text-sm font-medium">{t("list.filters")}</div>{filterContents}{toolbarFooter && <div className="mt-3 border-t pt-2">{toolbarFooter}</div>}</div>
       </ResponsiveActionPanel>}
     </div>
   </div> : listToolbar;
@@ -3515,7 +3515,7 @@ export function EntityListView({
           {dockFilters && <div id={sidebarId} data-sidebar-collapsed={sidebarCollapsed} className="onno-filter-sidebar-resize" inert={sidebarCollapsed} aria-hidden={sidebarCollapsed}>
           <nav aria-label={list.title} data-filter-sidebar="" className="flex h-full w-52 shrink-0 flex-col overflow-hidden rounded-panel border border-border/60 bg-card">
             <div className="flex shrink-0 items-center border-b border-border/50 p-3">
-              <h2 className="text-sm font-semibold">{list.title}</h2>
+              <h2 className="text-sm font-medium">{list.title}</h2>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-2">{filterContents}</div>
             {toolbarFooter && <div className="shrink-0 border-t border-border/50 p-2">{toolbarFooter}</div>}
