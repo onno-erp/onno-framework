@@ -33,15 +33,11 @@ import type {
   PermissionName, RoleName, RecordPageLayoutProps, RecordFieldsProps, RecordLinesProps, SectionOf,
   PagePath, RecordOf, RegisterName, SparklineProps, StatProps, TopField, ValuesOf,
 } from "./public-types";
+import { Chart as ChartImpl, Calendar as CalendarImpl, Kanban as KanbanImpl, EntityMap as EntityMapImpl, Gauge as GaugeImpl } from "./components/widgets/lazy-widgets";
 import { Stat as StatImpl } from "./components/widgets/stat";
 import { Setting as SettingImpl } from "./components/widgets/setting";
 import { Sparkline as SparklineImpl } from "./components/widgets/sparkline";
-import { Gauge as GaugeImpl } from "./components/widgets/gauge";
-import { Chart as ChartImpl } from "./components/widgets/chart";
-import { Calendar as CalendarImpl } from "./components/widgets/calendar";
 import { RecentRecords as RecentRecordsImpl } from "./components/widgets/recent-records";
-import { Kanban as KanbanImpl } from "./components/widgets/kanban";
-import { EntityMap as EntityMapImpl } from "./components/maps/entity-map";
 
 export type * from "./public-types";
 export type { CommandFeedback, CommandInputs, CommandResult, EntityRecord } from "./lib/types";
@@ -130,7 +126,7 @@ export const RecentRecords = RecentRecordsImpl as <E extends EntityName>(props: 
 export const Kanban = KanbanImpl as <E extends EntityName>(props: KanbanProps<E>) => El;
 export const EntityMap = EntityMapImpl as <E extends EntityName>(props: EntityMapProps<E>) => El;
 /** The time-range picker every stat and chart on the page follows. */
-export { TimeRange } from "./components/widgets/chart";
+export { TimeRange } from "./components/widgets/time-range";
 /**
  * The page's shared time range, for a page that loads its own data for it:
  * `const { range } = useTimeRange(); const { from, to } = rangeDays(range);` (yyyy-MM-dd, inclusive,

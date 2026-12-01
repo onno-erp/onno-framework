@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ColorPicker, normalizeHexColor } from "@/components/fields/color-picker";
 
 afterEach(cleanup);
@@ -11,7 +11,7 @@ describe("ColorPicker", () => {
     expect(normalizeHexColor("not-a-color")).toBe("not-a-color");
   });
 
-  it("renders the stored color and exposes the visual picker", () => {
+  it("renders the stored color and exposes the visual picker", async () => {
     const onChange = vi.fn();
     render(<ColorPicker value="#12ab34" onChange={onChange} />);
 
@@ -21,6 +21,6 @@ describe("ColorPicker", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Choose color" }));
-    expect(document.querySelector(".react-colorful")).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector(".react-colorful")).toBeInTheDocument());
   });
 });
