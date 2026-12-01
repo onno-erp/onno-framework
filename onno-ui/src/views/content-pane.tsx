@@ -120,8 +120,10 @@ export function ContentPane({
   onAction,
   skeletonBg,
   onNotFound,
+  onRouteChange,
 }: {
   path: string;
+  onRouteChange?: (from: string, path: string, replace: boolean) => void;
   onAction: (action: ContentAction) => void;
   skeletonBg: string;
   // Called when this surface's route resolves to 404 for the current user (e.g. a stale
@@ -137,7 +139,9 @@ export function ContentPane({
   const clientOnly = override?.options.clientOnly === true || !serverView;
   const pathname = path.split("?")[0];
 
-  const endpoint = useMemo(() => viewEndpoint(path), [path]);
+  // Register query state belongs to the client. Replacing filters must not remount its list
+  // (or refetch an identical descriptor and lose the input's focus).
+  const endpoint = useMemo(() => viewEndpoint(pathname.startsWith("/information-registers/") ? pathname : path), [path, pathname]);
 
   const endpointRef = useRef(endpoint);
   endpointRef.current = endpoint;
@@ -204,7 +208,7 @@ export function ContentPane({
     [content, endpoint, path],
   );
   const renderDefault = () =>
-    view ? <RouteView view={view} /> : null;
+    view ? <RouteView view={view} route={onRouteChange ? { path, change: (next, replace) => onRouteChange(path, next, replace) } : undefined} /> : null;
 
   let body;
   if (override && (clientOnly || view || error?.status === 404)) {

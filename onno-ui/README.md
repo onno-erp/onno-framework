@@ -402,3 +402,7 @@ Readable information registers appear in default navigation, grouped by context,
 is read-only: no record form, New, Edit, Delete, balance or turnover actions. Periodic registers
 offer History (with a period range) and Latest values as of the end of a selected local date.
 Both modes use a scoped keyset feed, including sorting and authored filters.
+The tab route stores a dated slice as `?mode=latest&at=2026-11-16` (a local calendar date).
+Reload, copied links and Back/Forward restore it alongside the list's filters and sort.
+History removes `mode`/`at`; non-periodic registers ignore them. Unknown modes and invalid dates
+fall back to History without sending `at`; `mode=latest` without a date uses today locally.

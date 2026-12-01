@@ -1,4 +1,5 @@
 import { openRoute } from "../../lib/navigation";
+import type { ListRoute } from "../../lib/list-route";
 import { ResponsiveActionPanel } from "../ui/responsive-action-panel";
 import { nearestScrollAncestor, trailingPaddingTo } from "../../lib/fill-height";
 import { ExtensionSlot } from "../../lib/ui-extensions";
@@ -1565,6 +1566,7 @@ export function EntityListView({
   toolbarPlacement = "header",
   toolbarOptions,
   queryParams,
+  route,
   renderer,
   refreshKey,
   initialPage,
@@ -1585,6 +1587,8 @@ export function EntityListView({
   initialPage?: { feed: string; query: string; rows: EntityRecord[]; total?: number; nextCursor: string | null; hasMore: boolean };
   /** Additional server-validated constraints supplied by a composed workspace. */
   queryParams?: Record<string, string[]>;
+  /** Internal: persist this list's query in its own workspace tab. */
+  route?: ListRoute;
   // Host-provided control rendered in the toolbar right after the title — the register
   // surface parks its Balance/Movements toggle here so the view switch lives with the list's own
   // controls instead of floating above the card.
@@ -1662,9 +1666,12 @@ export function EntityListView({
   // bookmarkable link. Embedded lists (dashboard cards, master-detail panes) keep purely local state
   // — several of them on one page would collide on the single shared URL.
   const urlSynced = !list.embedded;
+  const routeRef = useRef(route);
+  routeRef.current = route;
+  const persistedRouteState = useRef<string | null>(null);
   // Captured once at mount; used only to seed the initial state below.
   const initialParams = useMemo(
-    () => new URLSearchParams(urlSynced ? window.location.search : ""),
+    () => new URLSearchParams(urlSynced ? route ? route.path.split("?")[1] ?? "" : window.location.search : ""),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
@@ -1928,9 +1935,19 @@ export function EntityListView({
   // not the raw box, so the URL reflects what's actually queried.
   useEffect(() => {
     if (!urlSynced) return;
-    const params = new URLSearchParams(window.location.search);
+    const tabRoute = routeRef.current;
+    // The initial state was just read from this tab. Persist subsequent edits only, avoiding
+    // a navigation while the shell is mounting/restoring its route, including StrictMode's
+    // repeated mount effect. Only a change to the applied list state needs persistence.
+    const routeState = JSON.stringify([filterSig, debounced, sort.column, sort.descending, mapMode, customMode, calendarMode, timelineMode]);
+    const previousRouteState = persistedRouteState.current;
+    persistedRouteState.current = routeState;
+    if (tabRoute && (previousRouteState === null || previousRouteState === routeState)) return;
+    const params = new URLSearchParams(tabRoute ? tabRoute.path.split("?")[1] : window.location.search);
+    // A slice temporarily hides the period facet. Retain its route value for a return to History.
     const managed = (k: string) =>
-      k === "q" || k === "sort" || k === "dir" || k === "view" || k.startsWith("f.");
+      k === "q" || k === "sort" || k === "dir" || k === "view" || k.startsWith("f.")
+        && (!tabRoute || filters.some(f => k === `f.${f.key}` || k === `f.${f.key}.from` || k === `f.${f.key}.to`));
     for (const k of new Set([...params.keys()].filter(managed))) params.delete(k);
     if (debounced) params.set("q", debounced);
     if (sort.column && (sort.column !== list.sort.column || sort.descending !== list.sort.descending)) {
@@ -1957,6 +1974,12 @@ export function EntityListView({
       }
     }
     const qs = params.toString();
+    if (tabRoute) {
+      const path = tabRoute.path.split("?")[0];
+      const next = qs ? `${path}?${qs}` : path;
+      if (next !== tabRoute.path) tabRoute.change(next, true);
+      return;
+    }
     window.history.replaceState(
       window.history.state,
       "",
