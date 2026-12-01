@@ -969,6 +969,19 @@ export const api = {
     });
   },
 
+  // The signed-in user's saved list presentation (#625), keyed by a route-like view key
+  // (`documents/orders`). Reads are silent: a failure falls back to the developer's default.
+  getViewState: (key: string) =>
+    fetchJson<{ key: string; state: unknown }>(`${BASE}/ui/view-state/${key}`, undefined, { silent: true }),
+  saveViewState: (key: string, state: unknown, opts: { keepalive?: boolean } = {}) =>
+    fetchJson<void>(`${BASE}/ui/view-state/${key}`, {
+      method: "PUT",
+      body: JSON.stringify(state),
+      keepalive: opts.keepalive,
+    }, { silent: true }),
+  resetViewState: (key: string) =>
+    fetchJson<void>(`${BASE}/ui/view-state/${key}`, { method: "DELETE" }, { silent: true }),
+
   postDocument: (name: string, id: string) =>
     fetchJson<EntityRecord>(`${BASE}/documents/${name}/${id}/post`, { method: "POST" }),
   unpostDocument: (name: string, id: string) =>

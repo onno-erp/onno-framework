@@ -190,6 +190,10 @@ class RecordPolicyConformanceTest {
         ROUTES.put("GET /api/period-close/audit", Route.NO_ENTITY_DATA);
         ROUTES.put("POST /api/period-close/close", Route.NO_ENTITY_DATA);
         ROUTES.put("POST /api/period-close/reopen", Route.NO_ENTITY_DATA);
+        // Saved list presentation (#625): the caller's own column layout, never entity rows.
+        ROUTES.put("GET /api/ui/view-state/{*key}", Route.NO_ENTITY_DATA);
+        ROUTES.put("PUT /api/ui/view-state/{*key}", Route.NO_ENTITY_DATA);
+        ROUTES.put("DELETE /api/ui/view-state/{*key}", Route.NO_ENTITY_DATA);
     }
 
     @Autowired WebApplicationContext context;
@@ -763,6 +767,24 @@ class RecordPolicyConformanceTest {
             builder.build().forEach(part -> sb.append(part.getData()));
             sent.add(sb.toString().replace('=', ':'));
         }
+    }
+
+    @Test
+    void viewStateIsPerUserOverHttp() throws Exception {
+        String route = "/api/ui/view-state/documents/LkBuildJobs";
+        status(put(route).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":1,\"views\":[{\"id\":\"default\",\"columns\":[{\"field\":\"note\",\"width\":180}]}]}"), 204);
+        assertThat(ok(get(route))).contains("\"width\":180").contains("\"key\":\"documents/LkBuildJobs\"");
+
+        // Another user under the same key sees nothing, and their reset leaves the first user's row.
+        MvcResult staff = mvc.perform(get(route).principal(STAFF)).andReturn();
+        assertThat(staff.getResponse().getContentAsString()).contains("\"state\":null");
+        mvc.perform(delete(route).principal(STAFF)).andReturn();
+        assertThat(ok(get(route))).contains("\"width\":180");
+
+        status(delete(route), 204);
+        assertThat(ok(get(route))).contains("\"state\":null");
+        status(put("/api/ui/view-state/bad key").contentType(MediaType.APPLICATION_JSON).content("{\"version\":1}"), 400);
     }
 
     // --------------------------------------------------------------------------- coverage guard
