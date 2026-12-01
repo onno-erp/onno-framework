@@ -145,13 +145,24 @@ Everything an app can import is in [`src/index.ts`](src/index.ts); the types are
 | Navigation | `openRecord(entity, id?, prefill?)`, `openRoute(link \| path, { newWorkspaceTab?, newTab? })` (an open replaces the active tab's screen and its Back returns; `newWorkspaceTab` opens a new workspace tab, `newTab` a browser tab), `RouteLink` (an anchor that opens in the workspace), `links.record` / `newRecord` / `list` / `page` (typed `onno://` links). A command result's `navigateTo` is applied after its feedback and refresh. |
 | Model | `useModel()`, `useHasRole(...roles)`. |
 | Page blocks | `Page`, `Row`, `RecordPage`, `RecordFields`, `RecordLines`, `PageHeader`, `DefaultView`, `DefaultHome`, `EntityList` (an entity's full list; controllable: `where`, `defaultGroupBy`/`groupBy`, `sort`, `view`, `search`, `selection` with `on…Change`; `calendar`/`timeline` views). `RecordPage` takes `history` (default: when the entity records history). |
-| Widgets | `Stat`, `Sparkline`, `Gauge`, `Chart`, `TimeRange`, `RecentRecords`, `Kanban`, `Calendar`, `EntityMap`, `Setting`, `TaskInbox`, `UserAccounts`, `ChangePassword`, `PeriodClose` (period-close administration), `RecordHistory` (one record's change history). Typed per entity; they read data themselves and follow the page's time range. |
+| Widgets | `Stat`, `Sparkline`, `Gauge`, `Chart`, `TimeRange`, `RecentRecords`, `Kanban`, `Calendar`, `EntityMap`, `Setting`, `TaskInbox`, `UserAccounts`, `ChangePassword`, `PeriodClose` (period-close administration), `RecordHistory` (one record's change history). Typed per entity; they read data themselves and follow the page's time range. `Chart`, `Stat` and `Sparkline` also plot data the page already has: `<Chart data={rows} x="day" value="reach" />`, `<Stat value={n} previous={m} points={[…]} />`, `<Sparkline points={[…]} />`; a dated `data` chart follows and zooms the page's time range too, and `useTimeRange()` with `rangeDays(range)` gives a page the window to load. |
 | Controls | `Button`, `Badge`, `Input`, `Label`, `Textarea`, `Checkbox`, `Switch`, `Segmented`, `Card…`, `Popover…`, `Select…`, `ContextMenu…`, `DialogShell`, `ResponsiveActionPanel`, `WorkspaceToolbar`, `DatePicker`, `DateTimePicker`, `TimePicker`, `InstantPicker`, `ColorPicker`, `RefSelect`, `EntityTags`, `EntityTagMenu`, `CommentComposer`, `CommentBody`, `EntityListView`, `OptionsFacet`, `toast`, `HintIcon`. |
 | Data | `useRecords(entity, { where, sort, limit })`, `useRecord`, `useAggregate(measure, by)`, `useBalance`, `useTurnover`, `useMovements` (every window of the register feed), `useInformationRegister`, `useConstant`, `useSetConstants`, `useCreateRecord`, `useUpdateRecord`, `useDeleteRecord`, `usePostDocument`, `useUnpostDocument`, `useCommand(entity, key)`, `useCommandPresentations(kind, name)` (the entity's `commands` customization, merged, for a surface that lists commands itself); `api` (register reads `getMovements`/`getBalance`/`getTurnover` return one `{ rows, nextCursor, hasMore }` window; `allRegisterRows` follows the cursor), `queryClient` and TanStack Query's `useQuery`/`useMutation`. |
 | Measures | `count`, `sum`, `avg`, `min`, `max` — `sum("Orders", "total", { posted: true })`. |
 | Live events | `useUiEvents(listener, filter)`, `subscribeUiEvents` — for comments, presence, tasks; entity data refreshes by itself. |
 | Text | `useTranslate`, `useLocale`, `text`, `locale`, `formatMoney`, `formatDate`, `displayOf`. |
 | Mobile, outlets | `useMobileDetail`, `usePageSlide`, `ExtensionSlot`. |
+
+**Record widgets.** `Calendar`, `Kanban` and `RecentRecords` use the framework's record identity
+(`description`, `number`, `code`) for their default headline. Secondary text and reference photos
+follow the entity list descriptor's declared columns, without guessing application field names.
+Use `itemTitle`/`subtitle` (calendar) or `primary`/`secondary` (board/recent records) for an app-specific
+presentation. Bounded widgets retain `hasMore` and show a notice when more records match; boards,
+recent lists and maps also report rows hidden by their display limit. The notice is localized with
+`onno.ui.messages.widget.records.truncated` (`{count}` is the number of loaded/displayed records,
+not a total). `api.listCatalogPage`, `listDocumentsPage` and `listCatalogWindowPage` preserve the
+`{ rows, nextCursor, hasMore }` envelope; array-only reads (`listCatalog`, `listDocuments`,
+`useRecords`) remain bounded convenience reads and do not represent a complete collection.
 
 **Typed vocabulary.** Everything an app hands the package is a typed value, never a string it
 parses: entities by logical name (`"Orders"`); which records as a `where` object
@@ -407,3 +418,12 @@ Date-time columns retain timestamp precision.
 Date-only Instant sorting passes the column's display time zone with the day criterion
 (`field:day@Zone/Name`). Local calendar dates are never shifted. PolyRef sorting resolves all
 declared target types under their own read permissions rather than ordering encoded ids.
+
+### Information registers
+
+Readable information registers appear in default navigation, grouped by context, at
+`/information-registers/{name}`. Authored navigation can name their logical name (for example
+`"Book Prices"`), and ordinary entity list customizations apply by that name. The standard surface
+is read-only: no record form, New, Edit, Delete, balance or turnover actions. Periodic registers
+offer History (with a period range) and Latest values as of the end of a selected local date.
+Both modes use a scoped keyset feed, including sorting and authored filters.
