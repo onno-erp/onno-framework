@@ -2017,6 +2017,7 @@ function Shell() {
     <div className="h-[100dvh] w-full overflow-hidden" style={{ background: pageBg }}>
       <MobileNavigationFrame
         path={focusedPane?.activePath || location.pathname}
+        pageKey={activeTab(focusedPane)?.renderKey}
         roots={(shell?.navigation ?? []).flatMap(section => navigationLinks(section.items).map(item => item.path))}
         backLabel={t("action.back")}
         back={path => {
