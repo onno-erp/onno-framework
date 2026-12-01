@@ -391,3 +391,7 @@ projections. Facet resolvers now receive bounded batches (maximum 500) and must 
 per conversation independently of batch membership. Avoid global ranking inside the callback.
 See [the pagination contract](HEADLESS_READ_API.md#collection-pagination) and
 [CRM pagination](../onno-crm-starter/README.md#conversation-pagination) for performance limits.
+
+Media uploads are bound to persisted records. Custom upload controls supply an owner; private storage
+implements `MediaStorage.load`. Dedicated record APIs may contribute `MediaOwnerPolicy`. See
+[media ownership and migration](MEDIA_UPLOADS.md#record-ownership-and-migration).

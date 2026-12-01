@@ -31,6 +31,8 @@ class RecordScopeArchitectureTest {
             "CatalogCommandService.java", "DocumentCommandService.java", "RecordWriteGuard.java",
             // scope-aware helpers
             "RefResolver.java", "RecordAccess.java", "EventPublisher.java", "MentionResolver.java",
+            // Checks RecordAccess.can (entity grants + record scope) before verifying live owner existence.
+            "MediaAccessService.java",
             // DDL only
             "RecordScopeIndexes.java",
             // identity lookups of the caller's own record (login → identity row), never listed

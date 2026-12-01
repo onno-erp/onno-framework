@@ -766,3 +766,7 @@ Telegram voice imports use this renderer without a data migration.
 Audio files can still be attached through the existing file picker and delivered through channel
 attachment transports. Browser recording and transcription are not included. Playback support
 depends on the browser and audio format.
+
+Media uploads carry the conversation owner and require workspace write permission. Attachment reads
+recheck workspace, customer and personal-mailbox access. Reply references are authorized before
+queuing. See [media ownership](../docs/MEDIA_UPLOADS.md#record-ownership-and-migration).
