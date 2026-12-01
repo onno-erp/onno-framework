@@ -34,6 +34,7 @@ to future agents that may not have the full conversation context.
 | --- | --- |
 | `onno-framework` | Core annotations, metadata, schema, posting, complete durable typed process graph/runtime/schema, repository contracts, UI model, and shared types. |
 | `onno-framework-starter` | Spring Boot auto-configuration for the core framework. |
+| `onno-web-starter` | Shared RFC 9457 MVC error handling; used by UI and auth, with no UI dependency. |
 | `onno-ui-starter` | Generic REST + DivKit UI controllers plus the packaged React/Vite frontend, media uploads, and the SSE event stream. |
 | `onno-observability-starter` | Opt-in privacy-safe business/UX telemetry API, browser intake, and bounded asynchronous HTTP export. |
 | `onno-crm-starter` | Composable inbox and messaging around explicitly bound host customer/employee catalogs. Host owns sales, business fields and navigation. |
@@ -1349,3 +1350,12 @@ foreign contexts are 400. Preserve SQL DATE values, not String approximations. C
 must share the Spring transaction/connection with repository callbacks. SDK register reads expose
 continuations; accounting widgets consume all pages. The cursor-only collection contract
 and bounded-selector exceptions are specified only in docs/HEADLESS_READ_API.md.
+
+### Shared web errors
+
+`onno-web-starter` is an Apache-2.0 module in the open-source core. It depends on
+`onno-framework` and Spring MVC and owns the shared RFC 9457 exception boundary.
+UI and auth depend on it, so auth-only applications share the contract without pulling in UI.
+Domain service/SPI code throws `su.onno.error.OnnoException` subclasses, never HTTP types.
+Posting state conflicts and insufficient balances are typed conflicts; insufficient balances
+carry register, dimensions, resource and positive shortfall while preserving rollback semantics.

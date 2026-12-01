@@ -14,6 +14,7 @@ val buildFrontend by tasks.registering(com.github.gradle.node.npm.task.NpmTask::
     args.set(listOf("run", "build"))
     workingDir.set(file("src/main/frontend"))
     inputs.dir("src/main/frontend/src")
+    inputs.file("../onno-widget-sdk/src/api-error.ts")
     inputs.dir("src/main/frontend/public")
     inputs.file("src/main/frontend/index.html")
     inputs.file("src/main/frontend/package.json")
@@ -32,6 +33,7 @@ val typecheckFrontend by tasks.registering(com.github.gradle.node.npm.task.NpmTa
     args.set(listOf("run", "typecheck"))
     workingDir.set(file("src/main/frontend"))
     inputs.dir("src/main/frontend/src")
+    inputs.file("../onno-widget-sdk/src/api-error.ts")
     inputs.dir("src/main/frontend/tests")
     inputs.dir("../onno-crm-starter/src/main/widgets")
     inputs.dir("../onno-crm-channels-starter/src/main/widgets")
@@ -50,6 +52,7 @@ val testFrontend by tasks.registering(com.github.gradle.node.npm.task.NpmTask::c
     args.set(listOf("run", "test:run"))
     workingDir.set(file("src/main/frontend"))
     inputs.dir("src/main/frontend/src")
+    inputs.file("../onno-widget-sdk/src/api-error.ts")
     inputs.dir("src/main/frontend/tests")
     inputs.file("src/main/frontend/package.json")
     inputs.file("src/main/frontend/package-lock.json")
@@ -81,6 +84,7 @@ tasks.named<ProcessResources>("processResources") {
 
 dependencies {
     api(project(":onno-framework"))
+    api(project(":onno-web-starter"))
     api(project(":onno-observability-starter"))
     implementation(project(":onno-framework-starter"))
 

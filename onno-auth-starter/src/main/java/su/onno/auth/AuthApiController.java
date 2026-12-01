@@ -1,9 +1,14 @@
 package su.onno.auth;
 
+import su.onno.error.UnauthenticatedException;
+
+import su.onno.error.InvalidRequestException;
+
+import su.onno.error.ConflictException;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.core.AuthenticationException;
@@ -73,10 +78,10 @@ class AuthApiController {
         // OIDC / resource-server modes authenticate against Keycloak, not this endpoint. Tell the
         // SPA so it can route the user to the right place instead of failing silently.
         if (authenticationManager == null) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(AuthUser.anonymous(authMode()));
+            throw new ConflictException("Use the configured identity provider to sign in");
         }
         if (body == null || body.username() == null || body.password() == null) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
+            throw new InvalidRequestException("Username and password are required");
         }
         try {
             Authentication authentication = authenticationManager.authenticate(
@@ -109,7 +114,7 @@ class AuthApiController {
         } catch (AuthenticationException ex) {
             // Bad credentials, an unknown user and a disabled account all answer the same 401, so
             // the endpoint does not reveal which accounts exist or are disabled.
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+            throw new UnauthenticatedException("Authentication failed");
         }
     }
 

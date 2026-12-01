@@ -390,3 +390,10 @@ projections. Facet resolvers now receive bounded batches (maximum 500) and must 
 per conversation independently of batch membership. Avoid global ranking inside the callback.
 See [the pagination contract](HEADLESS_READ_API.md#collection-pagination) and
 [CRM pagination](../onno-crm-starter/README.md#conversation-pagination) for performance limits.
+
+### Expected command failures
+
+Service/SPI implementations should throw `su.onno.error.OnnoException` subclasses such as
+`NotFoundException`, `AccessDeniedException`, `ConflictException`, or `ValidationException`;
+HTTP mapping belongs to `onno-web-starter`. Widgets can use the SDK's `parseApiError(response)`
+to read `ProblemDetail.detail` and preserve field/form errors and action feedback.

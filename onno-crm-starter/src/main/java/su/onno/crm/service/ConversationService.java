@@ -1,5 +1,7 @@
 package su.onno.crm.service;
 
+import su.onno.error.OperationRejectedException;
+
 import java.security.Principal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -115,35 +117,35 @@ public class ConversationService {
         String subject = reply.subject();
         if (subject != null) {
             if (!su.onno.crm.domain.Channel.EMAIL.equals(conversation.getChannel()))
-                throw new IllegalArgumentException("Only email messages have a subject");
+                throw new OperationRejectedException("Only email messages have a subject");
             if (subject.contains("\r") || subject.contains("\n") || subject.length() > 998)
-                throw new IllegalArgumentException("Subject must be one line, at most 998 characters");
+                throw new OperationRejectedException("Subject must be one line, at most 998 characters");
             subject = subject.strip();
         }
         String normalized = reply.body() == null ? "" : reply.body().trim();
         List<String> accepted = attachments.accept(reply.files());
         if (normalized.isEmpty() && accepted.isEmpty()) {
-            throw new IllegalArgumentException("Message cannot be empty");
+            throw new OperationRejectedException("Message cannot be empty");
         }
 
         var connection = connection(conversation, principal);
-        if (!connection.canSend()) throw new IllegalArgumentException(connection.unavailableReason());
+        if (!connection.canSend()) throw new OperationRejectedException(connection.unavailableReason());
         String sender = sender(connection, reply.sender());
         String recipient=reply.recipient()==null?connection.recipient():reply.recipient().strip();
         if(recipient!=null) {
-            if(!su.onno.crm.domain.Channel.EMAIL.equals(conversation.getChannel()))throw new IllegalArgumentException("Only email replies have a recipient");
-            if(recipient.length()>320 || recipient.contains("\r") || recipient.contains("\n"))throw new IllegalArgumentException("Invalid email recipient");
+            if(!su.onno.crm.domain.Channel.EMAIL.equals(conversation.getChannel()))throw new OperationRejectedException("Only email replies have a recipient");
+            if(recipient.length()>320 || recipient.contains("\r") || recipient.contains("\n"))throw new OperationRejectedException("Invalid email recipient");
             String chosen=recipient;
             recipient=connection.recipients().stream().filter(address->address.equalsIgnoreCase(chosen)).findFirst()
-                .orElseThrow(()->new IllegalArgumentException("Choose an email address linked to this contact"));
+                .orElseThrow(()->new OperationRejectedException("Choose an email address linked to this contact"));
         }
         if (normalized.length() > Math.min(8000, connection.maxTextLength())) {
-            throw new IllegalArgumentException("Message is too long (maximum " + connection.maxTextLength() + " characters)");
+            throw new OperationRejectedException("Message is too long (maximum " + connection.maxTextLength() + " characters)");
         }
         if (!accepted.isEmpty()) {
-            if (!connection.canAttach()) throw new IllegalArgumentException(connection.attachmentUnavailableReason());
+            if (!connection.canAttach()) throw new OperationRejectedException(connection.attachmentUnavailableReason());
             if (accepted.size() > connection.maxAttachments())
-                throw new IllegalArgumentException("This channel carries at most "
+                throw new OperationRejectedException("This channel carries at most "
                         + connection.maxAttachments() + " file(s) per message");
         }
         LocalDateTime now = LocalDateTime.now();
@@ -203,9 +205,9 @@ public class ConversationService {
     private static String sender(CrmMessageTransport.Connection connection, String chosen) {
         if (chosen == null || chosen.isBlank()) return connection.senders().isEmpty() ? null : connection.sender();
         if (chosen.length() > 320 || chosen.contains("\r") || chosen.contains("\n"))
-            throw new IllegalArgumentException("Choose one of the offered sender accounts");
+            throw new OperationRejectedException("Choose one of the offered sender accounts");
         var offered = connection.offeredSender(chosen);
-        if (offered == null) throw new IllegalArgumentException("Choose one of the offered sender accounts");
+        if (offered == null) throw new OperationRejectedException("Choose one of the offered sender accounts");
         return offered.id();
     }
 
@@ -213,15 +215,15 @@ public class ConversationService {
     public ConversationMessage retryMessage(UUID conversationId, UUID messageId) {
         Conversation conversation = requireConversation(conversationId);
         ConversationMessage message = messages.findActiveById(messageId)
-                .orElseThrow(() -> new IllegalArgumentException("Message not found"));
+                .orElseThrow(() -> new OperationRejectedException("Message not found"));
         if (message.getConversation() == null || !conversationId.equals(message.getConversation().id())
                 || message.getKind() != MessageKind.AGENT_REPLY
                 || message.getDirection() != MessageDirection.OUTBOUND
                 || message.getDeliveryStatus() != DeliveryStatus.FAILED) {
-            throw new IllegalArgumentException("Only a failed reply in this conversation can be retried");
+            throw new OperationRejectedException("Only a failed reply in this conversation can be retried");
         }
         var connection = transport.connection(conversation);
-        if (!connection.canSend()) throw new IllegalArgumentException(connection.unavailableReason());
+        if (!connection.canSend()) throw new OperationRejectedException(connection.unavailableReason());
         transport.enqueue(conversation, message);
         message.setDeliveryStatus(DeliveryStatus.QUEUED);
         return messages.save(message);
@@ -241,7 +243,7 @@ public class ConversationService {
 
     private Conversation requireConversation(UUID id) {
         return conversations.findActiveById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Conversation not found: " + id));
+                .orElseThrow(() -> new OperationRejectedException("Conversation not found: " + id));
     }
 
     private static String preview(String value, int limit) {

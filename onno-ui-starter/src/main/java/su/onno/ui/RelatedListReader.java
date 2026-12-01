@@ -1,12 +1,12 @@
 package su.onno.ui;
 
+import su.onno.error.NotFoundException;
+
 import su.onno.access.AccessMode;
 import su.onno.access.AccessSubject;
 import su.onno.metadata.AttributeDescriptor;
 import su.onno.metadata.MetadataRegistry;
 
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -62,18 +62,15 @@ public class RelatedListReader {
             String cursor, int limit) {
         RelatedList rl = fieldHints.relatedList(parentClass, relatedName);
         if (rl == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
-                    "No related list '" + relatedName + "' on " + parentLogicalName);
+            throw new NotFoundException("No related list '" + relatedName + "' on " + parentLogicalName);
         }
         Junctions.Junction junction = Junctions.resolve(registry, rl.junction());
         if (junction == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
-                    "Related list '" + relatedName + "' points at an unregistered catalog or register");
+            throw new NotFoundException("Related list '" + relatedName + "' points at an unregistered catalog or register");
         }
         AttributeDescriptor via = Junctions.refField(junction, rl.via());
         if (via == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
-                    "Related list '" + relatedName + "' has no via ref '" + rl.via() + "'");
+            throw new NotFoundException("Related list '" + relatedName + "' has no via ref '" + rl.via() + "'");
         }
         requireRead(subject, junction);
         requireParent(subject, parentClass, parentId);

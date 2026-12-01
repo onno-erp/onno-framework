@@ -439,3 +439,10 @@ Pass `title`, `onOpenChange` and children, plus optional `description`, `footer`
 (`info`/`success`/`warning`/`error`), `size` (`sm`/`md`/`lg`; use `lg` for comparisons),
 `dismissable`, `open` and `role="alertdialog"`. It handles focus, mobile layering, and nested
 Select pickers through the host modal.
+
+## HTTP errors
+
+For custom fetch calls, use `if (!response.ok) throw await parseApiError(response)` from
+`@onno/widget-sdk`. The pure helper decodes RFC 9457 and legacy responses into `ApiError`
+(`message`, `status`, `code`, `fieldErrors`, `formErrors`, optional action `feedback`). It does not
+show a toast or require a new host runtime; the caller owns presentation.

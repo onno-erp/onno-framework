@@ -15,7 +15,6 @@ import java.util.TreeSet;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -29,7 +28,6 @@ import su.onno.ui.calendar.CalendarItem;
 import su.onno.ui.calendar.CalendarMove;
 import su.onno.ui.calendar.CalendarQuery;
 import su.onno.ui.calendar.CalendarSource;
-import su.onno.validation.ValidationException;
 
 /**
  * Serves source-backed calendar widgets ({@code .type("calendar").calendar(name)}): the legend and
@@ -117,18 +115,6 @@ public class CalendarController {
         source.reschedule(id.substring(split + 1),
                 new CalendarMove(move.start(), move.end(), Boolean.TRUE.equals(move.allDay())), principal);
         return ResponseEntity.noContent().build();
-    }
-
-    @ExceptionHandler({IllegalArgumentException.class, ValidationException.class, UnsupportedOperationException.class})
-    public ResponseEntity<Map<String, String>> refused(RuntimeException error) {
-        return ResponseEntity.badRequest().body(Map.of("message",
-                error.getMessage() == null ? "This change is not allowed" : error.getMessage()));
-    }
-
-    @ExceptionHandler(ResponseStatusException.class)
-    public ResponseEntity<Map<String, String>> status(ResponseStatusException error) {
-        return ResponseEntity.status(error.getStatusCode()).body(Map.of("message",
-                error.getReason() == null ? "Request failed" : error.getReason()));
     }
 
     private List<CalendarSource> readable(String calendar, Principal principal) {

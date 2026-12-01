@@ -47,7 +47,7 @@ class GenericCatalogControllerRepresentationTest {
         mvc = MockMvcBuilders.standaloneSetup(
                 new GenericCatalogController(query, access, commands, relatedLists, messages, batch))
                 .setCustomArgumentResolvers(AccessSubjectArgumentResolver.fixed(AccessSubject.system()))
-                .build();
+                .setControllerAdvice(new su.onno.web.OnnoExceptionHandler()).build();
     }
 
     @Test

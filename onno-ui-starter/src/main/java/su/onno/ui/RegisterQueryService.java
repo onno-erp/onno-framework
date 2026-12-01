@@ -1,5 +1,9 @@
 package su.onno.ui;
 
+import su.onno.error.NotFoundException;
+
+import su.onno.error.InvalidRequestException;
+
 import su.onno.access.AccessMode;
 import su.onno.access.AccessSubject;
 import su.onno.metadata.AccumulationRegisterDescriptor;
@@ -8,8 +12,6 @@ import su.onno.metadata.MetadataRegistry;
 import su.onno.model.AccumulationType;
 
 import org.jdbi.v3.core.Jdbi;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -73,8 +75,7 @@ public class RegisterQueryService {
         return registry.allRegisters().stream()
                 .filter(d -> d.logicalName().replace(" ", "").replace("_", "").toLowerCase().equals(normalized))
                 .findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Register not found: " + name));
+                .orElseThrow(() -> new NotFoundException("Register not found: " + name));
     }
 
     public List<Map<String, Object>> movements(AccessSubject subject, AccumulationRegisterDescriptor desc,
@@ -213,7 +214,7 @@ public class RegisterQueryService {
     private BalanceSource balanceSource(AccessSubject subject, AccumulationRegisterDescriptor desc,
             ListFilter.Result filters, String asOf) {
         if (desc.accumulationType() != AccumulationType.BALANCE) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Balance is only available for BALANCE registers");
+            throw new InvalidRequestException("Balance is only available for BALANCE registers");
         }
         ListFilter.Result selection = normalizedFilters(filters);
         AsOf cutoff = AsOf.parse(asOf);
@@ -311,8 +312,7 @@ public class RegisterQueryService {
     public BoundedRows balanceBounded(AccessSubject subject, AccumulationRegisterDescriptor desc,
                                       Map<String, String> filters, String asOf) {
         if (desc.accumulationType() != AccumulationType.BALANCE) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Balance is only available for BALANCE registers");
+            throw new InvalidRequestException("Balance is only available for BALANCE registers");
         }
         AsOf cutoff = AsOf.parse(asOf);
 
@@ -380,8 +380,7 @@ public class RegisterQueryService {
                         ? new AsOf("<=", LocalDateTime.parse(value))
                         : new AsOf("<", LocalDate.parse(value).plusDays(1).atStartOfDay());
             } catch (DateTimeParseException e) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "asOf must be an ISO-8601 local date (2026-03-31) or date-time (2026-03-31T18:00)"
+                throw new InvalidRequestException("asOf must be an ISO-8601 local date (2026-03-31) or date-time (2026-03-31T18:00)"
                                 + " without an offset: " + raw);
             }
         }

@@ -1,5 +1,7 @@
 package su.onno.ui;
 
+import su.onno.error.InvalidRequestException;
+
 import su.onno.query.Cursor;
 import su.onno.query.Keyset;
 
@@ -98,8 +100,7 @@ public final class KeysetWindow {
             return su.onno.query.KeysetWindow.fetch(jdbi, source, projection, where, binder,
                     order, token, limit, context);
         } catch (Cursor.ScopeMismatchException e) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.BAD_REQUEST, "Cursor belongs to a different feed or access scope", e);
+            throw new InvalidRequestException("Cursor belongs to a different feed or access scope", e);
         }
     }
 
@@ -129,8 +130,7 @@ public final class KeysetWindow {
                 if (!valid) return null;
                 return new Cursor(column, descending, decoded.values().get(0), (UUID) decoded.values().get(1));
             } catch (Cursor.ScopeMismatchException e) {
-                throw new org.springframework.web.server.ResponseStatusException(
-                        org.springframework.http.HttpStatus.BAD_REQUEST, e.getMessage(), e);
+                throw new InvalidRequestException(e.getMessage(), e);
             }
         }
 

@@ -4,7 +4,7 @@ import org.h2.jdbcx.JdbcDataSource;
 import org.jdbi.v3.core.Jdbi;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
+import su.onno.error.InvalidRequestException;
 import su.onno.access.AccessSubject;
 import su.onno.annotations.*;
 import su.onno.metadata.*;
@@ -65,7 +65,7 @@ class CollectionPaginationTest {
         assertThat(second.rows()).extracting(r -> r.get("_id")).containsExactly(new UUID(0,3),new UUID(0,4));
         assertThat(registers.movementsPage(subject,stock,null,null,filters(),"_period",false,"broken",2).rows()).hasSize(2);
         assertThatThrownBy(() -> registers.balancePage(subject,stock,filters(),"amount",false,first.nextCursor(),2))
-                .isInstanceOfSatisfying(ResponseStatusException.class,e -> assertThat(e.getStatusCode().value()).isEqualTo(400));
+                .isInstanceOfSatisfying(InvalidRequestException.class,e -> assertThat(e.kind()).isEqualTo(su.onno.error.OnnoException.Kind.INVALID_REQUEST));
     }
     @Test void turnoverPagesDoNotSilentlyLoseDimensionTuples() {
         jdbi.useHandle(h -> {
@@ -90,9 +90,9 @@ class CollectionPaginationTest {
         assertThat(related.rows()).hasSize(2);assertThat(related.hasMore()).isTrue();
         assertThat(catalogs.relatedPage(subject,nodes,"parent_record",parentRecord,related.nextCursor(),2).rows()).hasSize(2);
         assertThatThrownBy(() -> catalogs.relatedPage(subject,nodes,"parent_record",UUID.randomUUID(),related.nextCursor(),2))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(InvalidRequestException.class);
         var tree=catalogs.treePage(subject,nodes,null,1);assertThat(tree.hasMore()).isTrue();
         assertThatThrownBy(() -> catalogs.childrenPage(subject,nodes,UUID.randomUUID(),true,first.nextCursor(),2))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(InvalidRequestException.class);
     }
 }

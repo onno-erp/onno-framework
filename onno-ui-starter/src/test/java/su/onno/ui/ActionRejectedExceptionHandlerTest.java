@@ -16,10 +16,10 @@ class ActionRejectedExceptionHandlerTest {
                 .fieldError("reason", "Only soft conflicts may be justified")
                 .build();
 
-        var response = new ActionRejectedExceptionHandler().handle(exception);
+        var response = new su.onno.web.OnnoExceptionHandler().domain(exception);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
-        assertThat(response.getBody()).isSameAs(exception.feedback());
-        assertThat(response.getBody().fieldErrors()).containsKey("reason");
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY.value());
+        assertThat(response.getProperties().get("feedback")).isSameAs(exception.feedback());
+        assertThat(exception.feedback().fieldErrors()).containsKey("reason");
     }
 }

@@ -22,7 +22,7 @@ import org.jdbi.v3.core.Jdbi;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
+import su.onno.error.OnnoException;
 
 import java.util.Map;
 import java.util.Set;
@@ -154,9 +154,9 @@ class DocumentPostingAccessTest {
         commands.post(gated, id, POSTER);
 
         assertThatThrownBy(() -> commands.delete(gated, id, CLERK))
-                .isInstanceOf(ResponseStatusException.class)
-                .extracting(e -> ((ResponseStatusException) e).getStatusCode())
-                .isEqualTo(HttpStatus.CONFLICT);
+                .isInstanceOf(OnnoException.class)
+                .extracting(e -> ((OnnoException) e).kind())
+                .isEqualTo(OnnoException.Kind.CONFLICT);
         assertThat(posted(gated, id)).isTrue();
         assertThat(deleted(gated, id)).isFalse();
 
@@ -196,8 +196,8 @@ class DocumentPostingAccessTest {
 
         // ...and still only with writers: a read-only role gets the ordinary write denial.
         assertThatThrownBy(() -> commands.post(open, id, VIEWER))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+                .isInstanceOfSatisfying(OnnoException.class,
+                        e -> assertThat(e.kind()).isEqualTo(OnnoException.Kind.ACCESS_DENIED));
     }
 
     @Test
@@ -235,9 +235,9 @@ class DocumentPostingAccessTest {
 
     private static void assertForbidden(Runnable call, String operation) {
         assertThatThrownBy(call::run)
-                .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
-                    assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-                    assertThat(e.getReason()).contains("not allowed to " + operation);
+                .isInstanceOfSatisfying(OnnoException.class, e -> {
+                    assertThat(e.kind()).isEqualTo(OnnoException.Kind.ACCESS_DENIED);
+                    assertThat(e.getMessage()).contains("not allowed to " + operation);
                 });
     }
 }

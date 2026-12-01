@@ -5,7 +5,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.logout.LogoutHandler;
@@ -73,7 +72,7 @@ public class AccountSessionGuardFilter extends OncePerRequestFilter {
                 session.invalidate();
             }
             if (api.matches(request)) {
-                writeJson(response, HttpServletResponse.SC_UNAUTHORIZED, "session_revoked",
+                writeJson(request, response, HttpServletResponse.SC_UNAUTHORIZED, "session_revoked",
                         "Your session has ended. Sign in again.");
                 return;
             }
@@ -82,18 +81,15 @@ public class AccountSessionGuardFilter extends OncePerRequestFilter {
         }
         if (current.get().passwordChangeRequired() && api.matches(request)
                 && !allowedWhileChangeRequired.matches(request)) {
-            writeJson(response, HttpServletResponse.SC_FORBIDDEN, "password_change_required",
+            writeJson(request, response, HttpServletResponse.SC_FORBIDDEN, "password_change_required",
                     "Set a new password to continue.");
             return;
         }
         chain.doFilter(request, response);
     }
 
-    private static void writeJson(HttpServletResponse response, int status, String error, String message)
+    private static void writeJson(HttpServletRequest request, HttpServletResponse response, int status, String error, String message)
             throws IOException {
-        response.setStatus(status);
-        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.setCharacterEncoding("UTF-8");
-        response.getWriter().write("{\"error\":\"" + error + "\",\"message\":\"" + message + "\"}");
+        su.onno.web.OnnoProblems.write(response, status, error, message);
     }
 }

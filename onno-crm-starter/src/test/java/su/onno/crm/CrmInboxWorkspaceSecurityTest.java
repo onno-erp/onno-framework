@@ -43,7 +43,7 @@ class CrmInboxWorkspaceSecurityTest {
             mock(su.onno.crm.repository.ContactIdentityRepository.class),su.onno.crm.TestBindings.readableContacts());
         var scoped=new CrmInboxWorkspaceController(workspaces,mock(CatalogQueryService.class),users,comments,
                 mock(CommentAuthorAvatars.class),mock(org.springframework.context.ApplicationEventPublisher.class),su.onno.crm.TestBindings.readableContacts(),su.onno.crm.TestBindings.noAgents(),access);
-        http=MockMvcBuilders.standaloneSetup(controller,scoped).build();
+        http=MockMvcBuilders.standaloneSetup(controller,scoped).setControllerAdvice(new su.onno.web.OnnoExceptionHandler()).build();
     }
     @Test void listsOnlyPermittedWorkspaces() throws Exception {
         http.perform(get("/api/crm/inbox-workspaces").principal(alice)).andExpect(status().isOk())
@@ -74,7 +74,7 @@ class CrmInboxWorkspaceSecurityTest {
         var workspace=new CrmInboxWorkspace("audit","Audit",Set.of("SALES"),Set.of("SUPPORT"),c->true,c->c);
         var scoped=new CrmInboxWorkspaceService(List.of(workspace),repository,access,mock(CrmWorkspaceService.class),su.onno.crm.TestBindings.readableContacts(),org.mockito.Mockito.mock(su.onno.crm.service.CrmConnectionAccounts.class));
         assertThat(scoped.requireConversation("audit",sales.getId(),alice,false)).isSameAs(sales);
-        assertThatThrownBy(()->scoped.requireConversation("audit",sales.getId(),alice,true)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThatThrownBy(()->scoped.requireConversation("audit",sales.getId(),alice,true)).isInstanceOf(su.onno.error.AccessDeniedException.class);
         verify(repository,never()).save(any());
     }
     @Test void genericGateBlocksAgentsAndLeavesAdminToolsAvailable() {

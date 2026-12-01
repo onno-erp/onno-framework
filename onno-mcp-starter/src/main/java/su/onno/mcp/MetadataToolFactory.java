@@ -1,5 +1,7 @@
 package su.onno.mcp;
 
+import su.onno.error.OnnoException;
+
 import su.onno.access.AccessSubject;
 import su.onno.metadata.AccumulationRegisterDescriptor;
 import su.onno.metadata.AttributeDescriptor;
@@ -498,6 +500,9 @@ public class MetadataToolFactory implements McpToolProvider {
                 return body.apply(exchange, args);
             } catch (org.springframework.web.server.ResponseStatusException e) {
                 return error(e.getReason() == null ? e.getMessage() : e.getReason());
+            } catch (OnnoException e) {
+                return error(e.kind() == OnnoException.Kind.INTERNAL
+                        ? "An unexpected server error occurred" : e.getMessage());
             } catch (IllegalArgumentException e) {
                 return error(e.getMessage());
             } catch (Exception e) {

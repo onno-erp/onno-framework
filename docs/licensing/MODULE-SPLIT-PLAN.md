@@ -150,3 +150,12 @@ The optional `onno-crm-channels-starter` (Telegram, Gmail, Instagram and WhatsAp
 
 The CRM artifact supplies composable messaging through explicit host catalog bindings. Customer,
 employee and sales business models remain in consuming applications; this changes no license boundary.
+
+### Shared web errors
+
+`onno-web-starter` is an Apache-2.0 module in the open-source core. It depends on
+`onno-framework` and Spring MVC and owns the shared RFC 9457 exception boundary.
+UI and auth depend on it, so auth-only applications share the contract without pulling in UI.
+Domain service/SPI code throws `su.onno.error.OnnoException` subclasses, never HTTP types.
+Posting state conflicts and insufficient balances are typed conflicts; insufficient balances
+carry register, dimensions, resource and positive shortfall while preserving rollback semantics.

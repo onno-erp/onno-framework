@@ -1,3 +1,4 @@
+import type { ActionFeedback } from "../../../../../../onno-widget-sdk/src/api-error";
 /**
  * Server-side sentinel returned in place of a stored secret value (see SecretRedactor).
  * The real value is never sent to the client; this only signals "a value is set".
@@ -473,20 +474,7 @@ export interface ActionResult {
   feedback?: ActionFeedback | null;
 }
 
-export type ActionSeverity = "info" | "success" | "warning" | "error";
-export type ActionPresentation = "toast" | "dialog" | "inline";
-
-export interface ActionFeedback {
-  severity: ActionSeverity;
-  presentation: ActionPresentation;
-  title?: string | null;
-  message?: string | null;
-  details?: string[];
-  fieldErrors?: Record<string, string[]>;
-  formErrors?: string[];
-  dismissLabel?: string | null;
-  keepFormOpen?: boolean;
-}
+export type { ActionSeverity, ActionPresentation, ActionFeedback } from "../../../../../../onno-widget-sdk/src/api-error";
 
 /**
  * The values an action posts as its {@code inputs}: a scalar field/toolbar input is a string; a

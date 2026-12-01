@@ -160,7 +160,7 @@ class SoftDeleteFinderIT {
         posted.setPosted(true);
         documentRepository.save(posted);
         assertThatThrownBy(() -> documentRepository.delete(posted))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(su.onno.error.DocumentStateException.class)
                 .hasMessageContaining("must be unposted");
         assertThat(documentRepository.findById(Objects.requireNonNull(posted.getId())))
                 .get()

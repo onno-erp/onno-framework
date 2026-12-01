@@ -31,7 +31,7 @@ class CrmInboxFiltersTest {
   assertThat(predicate.test(Map.of("subject","Book enquiry","lastMessageAt","2026-09-09T12:00:00"))).isTrue();
   assertThat(predicate.test(Map.of("subject","Book enquiry","lastMessageAt","2026-09-10T12:00:00"))).isFalse();
   assertThat(predicate.test(Map.of("subject","Something else","lastMessageAt","2026-09-09T12:00:00"))).isFalse();
-  assertThatThrownBy(()->CrmInboxFilters.predicate(workspace.filters(),params)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+  assertThatThrownBy(()->CrmInboxFilters.predicate(workspace.filters(),params)).isInstanceOf(su.onno.error.InvalidRequestException.class);
  }
  @Test void numberRangeBoundsCompareNumericallyNotLexically() {
   var filters = List.of(new su.onno.ui.ListSpec.Filter("unread","Unread",su.onno.ui.ListSpec.FilterType.NUMBER_RANGE,List.of()));

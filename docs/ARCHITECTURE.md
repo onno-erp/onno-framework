@@ -34,6 +34,7 @@ Apache-2.0) and `su.onno.enterprise` (commercial connectors). The desktop Gradle
 | --- | --- | --- |
 | `onno-framework` | `su.onno` | Core: annotations, metadata scanners + registry, schema diff/migration, JDBI persistence, posting engine, complete typed process graph/runtime/schema, repository contracts, events, outbox, UI model (`Layout`/`Page`/`EntityView`). |
 | `onno-framework-starter` | `su.onno` | Spring Boot auto-configuration that wires the core: metadata registry, repositories, schema initializer, posting and process services, timer/subprocess polling, number generation, secret cipher, background jobs. |
+| `onno-web-starter` | `su.onno` | Shared RFC 9457 MVC error handling; used by UI and auth, with no UI dependency. |
 | `onno-ui-starter` | `su.onno` | Generic REST controllers under `/api/**`, the DivKit server-driven UI layer, the bundled React/Vite SPA, media uploads, SSE event stream, comment threads, per-user notifications. |
 | `onno-observability-starter` | `su.onno` | Opt-in privacy-safe business and UX telemetry, a bounded non-blocking exporter, and deployment-version context. Included transitively by the UI starter but disabled by default. |
 | `onno-crm-starter` | `su.onno` | Composable messaging: inboxes, conversations/messages, channel identities and widgets. Explicit host customer bindings enable it; customers, employees, sales models and navigation remain host-owned. |
@@ -442,7 +443,7 @@ cancellation comes from `cancellationAssignment(payload)`; inbox/task authorizat
 | List grouping | `GET /api/list/{kind}/{name}/groups?groupBy=&granularity=&agg=fn,col&{q,filters}` — backend `GROUP BY`: `{groups: [{label, color?, count, values[], expand[]}], capped}`. One header per value (or per `day`/`month`/`year` bucket for a date column), each carrying an `expand` filter the grid replays on the list feed to load the group's rows. Same WHERE as the flat list; headers cap at 200 (ui-starter) |
 | Widget aggregate | `GET /api/list/{kind}/{name}/aggregate?metric=&field=&groupBy=&groupByDate=&seriesBy=&filter=&dateField=&from=&to=` — server-side `GROUP BY` for the chart/stat/sparkline/gauge widgets: `{buckets: [{key, label?, series?, seriesLabel?, value, value2?}], truncated, span?}`, O(buckets) over the wire instead of the entity's whole table (#199). `groupByDate` (`minute…month`) buckets a timestamp via `DATE_TRUNC`; blank `groupBy` yields one grand-total bucket; `metric2`/`field2` add a combo chart's second measure; enum/Ref bucket values carry a resolved `label`; `span` is the windowed MIN/MAX of `dateField` (granularity auto-sizing). Date-bucketed axes always zero-fill empty periods with `{key, value: 0}` fillers over the window — or between the first/last data when unbounded (#246). Buckets (filled spine included) cap at 1000 (`truncated: true`) (ui-starter) |
 | Settings | `GET`/`PUT /api/settings` — `@Constant` values, ADMIN (ui-starter) |
-| Actions | `POST /api/actions/{kind}/{name}/{key}` — authored toolbar/row/detail actions; an action declaring `.form(...)` first opens the canonical dialog client-side and POSTs `inputs` (read via `ActionContext.input(key)`). `ActionSpec.dynamic(...)` retains a late-bound provider instead of freezing catalog-backed actions at startup; dynamic list descriptors carry `dynamicActions: true`, and `GET /api/actions/{kind}/{name}?id=` resolves current toolbar/row descriptors plus per-row state on each context-menu open. Static-only lists make no extra request; the SPA retains the last successful dynamic snapshot on a transient failure. Execution/form/batch resolve the provider again, so a removed key returns the normal `404`. Form metadata (`title`, description, labels, tone, icon, `SM`/`MD`/`LG`) rides in the action descriptor. `GET …/{key}/form?id=` returns server-computed opening values (`.formDefaults(ctx -> …)` → `{values, rows}`). `ActionRejectedException` maps to HTTP 422 `ActionFeedback` (`severity`, `presentation`, title/message/details, `fieldErrors`, `formErrors`, `dismissLabel`, `keepFormOpen`); forms retain input and render errors, while no-form rejection can use the accessible feedback dialog. Successful results are `{refresh, feedback}` from `ActionResult.toast(...)`, `.dialog(...)`, `.feedback(...)`, `.reload()`, or `.refresh(...)`; action navigation is static declaration metadata. `POST …/{key}/batch` runs `{ids:[…]}` once (≤500, `{ok, failed, total, feedback?}`; the first typed per-row rejection is preserved); `POST /api/divkit/page-action?route=&key=` runs a page button. All POSTs honour `onno.ui.read-only` and declared `.roles(...)` (#227). `POST /api/{catalogs|documents}/{name}/batch-delete` is bulk DELETE (ui-starter) |
+| Actions | `POST /api/actions/{kind}/{name}/{key}` — authored toolbar/row/detail actions; an action declaring `.form(...)` first opens the canonical dialog client-side and POSTs `inputs` (read via `ActionContext.input(key)`). `ActionSpec.dynamic(...)` retains a late-bound provider instead of freezing catalog-backed actions at startup; dynamic list descriptors carry `dynamicActions: true`, and `GET /api/actions/{kind}/{name}?id=` resolves current toolbar/row descriptors plus per-row state on each context-menu open. Static-only lists make no extra request; the SPA retains the last successful dynamic snapshot on a transient failure. Execution/form/batch resolve the provider again, so a removed key returns the normal `404`. Form metadata (`title`, description, labels, tone, icon, `SM`/`MD`/`LG`) rides in the action descriptor. `GET …/{key}/form?id=` returns server-computed opening values (`.formDefaults(ctx -> …)` → `{values, rows}`). `ActionRejectedException` maps to HTTP 422 ProblemDetail with an `ActionFeedback` extension named `feedback` (`severity`, `presentation`, title/message/details, `fieldErrors`, `formErrors`, `dismissLabel`, `keepFormOpen`); forms retain input and render errors, while no-form rejection can use the accessible feedback dialog. Successful results are `{refresh, feedback}` from `ActionResult.toast(...)`, `.dialog(...)`, `.feedback(...)`, `.reload()`, or `.refresh(...)`; action navigation is static declaration metadata. `POST …/{key}/batch` runs `{ids:[…]}` once (≤500, `{ok, failed, total, feedback?}`; the first typed per-row rejection is preserved); `POST /api/divkit/page-action?route=&key=` runs a page button. All POSTs honour `onno.ui.read-only` and declared `.roles(...)` (#227). `POST /api/{catalogs|documents}/{name}/batch-delete` is bulk DELETE (ui-starter) |
 | Media | `POST /api/media`, `GET /api/media/{key}` — authenticated uploads; served with `nosniff`, safe raster images inline and other types as attachments ([MEDIA_UPLOADS.md](MEDIA_UPLOADS.md)) (ui-starter) |
 | Comments | `GET`/`POST /api/comments/{kind}/{name}/{id}`, `POST /api/comments/{commentId}/reactions`, `DELETE /api/comments/{commentId}` — discussion threads with replies (`parentId`) and grouped reactions, opt-in per entity via `EntityView.comments()` (404 otherwise), gated on read access to the entity; `createdAt`/`editedAt` are zone-qualified instants (`…Z`) (ui-starter) |
 | Mentions | `GET /api/mentions?q=[&kind=people\|catalogs\|documents]` — comment typeahead over readable records; the UI uses `@` for people mentions (`kind=people` narrows to the `Layout.identity(...)` catalog, falling back to all catalogs when no identity link is configured) and `#` to reference any record — no `kind` sweeps documents and catalogs alike, searchable by name or code. Suggestions carry a secondary `hint` (a person's `email` attribute, a catalog record's code, a document's `yyyy-MM-dd` date). `GET /api/mentions/resolve?kind&name&id` resolves one triple to its live display plus a `person` flag (same per-viewer read gate) — the compose box uses it to swap a pasted internal `/ui/...` record URL for an `@` (person) or `#` (anything else) mention. Bodies carry `@[Display](kind/name/id)` / `#[Display](kind/name/id)` tokens resolved live; readable `@` mentions publish `EntityMentionedEvent` (consumed by notifications; additive via `@EventListener`) (ui-starter) |
@@ -1244,3 +1245,60 @@ bounded to 20 MB. ConversationMessage Body is optional; its business rule requir
 Filesystem media keeps private filename/content-type sidecars across restarts.
 
 CRM audio playback lives in the shared inbox widget; common audio formats are served inline by `MediaController`. Audio files use the existing media upload and message attachment flow. Channel delivery remains attachment-based.
+
+## HTTP errors and domain exceptions
+
+`onno-web-starter` supplies one `OnnoExceptionHandler` for Spring MVC. UI and auth include it
+transitively, including auth-only applications. Core remains independent of HTTP. Expected
+service/SPI failures extend `su.onno.error.OnnoException`; controllers may still use
+`ResponseStatusException`. Both are translated to `application/problem+json` (RFC 9457), without
+requiring `server.error.include-message` or stacktrace settings:
+
+```json
+{
+  "type": "urn:onno:error:validation",
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "Cannot save",
+  "instance": "urn:uuid:584c3159-90c1-4e84-b707-8e11bf808a4f",
+  "code": "validation",
+  "fieldErrors": { "quantity": ["Must be positive"] },
+  "formErrors": ["Dates overlap"]
+}
+```
+
+| Domain failure | HTTP status |
+| --- | --- |
+| `InvalidRequestException`, `ValidationException` | 400 |
+| `UnauthenticatedException` | 401 |
+| `AccessDeniedException` | 403 |
+| `NotFoundException` | 404 |
+| `ConflictException`, `DocumentStateException`, `OptimisticLockException`, `InsufficientBalanceException` | 409 |
+| `OperationRejectedException`, `ActionRejectedException` | 422 |
+| `UnsupportedCapabilityException` | 501 |
+| `FrameworkException`, unexpected failure | 500 |
+
+`instance` is an opaque occurrence URI and does not echo inaccessible record IDs.
+`code` is a machine-readable identifier; clients must not match `detail` text. Standard MVC errors
+(malformed JSON, parameter binding, unsupported methods/media types) use the same schema and retain
+headers such as `Allow`. Unexpected failures have a generic public detail and are logged server-side;
+SQL, exception class names, causes and stack traces are not sent to clients. API security filters
+use the same problem factory for authentication, access/CSRF denial and expired database sessions.
+
+`InsufficientBalanceException` exposes `register()`, `dimensions()`, `resource()` and positive
+`shortfall()`. Their values also appear as problem extensions. A failed post/repost/unpost still
+rolls back atomically. Missing process instances/work items are 404, ownership conflicts are 409,
+and candidate/access denials are 403. Generic command version conflicts throw the public
+`su.onno.repository.OptimisticLockException`; Spring Data repositories may still throw
+`OptimisticLockingFailureException`, which the shared handler also maps to 409.
+
+Action rejection keeps its existing UI presentation in a `feedback` extension; `fieldErrors` and
+`formErrors` also appear at the top level. Successful action results and per-row batch/import
+reports are unchanged. The frontend's `parseApiError` reads problem details and legacy
+`message`/`error`/action-feedback bodies. Record forms render every form-level error, including
+responses without field errors, and avoid duplicate save-error toasts.
+
+Migration: HTTP clients should read `detail` instead of `message`, `code` instead of `error`, and
+`feedback` instead of treating a 422 body as the feedback itself. Java callers should catch typed
+domain exceptions instead of HTTP exceptions or matching `IllegalStateException` messages.
+The old UI validation/action advice classes are replaced by the shared web advice.

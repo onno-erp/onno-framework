@@ -65,6 +65,7 @@ java {
 // `example` is not published; the desktop Gradle plugin lives in a separate included build and is
 // released on its own.
 val publishedModules = mapOf(
+    "onno-web-starter" to "Shared RFC 9457 HTTP error contract for onno Spring MVC controllers.",
     "onno-framework" to "Core domain model, JDBI persistence, and entity-change events for the onno ERP toolkit.",
     "onno-framework-starter" to "Spring Boot autoconfiguration for the onno core: datasource, JDBC repositories, and JobRunr background jobs.",
     "onno-ui-starter" to "Server-driven admin UI starter for onno — bundles the frontend and its Spring MVC endpoints.",

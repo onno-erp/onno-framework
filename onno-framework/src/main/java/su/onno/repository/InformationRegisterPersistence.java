@@ -1,5 +1,7 @@
 package su.onno.repository;
 
+import su.onno.error.FrameworkException;
+
 import su.onno.metadata.AttributeDescriptor;
 import su.onno.metadata.InformationRegisterDescriptor;
 import su.onno.model.InformationRecord;
@@ -282,7 +284,7 @@ public class InformationRegisterPersistence<T extends InformationRecord> {
 
             return record;
         } catch (ReflectiveOperationException e) {
-            throw new RuntimeException("Failed to map information register record", e);
+            throw new FrameworkException("Failed to map information register record", e);
         }
     }
 
@@ -344,7 +346,7 @@ public class InformationRegisterPersistence<T extends InformationRecord> {
                     stmt.bind(attr.fieldName(), value);
                 }
             } catch (ReflectiveOperationException e) {
-                throw new RuntimeException("Failed to bind field " + attr.fieldName(), e);
+                throw new FrameworkException("Failed to bind field " + attr.fieldName(), e);
             }
         }
     }
@@ -358,7 +360,7 @@ public class InformationRegisterPersistence<T extends InformationRecord> {
                 current = current.getSuperclass();
             }
         }
-        throw new RuntimeException("Field not found: " + fieldName);
+        throw new FrameworkException("Field not found: " + fieldName);
     }
 
     private String filterColumn(String fieldName) {

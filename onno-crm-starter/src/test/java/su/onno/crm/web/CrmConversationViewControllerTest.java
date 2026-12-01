@@ -22,7 +22,7 @@ class CrmConversationViewControllerTest {
   ObjectProvider<DivKitController> generic=mock(ObjectProvider.class);
   var controller=new CrmConversationViewController(workspaces,access,generic);
   var scoped=new CrmInboxWorkspaceController(workspaces,mock(CatalogQueryService.class),mock(CurrentUserResolver.class),mock(su.onno.ui.comments.CommentService.class),mock(su.onno.ui.comments.CommentAuthorAvatars.class),mock(org.springframework.context.ApplicationEventPublisher.class),su.onno.crm.TestBindings.readableContacts(),su.onno.crm.TestBindings.noAgents(),access);
-  var http=MockMvcBuilders.standaloneSetup(controller,scoped).build();
+  var http=MockMvcBuilders.standaloneSetup(controller,scoped).setControllerAdvice(new su.onno.web.OnnoExceptionHandler()).build();
   http.perform(get("/api/divkit/catalogs/crm_conversations/"+visible.getId()).principal(alice)).andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString("crmInboxWorkspaces"))).andExpect(content().string(org.hamcrest.Matchers.containsString(visible.getId().toString())));
   http.perform(get("/api/divkit/catalogs/crm_conversations/"+hidden.getId()).principal(alice)).andExpect(status().isForbidden());
   http.perform(get("/api/crm/inbox-workspaces/sales/conversation/"+hidden.getId()).principal(alice)).andExpect(status().isForbidden());

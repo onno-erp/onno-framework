@@ -248,7 +248,7 @@ class PostingTest {
         engine.post(receipt);
 
         assertThatThrownBy(() -> engine.post(receipt))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(su.onno.error.DocumentStateException.class)
                 .hasMessageContaining("already posted");
         assertThat(stockPersistence.getRecordsByDocument(receipt.getId())).hasSize(1);
 
@@ -271,7 +271,7 @@ class PostingTest {
                 .execute());
 
         assertThatThrownBy(() -> engine.post(receipt))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(su.onno.error.DocumentStateException.class)
                 .hasMessageContaining("deleted");
         assertThat(stockPersistence.getRecordsByDocument(receipt.getId())).isEmpty();
     }
@@ -306,7 +306,7 @@ class PostingTest {
         receipt.getItems().getFirst().setQuantity(new BigDecimal("-20"));
 
         assertThatThrownBy(() -> engine.repost(receipt))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(su.onno.error.InsufficientBalanceException.class)
                 .hasMessageContaining("negative balance");
         assertStockBalance(product, warehouse, "10");
         assertThat(stockPersistence.getRecordsByDocument(receipt.getId()))
@@ -339,7 +339,7 @@ class PostingTest {
         try {
             engine.post(receipt);
             return true;
-        } catch (IllegalStateException expected) {
+        } catch (su.onno.error.DocumentStateException expected) {
             assertThat(expected).hasMessageContaining("already posted");
             return false;
         }
@@ -351,8 +351,14 @@ class PostingTest {
                 UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("-1"));
 
         assertThatThrownBy(() -> engine.post(receipt))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("negative balance");
+                .isInstanceOf(su.onno.error.InsufficientBalanceException.class)
+                .isInstanceOfSatisfying(su.onno.error.InsufficientBalanceException.class, error -> {
+                    assertThat(error.register()).isEqualTo("TestStock");
+                    assertThat(error.resource()).isEqualTo("quantity");
+                    assertThat(error.shortfall()).isEqualByComparingTo("1");
+                    assertThat(error.dimensions()).containsEntry("product", receipt.getItems().getFirst().getProduct());
+                    assertThat(error.dimensions()).containsKey("warehouse");
+                });
         assertThat(receipt.isPosted()).isFalse();
         assertThat(stockPersistence.getRecordsByDocument(receipt.getId())).isEmpty();
     }
@@ -507,7 +513,7 @@ class PostingTest {
         events.clear();
 
         assertThatThrownBy(() -> engineWithEvents.unpost(receipt))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(su.onno.error.InsufficientBalanceException.class)
                 .hasMessageContaining("negative balance");
 
         assertThat(events).isEmpty();
@@ -563,7 +569,7 @@ class PostingTest {
                 jdbi, registry, repositoryMapFor(), null, events::add);
 
         assertThatThrownBy(() -> engineWithEvents.unpost(receipt))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(su.onno.error.DocumentStateException.class)
                 .hasMessageContaining("not posted");
         assertThat(events).isEmpty();
     }

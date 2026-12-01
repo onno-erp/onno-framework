@@ -101,7 +101,7 @@ class InformationRegisterRelatedRowsTest {
         assertThat(first.hasMore()).isTrue();assertThat(last.hasMore()).isFalse();
         assertThat(first.rows().getFirst().get("_id")).isNotEqualTo(last.rows().getFirst().get("_id"));
         assertThatThrownBy(() -> service.relatedPage(AccessSubject.system(),regDesc,dim("booking"),booking2,first.nextCursor(),1))
-                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+                .isInstanceOf(su.onno.error.InvalidRequestException.class);
     }
 
     @Test

@@ -1,3 +1,6 @@
+import { ApiError, parseApiError } from "./api-error";
+export { ApiError, parseApiError } from "./api-error";
+
 import { toast } from "@/components/ui/toast";
 import type {
   AppConfig,
@@ -13,7 +16,6 @@ import type {
   RefOptionSearch,
   RefOptionDecorateRequest,
   RefOptionDecorations,
-  ActionFeedback,
   ProcessSnapshot,
   ProcessWorkItem,
   ProcessWorkItemEvent,
@@ -73,7 +75,7 @@ export async function streamUiEvents(
     // throw a typed error carrying the status, so the reconnect loop can stop instead of re-opening
     // /api/events every few seconds forever (a 401 flood). Other failures still reconnect.
     if (res.status === 401) onUnauthorized?.();
-    throw new ApiError(`${res.status} ${res.statusText}`, res.status);
+    throw await parseApiError(res);
   }
 
   const reader = res.body.getReader();
@@ -149,26 +151,8 @@ async function doFetch<T>(url: string, init?: RequestInit, opts?: FetchOptions):
     headers,
   });
   if (!res.ok) {
-    let message = `${res.status} ${res.statusText}`;
-    let fieldErrors: Record<string, string[]> | undefined;
-    let feedback: ActionFeedback | undefined;
-    try {
-      const body = await res.json();
-      if (body.message) message = body.message;
-      else if (body.error) message = body.error;
-      if (body.fieldErrors && typeof body.fieldErrors === "object" && Object.keys(body.fieldErrors).length) {
-        fieldErrors = body.fieldErrors as Record<string, string[]>;
-      }
-      if (
-        typeof body.severity === "string" &&
-        typeof body.presentation === "string" &&
-        ["info", "success", "warning", "error"].includes(body.severity) &&
-        ["toast", "dialog", "inline"].includes(body.presentation)
-      ) {
-        feedback = body as ActionFeedback;
-      }
-    } catch { /* ignore parse errors */ }
-    const error = new ApiError(message, res.status, fieldErrors, feedback);
+    const error = await parseApiError(res);
+    const { message, fieldErrors, feedback } = error;
     // A field-level validation 422 is shown inline by the form, so don't also toast it. Other
     // failures (auth aside) surface as a toast as before. `silent` suppresses the toast for
     // background calls (live validation) where a transient failure must not interrupt the user.
@@ -255,13 +239,8 @@ export async function uploadMedia(file: File): Promise<StoredMedia> {
     body: form,
   });
   if (!res.ok) {
-    let message = `${res.status} ${res.statusText}`;
-    try {
-      const body = await res.json();
-      if (body.message) message = body.message;
-      else if (body.error) message = body.error;
-    } catch { /* ignore parse errors */ }
-    throw new ApiError(message, res.status);
+    const error = await parseApiError(res);
+    throw error;
   }
   return (await res.json()) as StoredMedia;
 }
@@ -282,14 +261,9 @@ export async function downloadSelection(url: string, ids: string[], fallbackName
     body: JSON.stringify({ ids }),
   });
   if (!res.ok) {
-    let message = `${res.status} ${res.statusText}`;
-    try {
-      const body = await res.json();
-      if (body.message) message = body.message;
-      else if (body.error) message = body.error;
-    } catch { /* ignore parse errors */ }
+    const error = await parseApiError(res);
     if (res.status === 401) onUnauthorized?.();
-    throw new ApiError(message, res.status);
+    throw error;
   }
   const disposition = res.headers.get("Content-Disposition") ?? "";
   const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
@@ -467,24 +441,6 @@ export interface FormFeedback {
   message: string;
 }
 
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    public status: number,
-    /** Per-field validation messages from a 422, keyed by attribute field name. */
-    public fieldErrors?: Record<string, string[]>,
-    /** Typed expected action rejection returned by ActionRejectedException. */
-    public feedback?: ActionFeedback
-  ) {
-    super(message);
-  }
-
-  /**
-   * True once this failure has been shown to the user — by the api layer's toast or by a caller's
-   * {@code notifyError}. Whoever shows it sets the flag, so nobody shows it a second time (#505).
-   */
-  notified = false;
-}
 
 /**
  * Validates a plugin-supplied read path and returns its normalized same-origin form

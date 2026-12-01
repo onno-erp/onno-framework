@@ -1,3 +1,4 @@
+import { parseApiError } from "@onno/widget-sdk";
 import { VoicePlayer } from "./VoicePlayer";
 import { InboxChannelNavigation } from "./InboxChannelNavigation";
 import { InboxSkeleton, ConversationListSkeleton, ConversationRowContent, conversationRowOptions, type ConversationRowOptions, conversationCount, ConversationList, type ConversationPagination } from "./ConversationList";
@@ -190,7 +191,7 @@ function csrfToken(): string | undefined {
 }
 
 async function checkedJson<T>(response: Response, message: string): Promise<T> {
-  if (!response.ok) throw new Error(message);
+  if (!response.ok) throw await parseApiError(response, message);
   return response.json() as Promise<T>;
 }
 
@@ -205,16 +206,8 @@ async function crmCommand<T>(path: string, body: unknown = {}): Promise<T> {
     },
     body: JSON.stringify(body),
   });
-  if (!response.ok) {
-    let message = `${response.status} ${response.statusText}`;
-    try {
-      const error = await response.json();
-      if (error.message) message = String(error.message);
-    } catch {
-      // Keep the status fallback.
-    }
-    throw new Error(message);
-  }
+  if (!response.ok) throw await parseApiError(response);
+
   return response.json() as Promise<T>;
 }
 
@@ -899,9 +892,9 @@ function CrmInbox({ toolbar, chrome, loading, rows: channelRows, total, open, sc
         const response = await fetch("/api/media", { method: "POST", credentials: "same-origin",
           headers: token ? { "X-XSRF-TOKEN": decodeURIComponent(token) } : undefined, body: form });
         if (!response.ok) {
-          const failure = await response.json().catch(() => ({}));
+          const failure = await parseApiError(response);
           if (selectionRef.current === conversationId) {
-            setError(failure.message || failure.detail || t("crm.chat.uploadFailedFile", { name: file.name }));
+            setError(failure.message || t("crm.chat.uploadFailedFile", { name: file.name }));
           }
           continue;
         }

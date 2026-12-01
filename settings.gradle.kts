@@ -14,6 +14,7 @@ rootProject.name = "onno-framework"
 include(
     "onno-framework",
     "onno-framework-starter",
+    "onno-web-starter",
     "onno-ui-starter",
     "onno-auth-starter",
     "onno-mcp-starter",

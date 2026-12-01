@@ -1,13 +1,13 @@
 package su.onno.ui;
 
+import su.onno.error.NotFoundException;
+
 import su.onno.access.AccessSubject;
 import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.MetadataRegistry;
 import su.onno.metadata.TabularSectionDescriptor;
 
 import org.jdbi.v3.core.Jdbi;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -63,8 +63,7 @@ public class DocumentQueryService {
         return registry.allDocuments().stream()
                 .filter(d -> d.logicalName().replace(" ", "").replace("_", "").toLowerCase().equals(normalized))
                 .findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Document not found: " + name));
+                .orElseThrow(() -> new NotFoundException("Document not found: " + name));
     }
 
     /** The document descriptor for a domain class, or {@code null} if it isn't a registered document. */
@@ -424,7 +423,7 @@ public class DocumentQueryService {
                         .bind("id", id)
                         .mapToMap()
                         .findOne()
-                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND))
+                        .orElseThrow(() -> new NotFoundException("Not found"))
         );
         EntityQuerySupport.decorateRows(refResolver, desc.attributes(), List.of(doc), subject);
 

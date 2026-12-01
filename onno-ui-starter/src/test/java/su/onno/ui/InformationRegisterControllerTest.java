@@ -174,7 +174,7 @@ class InformationRegisterControllerTest {
 
     private MockMvc mvc(AccessSubject caller) {
         return MockMvcBuilders.standaloneSetup(controller)
-                .setCustomArgumentResolvers(AccessSubjectArgumentResolver.fixed(caller)).build();
+                .setCustomArgumentResolvers(AccessSubjectArgumentResolver.fixed(caller)).setControllerAdvice(new su.onno.web.OnnoExceptionHandler()).build();
     }
 
     private Map<String, Object> page(AccessSubject caller, MockHttpServletRequestBuilder request) throws Exception {

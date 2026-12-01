@@ -1,5 +1,7 @@
 package su.onno.process;
 
+import su.onno.error.NotFoundException;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -64,7 +66,7 @@ public final class ProcessDefinitions {
     public ProcessDefinition<?, ?> require(String key) {
         NavigableMap<Integer, ProcessDefinition<?, ?>> versions = definitions.get(key);
         if (versions == null) {
-            throw new IllegalArgumentException("Unknown process definition: " + key);
+            throw new NotFoundException("Unknown process definition: " + key);
         }
         return versions.lastEntry().getValue();
     }
@@ -74,7 +76,7 @@ public final class ProcessDefinitions {
         NavigableMap<Integer, ProcessDefinition<?, ?>> versions = definitions.get(key);
         ProcessDefinition<?, ?> definition = versions == null ? null : versions.get(version);
         if (definition == null) {
-            throw new IllegalArgumentException(
+            throw new NotFoundException(
                     "Unknown process definition: " + key + " v" + version);
         }
         return definition;
@@ -98,7 +100,7 @@ public final class ProcessDefinitions {
     public List<ProcessDefinition<?, ?>> versions(String key) {
         NavigableMap<Integer, ProcessDefinition<?, ?>> versions = definitions.get(key);
         if (versions == null) {
-            throw new IllegalArgumentException("Unknown process definition: " + key);
+            throw new NotFoundException("Unknown process definition: " + key);
         }
         return List.copyOf(versions.values());
     }

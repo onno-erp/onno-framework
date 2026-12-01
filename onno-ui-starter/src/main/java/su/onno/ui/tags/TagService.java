@@ -1,5 +1,7 @@
 package su.onno.ui.tags;
 
+import su.onno.error.OperationRejectedException;
+
 import org.jdbi.v3.core.Jdbi;
 import java.util.*;
 
@@ -35,8 +37,7 @@ public class TagService {
     }
 
     private static <T> List<T> bounded(List<T> rows) {
-        if (rows.size() > 500) throw new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY, "Tag selector exceeds 500 entries; use the bound catalog's paged list");
+        if (rows.size() > 500) throw new OperationRejectedException("Tag selector exceeds 500 entries; use the bound catalog's paged list");
         return rows;
     }
 

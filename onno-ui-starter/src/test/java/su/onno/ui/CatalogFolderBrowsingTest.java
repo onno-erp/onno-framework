@@ -18,7 +18,7 @@ import org.h2.jdbcx.JdbcDataSource;
 import org.jdbi.v3.core.Jdbi;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
+import su.onno.error.InvalidRequestException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -156,9 +156,9 @@ class CatalogFolderBrowsingTest {
 
     @Test
     void aFlatCatalogHasNoFolderBrowsing() {
-        assertThatThrownBy(() -> query.children(CLERK, flat, null, true)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> query.children(CLERK, flat, null, true)).isInstanceOf(InvalidRequestException.class);
         assertThatThrownBy(() -> query.paths(CLERK, flat, List.of(UUID.randomUUID())))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(InvalidRequestException.class);
     }
 
     private UUID insert(String name, boolean folder, UUID parent, String tier) {

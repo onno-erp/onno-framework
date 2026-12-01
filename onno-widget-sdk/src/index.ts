@@ -1,3 +1,5 @@
+export { ApiError, parseApiError } from "./api-error";
+export type { ActionFeedback, ActionSeverity, ActionPresentation } from "./api-error";
 import type { ComponentType } from "react";
 import type {
   ChatMessage,

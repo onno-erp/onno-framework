@@ -126,8 +126,8 @@ class CatalogQueryServiceKeysetTest {
         for (int i = 1; i <= 4; i++) insert("C-" + i, "Client " + i, "std");
         String cursor = page(null, 2, "_code", false).nextCursor();
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> page(cursor, 2, "_description", false))
-                .isInstanceOfSatisfying(org.springframework.web.server.ResponseStatusException.class,
-                        e -> assertThat(e.getStatusCode().value()).isEqualTo(400));
+                .isInstanceOfSatisfying(su.onno.error.InvalidRequestException.class,
+                        e -> assertThat(e.kind()).isEqualTo(su.onno.error.OnnoException.Kind.INVALID_REQUEST));
     }
 
     @Test
@@ -139,7 +139,7 @@ class CatalogQueryServiceKeysetTest {
                 NONE, NONE, NONE, NONE, NONE, NONE, null);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.keysetPage(bob, catalog, first.nextCursor(),
                 1, "_code", false, null, NONE, NONE, NONE, NONE, NONE, NONE, null))
-                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+                .isInstanceOf(su.onno.error.InvalidRequestException.class);
     }
 
     @Test

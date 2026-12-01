@@ -1,5 +1,9 @@
 package su.onno.process;
 
+import su.onno.error.InvalidRequestException;
+
+import su.onno.error.ConflictException;
+
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
@@ -48,19 +52,19 @@ public final class InMemoryProcessEngine {
 
         synchronized (instance) {
             if (instance.status() != ProcessStatus.ACTIVE) {
-                throw new IllegalStateException("Process instance is already completed");
+                throw new ConflictException("Process instance is already completed");
             }
             if (instance.graph() != task.graph()) {
-                throw new IllegalArgumentException("Task belongs to a different process definition");
+                throw new InvalidRequestException("Task belongs to a different process definition");
             }
             if (instance.current() != task) {
-                throw new IllegalStateException(
+                throw new ConflictException(
                         "Step " + task.step().key() + " is not active; current step is "
                                 + instance.currentStep().key());
             }
             ProcessNode<P, S> target = task.target(outcome);
             if (target == null) {
-                throw new IllegalArgumentException(
+                throw new InvalidRequestException(
                         "Outcome " + outcome.name() + " has no transition from " + task.step().key());
             }
             instance.advance(target, new ProcessTransition<>(

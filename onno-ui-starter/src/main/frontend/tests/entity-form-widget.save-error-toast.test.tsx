@@ -99,6 +99,20 @@ describe("EntityFormWidget save failure (#505)", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])("shows every form error, with fields=%s, without a toast", async (withFields) => {
+    stubFetch(() => response(400, {
+      type: "urn:onno:error:validation", status: 400, title: "Bad Request", detail: "Cannot save",
+      fieldErrors: withFields ? { title: ["Title is already taken"] } : {},
+      formErrors: ["Dates overlap", "Credit limit exceeded"],
+    }));
+    render(<EntityFormWidget form={form} />);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Dates overlap")).toBeInTheDocument();
+    expect(screen.getByText("Credit limit exceeded")).toBeInTheDocument();
+    if (withFields) expect(screen.getByText("Title is already taken")).toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   it("keeps its 'Couldn't save' context for a network failure", async () => {
     stubFetch(() => {
       throw new TypeError("Failed to fetch");

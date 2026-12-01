@@ -264,7 +264,8 @@ because they are not Java field references.
 - `RegisterRepository` also exposes admin/diagnostic `rebuildTotals()` (recompute cached BALANCE
   totals from raw movements) and `verifyTotals()` (consistency check) — reach for them after a bulk
   migration or to debug a drifted balance.
-- Optimistic locking: `@Version` mismatch on save throws `OptimisticLockException` (`409` via API).
+- Optimistic locking: generic command version conflicts throw `su.onno.repository.OptimisticLockException`;
+  Spring Data repository saves may throw `OptimisticLockingFailureException`. Both map to HTTP 409.
 
 ## UI DSL (package `su.onno.ui`)
 
@@ -620,3 +621,11 @@ Only su.onno.query.Cursor issues context-bound typed positions; use KeysetWindow
 SQL DATE values must remain typed. Count only by explicit request; never compute a report from
 a silently capped preview. Register SDK reads return pages. See docs/HEADLESS_READ_API.md,
 Collection pagination, for the cursor-only contract, bounded selectors and CRM callback limits.
+
+### Typed errors
+
+Use `su.onno.error.NotFoundException`, `AccessDeniedException`, `ConflictException` or
+`DocumentStateException` for expected domain failures; keep HTTP types out of services/SPIs.
+`ValidationException` retains field/form errors. `InsufficientBalanceException` exposes the
+register, dimension key, resource and positive shortfall. Web errors are RFC 9457 problems: read
+`detail`, `code`, `fieldErrors`, `formErrors`; a 422 action rejection carries `feedback`.

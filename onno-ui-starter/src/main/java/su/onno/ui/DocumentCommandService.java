@@ -1,5 +1,13 @@
 package su.onno.ui;
 
+import su.onno.error.OnnoException;
+
+import su.onno.error.NotFoundException;
+
+import su.onno.error.FrameworkException;
+
+import su.onno.error.DocumentStateException;
+
 import su.onno.access.AccessMode;
 import su.onno.access.AccessSubject;
 import su.onno.events.EntityChangedEvent;
@@ -22,8 +30,6 @@ import su.onno.validation.ValidationErrors;
 
 import org.jdbi.v3.core.Jdbi;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.ParameterizedType;
@@ -245,8 +251,7 @@ public class DocumentCommandService {
                 return n;
             });
             if (updated == 0 && hasExpectedVersion) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "Document was changed by another transaction: " + id);
+                throw new su.onno.repository.OptimisticLockException("Document was changed by another transaction: " + id);
             }
         }
 
@@ -363,8 +368,7 @@ public class DocumentCommandService {
 
         DocumentObject stored = loadDocumentObject(desc, id);
         if (stored.isPosted()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Unpost the document before deleting it");
+            throw new DocumentStateException("Unpost the document before deleting it");
         }
         if (deleteService == null) {
             throw new IllegalStateException("EntityDeleteService is required for document deletion");
@@ -394,8 +398,8 @@ public class DocumentCommandService {
     private DocumentObject loadForUpdate(DocumentDescriptor desc, UUID id) {
         try {
             return loadDocumentObject(desc, id);
-        } catch (ResponseStatusException e) {
-            if (e.getStatusCode() == HttpStatus.NOT_FOUND) {
+        } catch (OnnoException e) {
+            if (e instanceof NotFoundException) {
                 return null;
             }
             throw e;
@@ -423,7 +427,7 @@ public class DocumentCommandService {
                         .bind("id", id)
                         .mapToMap()
                         .findOne()
-                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND))
+                        .orElseThrow(() -> new NotFoundException("Not found"))
         );
 
         try {
@@ -488,11 +492,10 @@ public class DocumentCommandService {
             }
 
             return doc;
-        } catch (ResponseStatusException e) {
+        } catch (OnnoException e) {
             throw e;
         } catch (Exception e) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
-                    "Failed to reconstruct document: " + e.getMessage(), e);
+            throw new FrameworkException("Failed to reconstruct document: " + e.getMessage(), e);
         }
     }
 

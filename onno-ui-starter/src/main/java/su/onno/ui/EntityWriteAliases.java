@@ -1,12 +1,12 @@
 package su.onno.ui;
 
+import su.onno.error.InvalidRequestException;
+
 import su.onno.metadata.AttributeDescriptor;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.TabularSectionDescriptor;
 
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -73,8 +73,7 @@ final class EntityWriteAliases {
             return;
         }
         if (body.containsKey(canonical) && !Objects.deepEquals(body.get(canonical), body.get(legacy))) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Conflicting values for '" + canonical + "' and storage alias '" + legacy + "'");
+            throw new InvalidRequestException("Conflicting values for '" + canonical + "' and storage alias '" + legacy + "'");
         }
         body.putIfAbsent(canonical, body.get(legacy));
         body.remove(legacy);

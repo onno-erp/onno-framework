@@ -694,12 +694,13 @@ export function EntityFormWidget({ form }: { form: FormDescriptor }) {
       // A server-side validation error carries per-field messages — map them onto the inputs.
       // Anything else gets one "Couldn't save" toast; the save calls are silent, so the form
       // owns it.
-      if (e instanceof ApiError && e.fieldErrors) {
+      if (e instanceof ApiError && (e.fieldErrors || e.formErrors.length)) {
         const mapped: Record<string, string> = {};
-        for (const [field, messages] of Object.entries(e.fieldErrors)) {
+        for (const [field, messages] of Object.entries(e.fieldErrors ?? {})) {
           mapped[field] = Array.isArray(messages) ? messages[0] : String(messages);
         }
         setErrors(mapped);
+        setServerFormErrors(e.formErrors);
       } else {
         notifyError(e, { format: (error) => t("form.saveError", { error }) });
       }

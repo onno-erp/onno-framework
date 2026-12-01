@@ -18,7 +18,7 @@ import org.h2.jdbcx.JdbcDataSource;
 import org.jdbi.v3.core.Jdbi;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
+import su.onno.error.AccessDeniedException;
 
 import java.util.List;
 import java.util.Map;
@@ -132,7 +132,7 @@ class RefPickerDecorateTest {
         assertThat(decorate(CLERK, null, null).get("offered")).isEqualTo(List.of());
         UUID gold = insert("Gold", "gold", false);
         assertThatThrownBy(() -> decorate(OUTSIDER, null, null, gold))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(AccessDeniedException.class);
     }
 
     private Map<String, Object> decorate(AccessSubject subject, String filter, String decorator, UUID... ids) {

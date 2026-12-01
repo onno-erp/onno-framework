@@ -6,7 +6,7 @@ import su.onno.security.SecretRedactor;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
+import su.onno.error.InvalidRequestException;
 
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
@@ -97,9 +97,9 @@ class EntityWriteAliasesTest {
 
     private static void assertConflict(Runnable action, String canonical, String storage) {
         assertThatThrownBy(action::run)
-                .isInstanceOf(ResponseStatusException.class)
-                .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode())
-                        .isEqualTo(HttpStatus.BAD_REQUEST))
+                .isInstanceOf(InvalidRequestException.class)
+                .satisfies(error -> assertThat(((InvalidRequestException) error).kind())
+                        .isEqualTo(su.onno.error.OnnoException.Kind.INVALID_REQUEST))
                 .hasMessageContaining(canonical)
                 .hasMessageContaining(storage);
     }

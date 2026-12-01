@@ -23,7 +23,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
+import su.onno.error.NotFoundException;
 import su.onno.crm.channels.ExternalReplyReadState;
 import su.onno.crm.domain.*;
 import su.onno.crm.repository.*;
@@ -90,7 +90,7 @@ public class TelegramBusinessAccounts {
 
     public String authorize(UUID id, Principal principal) {
         var account = accounts.require(id, principal);
-        if (!PROVIDER.equals(account.provider()) || !available()) throw new IllegalArgumentException("Business bot is unavailable");
+        if (!PROVIDER.equals(account.provider()) || !available()) throw new su.onno.error.ConflictException("Business bot is unavailable");
         byte[] bytes = new byte[24];
         new SecureRandom().nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
@@ -213,7 +213,7 @@ public class TelegramBusinessAccounts {
         CrmConnectionAccounts.Account account;
         try {
             account = accounts.find(attempt.getKey());
-        } catch (ResponseStatusException removed) {
+        } catch (NotFoundException removed) {
             return;
         }
         if (!PROVIDER.equals(account.provider()) || (account.personal() && !account.owner().equals(attempt.getValue()))) return;

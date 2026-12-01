@@ -548,7 +548,7 @@ merged over the ambient toolbar-input values in the same
 `ActionContext.input(...)` namespace, so a key used by both is won by the form.
 
 Expected business-rule rejection is a typed outcome, not a green success toast. Throw
-`ActionRejectedException`; the starter returns HTTP 422 with structured feedback. An open action
+`ActionRejectedException`; the starter returns HTTP 422 ProblemDetail with structured `feedback`. An open action
 form stays open and retains its input by default, while `formError` and `fieldError` messages render
 in the form:
 
@@ -1652,7 +1652,7 @@ that matters to an integrator:
   (the SPA shell and static assets) is permitted anonymously so the login screen can load.
   `/api/**` is `authenticated()`, except the public endpoints `/api/theme`, `/api/config`,
   `/api/auth/login` (and `/error`, plus the desktop probes). Unauthenticated `/api/**` calls get
-  `401` with `{"error":"unauthenticated"}` — **not** an HTTP Basic challenge (form login and Basic
+  `401` with an RFC 9457 problem (`code: "unauthenticated"`) — **not** an HTTP Basic challenge (form login and Basic
   are both disabled).
 - **Auth is a session cookie, established by a JSON login** — not Basic auth, not a bearer token.
 - **Per-entity RBAC is deny-by-default.** A catalog/document/register is invisible and uneditable
@@ -1966,3 +1966,10 @@ Common audio media types (Ogg, MP3, MP4, WebM, WAV, AAC and FLAC) are served inl
 Authored Page routes may replace `/documents/{name}/new` and `/catalogs/{name}/new` as well as list routes.
 The creation route still requires entity write access and uses the normal active profile; the
 custom page owns its create UI and should save through the generated document API.
+
+## Error contract
+
+MVC errors use RFC 9457 `application/problem+json` through `onno-web-starter`: human-readable
+`detail`, stable `code`, and optional `fieldErrors`/`formErrors`. No `server.error.*` opt-in is
+needed. Expected action rejections return 422 with a `feedback` extension. See the
+[HTTP error contract](../docs/HEADLESS_READ_API.md#http-errors-and-domain-exceptions).

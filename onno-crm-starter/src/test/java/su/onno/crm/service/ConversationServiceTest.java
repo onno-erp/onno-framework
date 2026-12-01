@@ -133,7 +133,7 @@ class ConversationServiceTest {
     void invalidEmailSubjectIsRejectedBeforeWriting() {
         org.mockito.Mockito.lenient().when(statuses.reply()).thenReturn(statusRef(ConversationStatus.WAITING_CUSTOMER));
         for(String subject:java.util.List.of("hello\r\nBcc: someone@example.com","x".repeat(999)))
-            assertThatThrownBy(()->service.addMessage(conversationId,new ConversationService.Reply("Hello",java.util.List.of(),"Agent",null,subject))).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(()->service.addMessage(conversationId,new ConversationService.Reply("Hello",java.util.List.of(),"Agent",null,subject))).isInstanceOf(su.onno.error.OperationRejectedException.class);
         verify(messages,never()).save(any());
     }
 
@@ -159,7 +159,7 @@ class ConversationServiceTest {
     @Test
     void blankMessageIsRejectedBeforeAnyWrite() {
         assertThatThrownBy(() -> service.addMessage(conversationId, "   ", "Alice"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(su.onno.error.OperationRejectedException.class)
                 .hasMessage("Message cannot be empty");
 
         verify(messages, never()).save(any());
@@ -170,7 +170,7 @@ class ConversationServiceTest {
     void disconnectedChannelRejectsReplyWithoutWriting() {
         when(transport.connection(conversation)).thenReturn(new CrmMessageTransport.Connection(false, "Not connected", 4096));
         assertThatThrownBy(() -> service.addMessage(conversationId, "hello", "Alice"))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("Not connected");
+                .isInstanceOf(su.onno.error.OperationRejectedException.class).hasMessage("Not connected");
         verify(messages, never()).save(any());
         verify(transport, never()).enqueue(any(), any());
     }
@@ -178,7 +178,7 @@ class ConversationServiceTest {
     @Test
     void oversizedMessageIsRejectedBeforeEnqueue() {
         assertThatThrownBy(() -> service.addMessage(conversationId, "x".repeat(4097), "Alice"))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("4096");
+                .isInstanceOf(su.onno.error.OperationRejectedException.class).hasMessageContaining("4096");
         verify(messages, never()).save(any());
     }
 
@@ -189,7 +189,7 @@ class ConversationServiceTest {
         message.setDeliveryStatus(DeliveryStatus.FAILED);
         UUID messageId = UUID.randomUUID();
         when(messages.findActiveById(messageId)).thenReturn(Optional.of(message));
-        assertThatThrownBy(() -> service.retryMessage(conversationId, messageId)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.retryMessage(conversationId, messageId)).isInstanceOf(su.onno.error.OperationRejectedException.class);
         verify(transport, never()).enqueue(any(), any());
     }
 

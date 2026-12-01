@@ -134,3 +134,10 @@ so the same validation, number generation, posting, and change events apply.
 | `onno.import.max-file-bytes` | `5242880` | Max uploaded CSV file size. |
 | `onno.import.preview-rows` | `20` | Max sample rows returned by preview. |
 | `onno.import.max-rows` | `10000` | Max rows processed by one import request. |
+
+## Error contract
+
+MVC errors use RFC 9457 `application/problem+json` through `onno-web-starter`: human-readable
+`detail`, stable `code`, and optional `fieldErrors`/`formErrors`. No `server.error.*` opt-in is
+needed. Expected action rejections return 422 with a `feedback` extension. See the
+[HTTP error contract](../docs/HEADLESS_READ_API.md#http-errors-and-domain-exceptions).

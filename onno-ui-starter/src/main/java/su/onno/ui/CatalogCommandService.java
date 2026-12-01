@@ -1,5 +1,9 @@
 package su.onno.ui;
 
+import su.onno.error.OperationRejectedException;
+
+import su.onno.error.NotFoundException;
+
 import su.onno.access.AccessMode;
 import su.onno.access.AccessSubject;
 import su.onno.events.EntityChangedEvent;
@@ -15,8 +19,6 @@ import su.onno.validation.ValidationErrors;
 
 import org.jdbi.v3.core.Jdbi;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -245,8 +247,7 @@ public class CatalogCommandService {
             return n;
         });
         if (updated == 0 && hasExpectedVersion) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Catalog item was changed by another transaction: " + id);
+            throw new su.onno.repository.OptimisticLockException("Catalog item was changed by another transaction: " + id);
         }
         lifecycle.runAfterWrite(entity);
 
@@ -317,7 +318,7 @@ public class CatalogCommandService {
         // The shared delete command loads the aggregate's stored state, runs its delete hook,
         // and persists the mark through Spring Data JDBC.
         CatalogObject stored = loadCatalogObject(desc, id);
-        if (stored == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (stored == null) throw new NotFoundException("Not found");
         requireDeleteService().delete(stored);
     }
 
@@ -334,8 +335,7 @@ public class CatalogCommandService {
         UUID parent = parseUuid(body.get("parent"));
         if (parent != null && query.scopes().isScoped(desc.javaClass(), subject, AccessMode.READ)
                 && !query.inScope(subject, desc, parent, AccessMode.READ)) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Unknown or inaccessible reference for parent");
+            throw new OperationRejectedException("Unknown or inaccessible reference for parent");
         }
     }
 

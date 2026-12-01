@@ -296,9 +296,9 @@ class WriteLifecycleCommandServiceTest {
         catalogCommands.update(widgetDesc, id, Map.of("label", "Updated"), admin);
         assertThatThrownBy(() -> catalogCommands.update(widgetDesc, id,
                 Map.of("version", created.get("_version"), "lines", List.of()), admin))
-                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
-                .satisfies(error -> assertThat(((org.springframework.web.server.ResponseStatusException) error)
-                        .getStatusCode().value()).isEqualTo(409));
+                .isInstanceOf(su.onno.repository.OptimisticLockException.class)
+                .satisfies(error -> assertThat(((su.onno.repository.OptimisticLockException) error)
+                        .kind()).isEqualTo(su.onno.error.OnnoException.Kind.CONFLICT));
         assertThat((List<?>) catalogQuery.get(admin, widgetDesc, id).get("lines")).hasSize(1);
     }
 

@@ -16,7 +16,7 @@ import org.h2.jdbcx.JdbcDataSource;
 import org.jdbi.v3.core.Jdbi;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
+import su.onno.error.InvalidRequestException;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -140,7 +140,7 @@ class RegisterQueryServiceSignedTotalsTest {
         assertThat(service.balanceCount(AccessSubject.system(), balanceDescriptor, filters, "2024-03-31")).isEqualTo(5);
         assertThatThrownBy(() -> service.balancePage(AccessSubject.system(), balanceDescriptor, filters,
                 null, false, first.nextCursor(), 2, "2024-04-01"))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(InvalidRequestException.class);
     }
 
     @Test
@@ -188,8 +188,8 @@ class RegisterQueryServiceSignedTotalsTest {
     void historicalBalanceRejectsMalformedOrOffsetCutoffs() {
         for (String bad : List.of("yesterday", "2024-03-31T23:59:59Z", "2024-03-31T23:59:59+03:00", "2024-13-01")) {
             assertThatThrownBy(() -> service.balance(AccessSubject.system(), balanceDescriptor, Map.of(), bad))
-                    .isInstanceOf(ResponseStatusException.class)
-                    .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode().value()).isEqualTo(400));
+                    .isInstanceOf(InvalidRequestException.class)
+                    .satisfies(e -> assertThat(((InvalidRequestException) e).kind()).isEqualTo(su.onno.error.OnnoException.Kind.INVALID_REQUEST));
         }
     }
 

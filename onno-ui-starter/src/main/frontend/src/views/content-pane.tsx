@@ -1,3 +1,4 @@
+import { parseApiError } from "@/lib/api-error";
 import {
   useCallback,
   useEffect,
@@ -227,17 +228,8 @@ export function ContentPane({
     fetch(ep, { credentials: "include" })
       .then(async (r) => {
         if (r.ok) return r.json() as Promise<unknown>;
-        // Pull the server's reason out of Spring's error JSON when it's exposed
-        // (server.error.include-message=always); tolerate a non-JSON error body.
-        let detail: string | null = null;
-        try {
-          const body = (await r.json()) as { message?: unknown; error?: unknown };
-          if (typeof body.message === "string" && body.message.trim()) detail = body.message;
-          else if (typeof body.error === "string" && body.error.trim()) detail = body.error;
-        } catch {
-          // ignore — keep the status-based copy only
-        }
-        return Promise.reject<PaneError>({ status: r.status, detail });
+        const error = await parseApiError(r);
+        return Promise.reject<PaneError>({ status: error.status, detail: error.message });
       })
       .then((json) => {
         if (endpointRef.current === ep) setContent({ key: ep, json });

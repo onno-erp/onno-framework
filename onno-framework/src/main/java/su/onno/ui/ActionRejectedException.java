@@ -1,5 +1,7 @@
 package su.onno.ui;
 
+import su.onno.error.OperationRejectedException;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -12,7 +14,7 @@ import java.util.Map;
  * an unexpected exception, it is safe and purposeful feedback for the user and, when submitted
  * from an action form, keeps that form open by default.</p>
  */
-public final class ActionRejectedException extends RuntimeException {
+public final class ActionRejectedException extends OperationRejectedException {
 
     private final ActionFeedback feedback;
 

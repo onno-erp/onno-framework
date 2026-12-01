@@ -4,7 +4,7 @@ import org.h2.jdbcx.JdbcDataSource;
 import org.jdbi.v3.core.Jdbi;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
+import su.onno.error.InvalidRequestException;
 import su.onno.query.Cursor;
 import su.onno.ui.KeysetWindow;
 
@@ -39,8 +39,8 @@ class KeysetWindowPublicApiTest {
         assertThat(fetch(jdbi, "broken~alice").rows()).isEqualTo(first.rows());
         String foreign = Cursor.from("sort_value", false, first.rows().getFirst()).encode("bob");
         assertThatThrownBy(() -> fetch(jdbi, foreign))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+                .isInstanceOfSatisfying(InvalidRequestException.class,
+                        e -> assertThat(e.kind()).isEqualTo(su.onno.error.OnnoException.Kind.INVALID_REQUEST));
     }
 
     private KeysetWindow.Raw fetch(Jdbi jdbi, String cursor) {

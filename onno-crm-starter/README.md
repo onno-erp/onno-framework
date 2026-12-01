@@ -795,3 +795,10 @@ Telegram voice imports use this renderer without a data migration.
 Audio files can still be attached through the existing file picker and delivered through channel
 attachment transports. Browser recording and transcription are not included. Playback support
 depends on the browser and audio format.
+
+## Error contract
+
+MVC errors use RFC 9457 `application/problem+json` through `onno-web-starter`: human-readable
+`detail`, stable `code`, and optional `fieldErrors`/`formErrors`. No `server.error.*` opt-in is
+needed. Expected action rejections return 422 with a `feedback` extension. See the
+[HTTP error contract](../docs/HEADLESS_READ_API.md#http-errors-and-domain-exceptions).

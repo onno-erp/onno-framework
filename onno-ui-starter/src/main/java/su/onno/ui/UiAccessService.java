@@ -1,13 +1,13 @@
 package su.onno.ui;
 
+import su.onno.error.AccessDeniedException;
+
 import su.onno.access.AccessSubject;
 import su.onno.metadata.AccumulationRegisterDescriptor;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.InformationRegisterDescriptor;
 import su.onno.metadata.MetadataRegistry;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.lang.reflect.Method;
 import java.security.Principal;
@@ -277,9 +277,8 @@ public class UiAccessService {
         return requiredRoles == null || requiredRoles.isEmpty() || hasAnyRole(subject, requiredRoles);
     }
 
-    private ResponseStatusException forbiddenOperation(String operation, String name) {
-        return new ResponseStatusException(HttpStatus.FORBIDDEN,
-                "Current user is not allowed to " + operation + " document: " + name);
+    private AccessDeniedException forbiddenOperation(String operation, String name) {
+        return new AccessDeniedException("Current user is not allowed to " + operation + " document: " + name);
     }
 
     /** Whether {@code subject} holds any of {@code requiredRoles} ({@code ADMIN} and system code always pass). */
@@ -445,8 +444,7 @@ public class UiAccessService {
         return normalized.startsWith("ROLE_") ? normalized.substring("ROLE_".length()) : normalized;
     }
 
-    private ResponseStatusException forbidden(String type, String name) {
-        return new ResponseStatusException(HttpStatus.FORBIDDEN,
-                "Current user is not allowed to access " + type + ": " + name);
+    private AccessDeniedException forbidden(String type, String name) {
+        return new AccessDeniedException("Current user is not allowed to access " + type + ": " + name);
     }
 }

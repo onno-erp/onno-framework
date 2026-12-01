@@ -1,5 +1,9 @@
 package su.onno.ui;
 
+import su.onno.error.InvalidRequestException;
+
+import su.onno.error.AccessDeniedException;
+
 import su.onno.metadata.AttributeDescriptor;
 import su.onno.security.SecretCipher;
 import su.onno.security.SecretRedactor;
@@ -8,8 +12,6 @@ import su.onno.validation.ValidationErrors;
 import su.onno.types.PolyRef;
 
 import org.jdbi.v3.core.statement.Update;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -67,7 +69,7 @@ final class EntityWriteSupport {
 
     static void requireWritable(UiProperties properties) {
         if (properties.isReadOnly()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "UI is in read-only mode");
+            throw new AccessDeniedException("UI is in read-only mode");
         }
     }
 
@@ -83,9 +85,7 @@ final class EntityWriteSupport {
             boolean allowed = attr.refTargets().stream()
                     .anyMatch(target -> target.javaTypeName().equals(ref.type().getName()));
             if (!allowed) {
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST,
-                        "Reference type " + ref.type().getName()
+                throw new InvalidRequestException("Reference type " + ref.type().getName()
                                 + " is not allowed for " + attr.fieldName());
             }
             return ref.externalForm();
@@ -118,9 +118,7 @@ final class EntityWriteSupport {
             Object typeValue = map.get("type");
             Object idValue = map.get("id");
             if (typeValue == null || idValue == null) {
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST,
-                        "Polymorphic reference requires type and id");
+                throw new InvalidRequestException("Polymorphic reference requires type and id");
             }
             String type = typeValue.toString();
             String javaType = attr.refTargets().stream()

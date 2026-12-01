@@ -71,6 +71,4 @@ public class TagController {
         changed(name,id);
     }
     private void changed(String name,UUID id) { events.publishEvent(new su.onno.events.EntityChangedEvent("updated","tag",name,id,null)); }
-    @ExceptionHandler(IllegalArgumentException.class) @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public Map<String,String> invalid(IllegalArgumentException error) { return Map.of("message",error.getMessage()); }
 }

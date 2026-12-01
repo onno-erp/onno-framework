@@ -375,7 +375,7 @@ public class OnnoAuthAutoConfiguration {
                             .csrfTokenRequestHandler(csrfHandler)
                             .ignoringRequestMatchers(properties.getCsrfIgnoredPaths().toArray(String[]::new)))
                     .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
-                    .exceptionHandling(ex -> ex.authenticationEntryPoint(new JsonAuthenticationEntryPoint()))
+                    .exceptionHandling(ex -> ex.accessDeniedHandler(new JsonAccessDeniedHandler()).authenticationEntryPoint(new JsonAuthenticationEntryPoint()))
                     .formLogin(AbstractHttpConfigurer::disable)
                     .httpBasic(AbstractHttpConfigurer::disable)
                     .logout(AbstractHttpConfigurer::disable)
@@ -474,7 +474,7 @@ public class OnnoAuthAutoConfiguration {
                             .logoutSuccessHandler(oidcLogoutSuccessHandler(clientRegistrations, oidc)))
                     // /api/** answers 401 (the SPA redirects to the authorization endpoint itself);
                     // a browser hitting any other protected route is sent to Keycloak as usual.
-                    .exceptionHandling(ex -> ex.defaultAuthenticationEntryPointFor(
+                    .exceptionHandling(ex -> ex.accessDeniedHandler(new JsonAccessDeniedHandler()).defaultAuthenticationEntryPointFor(
                             new JsonAuthenticationEntryPoint(),
                             request -> {
                                 String uri = request.getRequestURI();
@@ -552,7 +552,7 @@ public class OnnoAuthAutoConfiguration {
                             .jwt(jwt -> jwt.jwtAuthenticationConverter(
                                     jwtAuthenticationConverter(
                                             properties.getOidc().resolvedForResourceServer()))))
-                    .exceptionHandling(ex -> ex.authenticationEntryPoint(new JsonAuthenticationEntryPoint()))
+                    .exceptionHandling(ex -> ex.accessDeniedHandler(new JsonAccessDeniedHandler()).authenticationEntryPoint(new JsonAuthenticationEntryPoint()))
                     .formLogin(AbstractHttpConfigurer::disable)
                     .httpBasic(AbstractHttpConfigurer::disable)
                     .logout(AbstractHttpConfigurer::disable)

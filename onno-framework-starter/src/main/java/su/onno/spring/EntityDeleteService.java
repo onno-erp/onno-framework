@@ -1,5 +1,7 @@
 package su.onno.spring;
 
+import su.onno.error.DocumentStateException;
+
 import su.onno.lifecycle.BeforeDeleteHandler;
 import su.onno.model.CatalogObject;
 import su.onno.model.DocumentObject;
@@ -37,7 +39,7 @@ public class EntityDeleteService {
                 throw new IllegalArgumentException("Cannot delete an unsaved document aggregate");
             }
             if (document.isPosted()) {
-                throw new IllegalStateException(
+                throw new DocumentStateException(
                         "Posted document " + document.getId() + " must be unposted before deletion");
             }
             markAndSave(aggregate, () -> document.setDeletionMark(true));

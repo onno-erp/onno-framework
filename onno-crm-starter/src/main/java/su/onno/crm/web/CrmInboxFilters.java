@@ -1,10 +1,10 @@
 package su.onno.crm.web;
 
+import su.onno.error.InvalidRequestException;
+
 import java.util.*;
 import java.util.function.Predicate;
-import org.springframework.http.HttpStatus;
 import org.springframework.util.MultiValueMap;
-import org.springframework.web.server.ResponseStatusException;
 import su.onno.ui.ListSpec;
 
 /** Applies the ordinary list filter wire protocol after workspace and contact authorization. */
@@ -18,7 +18,7 @@ final class CrmInboxFilters {
             for (String expression : params.getOrDefault(operator, List.of())) {
                 String[] parts = expression.split(",", 2);
                 if (parts.length != 2 || definitions.stream().noneMatch(f -> f.field().equals(parts[0]) && allowed(f.type(), operator)))
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown inbox filter or operator");
+                    throw new InvalidRequestException("Unknown inbox filter or operator");
                 values.computeIfAbsent(parts[0], ignored -> new ArrayList<>()).add(parts[1]);
             }
             values.forEach((field, choices) -> {

@@ -15,7 +15,7 @@ import su.onno.security.SecretRedactor;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
+import su.onno.error.InvalidRequestException;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -146,9 +146,9 @@ class EntityJsonRepresentationTest {
     @Test
     void unknownRepresentationIsRejected() {
         assertThatThrownBy(() -> EntityJsonRepresentation.parse("v3"))
-                .isInstanceOf(ResponseStatusException.class)
-                .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode())
-                        .isEqualTo(HttpStatus.BAD_REQUEST))
+                .isInstanceOf(InvalidRequestException.class)
+                .satisfies(error -> assertThat(((InvalidRequestException) error).kind())
+                        .isEqualTo(su.onno.error.OnnoException.Kind.INVALID_REQUEST))
                 .hasMessageContaining("logical")
                 .hasMessageContaining("storage");
     }

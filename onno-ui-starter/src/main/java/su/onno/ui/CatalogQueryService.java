@@ -1,12 +1,14 @@
 package su.onno.ui;
 
+import su.onno.error.NotFoundException;
+
+import su.onno.error.InvalidRequestException;
+
 import su.onno.access.AccessSubject;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.MetadataRegistry;
 
 import org.jdbi.v3.core.Jdbi;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -65,8 +67,7 @@ public class CatalogQueryService {
         return registry.allCatalogs().stream()
                 .filter(d -> d.logicalName().replace(" ", "").replace("_", "").toLowerCase().equals(normalized))
                 .findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Catalog not found: " + name));
+                .orElseThrow(() -> new NotFoundException("Catalog not found: " + name));
     }
 
     /** The catalog descriptor for a domain class, or {@code null} if it isn't a registered catalog. */
@@ -463,8 +464,7 @@ public class CatalogQueryService {
     public su.onno.query.KeysetWindow.Page<Map<String, Object>> childrenPage(AccessSubject subject,
             CatalogDescriptor desc, UUID parent, boolean foldersOnly, String cursor, int limit) {
         if (!desc.hierarchical()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Catalog is not hierarchical: " + desc.logicalName());
+            throw new InvalidRequestException("Catalog is not hierarchical: " + desc.logicalName());
         }
         String table = desc.tableName();
         ScopeClause scope = scope(subject, surface(desc));
@@ -506,7 +506,7 @@ public class CatalogQueryService {
     /** Flat paged nodes: parent links allow a client to assemble the hierarchy across windows. */
     public su.onno.query.KeysetWindow.Page<Map<String, Object>> treePage(AccessSubject subject,
             CatalogDescriptor desc, String cursor, int limit) {
-        if (!desc.hierarchical()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Catalog is not hierarchical");
+        if (!desc.hierarchical()) throw new InvalidRequestException("Catalog is not hierarchical");
         ScopeClause scope = scope(subject, surface(desc));
         var page = KeysetWindow.collection(jdbi, desc.tableName(), "*", "_deletion_mark = false" + scope.and(),
                 scope::bind, List.of(new su.onno.query.KeysetWindow.Order("_is_folder", true),
@@ -533,8 +533,7 @@ public class CatalogQueryService {
     public List<Map<String, Object>> paths(AccessSubject subject, CatalogDescriptor desc,
                                            java.util.Collection<UUID> ids) {
         if (!desc.hierarchical()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Catalog is not hierarchical: " + desc.logicalName());
+            throw new InvalidRequestException("Catalog is not hierarchical: " + desc.logicalName());
         }
         ScopeClause scope = scope(subject, surface(desc));
         Map<UUID, Map<String, Object>> found = new LinkedHashMap<>();
@@ -607,7 +606,7 @@ public class CatalogQueryService {
                         .bind("id", id)
                         .mapToMap()
                         .findOne()
-                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND))
+                        .orElseThrow(() -> new NotFoundException("Not found"))
         );
         if (desc.hierarchical()) EntityQuerySupport.maskParents(jdbi, desc.tableName(), List.of(row), scope);
         EntityQuerySupport.decorateRows(refResolver, desc.attributes(), List.of(row), subject);

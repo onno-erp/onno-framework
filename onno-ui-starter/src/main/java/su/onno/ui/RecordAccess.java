@@ -1,5 +1,7 @@
 package su.onno.ui;
 
+import su.onno.error.NotFoundException;
+
 import su.onno.access.AccessMode;
 import su.onno.access.AccessSubject;
 import su.onno.access.RecordPolicies;
@@ -10,8 +12,6 @@ import su.onno.access.ScopedEntity;
 import org.jdbi.v3.core.Jdbi;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -271,12 +271,12 @@ public class RecordAccess {
                 : access.canRead(subject, kind, entity.logicalName());
     }
 
-    ResponseStatusException notFound(AccessSubject subject, Class<?> type, UUID id, AccessMode mode) {
+    NotFoundException notFound(AccessSubject subject, Class<?> type, UUID id, AccessMode mode) {
         if (logDenials && log.isDebugEnabled()) {
             log.debug("Record access denied: subject={} entity={} id={} mode={}",
                     subject instanceof AccessSubject.User u ? u.username() : subject, type.getSimpleName(), id, mode);
         }
-        return new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return new NotFoundException("Not found");
     }
 
     /** Log a scope-based 404 decided elsewhere (query/command services), when enabled. */

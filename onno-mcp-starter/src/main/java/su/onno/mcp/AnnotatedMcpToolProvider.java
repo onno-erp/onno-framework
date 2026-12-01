@@ -1,5 +1,7 @@
 package su.onno.mcp;
 
+import su.onno.error.OnnoException;
+
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
@@ -321,6 +323,10 @@ final class AnnotatedMcpToolProvider implements McpToolProvider {
     private static CallToolResult invocationError(Throwable exception) {
         if (exception instanceof ResponseStatusException status) {
             return error(status.getReason() == null ? status.getMessage() : status.getReason());
+        }
+        if (exception instanceof OnnoException domain) {
+            return error(domain.kind() == OnnoException.Kind.INTERNAL
+                    ? "An unexpected server error occurred" : domain.getMessage());
         }
         if (exception instanceof IllegalArgumentException) return error(exception.getMessage());
         return error(exception.getClass().getSimpleName() + ": " + exception.getMessage());

@@ -26,9 +26,9 @@ class CrmConnectionAccountsTest {
         assertThat(accounts.visible(alice)).containsExactlyInAnyOrder(own,shared);
         assertThat(accounts.visible(bob)).containsExactly(shared);
         assertThat(accounts.visible(admin)).containsExactly(shared);
-        for(var other:List.of(bob,admin))assertThatThrownBy(()->accounts.require(own.id(),other)).isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(()->accounts.create("gmail",su.onno.crm.service.CrmConnectionAccounts.Scope.SHARED,"Not allowed",alice)).isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(()->accounts.rename(shared.id(),"Not allowed",alice)).isInstanceOf(ResponseStatusException.class);
+        for(var other:List.of(bob,admin))assertThatThrownBy(()->accounts.require(own.id(),other)).isInstanceOf(su.onno.error.NotFoundException.class);
+        assertThatThrownBy(()->accounts.create("gmail",su.onno.crm.service.CrmConnectionAccounts.Scope.SHARED,"Not allowed",alice)).isInstanceOf(su.onno.error.AccessDeniedException.class);
+        assertThatThrownBy(()->accounts.rename(shared.id(),"Not allowed",alice)).isInstanceOf(su.onno.error.AccessDeniedException.class);
         assertThat(accounts.rename(own.id(),"Personal work",alice).label()).isEqualTo("Personal work");
     }
     @Test void ownershipSurvivesRecreatingTheServiceAndHiddenInboxesApplyToSingleAndBatchReads() {
@@ -43,7 +43,7 @@ class CrmConnectionAccountsTest {
         for(var other:List.of(bob,admin)) {
             assertThat(service.canAccess(c,other,false)).isFalse();
             assertThat(service.accessible(List.of(c),other,false)).isEmpty();
-            assertThatThrownBy(()->service.requireConversation(c.getId(),other,false)).isInstanceOf(ResponseStatusException.class);
+            assertThatThrownBy(()->service.requireConversation(c.getId(),other,false)).isInstanceOf(su.onno.error.AccessDeniedException.class);
         }
     }
     @Test void genericPolicyClosesCrmCatalogsToAdministratorsOnlyWhenPersonalAccountsAreEnabled() {
@@ -60,7 +60,7 @@ class CrmConnectionAccountsTest {
         var off=new CrmConnectionAccounts(new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:"+UUID.randomUUID()+";DB_CLOSE_DELAY=-1","sa","")),p->true,CrmFeatures.defaults());
         off.initialize();
         assertThat(off.canManagePersonal(alice)).isFalse();
-        assertThatThrownBy(()->off.create("gmail",CrmConnectionAccounts.Scope.PERSONAL,"Mine",alice)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(()->off.create("gmail",CrmConnectionAccounts.Scope.PERSONAL,"Mine",alice)).isInstanceOf(su.onno.error.AccessDeniedException.class);
     }
     @Test void anInboxCannotBeBoundToTwoAccounts() {
         var first=accounts.create("gmail",CrmConnectionAccounts.Scope.PERSONAL,"First",alice);

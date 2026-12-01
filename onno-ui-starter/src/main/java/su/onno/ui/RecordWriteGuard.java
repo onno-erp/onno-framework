@@ -1,5 +1,11 @@
 package su.onno.ui;
 
+import su.onno.error.OperationRejectedException;
+
+import su.onno.error.NotFoundException;
+
+import su.onno.error.AccessDeniedException;
+
 import su.onno.access.AccessMode;
 import su.onno.access.AccessSubject;
 import su.onno.access.RecordPolicies;
@@ -13,8 +19,6 @@ import su.onno.types.PolyRef;
 
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Map;
@@ -78,7 +82,7 @@ final class RecordWriteGuard {
                 .bind("_rid", id)
                 .mapTo(Long.class).one());
         if (n == 0) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+            throw new NotFoundException("Not found");
         }
     }
 
@@ -94,8 +98,7 @@ final class RecordWriteGuard {
                 .bind("_rid", id)
                 .mapTo(Long.class).one();
         if (n == 0) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "The record would be outside what you are allowed to change");
+            throw new AccessDeniedException("The record would be outside what you are allowed to change");
         }
     }
 
@@ -130,8 +133,7 @@ final class RecordWriteGuard {
             }
             if (target == null) continue;
             if (!readable(target, id, subject, restricted)) {
-                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                        "Unknown or inaccessible reference for " + attr.fieldName());
+                throw new OperationRejectedException("Unknown or inaccessible reference for " + attr.fieldName());
             }
         }
     }

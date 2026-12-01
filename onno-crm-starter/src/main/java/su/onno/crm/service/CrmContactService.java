@@ -1,13 +1,13 @@
 package su.onno.crm.service;
 
+import su.onno.error.AccessDeniedException;
+
 import jakarta.annotation.PostConstruct;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
-import org.springframework.http.HttpStatus;
 import su.onno.crm.domain.*;
 import su.onno.crm.repository.*;
 import su.onno.ui.UiAccessService;
@@ -144,7 +144,7 @@ public class CrmContactService {
         return allowed;
     }
     public void requireRead(UUID id, Principal principal) {
-        if(!canRead(id,principal))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Customer access denied");
+        if(!canRead(id,principal))throw new AccessDeniedException("Customer access denied");
     }
     public boolean canWrite(UUID id, Principal principal) {
         return canRead(id,principal) && access.canWrite(principal,"catalog",catalogName());

@@ -1,13 +1,15 @@
 package su.onno.importer;
 
+import su.onno.error.OnnoException;
+
+import su.onno.error.InvalidRequestException;
+
 import su.onno.access.AccessSubject;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.ui.CatalogCommandService;
 
 import org.apache.commons.csv.CSVParser;
 import org.jdbi.v3.core.Jdbi;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -43,8 +45,7 @@ public class CatalogCsvImportService {
                 }
             }
         } catch (Exception e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Could not parse CSV: " + e.getMessage(), e);
+            throw new InvalidRequestException("Could not parse CSV: " + e.getMessage(), e);
         }
         return new CsvPreview(headers, rows, total);
     }
@@ -56,7 +57,7 @@ public class CatalogCsvImportService {
                                       Map<String, String> mapping, CatalogImportMode mode,
                                       boolean dryRun, AccessSubject subject) {
         if (mapping == null || mapping.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mapping is required");
+            throw new InvalidRequestException("Mapping is required");
         }
 
         int total = 0;
@@ -71,8 +72,7 @@ public class CatalogCsvImportService {
             for (var record : parser) {
                 total++;
                 if (total > properties.getMaxRows()) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                            "CSV has more than " + properties.getMaxRows() + " rows");
+                    throw new InvalidRequestException("CSV has more than " + properties.getMaxRows() + " rows");
                 }
 
                 Map<String, Object> body = CsvImportSupport.body(parser.getHeaderNames(), mapping, record);
@@ -101,11 +101,10 @@ public class CatalogCsvImportService {
                     errors.add(new ImportRowError(total, CsvImportSupport.message(e)));
                 }
             }
-        } catch (ResponseStatusException e) {
+        } catch (OnnoException e) {
             throw e;
         } catch (Exception e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Could not import CSV: " + e.getMessage(), e);
+            throw new InvalidRequestException("Could not import CSV: " + e.getMessage(), e);
         }
 
         return new ImportResult("catalog", desc.logicalName(), mode.name(), dryRun, total,

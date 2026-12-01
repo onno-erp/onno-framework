@@ -3,7 +3,7 @@ package su.onno.ui.comments;
 import org.h2.jdbcx.JdbcDataSource;
 import org.jdbi.v3.core.Jdbi;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
+import su.onno.error.InvalidRequestException;
 import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 
@@ -24,8 +24,8 @@ class CommentPaginationTest {
         assertThat(rest.nextCursor()).isNull();assertThat(rest.hasMore()).isFalse();
         assertThat(service.page("catalogs","Clients",target,"broken",2,"alice").rows()).isEqualTo(first.rows());
         assertThatThrownBy(() -> service.page("catalogs","Clients",UUID.randomUUID(),first.nextCursor(),2,"alice"))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(InvalidRequestException.class);
         assertThatThrownBy(() -> service.page("catalogs","Clients",target,first.nextCursor(),2,"bob"))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(InvalidRequestException.class);
     }
 }

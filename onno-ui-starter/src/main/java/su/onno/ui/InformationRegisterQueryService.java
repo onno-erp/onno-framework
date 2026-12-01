@@ -1,5 +1,9 @@
 package su.onno.ui;
 
+import su.onno.error.NotFoundException;
+
+import su.onno.error.InvalidRequestException;
+
 import su.onno.access.AccessMode;
 import su.onno.access.AccessSubject;
 import su.onno.metadata.AttributeDescriptor;
@@ -8,8 +12,6 @@ import su.onno.metadata.MetadataRegistry;
 import su.onno.model.Periodicity;
 
 import org.jdbi.v3.core.Jdbi;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -48,8 +50,7 @@ public class InformationRegisterQueryService {
     public InformationRegisterDescriptor require(String name) {
         return registry.allInformationRegisters().stream()
                 .filter(d -> d.logicalName().equalsIgnoreCase(name))
-                .findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Information register not found: " + name));
+                .findFirst().orElseThrow(() -> new NotFoundException("Information register not found: " + name));
     }
 
     /**
@@ -63,15 +64,14 @@ public class InformationRegisterQueryService {
                               String cursor, int limit) {
         boolean periodic = desc.periodicity() != Periodicity.NONE;
         if ((!periodic && (from != null || to != null)) || (from != null && to != null && from.isAfter(to))) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid period range for this register");
+            throw new InvalidRequestException("Invalid period range for this register");
         }
         var dimensions = desc.dimensions().stream().filter(d -> !d.secret()).toList();
         var known = dimensions.stream().map(AttributeDescriptor::fieldName)
                 .collect(java.util.stream.Collectors.toSet());
         var unknown = filters.keySet().stream().filter(k -> !known.contains(k)).sorted().toList();
         if (!unknown.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Unknown filter " + String.join(", ", unknown) + "; filter by dimension field names: "
+            throw new InvalidRequestException("Unknown filter " + String.join(", ", unknown) + "; filter by dimension field names: "
                             + known.stream().sorted().collect(java.util.stream.Collectors.joining(", ")));
         }
         var equality = dimensions.stream().filter(d -> filters.containsKey(d.fieldName()))

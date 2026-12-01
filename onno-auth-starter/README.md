@@ -97,7 +97,7 @@ and the desktop shell's readiness probe and window manifest). Everything else un
   saves the `SecurityContext` into the HTTP session and returns the standard `JSESSIONID` cookie.
   Send that cookie on subsequent requests.
 - **Session creation policy is `IF_REQUIRED`** — a session is created on successful login.
-- **Unauthorized `/api/**` requests get `401` with JSON** `{"error":"unauthenticated"}` (no redirect
+- **Unauthorized `/api/**` requests get `401` with JSON** RFC 9457 problems with `code: "unauthenticated"` (no redirect
   to a login page).
 
 ### Public demo auto-login and iframe embedding
@@ -241,7 +241,7 @@ onno:
 | Method | Path | Auth | Body | Response |
 |--------|------|------|------|----------|
 | `GET` | `/api/auth/password-policy` | authenticated | — | `{"minLength":8}` |
-| `POST` | `/api/auth/password` | authenticated | `{"currentPassword":"…","newPassword":"…"}` | `204`; the session and remember-me cookie are re-issued under the new stamp. `400` with `message` on a wrong current password or a policy breach |
+| `POST` | `/api/auth/password` | authenticated | `{"currentPassword":"…","newPassword":"…"}` | `204`; the session and remember-me cookie are re-issued under the new stamp. `400` with `detail` on a wrong current password or a policy breach |
 | `GET` | `/api/auth/users` | `ADMIN` | — | Accounts (`id`, `username`, `roles`, `enabled`, `passwordChangeRequired`, `createdAt`, `passwordChangedAt`, `lastLoginAt`) |
 | `POST` | `/api/auth/users` | `ADMIN` | `{"username":"…","roles":["…"],"password":null}` | `201` `{account, temporaryPassword}` — the generated one-time password is returned only here. `409` on a duplicate username |
 | `PATCH` | `/api/auth/users/{id}` | `ADMIN` | `{"roles":[…]?,"enabled":bool?}` | The account. `409` when it would remove the last enabled administrator |
@@ -520,3 +520,10 @@ form behind a back link — so it stays uncluttered; single-method screens rende
 ADMIN bypasses entity role checks and ordinary `UiEntityAccessPolicy` gates. Policies explicitly
 returning `includesAdministrators() == true` enforce additional privacy boundaries even for ADMIN
 (for example, CRM personal-account records must use owner-scoped APIs).
+
+## Error contract
+
+MVC errors use RFC 9457 `application/problem+json` through `onno-web-starter`: human-readable
+`detail`, stable `code`, and optional `fieldErrors`/`formErrors`. No `server.error.*` opt-in is
+needed. Expected action rejections return 422 with a `feedback` extension. See the
+[HTTP error contract](../docs/HEADLESS_READ_API.md#http-errors-and-domain-exceptions).

@@ -1,13 +1,13 @@
 package su.onno.ui;
 
+import su.onno.error.InvalidRequestException;
+
 import su.onno.metadata.AttributeDescriptor;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.InformationRegisterDescriptor;
 import su.onno.metadata.TabularSectionDescriptor;
 
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -79,8 +79,7 @@ public final class EntityJsonRepresentation {
         if (value.equalsIgnoreCase("storage")) {
             return Mode.STORAGE;
         }
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "Unknown representation '" + value + "'; expected 'logical' or 'storage'");
+        throw new InvalidRequestException("Unknown representation '" + value + "'; expected 'logical' or 'storage'");
     }
 
     static Map<String, Object> catalog(CatalogDescriptor descriptor, Map<String, Object> row,
