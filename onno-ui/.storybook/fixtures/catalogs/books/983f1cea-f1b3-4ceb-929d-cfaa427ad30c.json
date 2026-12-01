@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "983f1cea-f1b3-4ceb-929d-cfaa427ad30c",
+    "code": "B-000000081",
+    "description": "Ariel",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Sylvia Plath",
+    "isbn": "9780001000080",
+    "category": "0ebde662-dcb4-4068-9b7a-ef71c7ae1d57",
+    "supplier": "f9b76990-0a5b-4bd0-afe9-3d50c5fae40a",
+    "price": 9.5,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1442258738i/395090.jpg",
+    "categoryDisplay": "Poetry",
+    "categoryCode": "CAT-000000014",
+    "categoryColor": "#BE123C",
+    "categoryRef": {
+      "id": "0ebde662-dcb4-4068-9b7a-ef71c7ae1d57",
+      "type": "Categories",
+      "display": "Poetry",
+      "code": "CAT-000000014",
+      "color": "#BE123C"
+    },
+    "supplierDisplay": "Penguin Random House",
+    "supplierCode": "SUP-000000001",
+    "supplierRef": {
+      "id": "f9b76990-0a5b-4bd0-afe9-3d50c5fae40a",
+      "type": "Suppliers",
+      "display": "Penguin Random House",
+      "code": "SUP-000000001"
+    }
+  }
+}

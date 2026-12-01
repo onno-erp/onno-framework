@@ -1,0 +1,12 @@
+{
+  "id=3cc3b3a6-06f3-4538-accc-f929c9cd22fc&kind=catalogs&name=customers": {
+    "id": "3cc3b3a6-06f3-4538-accc-f929c9cd22fc",
+    "kind": "catalogs",
+    "name": "customers",
+    "entity": "Customers",
+    "display": "Juno Novak",
+    "avatarUrl": null,
+    "readable": true,
+    "person": false
+  }
+}

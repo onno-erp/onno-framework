@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "1f423049-d430-48ab-8837-7b74e1fe3701",
+    "code": "B-000000051",
+    "description": "A Game of Thrones",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "George R.R. Martin",
+    "isbn": "9780001000050",
+    "category": "7e521856-aa8e-4a56-91cc-d2fc85277b4b",
+    "supplier": "e9a967c5-7e19-4c1c-845d-8d7c7cf59569",
+    "price": 14,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1562726234i/13496.jpg",
+    "categoryDisplay": "Fantasy",
+    "categoryCode": "CAT-000000010",
+    "categoryColor": "#9333EA",
+    "categoryRef": {
+      "id": "7e521856-aa8e-4a56-91cc-d2fc85277b4b",
+      "type": "Categories",
+      "display": "Fantasy",
+      "code": "CAT-000000010",
+      "color": "#9333EA"
+    },
+    "supplierDisplay": "Hachette Book Group",
+    "supplierCode": "SUP-000000003",
+    "supplierRef": {
+      "id": "e9a967c5-7e19-4c1c-845d-8d7c7cf59569",
+      "type": "Suppliers",
+      "display": "Hachette Book Group",
+      "code": "SUP-000000003"
+    }
+  }
+}

@@ -9,7 +9,10 @@
     "lint": "eslint .",
     "test": "vitest",
     "test:run": "vitest run",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "storybook": "storybook dev -p 6006",
+    "storybook:record": "ONNO_STORYBOOK_RECORD=1 storybook dev -p 6006",
+    "build-storybook": "storybook build -o storybook-static"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
@@ -48,6 +51,10 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@storybook/addon-a11y": "10.6.7",
+    "@storybook/addon-docs": "10.6.7",
+    "@storybook/addon-themes": "10.6.7",
+    "@storybook/react-vite": "10.6.7",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@types/node": "^22.20.5",
@@ -57,8 +64,10 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.14.0",
     "jsdom": "^26.1.0",
+    "msw": "2.15.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
+    "storybook": "10.6.7",
     "typescript": "~5.6.2",
     "typescript-eslint": "^8.73.0",
     "vite": "^6.4.5",
@@ -92,7 +101,8 @@
     "tailwind.config.js",
     "eslint-plugin/index.js",
     "eslint-plugin/index.d.ts",
-    "!src/**/*.test.*"
+    "!src/**/*.test.*",
+    "!src/**/*.stories.*"
   ],
   "peerDependencies": {
     "eslint": "^9.0.0 || ^10.0.0",

@@ -8,7 +8,7 @@ import globals from "globals";
 import onno from "./eslint-plugin/index.js";
 
 export default tseslint.config(
-  { ignores: ["dist", "node_modules"] },
+  { ignores: ["dist", "node_modules", "storybook-static", ".storybook/public"] },
   { linterOptions: { reportUnusedDisableDirectives: "error" } },
   {
     files: ["**/*.{js,ts,tsx}"],

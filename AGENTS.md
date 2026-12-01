@@ -1282,6 +1282,10 @@ Behaviour stays in Java, as Spring beans in `onno-framework` packages:
   failure goes through `notifyError`, which the api layer has not already toasted). Apps enable
   them with `onno.configs.app` from `@onno/ui/eslint`.
 
+Every public `@onno/ui` export has a Storybook story in `onno-ui/stories/` (`npm run storybook
+--workspace=@onno/ui`, offline over recorded bookstore API responses); a new public component or
+prop gets its story in the same change — see [onno-ui/README.md](onno-ui/README.md#storybook).
+
 Keep UI concerns out of domain classes; keep business rules out of React. The web layer's endpoints
 and settings are in [onno-web-starter/README.md](onno-web-starter/README.md). Hands-on playbooks:
 [`onno-ui-entities`](onno-plugin/skills/onno-ui-entities/SKILL.md),

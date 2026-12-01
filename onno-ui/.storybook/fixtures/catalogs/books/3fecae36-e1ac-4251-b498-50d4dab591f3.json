@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "3fecae36-e1ac-4251-b498-50d4dab591f3",
+    "code": "B-000000061",
+    "description": "Mindset",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Carol Dweck",
+    "isbn": "9780001000060",
+    "category": "ee923785-d1e8-42cc-af34-393863c68d9c",
+    "supplier": "0f19ff78-bcaf-430d-9da1-1ba3b5bd8a77",
+    "price": 11.5,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1436227012i/40745.jpg",
+    "categoryDisplay": "Self-Help",
+    "categoryCode": "CAT-000000011",
+    "categoryColor": "#16A34A",
+    "categoryRef": {
+      "id": "ee923785-d1e8-42cc-af34-393863c68d9c",
+      "type": "Categories",
+      "display": "Self-Help",
+      "code": "CAT-000000011",
+      "color": "#16A34A"
+    },
+    "supplierDisplay": "Macmillan",
+    "supplierCode": "SUP-000000005",
+    "supplierRef": {
+      "id": "0f19ff78-bcaf-430d-9da1-1ba3b5bd8a77",
+      "type": "Suppliers",
+      "display": "Macmillan",
+      "code": "SUP-000000005"
+    }
+  }
+}

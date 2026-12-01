@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "5b66cb6b-a61d-4c53-aeee-3c87166a971d",
+    "code": "B-000000083",
+    "description": "Devotions",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Mary Oliver",
+    "isbn": "9780001000082",
+    "category": "0ebde662-dcb4-4068-9b7a-ef71c7ae1d57",
+    "supplier": "e9a967c5-7e19-4c1c-845d-8d7c7cf59569",
+    "price": 11,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1733400239i/34272476.jpg",
+    "categoryDisplay": "Poetry",
+    "categoryCode": "CAT-000000014",
+    "categoryColor": "#BE123C",
+    "categoryRef": {
+      "id": "0ebde662-dcb4-4068-9b7a-ef71c7ae1d57",
+      "type": "Categories",
+      "display": "Poetry",
+      "code": "CAT-000000014",
+      "color": "#BE123C"
+    },
+    "supplierDisplay": "Hachette Book Group",
+    "supplierCode": "SUP-000000003",
+    "supplierRef": {
+      "id": "e9a967c5-7e19-4c1c-845d-8d7c7cf59569",
+      "type": "Suppliers",
+      "display": "Hachette Book Group",
+      "code": "SUP-000000003"
+    }
+  }
+}

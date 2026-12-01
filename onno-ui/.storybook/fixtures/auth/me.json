@@ -1,0 +1,13 @@
+{
+  "": {
+    "authenticated": true,
+    "username": "admin@onnobooks.local",
+    "roles": [
+      "ROLE_ADMIN"
+    ],
+    "mode": "in-memory",
+    "loginUrl": null,
+    "logoutUrl": null,
+    "passwordChangeRequired": false
+  }
+}

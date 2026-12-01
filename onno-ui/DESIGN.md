@@ -7,7 +7,8 @@ bug, not a variation. If a primitive is missing a feature, extend it in place.
 
 Paths below are relative to `src/`.
 
-> **Keep this current.** New reusable component, token, or convention → add it here in the same PR.
+> **Keep this current.** New reusable component, token, or convention → add it here in the same PR,
+> with a story in `stories/` (`npm run storybook`) showing its states in light and dark.
 
 ## Component organization
 
