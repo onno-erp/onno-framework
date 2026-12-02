@@ -15,6 +15,7 @@ import { api } from "../lib/api";
 import { cn, copyToClipboard } from "../lib/utils";
 import { stripBasePath, withBasePath } from "../lib/base-path";
 import { useDirtyForms } from "../lib/dirty-forms";
+import { useViewport } from "../lib/viewport";
 import { MobileNavigationFrame } from "../components/shell/mobile-navigation-frame";
 import { ContentPane, type ContentAction } from "./content-pane";
 import {
@@ -83,6 +84,7 @@ import { DesktopAccountDock } from "../components/shell/desktop-account-dock";
  * between islands resize them. `onno://` action URLs become navigation, theme toggle and sign-out.
  * A live SSE channel (/api/events) refetches whichever islands show the changed surface.
  */
+
 // Phone-portrait gets the full-width bottom bar; large/landscape phones and tablets
 // share the "tablet" class (a compact bottom bar pinned bottom-right); desktop gets
 // the sidebar + islands.
@@ -278,7 +280,7 @@ function Shell() {
   const navigationType = useNavigationType();
   const navigate = useNavigate();
   const { logout } = useAuth();
-  const { theme, setTheme } = useTheme();
+  const { theme, resolvedTheme, setTheme } = useTheme();
   const branding = useBranding();
   const t = useMessages();
   const { openPanel: openNotificationPanel } = useNotifications();
@@ -1633,6 +1635,7 @@ function Shell() {
           <Button
             type="button"
             variant="outline"
+            tooltip={false}
             onClick={() => setConfirm(null)}
           >
             {t("action.cancel")}
@@ -1640,6 +1643,7 @@ function Shell() {
           <Button
             type="button"
             autoFocus
+            tooltip={false}
             variant={confirm.danger ? "destructive" : "default"}
             onClick={() => {
               confirm.onConfirm();
@@ -1958,7 +1962,7 @@ function Shell() {
       <div className="flex h-screen w-full overflow-hidden" style={{ background: pageBg }}>
         {shell ? (
           <NavigationHost navigation={shell.navigation} activePath={commandPane?.activePath ?? ""} mobile={false} onNavigate={navigateFromMenu}
-            header={<button type="button" onClick={() => openPath(shell.home)} className="px-2 py-3 text-left text-lg font-semibold">{shell.brand || "onno"}</button>}
+            header={<button type="button" onClick={() => openPath(shell.home)} className="px-2 py-3 text-left text-lg font-medium">{shell.brand || "onno"}</button>}
             footer={<div className="mt-auto space-y-2"><NotificationTrigger />{desktopAccountEl(false)}</div>}>
           <DesktopNavigation
             brand={shell.brand}
@@ -1996,7 +2000,7 @@ function Shell() {
                   onPointerDown={(e) => startResize(i, e)}
                   className="group mx-0.5 flex w-2 shrink-0 cursor-col-resize items-center justify-center"
                 >
-                  <div className="h-10 w-1 rounded-control bg-border transition-colors group-hover:bg-blue-500" />
+                  <div className="h-10 w-1 rounded-control bg-border transition-colors group-hover:bg-primary" />
                 </div>
               ) : null}
             </div>

@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "4e875528-8009-46a5-91ca-6197ac7deef1",
+    "code": "B-000000082",
+    "description": "The Waste Land",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "T.S. Eliot",
+    "isbn": "9780001000081",
+    "category": "0ebde662-dcb4-4068-9b7a-ef71c7ae1d57",
+    "supplier": "12e03688-2865-4176-b840-dd42e2b5f53e",
+    "price": 8,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1372992691i/400412.jpg",
+    "categoryDisplay": "Poetry",
+    "categoryCode": "CAT-000000014",
+    "categoryColor": "#BE123C",
+    "categoryRef": {
+      "id": "0ebde662-dcb4-4068-9b7a-ef71c7ae1d57",
+      "type": "Categories",
+      "display": "Poetry",
+      "code": "CAT-000000014",
+      "color": "#BE123C"
+    },
+    "supplierDisplay": "HarperCollins",
+    "supplierCode": "SUP-000000002",
+    "supplierRef": {
+      "id": "12e03688-2865-4176-b840-dd42e2b5f53e",
+      "type": "Suppliers",
+      "display": "HarperCollins",
+      "code": "SUP-000000002"
+    }
+  }
+}

@@ -2,7 +2,7 @@ import { FormEvent, useState } from "react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
-import { useSignIn } from "./sign-in";
+import { SignInError, useSignIn } from "./sign-in";
 import { useMessages } from "../../providers/messages-provider";
 
 /** A one-tap demo sign-in: a button label plus the credentials it submits (server-configured). */
@@ -29,8 +29,10 @@ export function LoginForm({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
     setError("");
     try {
       await signIn.password(user, pass);
-    } catch {
-      setError(t("login.invalid"));
+    } catch (e) {
+      // Wrong credentials (401) keep the localized message; anything else (a disabled account, a
+      // rate limit, a server or network failure) shows the reason useSignIn resolved.
+      setError(e instanceof SignInError && e.status !== 401 ? e.message : t("login.invalid"));
       setSubmitting(false);
     }
   }
@@ -65,7 +67,7 @@ export function LoginForm({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
           />
         </div>
         {error && <p className="text-sm text-destructive">{error}</p>}
-        <Button className="w-full" type="submit" disabled={submitting || !username || !password}>
+        <Button className="w-full" type="submit" tooltip={false} disabled={submitting || !username || !password}>
           {submitting ? t("login.submitting") : t("login.submit")}
         </Button>
       </form>
@@ -82,6 +84,7 @@ export function LoginForm({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
               type="button"
               variant="outline"
               className="w-full"
+              tooltip={t("tooltip.login.demo", { user: account.username })}
               disabled={submitting}
               onClick={() => void submit(account.username, account.password)}
             >

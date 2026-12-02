@@ -93,7 +93,7 @@ function EntityMapCard({ title, hint, entity, where, limit, lat, lng, geoJson, l
           <HintIcon text={hint} size={13} />
         </div>
         {!misconfigured && features.length > 0 ? (
-          <span className="text-[13px] font-semibold tabular-nums text-foreground">{features.length}</span>
+          <span className="text-[13px] font-medium tabular-nums text-foreground">{features.length}</span>
         ) : null}
       </CardHeader>
       <CardContent className="p-4 pt-0">

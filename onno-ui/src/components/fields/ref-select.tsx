@@ -1,3 +1,4 @@
+import { shortRecordNumber } from "../../lib/record-number";
 import { openRoute } from "../../lib/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronsUpDown, ExternalLink, List, Plus, Search, X } from "lucide-react";
@@ -60,6 +61,8 @@ export interface RefSelectProps {
   allowCreate?: boolean;
   /** Disables the field: the trigger does not open and the open/clear buttons are hidden. */
   disabled?: boolean;
+  /** Marks the field invalid (`aria-invalid`), drawing the destructive border like the other controls. */
+  invalid?: boolean;
   /** Empty-field text; defaults to "Select {targetName}". */
   placeholder?: string;
   /**
@@ -88,8 +91,8 @@ function displayOf(item: EntityRecord): string {
   if (desc && desc.trim()) return desc;
   // Catalogs label by code; documents have no code/description, so fall back to number.
   return (
-    (item.code as string) ??
-    (item.number as string) ??
+    (item.code == null ? undefined : shortRecordNumber(item.code)) ??
+    (item.number == null ? undefined : shortRecordNumber(item.number)) ??
     (item.id as string) ?? ""
   );
 }
@@ -119,6 +122,7 @@ export function RefSelect({
   showAll: showAllEnabled = true,
   allowCreate = true,
   disabled = false,
+  invalid = false,
   placeholder,
   valueLabel,
   id,
@@ -182,8 +186,10 @@ export function RefSelect({
   useEffect(() => {
     if (!open) return;
     setLoading(true);
+    // Declared in the effect (not the timer) so the cleanup can drop a slower, older reply that
+    // would otherwise overwrite the results for what the user typed since.
+    let cancelled = false;
     const t = setTimeout(() => {
-      let cancelled = false;
       const run = api.searchRefOptions({
         targetKind: isDocument ? "document" : "catalog",
         targetName,
@@ -203,11 +209,11 @@ export function RefSelect({
         .then((r) => !cancelled && setItems(r))
         .catch(() => {})
         .finally(() => !cancelled && setLoading(false));
-      return () => {
-        cancelled = true;
-      };
     }, 180);
-    return () => clearTimeout(t);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
   }, [open, query, name, targetName, isDocument, whereKey, contextKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pick = (item: EntityRecord) => {
@@ -269,6 +275,9 @@ export function RefSelect({
       id={id}
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
+      aria-invalid={invalid || undefined}
+      aria-haspopup="dialog"
+      aria-expanded={open}
       disabled={disabled}
       onClick={() => setOpenUnlessDisabled(true)}
       // text-left: a button centers text by default, and the selected row stretches full width.
@@ -576,15 +585,15 @@ function RefRow({
   // A target catalog's `color` attribute (same convention the list uses for FieldColor pills):
   // render a small dot so colored options — statuses, tags — read the same here as on the board.
   const color = ((item.color as string | undefined) ?? "").trim();
-  const code = item.code as string | undefined;
+  const code = shortRecordNumber(item.code);
   // The disambiguating secondary line (e.g. a phone), shown under the name in the options list.
   const sub = secondary ? item[logicalEntityKey(secondary)] : undefined;
   const subText = sub == null ? "" : String(sub);
   const toneClass: Record<string, string> = {
     neutral: "bg-muted text-muted-foreground",
-    success: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
-    warning: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
-    danger: "bg-red-500/15 text-red-700 dark:text-red-400",
+    success: "bg-success/15 text-success-text",
+    warning: "bg-warning/15 text-warning-text",
+    danger: "bg-destructive/15 text-destructive-text",
     accent: "bg-primary/15 text-primary",
   };
   return (

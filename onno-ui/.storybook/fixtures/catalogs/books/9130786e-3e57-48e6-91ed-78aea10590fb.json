@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "9130786e-3e57-48e6-91ed-78aea10590fb",
+    "code": "B-000000019",
+    "description": "Silent Spring",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Rachel Carson",
+    "isbn": "9780001000018",
+    "category": "c997ed9c-3efb-49ca-8c45-5f8aa7680957",
+    "supplier": "e9a967c5-7e19-4c1c-845d-8d7c7cf59569",
+    "price": 12.5,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1442353674i/27333.jpg",
+    "categoryDisplay": "Science",
+    "categoryCode": "CAT-000000005",
+    "categoryColor": "#0891B2",
+    "categoryRef": {
+      "id": "c997ed9c-3efb-49ca-8c45-5f8aa7680957",
+      "type": "Categories",
+      "display": "Science",
+      "code": "CAT-000000005",
+      "color": "#0891B2"
+    },
+    "supplierDisplay": "Hachette Book Group",
+    "supplierCode": "SUP-000000003",
+    "supplierRef": {
+      "id": "e9a967c5-7e19-4c1c-845d-8d7c7cf59569",
+      "type": "Suppliers",
+      "display": "Hachette Book Group",
+      "code": "SUP-000000003"
+    }
+  }
+}

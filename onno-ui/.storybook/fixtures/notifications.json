@@ -1,0 +1,72 @@
+{
+  "": {
+    "rows": [
+      {
+        "id": "07d80cbd-d586-4185-b95e-5a3336060d18",
+        "type": "assignment",
+        "title": "You were assigned O-00000000079",
+        "body": null,
+        "link": "documents/orders/e7325036-cbb0-459b-8b61-c799afbe461a",
+        "actorName": null,
+        "actorAvatar": null,
+        "createdAt": "2026-11-30T18:02:12.303493Z",
+        "readAt": null,
+        "unread": true
+      },
+      {
+        "id": "22f9423c-b2ee-41b9-822e-bc21c9fd4a9e",
+        "type": "assignment",
+        "title": "You were assigned O-00000000055",
+        "body": null,
+        "link": "documents/orders/e383e726-e85d-4857-81a0-e619812ff71f",
+        "actorName": null,
+        "actorAvatar": null,
+        "createdAt": "2026-11-30T18:02:12.240737Z",
+        "readAt": null,
+        "unread": true
+      },
+      {
+        "id": "421210a1-522d-4bfb-91f7-f1630618ab93",
+        "type": "assignment",
+        "title": "You were assigned O-00000000048",
+        "body": null,
+        "link": "documents/orders/62fdabc2-45b1-4b0b-af81-adf5c4da7166",
+        "actorName": null,
+        "actorAvatar": null,
+        "createdAt": "2026-11-30T18:02:12.222370Z",
+        "readAt": null,
+        "unread": true
+      },
+      {
+        "id": "fa705497-f331-46f0-a40a-481f866158ff",
+        "type": "assignment",
+        "title": "You were assigned O-00000000027",
+        "body": null,
+        "link": "documents/orders/f3ac2316-082a-4fc6-a896-cc7b5c11552f",
+        "actorName": null,
+        "actorAvatar": null,
+        "createdAt": "2026-11-30T18:02:12.153301Z",
+        "readAt": null,
+        "unread": true
+      },
+      {
+        "id": "40652611-35e5-400f-bca6-f01d63ce2add",
+        "type": "assignment",
+        "title": "You were assigned O-00000000003",
+        "body": null,
+        "link": "documents/orders/f17dbf58-a57a-428b-9ba3-be26f6404f67",
+        "actorName": null,
+        "actorAvatar": null,
+        "createdAt": "2026-11-30T18:02:12.054404Z",
+        "readAt": null,
+        "unread": true
+      }
+    ],
+    "nextCursor": null,
+    "hasMore": false,
+    "unreadCount": 5,
+    "types": [
+      "assignment"
+    ]
+  }
+}

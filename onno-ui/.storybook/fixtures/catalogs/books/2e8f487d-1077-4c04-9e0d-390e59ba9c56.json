@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "2e8f487d-1077-4c04-9e0d-390e59ba9c56",
+    "code": "B-000000058",
+    "description": "The 7 Habits of Highly Effective People",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Stephen Covey",
+    "isbn": "9780001000057",
+    "category": "ee923785-d1e8-42cc-af34-393863c68d9c",
+    "supplier": "12e03688-2865-4176-b840-dd42e2b5f53e",
+    "price": 13,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1421842784i/36072.jpg",
+    "categoryDisplay": "Self-Help",
+    "categoryCode": "CAT-000000011",
+    "categoryColor": "#16A34A",
+    "categoryRef": {
+      "id": "ee923785-d1e8-42cc-af34-393863c68d9c",
+      "type": "Categories",
+      "display": "Self-Help",
+      "code": "CAT-000000011",
+      "color": "#16A34A"
+    },
+    "supplierDisplay": "HarperCollins",
+    "supplierCode": "SUP-000000002",
+    "supplierRef": {
+      "id": "12e03688-2865-4176-b840-dd42e2b5f53e",
+      "type": "Suppliers",
+      "display": "HarperCollins",
+      "code": "SUP-000000002"
+    }
+  }
+}

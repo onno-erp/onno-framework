@@ -1,5 +1,8 @@
 package su.onno.web;
 
+import su.onno.access.RoleGrants;
+import su.onno.access.RoleKey;
+
 import su.onno.service.TestEntityStore;
 
 import su.onno.service.AccessService;
@@ -10,7 +13,6 @@ import su.onno.service.DocumentQueryService;
 import su.onno.service.EntityJsonRepresentation;
 import su.onno.service.WebProperties;
 import su.onno.access.AccessSubject;
-import su.onno.annotations.AccessControl;
 import su.onno.annotations.Attribute;
 import su.onno.annotations.Catalog;
 import su.onno.annotations.Document;
@@ -64,18 +66,23 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class WriteLifecycleCommandServiceTest {
 
+    enum TestRole implements RoleKey { ADMIN }
+
+    private static final RoleGrants GRANTS = RoleGrants.of(TestRole.class)
+            .role(TestRole.ADMIN, r -> r.write(LifecycleWidget.class)
+                    .post(LifecycleOrder.class).unpost(LifecycleOrder.class));
+
     @Enumeration(name = "Lifecycle Statuses")
     public enum LifecycleStatus { NEW, IN_PROGRESS, DONE }
 
     @Document(name = "LifecycleOrders", numberPrefix = "LO-")
-    @AccessControl(readRoles = "ADMIN")
     @SuppressWarnings({"unused", "FieldMayBeFinal", "FieldCanBeLocal", "MismatchedQueryAndUpdateOfCollection"}) // Reflective model fixture.
     public static class LifecycleOrder extends DocumentObject
             implements OnFillingHandler, BeforeWriteHandler, AfterWriteHandler, Validated {
         static final AtomicInteger AFTER_WRITES = new AtomicInteger();
         @Attribute(length = 60) private String title;
         @Attribute private LifecycleStatus status;
-        @Attribute(length = 60) private String statusName; // derived mirror of the enum
+        @Attribute(length = 60) private String derivedStatusName; // derived mirror of the enum
         @Attribute(length = 120) private String summary;    // derived from number + title
         @Attribute private boolean filled;                  // set by onFilling
         @Attribute private LocalDateTime startsAt;
@@ -87,7 +94,7 @@ class WriteLifecycleCommandServiceTest {
         }
 
         @Override public void beforeWrite() {
-            this.statusName = status == null ? null : status.name();
+            this.derivedStatusName = status == null ? null : status.name();
             this.summary = (getNumber() == null ? "" : getNumber()) + " / " + (title == null ? "" : title);
             for (LifecycleOrderLine item : items) {
                 BigDecimal quantity = item.quantity == null ? BigDecimal.ZERO : item.quantity;
@@ -117,7 +124,6 @@ class WriteLifecycleCommandServiceTest {
     }
 
     @Catalog(name = "LifecycleWidgets", codePrefix = "LW-")
-    @AccessControl(readRoles = "ADMIN")
     @SuppressWarnings({"unused", "FieldMayBeFinal", "FieldCanBeLocal", "MismatchedQueryAndUpdateOfCollection"}) // Reflective model fixture.
     public static class LifecycleWidget extends CatalogObject
             implements BeforeWriteHandler, AfterWriteHandler, Validated {
@@ -193,7 +199,7 @@ class WriteLifecycleCommandServiceTest {
         WebProperties props = new WebProperties();
         NumberGenerator numbers = new SequentialNumbers();
         SecretCipher cipher = new SecretCipher(null);
-        AccessService access = new AccessService(registry);
+        AccessService access = new AccessService(registry, GRANTS);
         ApplicationEventPublisher events = event -> { };
         documentQuery = new DocumentQueryService(registry, jdbi);
         catalogQuery = new CatalogQueryService(registry, jdbi);
@@ -346,9 +352,12 @@ class WriteLifecycleCommandServiceTest {
 
         Map<String, Object> row = documentQuery.get(AccessSubject.system(), orderDesc, id);
         String number = (String) row.get("_number");
-        assertThat(row.get(column(orderDesc.attributes(), "statusName"))).isEqualTo("IN_PROGRESS");
+        assertThat(row.get(column(orderDesc.attributes(), "derivedStatusName"))).isEqualTo("IN_PROGRESS");
         assertThat(row.get(column(orderDesc.attributes(), "summary"))).isEqualTo(number + " / Spring order");
         assertThat(row.get(column(orderDesc.attributes(), "filled"))).isEqualTo(Boolean.TRUE);
+        assertThat(row.get("status_name")).isEqualTo("IN_PROGRESS");
+        assertThat(EntityJsonRepresentation.document(orderDesc, row, EntityJsonRepresentation.Mode.LOGICAL))
+                .containsEntry("statusName", "IN_PROGRESS");
     }
 
     @Test
@@ -363,7 +372,7 @@ class WriteLifecycleCommandServiceTest {
         documentCommands.update(orderDesc, id, update, admin);
 
         Map<String, Object> row = documentQuery.get(AccessSubject.system(), orderDesc, id);
-        assertThat(row.get(column(orderDesc.attributes(), "statusName"))).isEqualTo("DONE");
+        assertThat(row.get(column(orderDesc.attributes(), "derivedStatusName"))).isEqualTo("DONE");
     }
 
     @Test
@@ -489,7 +498,7 @@ class WriteLifecycleCommandServiceTest {
                 .anyMatch(m -> m.contains("needs a status"));
         // Dry run only — the stored document still carries its status.
         Map<String, Object> row = documentQuery.get(AccessSubject.system(), orderDesc, id);
-        assertThat(row.get(column(orderDesc.attributes(), "statusName"))).isEqualTo("NEW");
+        assertThat(row.get(column(orderDesc.attributes(), "derivedStatusName"))).isEqualTo("NEW");
     }
 
     @Test
@@ -527,7 +536,7 @@ class WriteLifecycleCommandServiceTest {
                 () -> documentCommands.create(orderDesc,
                         Map.of("items", List.of(Map.of(
                                 "happensAt", "2026-06-04T10:00+03:00"))), admin),
-                "happensAt");
+                "items[0].happensAt");
     }
 
     @Test

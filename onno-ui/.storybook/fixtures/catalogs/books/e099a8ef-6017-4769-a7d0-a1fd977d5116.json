@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "e099a8ef-6017-4769-a7d0-a1fd977d5116",
+    "code": "B-000000038",
+    "description": "The Da Vinci Code",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Dan Brown",
+    "isbn": "9780001000037",
+    "category": "ac1337b7-93d8-4107-8908-9dc305d28b7d",
+    "supplier": "6a4741ce-f681-4e08-a48e-0967a1e6341d",
+    "price": 9.99,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1597798677i/55019161.jpg",
+    "categoryDisplay": "Mystery & Thriller",
+    "categoryCode": "CAT-000000008",
+    "categoryColor": "#334155",
+    "categoryRef": {
+      "id": "ac1337b7-93d8-4107-8908-9dc305d28b7d",
+      "type": "Categories",
+      "display": "Mystery & Thriller",
+      "code": "CAT-000000008",
+      "color": "#334155"
+    },
+    "supplierDisplay": "O'Reilly Media",
+    "supplierCode": "SUP-000000006",
+    "supplierRef": {
+      "id": "6a4741ce-f681-4e08-a48e-0967a1e6341d",
+      "type": "Suppliers",
+      "display": "O'Reilly Media",
+      "code": "SUP-000000006"
+    }
+  }
+}

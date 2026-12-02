@@ -166,7 +166,7 @@ function MobileRouteHeader({ enabled, back, label, children }: {
     return () => { observer.disconnect(); mounted?.dispose(); };
   }, [enabled]);
   const button = <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0"
-    aria-label={label} title={label} onClick={back}><ArrowLeft /></Button>;
+    aria-label={label} tooltip={false} onClick={back}><ArrowLeft /></Button>;
   return <div ref={host} className="contents">
     {enabled && (slot ? createPortal(button, slot) :
       <header className="flex h-12 shrink-0 items-center border-b border-border bg-background px-3">{button}</header>)}

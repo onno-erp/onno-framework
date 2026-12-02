@@ -13,5 +13,10 @@
     "dev": "npm run dev --workspace=onno-books-ui -- --host 127.0.0.1 --port 5173 --strictPort",
     "dev:backend": "./gradlew :example:generateUiModel :example:bootRun -x :example:buildUi -x :onno-web-starter:buildFrontend --args=--server.port=8091",
     "dev:watch": "./gradlew --continuous :example:classes :example:generateUiModel -x :example:buildUi -x :onno-web-starter:buildFrontend"
+  },
+  "overrides": {
+    "@joshwooding/vite-plugin-react-docgen-typescript": {
+      "glob": "^14.0.6"
+    }
   }
 }

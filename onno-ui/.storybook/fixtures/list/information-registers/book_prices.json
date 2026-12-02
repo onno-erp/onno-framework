@@ -1,0 +1,709 @@
+{
+  "count=exact&dir=desc&limit=50&sort=_period": {
+    "rows": [
+      {
+        "id": "fc7a023b-f4ba-48d3-a993-3adafa67cca4",
+        "period": "2026-11-30T00:00",
+        "book": "92f954d1-5714-44a5-8f85-8822baee4041",
+        "price": 15,
+        "bookDisplay": "Cosmos",
+        "bookCode": "B-000000017",
+        "bookRef": {
+          "id": "92f954d1-5714-44a5-8f85-8822baee4041",
+          "type": "Books",
+          "display": "Cosmos",
+          "code": "B-000000017"
+        }
+      },
+      {
+        "id": "f5f10c9d-4056-4a26-9461-1ea070813225",
+        "period": "2026-11-30T00:00",
+        "book": "ab436b9c-3dc0-43d9-875c-9cc682ac0b95",
+        "price": 8.5,
+        "bookDisplay": "And Then There Were None",
+        "bookCode": "B-000000039",
+        "bookRef": {
+          "id": "ab436b9c-3dc0-43d9-875c-9cc682ac0b95",
+          "type": "Books",
+          "display": "And Then There Were None",
+          "code": "B-000000039"
+        }
+      },
+      {
+        "id": "f2c511b1-8caa-4c2e-937f-3d04ab425dd3",
+        "period": "2026-11-30T00:00",
+        "book": "307f91fa-1b3c-41a1-bcb8-4bc62a2f6b6d",
+        "price": 8,
+        "bookDisplay": "Pride and Prejudice",
+        "bookCode": "B-000000004",
+        "bookRef": {
+          "id": "307f91fa-1b3c-41a1-bcb8-4bc62a2f6b6d",
+          "type": "Books",
+          "display": "Pride and Prejudice",
+          "code": "B-000000004"
+        }
+      },
+      {
+        "id": "f27a9c6b-f64c-4d06-b804-3fc8585db1d8",
+        "period": "2026-11-30T00:00",
+        "book": "e45031e0-4806-4f01-831a-9610c800c256",
+        "price": 12.5,
+        "bookDisplay": "Hyperion",
+        "bookCode": "B-000000048",
+        "bookRef": {
+          "id": "e45031e0-4806-4f01-831a-9610c800c256",
+          "type": "Books",
+          "display": "Hyperion",
+          "code": "B-000000048"
+        }
+      },
+      {
+        "id": "ea91fd8d-ab61-47b3-8091-cebe51478660",
+        "period": "2026-11-30T00:00",
+        "book": "1a49e300-9a35-415d-bc3e-2e10bde531f1",
+        "price": 25,
+        "bookDisplay": "Mastering the Art of French Cooking",
+        "bookCode": "B-000000073",
+        "bookRef": {
+          "id": "1a49e300-9a35-415d-bc3e-2e10bde531f1",
+          "type": "Books",
+          "display": "Mastering the Art of French Cooking",
+          "code": "B-000000073"
+        }
+      },
+      {
+        "id": "e7c3e842-a56a-4cb4-ada1-49cf7fc52a6c",
+        "period": "2026-11-30T00:00",
+        "book": "0d8daeae-56db-41f9-a700-ffef8547899a",
+        "price": 8.5,
+        "bookDisplay": "Leaves of Grass",
+        "bookCode": "B-000000080",
+        "bookRef": {
+          "id": "0d8daeae-56db-41f9-a700-ffef8547899a",
+          "type": "Books",
+          "display": "Leaves of Grass",
+          "code": "B-000000080"
+        }
+      },
+      {
+        "id": "e48e2cb5-b93a-41ea-8922-dbf806abe7cf",
+        "period": "2026-11-30T00:00",
+        "book": "d4a56472-9021-4f87-8b48-7207f85c2117",
+        "price": 11.99,
+        "bookDisplay": "Sapiens",
+        "bookCode": "B-000000022",
+        "bookRef": {
+          "id": "d4a56472-9021-4f87-8b48-7207f85c2117",
+          "type": "Books",
+          "display": "Sapiens",
+          "code": "B-000000022"
+        }
+      },
+      {
+        "id": "e475c47f-8057-40b2-bc41-1f40978b2188",
+        "period": "2026-11-30T00:00",
+        "book": "eb8b64fc-4a84-464a-bc69-586cebccf366",
+        "price": 15,
+        "bookDisplay": "The Silk Roads",
+        "bookCode": "B-000000025",
+        "bookRef": {
+          "id": "eb8b64fc-4a84-464a-bc69-586cebccf366",
+          "type": "Books",
+          "display": "The Silk Roads",
+          "code": "B-000000025"
+        }
+      },
+      {
+        "id": "e450f3dc-0035-4bf0-b52f-579b556466c1",
+        "period": "2026-11-30T00:00",
+        "book": "815fe2b9-4c96-4c24-8905-2caef49e7dda",
+        "price": 13.25,
+        "bookDisplay": "The Selfish Gene",
+        "bookCode": "B-000000016",
+        "bookRef": {
+          "id": "815fe2b9-4c96-4c24-8905-2caef49e7dda",
+          "type": "Books",
+          "display": "The Selfish Gene",
+          "code": "B-000000016"
+        }
+      },
+      {
+        "id": "dd7700a8-9b84-41f6-bc31-ebfb12bf8d71",
+        "period": "2026-11-30T00:00",
+        "book": "1cb44a49-efde-4d3a-9d62-c8272bf586cf",
+        "price": 8,
+        "bookDisplay": "The Lion, the Witch and the Wardrobe",
+        "bookCode": "B-000000056",
+        "bookRef": {
+          "id": "1cb44a49-efde-4d3a-9d62-c8272bf586cf",
+          "type": "Books",
+          "display": "The Lion, the Witch and the Wardrobe",
+          "code": "B-000000056"
+        }
+      },
+      {
+        "id": "dbeb8366-b48f-4829-b928-7a79f8d655dd",
+        "period": "2026-11-30T00:00",
+        "book": "fdd902f8-3309-45e2-a6cc-8a01b072c8ef",
+        "price": 13,
+        "bookDisplay": "The Name of the Wind",
+        "bookCode": "B-000000052",
+        "bookRef": {
+          "id": "fdd902f8-3309-45e2-a6cc-8a01b072c8ef",
+          "type": "Books",
+          "display": "The Name of the Wind",
+          "code": "B-000000052"
+        }
+      },
+      {
+        "id": "db4f7752-57ae-4569-a2a5-174b1590f438",
+        "period": "2026-11-30T00:00",
+        "book": "13efdf6f-fdb7-4ce4-b826-bd10c625e160",
+        "price": 16,
+        "bookDisplay": "The Gene",
+        "bookCode": "B-000000018",
+        "bookRef": {
+          "id": "13efdf6f-fdb7-4ce4-b826-bd10c625e160",
+          "type": "Books",
+          "display": "The Gene",
+          "code": "B-000000018"
+        }
+      },
+      {
+        "id": "d78b1451-1717-4d64-8667-42647fcb729e",
+        "period": "2026-11-30T00:00",
+        "book": "f9a6082c-c639-43e8-9f0e-8c78eda0340a",
+        "price": 9.5,
+        "bookDisplay": "The Reversal",
+        "bookCode": "B-000000042",
+        "bookRef": {
+          "id": "f9a6082c-c639-43e8-9f0e-8c78eda0340a",
+          "type": "Books",
+          "display": "The Reversal",
+          "code": "B-000000042"
+        }
+      },
+      {
+        "id": "d6f70be5-f630-40a1-b029-7d2cdf90f962",
+        "period": "2026-11-30T00:00",
+        "book": "4e021db8-657d-452e-afb9-d7f93f991599",
+        "price": 12.5,
+        "bookDisplay": "Born a Crime",
+        "bookCode": "B-000000034",
+        "bookRef": {
+          "id": "4e021db8-657d-452e-afb9-d7f93f991599",
+          "type": "Books",
+          "display": "Born a Crime",
+          "code": "B-000000034"
+        }
+      },
+      {
+        "id": "d4e91139-d6a9-49e2-a900-52885cb6a9fb",
+        "period": "2026-11-30T00:00",
+        "book": "c9fd65db-affe-41df-8441-f1a9ded05c73",
+        "price": 6.5,
+        "bookDisplay": "Green Eggs and Ham",
+        "bookCode": "B-000000013",
+        "bookRef": {
+          "id": "c9fd65db-affe-41df-8441-f1a9ded05c73",
+          "type": "Books",
+          "display": "Green Eggs and Ham",
+          "code": "B-000000013"
+        }
+      },
+      {
+        "id": "d37bc191-061d-4ef4-ba5f-ce492d69ba20",
+        "period": "2026-11-30T00:00",
+        "book": "2e8f487d-1077-4c04-9e0d-390e59ba9c56",
+        "price": 13,
+        "bookDisplay": "The 7 Habits of Highly Effective People",
+        "bookCode": "B-000000058",
+        "bookRef": {
+          "id": "2e8f487d-1077-4c04-9e0d-390e59ba9c56",
+          "type": "Books",
+          "display": "The 7 Habits of Highly Effective People",
+          "code": "B-000000058"
+        }
+      },
+      {
+        "id": "c3e8441c-3015-4e5f-a983-c15c505ab342",
+        "period": "2026-11-30T00:00",
+        "book": "e9261af4-472f-4383-898c-5f1d2401e7a2",
+        "price": 16,
+        "bookDisplay": "Steve Jobs",
+        "bookCode": "B-000000029",
+        "bookRef": {
+          "id": "e9261af4-472f-4383-898c-5f1d2401e7a2",
+          "type": "Books",
+          "display": "Steve Jobs",
+          "code": "B-000000029"
+        }
+      },
+      {
+        "id": "be498941-acb0-43fa-a443-f8b0a5a4bac0",
+        "period": "2026-11-30T00:00",
+        "book": "a4130868-1dcd-45cc-b6a6-a3605988fbb9",
+        "price": 10,
+        "bookDisplay": "To Kill a Mockingbird",
+        "bookCode": "B-000000002",
+        "bookRef": {
+          "id": "a4130868-1dcd-45cc-b6a6-a3605988fbb9",
+          "type": "Books",
+          "display": "To Kill a Mockingbird",
+          "code": "B-000000002"
+        }
+      },
+      {
+        "id": "bd445ef0-c788-4601-9b8b-c3ee392f86b6",
+        "period": "2026-11-30T00:00",
+        "book": "1f423049-d430-48ab-8837-7b74e1fe3701",
+        "price": 14,
+        "bookDisplay": "A Game of Thrones",
+        "bookCode": "B-000000051",
+        "bookRef": {
+          "id": "1f423049-d430-48ab-8837-7b74e1fe3701",
+          "type": "Books",
+          "display": "A Game of Thrones",
+          "code": "B-000000051"
+        }
+      },
+      {
+        "id": "bbe8792b-f8bd-441d-a4d9-47e3a8d4fa68",
+        "period": "2026-11-30T00:00",
+        "book": "df33c50e-1fb6-4ea3-9a41-6ba91d5821eb",
+        "price": 7.99,
+        "bookDisplay": "Where the Wild Things Are",
+        "bookCode": "B-000000008",
+        "bookRef": {
+          "id": "df33c50e-1fb6-4ea3-9a41-6ba91d5821eb",
+          "type": "Books",
+          "display": "Where the Wild Things Are",
+          "code": "B-000000008"
+        }
+      },
+      {
+        "id": "af955470-b734-4a97-874e-f7d28909b028",
+        "period": "2026-11-30T00:00",
+        "book": "f5b63ca0-05f6-48d1-a415-a9a379d33248",
+        "price": 12.5,
+        "bookDisplay": "Mistborn",
+        "bookCode": "B-000000053",
+        "bookRef": {
+          "id": "f5b63ca0-05f6-48d1-a415-a9a379d33248",
+          "type": "Books",
+          "display": "Mistborn",
+          "code": "B-000000053"
+        }
+      },
+      {
+        "id": "ae4ee5b2-af08-4e16-8202-cd20b1351f6d",
+        "period": "2026-11-30T00:00",
+        "book": "5b66cb6b-a61d-4c53-aeee-3c87166a971d",
+        "price": 11,
+        "bookDisplay": "Devotions",
+        "bookCode": "B-000000083",
+        "bookRef": {
+          "id": "5b66cb6b-a61d-4c53-aeee-3c87166a971d",
+          "type": "Books",
+          "display": "Devotions",
+          "code": "B-000000083"
+        }
+      },
+      {
+        "id": "ae4e7d38-164c-4faf-a22e-8d13e2134862",
+        "period": "2026-11-30T00:00",
+        "book": "220dc2ae-762c-43ab-b14f-6e0ad1a79b37",
+        "price": 12,
+        "bookDisplay": "1776",
+        "bookCode": "B-000000028",
+        "bookRef": {
+          "id": "220dc2ae-762c-43ab-b14f-6e0ad1a79b37",
+          "type": "Books",
+          "display": "1776",
+          "code": "B-000000028"
+        }
+      },
+      {
+        "id": "ae2aa833-c390-4095-904e-db3bc3fb5d5d",
+        "period": "2026-11-30T00:00",
+        "book": "2b12f8e7-b664-4a31-a82e-b590fc32aa4f",
+        "price": 10,
+        "bookDisplay": "The Sun and Her Flowers",
+        "bookCode": "B-000000079",
+        "bookRef": {
+          "id": "2b12f8e7-b664-4a31-a82e-b590fc32aa4f",
+          "type": "Books",
+          "display": "The Sun and Her Flowers",
+          "code": "B-000000079"
+        }
+      },
+      {
+        "id": "ac9cb14e-fb59-481a-a26b-19a8ca603f35",
+        "period": "2026-11-30T00:00",
+        "book": "fd5bd176-0d2e-4f63-811b-3175b8d46297",
+        "price": 8.5,
+        "bookDisplay": "Matilda",
+        "bookCode": "B-000000009",
+        "bookRef": {
+          "id": "fd5bd176-0d2e-4f63-811b-3175b8d46297",
+          "type": "Books",
+          "display": "Matilda",
+          "code": "B-000000009"
+        }
+      },
+      {
+        "id": "ab51f71f-2d4a-4257-a7b0-746dd9c130a4",
+        "period": "2026-11-30T00:00",
+        "book": "9f1b2b61-4840-4576-8f8a-7ccb35291b33",
+        "price": 17,
+        "bookDisplay": "Becoming",
+        "bookCode": "B-000000032",
+        "bookRef": {
+          "id": "9f1b2b61-4840-4576-8f8a-7ccb35291b33",
+          "type": "Books",
+          "display": "Becoming",
+          "code": "B-000000032"
+        }
+      },
+      {
+        "id": "a71b1d4d-66ca-4d82-9c5e-dd4df9ab72a4",
+        "period": "2026-11-30T00:00",
+        "book": "60d149d5-19da-4526-8c31-4164b2f1c30f",
+        "price": 13,
+        "bookDisplay": "Guns, Germs, and Steel",
+        "bookCode": "B-000000023",
+        "bookRef": {
+          "id": "60d149d5-19da-4526-8c31-4164b2f1c30f",
+          "type": "Books",
+          "display": "Guns, Germs, and Steel",
+          "code": "B-000000023"
+        }
+      },
+      {
+        "id": "a6037654-a403-448a-9915-ad0b6129c002",
+        "period": "2026-11-30T00:00",
+        "book": "a2d1b4f8-9910-4cf4-bd34-06cfd2e18847",
+        "price": 12.99,
+        "bookDisplay": "Dune",
+        "bookCode": "B-000000043",
+        "bookRef": {
+          "id": "a2d1b4f8-9910-4cf4-bd34-06cfd2e18847",
+          "type": "Books",
+          "display": "Dune",
+          "code": "B-000000043"
+        }
+      },
+      {
+        "id": "a0191f28-36af-4a7c-ae60-069756bfaabf",
+        "period": "2026-11-30T00:00",
+        "book": "8ba497b7-2040-46c2-b43f-dacc59c153f3",
+        "price": 11.5,
+        "bookDisplay": "Big Little Lies",
+        "bookCode": "B-000000041",
+        "bookRef": {
+          "id": "8ba497b7-2040-46c2-b43f-dacc59c153f3",
+          "type": "Books",
+          "display": "Big Little Lies",
+          "code": "B-000000041"
+        }
+      },
+      {
+        "id": "9814e9d9-48d5-4c04-aece-fc8fc0fb7a8f",
+        "period": "2026-11-30T00:00",
+        "book": "655b30dc-9585-4d21-8839-c9e66a9b576a",
+        "price": 13.5,
+        "bookDisplay": "American Gods",
+        "bookCode": "B-000000055",
+        "bookRef": {
+          "id": "655b30dc-9585-4d21-8839-c9e66a9b576a",
+          "type": "Books",
+          "display": "American Gods",
+          "code": "B-000000055"
+        }
+      },
+      {
+        "id": "94095de9-b0fb-4965-8e80-b0fb4644720f",
+        "period": "2026-11-30T00:00",
+        "book": "6349f0bb-b35e-44ed-9a74-f6ab3722ce29",
+        "price": 22,
+        "bookDisplay": "Salt, Fat, Acid, Heat",
+        "bookCode": "B-000000071",
+        "bookRef": {
+          "id": "6349f0bb-b35e-44ed-9a74-f6ab3722ce29",
+          "type": "Books",
+          "display": "Salt, Fat, Acid, Heat",
+          "code": "B-000000071"
+        }
+      },
+      {
+        "id": "925466d1-6aea-4a31-a807-a51dc1a28779",
+        "period": "2026-11-30T00:00",
+        "book": "b1d330b0-1349-48b5-8073-36fa3abe3da9",
+        "price": 10.5,
+        "bookDisplay": "Astrophysics for People in a Hurry",
+        "bookCode": "B-000000021",
+        "bookRef": {
+          "id": "b1d330b0-1349-48b5-8073-36fa3abe3da9",
+          "type": "Books",
+          "display": "Astrophysics for People in a Hurry",
+          "code": "B-000000021"
+        }
+      },
+      {
+        "id": "90bb92e9-ae07-4a9e-8349-e2380ef0b1f4",
+        "period": "2026-11-30T00:00",
+        "book": "72ac386f-815d-4737-bb95-f404e991c487",
+        "price": 12,
+        "bookDisplay": "The Hobbit",
+        "bookCode": "B-000000050",
+        "bookRef": {
+          "id": "72ac386f-815d-4737-bb95-f404e991c487",
+          "type": "Books",
+          "display": "The Hobbit",
+          "code": "B-000000050"
+        }
+      },
+      {
+        "id": "8f156a52-91c7-4bc8-b8cd-3ac033498e25",
+        "period": "2026-11-30T00:00",
+        "book": "59eb8744-9a28-4d03-8567-891509903373",
+        "price": 14.5,
+        "bookDisplay": "Shoe Dog",
+        "bookCode": "B-000000070",
+        "bookRef": {
+          "id": "59eb8744-9a28-4d03-8567-891509903373",
+          "type": "Books",
+          "display": "Shoe Dog",
+          "code": "B-000000070"
+        }
+      },
+      {
+        "id": "8eed4c99-4da8-4497-924d-885a31e40f7a",
+        "period": "2026-11-30T00:00",
+        "book": "eca611bc-988b-49ea-a03f-2d969e2869bb",
+        "price": 9,
+        "bookDisplay": "The Catcher in the Rye",
+        "bookCode": "B-000000005",
+        "bookRef": {
+          "id": "eca611bc-988b-49ea-a03f-2d969e2869bb",
+          "type": "Books",
+          "display": "The Catcher in the Rye",
+          "code": "B-000000005"
+        }
+      },
+      {
+        "id": "8e38532b-5e38-42f5-b9bc-2efa0d2fc3ed",
+        "period": "2026-11-30T00:00",
+        "book": "c3cf4fd2-d803-4a50-9c97-f177a8d22b2c",
+        "price": 11,
+        "bookDisplay": "The Girl with the Dragon Tattoo",
+        "bookCode": "B-000000036",
+        "bookRef": {
+          "id": "c3cf4fd2-d803-4a50-9c97-f177a8d22b2c",
+          "type": "Books",
+          "display": "The Girl with the Dragon Tattoo",
+          "code": "B-000000036"
+        }
+      },
+      {
+        "id": "8e18fdcf-b0f1-48af-b85d-38986d73d10e",
+        "period": "2026-11-30T00:00",
+        "book": "94edcfd0-f726-40f6-a502-1effa3a67ed5",
+        "price": 32,
+        "bookDisplay": "Clean Code",
+        "bookCode": "B-000000067",
+        "bookRef": {
+          "id": "94edcfd0-f726-40f6-a502-1effa3a67ed5",
+          "type": "Books",
+          "display": "Clean Code",
+          "code": "B-000000067"
+        }
+      },
+      {
+        "id": "8aacbd32-7042-4b25-b911-d7a000079f8b",
+        "period": "2026-11-30T00:00",
+        "book": "19334147-79ec-45df-9b6c-a33948e035ea",
+        "price": 12,
+        "bookDisplay": "The Power of Now",
+        "bookCode": "B-000000060",
+        "bookRef": {
+          "id": "19334147-79ec-45df-9b6c-a33948e035ea",
+          "type": "Books",
+          "display": "The Power of Now",
+          "code": "B-000000060"
+        }
+      },
+      {
+        "id": "83f1391e-76bc-434d-a3d3-5780bc981e79",
+        "period": "2026-11-30T00:00",
+        "book": "bb2fd216-2bf9-4ad0-be7c-4697e400d249",
+        "price": 12,
+        "bookDisplay": "The Wright Brothers",
+        "bookCode": "B-000000027",
+        "bookRef": {
+          "id": "bb2fd216-2bf9-4ad0-be7c-4697e400d249",
+          "type": "Books",
+          "display": "The Wright Brothers",
+          "code": "B-000000027"
+        }
+      },
+      {
+        "id": "83b15df6-5891-471c-a66b-d9e29858e894",
+        "period": "2026-11-30T00:00",
+        "book": "a150cb31-4472-4614-ab64-21799f86322f",
+        "price": 14,
+        "bookDisplay": "A Brief History of Time",
+        "bookCode": "B-000000015",
+        "bookRef": {
+          "id": "a150cb31-4472-4614-ab64-21799f86322f",
+          "type": "Books",
+          "display": "A Brief History of Time",
+          "code": "B-000000015"
+        }
+      },
+      {
+        "id": "806b8501-d03e-48ff-9060-0aae7df54d72",
+        "period": "2026-11-30T00:00",
+        "book": "91a50db6-bbd3-4a52-a173-b46c60a765dc",
+        "price": 21,
+        "bookDisplay": "How to Cook Everything",
+        "bookCode": "B-000000075",
+        "bookRef": {
+          "id": "91a50db6-bbd3-4a52-a173-b46c60a765dc",
+          "type": "Books",
+          "display": "How to Cook Everything",
+          "code": "B-000000075"
+        }
+      },
+      {
+        "id": "7fa73f27-0052-43bc-9ff7-6ea362ceb9f0",
+        "period": "2026-11-30T00:00",
+        "book": "f605c802-623b-46c2-85c3-a0587d325f8b",
+        "price": 13.5,
+        "bookDisplay": "One Hundred Years of Solitude",
+        "bookCode": "B-000000006",
+        "bookRef": {
+          "id": "f605c802-623b-46c2-85c3-a0587d325f8b",
+          "type": "Books",
+          "display": "One Hundred Years of Solitude",
+          "code": "B-000000006"
+        }
+      },
+      {
+        "id": "7f41b54e-616a-4cbb-b249-74e809216bcc",
+        "period": "2026-11-30T00:00",
+        "book": "d5715cf5-97e0-4c20-8cb8-a1266d8f70bf",
+        "price": 13,
+        "bookDisplay": "Zero to One",
+        "bookCode": "B-000000064",
+        "bookRef": {
+          "id": "d5715cf5-97e0-4c20-8cb8-a1266d8f70bf",
+          "type": "Books",
+          "display": "Zero to One",
+          "code": "B-000000064"
+        }
+      },
+      {
+        "id": "7c88e598-e04d-4c63-ad65-652f9a83e172",
+        "period": "2026-11-30T00:00",
+        "book": "e099a8ef-6017-4769-a7d0-a1fd977d5116",
+        "price": 9.99,
+        "bookDisplay": "The Da Vinci Code",
+        "bookCode": "B-000000038",
+        "bookRef": {
+          "id": "e099a8ef-6017-4769-a7d0-a1fd977d5116",
+          "type": "Books",
+          "display": "The Da Vinci Code",
+          "code": "B-000000038"
+        }
+      },
+      {
+        "id": "774c6a10-4fe9-4f4e-a3bc-9644fee04a56",
+        "period": "2026-11-30T00:00",
+        "book": "b621f107-7292-459c-8705-6038dca5c3ef",
+        "price": 14,
+        "bookDisplay": "Good to Great",
+        "bookCode": "B-000000065",
+        "bookRef": {
+          "id": "b621f107-7292-459c-8705-6038dca5c3ef",
+          "type": "Books",
+          "display": "Good to Great",
+          "code": "B-000000065"
+        }
+      },
+      {
+        "id": "73dd786a-8625-47fa-a932-17624fa3befe",
+        "period": "2026-11-30T00:00",
+        "book": "31183536-8523-4430-be46-452577719cfd",
+        "price": 15,
+        "bookDisplay": "The Way of Kings",
+        "bookCode": "B-000000054",
+        "bookRef": {
+          "id": "31183536-8523-4430-be46-452577719cfd",
+          "type": "Books",
+          "display": "The Way of Kings",
+          "code": "B-000000054"
+        }
+      },
+      {
+        "id": "72f79cda-042e-4b83-8871-92cd64ce41d6",
+        "period": "2026-11-30T00:00",
+        "book": "4d2de809-7ed9-4ff4-99db-59c15cdeed00",
+        "price": 13.5,
+        "bookDisplay": "The Lean Startup",
+        "bookCode": "B-000000066",
+        "bookRef": {
+          "id": "4d2de809-7ed9-4ff4-99db-59c15cdeed00",
+          "type": "Books",
+          "display": "The Lean Startup",
+          "code": "B-000000066"
+        }
+      },
+      {
+        "id": "6efa30e5-e69c-4bd5-8433-5feaafbb124d",
+        "period": "2026-11-30T00:00",
+        "book": "4b2ef125-f4d7-4de9-a16e-019238b739f1",
+        "price": 12,
+        "bookDisplay": "Snow Crash",
+        "bookCode": "B-000000047",
+        "bookRef": {
+          "id": "4b2ef125-f4d7-4de9-a16e-019238b739f1",
+          "type": "Books",
+          "display": "Snow Crash",
+          "code": "B-000000047"
+        }
+      },
+      {
+        "id": "6edc0395-9ff2-46f5-acb3-1f8c73a3c70b",
+        "period": "2026-11-30T00:00",
+        "book": "6ab22cd8-8fb8-42ad-90bb-491494169f0c",
+        "price": 6.99,
+        "bookDisplay": "The Very Hungry Caterpillar",
+        "bookCode": "B-000000010",
+        "bookRef": {
+          "id": "6ab22cd8-8fb8-42ad-90bb-491494169f0c",
+          "type": "Books",
+          "display": "The Very Hungry Caterpillar",
+          "code": "B-000000010"
+        }
+      },
+      {
+        "id": "699de83e-b83d-4810-a438-8444df6ee8c2",
+        "period": "2026-11-30T00:00",
+        "book": "9b442d2e-0451-4a3a-903e-d20fa7d460fa",
+        "price": 15,
+        "bookDisplay": "Thinking, Fast and Slow",
+        "bookCode": "B-000000059",
+        "bookRef": {
+          "id": "9b442d2e-0451-4a3a-903e-d20fa7d460fa",
+          "type": "Books",
+          "display": "Thinking, Fast and Slow",
+          "code": "B-000000059"
+        }
+      }
+    ],
+    "nextCursor": "djIfTnpCa05UTTJNVFE0WVRJNU5qSmtNRE16TlRsaFpqY3pNelZrWTJSaE9EWXdZVE5qWmpZeVpXTXhObVJrWWpVelltSXlNVFE0WVRFek56QTJNekF3T0EfRB9NakF5TmkweE1TMHpNRlF3TURvd01BH1UfTmprNVpHVTRNMlV0WWpnelpDMDBPREV3TFdFME16Z3RPRFEwTkdSbU5tVmxPR015",
+    "hasMore": true,
+    "total": 252
+  }
+}
