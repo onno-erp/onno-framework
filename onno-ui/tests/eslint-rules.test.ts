@@ -113,3 +113,20 @@ describe("@onno/ui/eslint", () => {
     ]);
   });
 });
+
+tester.run("design-tokens", rules["design-tokens"], {
+  valid: [
+    `const a = "text-success-text bg-success/15 font-medium";`,
+    `const b = <div className="bg-warning/10 text-warning-text hover:bg-primary" />;`,
+    `const c = cn("text-muted-foreground", ok && "text-destructive");`,
+    "const d = `border-border ${x} text-info-text`;",
+    `const e = "amber-500 is a colour name in prose";`,
+  ],
+  invalid: [
+    { code: `const a = "bg-amber-500/10 px-2";`, errors: [{ messageId: "color", data: { cls: "bg-amber-500" } }] },
+    { code: `<p className="text-sm dark:text-emerald-400" />;`, errors: [{ messageId: "color", data: { cls: "text-emerald-400" } }] },
+    { code: "const t = `hover:bg-blue-500 ${x}`;", errors: [{ messageId: "color" }] },
+    { code: `<h1 className="text-sm font-semibold" />;`, errors: [{ messageId: "weight", data: { cls: "font-semibold" } }] },
+    { code: `const b = "md:font-bold";`, errors: [{ messageId: "weight", data: { cls: "font-bold" } }] },
+  ],
+});

@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "e6010338-57ea-49e2-aed2-e6cfea5eecf3",
+    "code": "B-000000049",
+    "description": "The Martian",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Andy Weir",
+    "isbn": "9780001000048",
+    "category": "777ff54d-04ab-4e87-b894-da74e4996cdd",
+    "supplier": "f9b76990-0a5b-4bd0-afe9-3d50c5fae40a",
+    "price": 11.99,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1413706054i/18007564.jpg",
+    "categoryDisplay": "Science Fiction",
+    "categoryCode": "CAT-000000009",
+    "categoryColor": "#2563EB",
+    "categoryRef": {
+      "id": "777ff54d-04ab-4e87-b894-da74e4996cdd",
+      "type": "Categories",
+      "display": "Science Fiction",
+      "code": "CAT-000000009",
+      "color": "#2563EB"
+    },
+    "supplierDisplay": "Penguin Random House",
+    "supplierCode": "SUP-000000001",
+    "supplierRef": {
+      "id": "f9b76990-0a5b-4bd0-afe9-3d50c5fae40a",
+      "type": "Suppliers",
+      "display": "Penguin Random House",
+      "code": "SUP-000000001"
+    }
+  }
+}

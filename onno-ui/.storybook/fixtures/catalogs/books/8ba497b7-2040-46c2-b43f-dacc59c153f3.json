@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "8ba497b7-2040-46c2-b43f-dacc59c153f3",
+    "code": "B-000000041",
+    "description": "Big Little Lies",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Liane Moriarty",
+    "isbn": "9780001000040",
+    "category": "ac1337b7-93d8-4107-8908-9dc305d28b7d",
+    "supplier": "f9b76990-0a5b-4bd0-afe9-3d50c5fae40a",
+    "price": 11.5,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1559835163i/33516773.jpg",
+    "categoryDisplay": "Mystery & Thriller",
+    "categoryCode": "CAT-000000008",
+    "categoryColor": "#334155",
+    "categoryRef": {
+      "id": "ac1337b7-93d8-4107-8908-9dc305d28b7d",
+      "type": "Categories",
+      "display": "Mystery & Thriller",
+      "code": "CAT-000000008",
+      "color": "#334155"
+    },
+    "supplierDisplay": "Penguin Random House",
+    "supplierCode": "SUP-000000001",
+    "supplierRef": {
+      "id": "f9b76990-0a5b-4bd0-afe9-3d50c5fae40a",
+      "type": "Suppliers",
+      "display": "Penguin Random House",
+      "code": "SUP-000000001"
+    }
+  }
+}

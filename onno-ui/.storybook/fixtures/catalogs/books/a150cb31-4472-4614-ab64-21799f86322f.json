@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "a150cb31-4472-4614-ab64-21799f86322f",
+    "code": "B-000000015",
+    "description": "A Brief History of Time",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Stephen Hawking",
+    "isbn": "9780001000014",
+    "category": "c997ed9c-3efb-49ca-8c45-5f8aa7680957",
+    "supplier": "b6d950de-112f-4a95-bebd-b9f5ff5253dc",
+    "price": 14,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1333578746i/3869.jpg",
+    "categoryDisplay": "Science",
+    "categoryCode": "CAT-000000005",
+    "categoryColor": "#0891B2",
+    "categoryRef": {
+      "id": "c997ed9c-3efb-49ca-8c45-5f8aa7680957",
+      "type": "Categories",
+      "display": "Science",
+      "code": "CAT-000000005",
+      "color": "#0891B2"
+    },
+    "supplierDisplay": "Bloomsbury",
+    "supplierCode": "SUP-000000007",
+    "supplierRef": {
+      "id": "b6d950de-112f-4a95-bebd-b9f5ff5253dc",
+      "type": "Suppliers",
+      "display": "Bloomsbury",
+      "code": "SUP-000000007"
+    }
+  }
+}

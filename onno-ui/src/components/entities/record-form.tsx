@@ -891,7 +891,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
           className={cn("rounded-card border border-border bg-card p-5", gi > 0 && "mt-4")}
         >
           {g.title ? (
-            <h2 className="mb-4 text-sm font-semibold text-foreground">{g.title}</h2>
+            <h2 className="mb-4 text-sm font-medium text-foreground">{g.title}</h2>
           ) : null}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {g.fields.map((f) => (
@@ -946,9 +946,9 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       <div data-onno-page-header="" className="mb-5 flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
-            <h1 className="truncate text-xl font-semibold text-foreground">{title}</h1>
+            <h1 className="truncate text-xl font-medium text-foreground">{title}</h1>
             {postable && wasPosted ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600/15 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+              <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-xs font-medium text-success-text">
                 <CircleCheck className="size-3" aria-hidden="true" />
                 {t("status.posted")}
               </span>
@@ -967,14 +967,14 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
           reload rather than silently overwriting their input (#244). Reload re-seeds from the
           stored record, discarding the in-progress edits the user chose to abandon. */}
       {staleExternal ? (
-        <div className="mb-4 flex items-center justify-between gap-3 rounded-card border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-sm">
-          <span className="flex min-w-0 items-center gap-2 text-amber-800 dark:text-amber-300">
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-card border border-warning/30 bg-warning/10 px-4 py-2.5 text-sm">
+          <span className="flex min-w-0 items-center gap-2 text-warning-text">
             <RefreshCw className="size-4 shrink-0" aria-hidden="true" />
             <span className="truncate">{t("form.staleChanged")}</span>
           </span>
           <button
             type="button"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-control bg-amber-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-amber-600/90"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-control bg-warning-solid px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-warning-solid/90"
             onClick={() => void refetch()}
           >
             {t("form.reload")}
@@ -1035,7 +1035,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
               type="button"
               className={cn(
                 actionBtn,
-                "bg-emerald-600 text-white hover:bg-emerald-600/90 hover:text-white"
+                "bg-success-solid text-white hover:bg-success-solid/90 hover:text-white"
               )}
               onClick={() => save(true)}
               disabled={saving}
@@ -1444,8 +1444,8 @@ function FeedbackMessages({ feedback }: { feedback: FormFeedback[] }) {
           className={cn(
             "mt-1 text-xs",
             item.severity === "ERROR" && "text-destructive",
-            item.severity === "WARNING" && "text-amber-700 dark:text-amber-300",
-            item.severity === "INFO" && "text-sky-700 dark:text-sky-300"
+            item.severity === "WARNING" && "text-warning-text",
+            item.severity === "INFO" && "text-info-text"
           )}
         >
           {item.message}

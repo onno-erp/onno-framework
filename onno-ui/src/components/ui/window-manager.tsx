@@ -560,7 +560,7 @@ function WindowFrame({ id, spec, onClose, children }: {
           )}
         >
           {spec.icon ? <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">{spec.icon}</span> : null}
-          <h2 id={titleId} className="min-w-0 flex-1 truncate text-sm font-semibold">{spec.title}</h2>
+          <h2 id={titleId} className="min-w-0 flex-1 truncate text-sm font-medium">{spec.title}</h2>
           {!minimized && spec.headerActions}
           <div className="flex shrink-0 items-center">
             {spec.minimizable !== false ? (

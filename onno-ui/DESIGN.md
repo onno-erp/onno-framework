@@ -7,7 +7,8 @@ bug, not a variation. If a primitive is missing a feature, extend it in place.
 
 Paths below are relative to `src/`.
 
-> **Keep this current.** New reusable component, token, or convention → add it here in the same PR.
+> **Keep this current.** New reusable component, token, or convention → add it here in the same PR,
+> with a story in `stories/` (`npm run storybook`) showing its states in light and dark.
 
 ## Component organization
 
@@ -59,6 +60,11 @@ The exports in `src/index.ts` remain the stable entry point for applications.
   `not all and (min-width: 768px)` form), which switch at the same widths. `sm:` (640px) is not a
   device-class boundary: keep it to fitting content to the available width (padding, columns,
   dialog widths), never to switching between phone and tablet behaviour.
+  hex; widgets use `hsl(var(--primary))` etc. Status colours are tokens too: `success`,
+  `warning`, `destructive` for tints (`bg-warning/10`, `border-success/30`), their `-text` shade for
+  readable text on the page (`text-warning-text`, `text-success-text`, `text-destructive-text`,
+  `text-info-text`) and `-solid` for filled buttons (`bg-success-solid`). Never a Tailwind palette
+  class (`text-amber-700`) or `font-semibold`/`font-bold`: `onno/design-tokens` rejects both.
 
 ## Islands
 

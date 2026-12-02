@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "6686b25c-d9d8-4f76-9c57-d49836c194c2",
+    "code": "B-000000062",
+    "description": "Daring Greatly",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Brené Brown",
+    "isbn": "9780001000061",
+    "category": "ee923785-d1e8-42cc-af34-393863c68d9c",
+    "supplier": "6a4741ce-f681-4e08-a48e-0967a1e6341d",
+    "price": 12.5,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1337110319i/13588356.jpg",
+    "categoryDisplay": "Self-Help",
+    "categoryCode": "CAT-000000011",
+    "categoryColor": "#16A34A",
+    "categoryRef": {
+      "id": "ee923785-d1e8-42cc-af34-393863c68d9c",
+      "type": "Categories",
+      "display": "Self-Help",
+      "code": "CAT-000000011",
+      "color": "#16A34A"
+    },
+    "supplierDisplay": "O'Reilly Media",
+    "supplierCode": "SUP-000000006",
+    "supplierRef": {
+      "id": "6a4741ce-f681-4e08-a48e-0967a1e6341d",
+      "type": "Suppliers",
+      "display": "O'Reilly Media",
+      "code": "SUP-000000006"
+    }
+  }
+}

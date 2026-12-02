@@ -325,7 +325,7 @@ function PickerBody({
       )}
     >
       <header className="flex shrink-0 items-center gap-3 border-b border-border px-5 py-3">
-        <Heading slot="title" className="min-w-0 flex-1 truncate text-base font-semibold text-foreground">{title}</Heading>
+        <Heading slot="title" className="min-w-0 flex-1 truncate text-base font-medium text-foreground">{title}</Heading>
         <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label={t("action.close")}
           className="size-8 shrink-0 text-muted-foreground hover:text-foreground">
           <X className="size-4" aria-hidden="true" />

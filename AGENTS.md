@@ -1279,8 +1279,13 @@ Behaviour stays in Java, as Spring beans in `onno-framework` packages:
   and starter package roots, never `@onno/ui/src/...` or `lucide-react`), `onno/icon-component`
   (icons are imported Lucide components, never name strings), `onno/no-raw-api-fetch` (typed hooks
   or `api`, not `fetch("/api/...")`) and, inside the package, `onno/notify-caught-error` (a caught
-  failure goes through `notifyError`, which the api layer has not already toasted). Apps enable
+  failure goes through `notifyError`, which the api layer has not already toasted) and
+  `onno/design-tokens` (semantic colour tokens, not `text-amber-700`; weights 400/500 only). Apps enable
   them with `onno.configs.app` from `@onno/ui/eslint`.
+
+Every public `@onno/ui` export has a Storybook story in `onno-ui/stories/` (`npm run storybook
+--workspace=@onno/ui`, offline over recorded bookstore API responses); a new public component or
+prop gets its story in the same change — see [onno-ui/README.md](onno-ui/README.md#storybook).
 
 Keep UI concerns out of domain classes; keep business rules out of React. The web layer's endpoints
 and settings are in [onno-web-starter/README.md](onno-web-starter/README.md). Hands-on playbooks:

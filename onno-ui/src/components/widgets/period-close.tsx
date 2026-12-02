@@ -176,7 +176,7 @@ function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
 
         {audit.length ? (
           <div className="space-y-1">
-            <h3 className="text-sm font-semibold">Recent changes</h3>
+            <h3 className="text-sm font-medium">Recent changes</h3>
             <ul className="space-y-1 text-sm text-muted-foreground">
               {audit.map((entry) => <li key={entry.id}>{describe(entry)}</li>)}
             </ul>
