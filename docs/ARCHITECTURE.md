@@ -488,6 +488,7 @@ cancellation comes from `cancellationAssignment(payload)`; inbox/task authorizat
 | Events | `GET /api/events` — SSE stream of CRUD/posting changes, `tasks-changed` inbox invalidations, plus `presence` viewer-set updates (web-starter); filtered per subscriber by entity read access or process-task audience (#190) |
 | Presence | `POST /api/presence` (body `{path, action}`) — mark presence on any route (`enter`/`heartbeat`/`leave`); the server derives the identity from the path (a record, an entity list, or any page/dashboard), gating entity routes on read access while a page is visible to any signed-in user. Identity from the session, heartbeat-kept + TTL-expired, relayed across nodes over the `ClusterEventBus`. `GET /api/presence` — the ambient snapshot (routes the caller may see) that seeds the client store behind the tab/row/sidebar collaborator avatars (the viewer's photo, initials fallback); kept live by `presence` SSE deltas (web-starter) |
 | Auth | `POST /api/auth/login`, `POST /api/auth/login/{method}[/challenge]` (application `LoginMethod` beans), `POST /api/auth/logout`, `GET /api/auth/me`, `GET /api/auth/csrf` (auth-starter) |
+| List export | `POST /api/list/export/{kind}/{name}` — CSV/XLSX of all matching authorized rows, preserving filters, order, selected columns and catalog/document grouping. `EntityListExport` consumes scoped query-service windows in a repeatable-read snapshot; the web layer prepares a temporary file before sending headers. A separate configurable role gate (default ADMIN), row cap (default 10000) and durable `onno_list_export_journal` apply; refs/enums use labels, secrets are excluded. See [the export contract](HEADLESS_READ_API.md#list-export) (web-starter). |
 | Import | `POST /api/import/{catalogs,documents}/{name}/csv[/preview]` (import-starter) |
 | MCP | `POST /mcp` — streamable-HTTP MCP transport (mcp-starter) |
 
@@ -1274,6 +1275,8 @@ Filesystem media keeps private filename/content-type sidecars across restarts.
 CRM audio playback lives in the inbox component; common audio formats are served inline by `MediaController`. Audio files use the existing media upload and message attachment flow. Channel delivery remains attachment-based.
 
 Information registers have a standard read-only React list at `/information-registers/{name}`.
+Its CSV/XLSX export uses the same scoped query windows, filters, sorting and optional dated
+latest-values slice as the grid; requested secret columns are omitted from exports.
 Their model entries carry `name` and `route`; default and authored client navigation resolve them.
 The descriptor comes from `/api/ui/view/information-registers/{name}`, while
 `/api/list/information-registers/{name}` pages scoped records or a dated latest-values slice.
