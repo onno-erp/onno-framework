@@ -163,33 +163,53 @@ export function weekTitle(first: Date, dateLocale?: Locale): string {
 }
 
 /**
+ * A moved calendar time, written in the shape the field already uses. The server takes a
+ * `LocalDateTime` only offset-free and an `Instant` only with an offset, and the read API returns
+ * each in that same shape, so the current value tells which one the field is: a trailing `Z` or
+ * offset → a UTC instant, a bare `yyyy-MM-dd` → a date, anything else → a local date-time.
+ */
+export function calendarWriteValue(at: Date, current: unknown): string {
+  const shape = typeof current === "string" ? current.trim() : "";
+  if (/(?:[zZ]|[+-]\d{2}(?::?\d{2})?)$/.test(shape) && shape.includes("T")) return at.toISOString();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(shape)) return format(at, "yyyy-MM-dd");
+  return format(at, "yyyy-MM-dd'T'HH:mm:ss");
+}
+
+/**
  * Read-side optimistic values and write-side partial payload for a calendar drag/resize.
  *
  * A calendar may render a custom business field such as `startsAt` instead of the document's
  * `date`. The generic document endpoint still windows calendar reads by its date system field, so a move keeps
  * both values aligned while also updating the configured end field. Catalogs have no such system
- * date, so `syncDocumentDate` is off for them and only the configured fields are written.
+ * date, so `syncDocumentDate` is off for them and only the configured fields are written. Each
+ * value keeps its field's wire shape ({@link calendarWriteValue}); the document `date` is a
+ * `LocalDateTime`, so it is always written offset-free.
  */
 export function calendarMoveValues(
   dateField: string,
   endDateField: string | undefined,
-  startIso: string,
-  endIso: string | undefined,
+  startAt: Date,
+  endAt: Date | null | undefined,
+  row: EntityRecord,
   syncDocumentDate = true
 ): { optimistic: EntityRecord; payload: EntityRecord } {
   const startWriteKey = logicalEntityKey(dateField);
-  const optimistic: EntityRecord = { [startWriteKey]: startIso };
+  const startValue = calendarWriteValue(startAt, row[startWriteKey] ?? row[dateField]);
+  const optimistic: EntityRecord = { [startWriteKey]: startValue };
   const payload: EntityRecord = {};
   if (syncDocumentDate) {
-    optimistic.date = startIso;
-    payload.date = startIso;
+    const documentDate = format(startAt, "yyyy-MM-dd'T'HH:mm:ss");
+    optimistic.date = documentDate;
+    payload.date = documentDate;
   }
-  payload[startWriteKey] = startIso;
+  payload[startWriteKey] = startValue;
 
-  if (endDateField && endIso) {
+  if (endDateField && endAt) {
     const endWriteKey = logicalEntityKey(endDateField);
-    optimistic[endWriteKey] = endIso;
-    payload[endWriteKey] = endIso;
+    // An empty end field has no shape of its own: follow the start field's.
+    const endValue = calendarWriteValue(endAt, row[endWriteKey] ?? row[endDateField] ?? row[startWriteKey] ?? row[dateField]);
+    optimistic[endWriteKey] = endValue;
+    payload[endWriteKey] = endValue;
   }
   return { optimistic, payload };
 }
@@ -367,9 +387,8 @@ function useEntityCalendar(props: CalendarProps, range: Range): CalendarData {
   }, [items, kind, columns, start, end, duration, allDay]);
 
   const move = async (id: string, startAt: Date, endAt: Date | null) => {
-    const startIso = startAt.toISOString();
-    const endIso = endAt ? endAt.toISOString() : undefined;
-    const values = calendarMoveValues(start, end, startIso, endIso, kind === "document");
+    const row = items.find((r) => r.id === id) ?? {};
+    const values = calendarMoveValues(start, end, startAt, endAt, row, kind === "document");
     setItems((prev) => prev.map((r) => (r.id === id ? { ...r, ...values.optimistic } : r)));
     try {
       if (kind === "catalog") await api.updateCatalogItem(name, id, values.payload);
@@ -871,14 +890,14 @@ function CalendarChrome({ props, state, data }: {
         <div className="flex flex-wrap items-center gap-2">
           {/* Phones always get the agenda, so the view toggle is desktop-only. */}
           {!isMobile && <Segmented size="sm" value={view} onChange={switchView} options={viewOptions} />}
-          <Button variant="outline" size="sm" className="h-7 px-2" onClick={goToday}>
+          <Button variant="outline" size="sm" className="h-7 px-2" tooltip={t("tooltip.calendar.today")} onClick={goToday}>
             {t("calendar.today")}
           </Button>
           <div className="flex">
-            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => step(-1)} aria-label={t("calendar.previous")}>
+            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => step(-1)} tooltip={t("calendar.previous")}>
               <ChevronLeft className="h-3.5 w-3.5" />
             </Button>
-            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => step(1)} aria-label={t("calendar.next")}>
+            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => step(1)} tooltip={t("calendar.next")}>
               <ChevronRight className="h-3.5 w-3.5" />
             </Button>
           </div>
@@ -998,7 +1017,7 @@ function CardHeading({ eyebrow, title, dot, onBack, onClose }: {
   return (
     <div className="flex items-start gap-2 px-4 pb-1 pt-3">
       {onBack ? (
-        <Button variant="ghost" size="icon" className="-ml-2 -mt-1 h-7 w-7 shrink-0" onClick={onBack} aria-label={t("calendar.back")}>
+        <Button variant="ghost" size="icon" className="-ml-2 -mt-1 h-7 w-7 shrink-0" onClick={onBack} tooltip={t("calendar.back")}>
           <ChevronLeft className="h-3.5 w-3.5" />
         </Button>
       ) : dot ? (
@@ -1008,7 +1027,7 @@ function CardHeading({ eyebrow, title, dot, onBack, onClose }: {
         <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{eyebrow}</p>
         <p className="mt-0.5 break-words text-sm font-medium leading-snug">{title}</p>
       </div>
-      <Button variant="ghost" size="icon" className="-mr-2 -mt-1 h-7 w-7 shrink-0" onClick={onClose} aria-label={t("calendar.close")}>
+      <Button variant="ghost" size="icon" className="-mr-2 -mt-1 h-7 w-7 shrink-0" onClick={onClose} tooltip={t("calendar.close")}>
         <X className="h-3.5 w-3.5" />
       </Button>
     </div>
@@ -1086,7 +1105,7 @@ function EventCard({ item, fallbackLabel, amount, onBack, onOpen, onClose }: {
         {typeof ext.amount === "number" && <div className="tabular-nums"><dd>{amount(ext)}</dd></div>}
       </dl>
       <div className="border-t border-border px-4 py-2.5">
-        <Button size="sm" variant="outline" className="h-7 w-full gap-1.5" onClick={onOpen}>
+        <Button size="sm" variant="outline" className="h-7 w-full gap-1.5" tooltip={t("tooltip.calendar.openItem")} onClick={onOpen}>
           <ExternalLink className="h-3.5 w-3.5" /> {t("calendar.openItem")}
         </Button>
       </div>
@@ -1181,11 +1200,11 @@ function PeriodPicker({ title, focus, yearOnly, onPick }: {
       </PopoverTrigger>
       <PopoverContent align="start" className="w-64 p-3">
         <div className="mb-2 flex items-center justify-between">
-          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => changeYear(pickerYear - 1)} aria-label={t("calendar.previous")}>
+          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => changeYear(pickerYear - 1)} tooltip={t("calendar.previous")}>
             <ChevronLeft className="h-3.5 w-3.5" />
           </Button>
           <span className="text-sm font-medium tabular-nums" aria-label={t("calendar.yearPicker")}>{pickerYear}</span>
-          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => changeYear(pickerYear + 1)} aria-label={t("calendar.next")}>
+          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => changeYear(pickerYear + 1)} tooltip={t("calendar.next")}>
             <ChevronRight className="h-3.5 w-3.5" />
           </Button>
         </div>

@@ -1297,7 +1297,7 @@ export function TabularSectionEditor({
                   {!readOnly && <td className="px-1 py-2 align-top">
                     <div className="flex">
                       <Button type="button" variant="ghost" size="icon" className="size-9 text-muted-foreground hover:text-destructive" onClick={() => remove(idx)}
-                        aria-label={t("form.removeRow", { row: idx + 1 })} title={t("form.removeRow", { row: idx + 1 })}>
+                        aria-label={t("form.removeRow", { row: idx + 1 })} tooltip={t("form.removeRow", { row: idx + 1 })}>
                         <Trash2 className="size-4" />
                       </Button>
                     </div>
@@ -1309,12 +1309,12 @@ export function TabularSectionEditor({
         </div>
       )}
       {!readOnly && <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-        <Button ref={addButton} type="button" variant="subtle" size="toolbar" onClick={add}>
+        <Button ref={addButton} type="button" variant="subtle" size="toolbar" tooltip={t("tooltip.form.addRow")} onClick={add}>
           <Plus className="size-4" />{t("action.addRow")}
         </Button>
         {removed && <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span role="status">{t("form.rowRemoved")}</span>
-          <Button type="button" variant="ghost" size="toolbar" onClick={undo}><Undo2 className="size-4" />{t("form.undoRemoveRow")}</Button>
+          <Button type="button" variant="ghost" size="toolbar" tooltip={t("tooltip.form.undoRemoveRow")} onClick={undo}><Undo2 className="size-4" />{t("form.undoRemoveRow")}</Button>
         </div>}
       </div>}
     </div>
@@ -1557,7 +1557,7 @@ function AttrControl({
 
   if (attr.isRef && attr.refTarget) {
     return (
-      <RefSelect {...referenceProps(attr, value, onChange, filterValues, optionContext, excludedIds)} />
+      <RefSelect {...referenceProps(attr, value, onChange, filterValues, optionContext, excludedIds)} invalid={invalid} />
     );
   }
 

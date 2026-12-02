@@ -35,7 +35,7 @@ export const CompareBadge: Story = {
 
 /** `ratioTo` turns the headline into a percentage of another measure. */
 export const Ratio: Story = {
-  args: { title: "Share posted", measure: count("Orders", { posted: true }), ratioTo: count("Orders"), unit: "%", format: "decimal" },
+  args: { title: "Share posted", measure: count("Orders", { posted: true }), ratioTo: count("Orders") },
 };
 
 /** A register measure: movements summed signed (receipts add, expenses subtract). */

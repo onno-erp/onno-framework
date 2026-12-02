@@ -178,14 +178,6 @@ export function CommandFormDialog({
     return scalarsOk && groupsOk;
   }, [scalars, groups, values, rows]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busy && !submitting) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [busy, submitting, onClose]);
-
   const set = (key: string, value: string) => setValues((v) => ({ ...v, [key]: value }));
 
   const setCell = (groupKey: string, rowIndex: number, col: string, value: string) =>
@@ -197,11 +189,11 @@ export function CommandFormDialog({
   const addRow = (g: CommandFormGroup) =>
     setRows((prev) => ({ ...prev, [g.key]: [...(prev[g.key] ?? []), blankRow(g)] }));
 
-  const removeRow = (groupKey: string, rowIndex: number) =>
+  const removeRow = (g: CommandFormGroup, rowIndex: number) =>
     setRows((prev) => {
-      const list = (prev[groupKey] ?? []).filter((_, i) => i !== rowIndex);
-      // Keep at least one (blank) row so the grid never collapses to nothing to type into.
-      return { ...prev, [groupKey]: list.length ? list : [{}] };
+      const list = (prev[g.key] ?? []).filter((_, i) => i !== rowIndex);
+      // Keep at least one blank row (with its column defaults) so the grid never collapses.
+      return { ...prev, [g.key]: list.length ? list : [blankRow(g)] };
     });
 
   const submit = async () => {
@@ -238,15 +230,21 @@ export function CommandFormDialog({
     autoFocus = false,
     id?: string
   ) => {
+    // Scalars are also labelled by their <Label htmlFor>; row-group cells have only a column
+    // header div, so every control carries its field label as its accessible name.
     const common = {
       id,
       value,
       disabled: locked,
       autoFocus,
+      "aria-label": f.label,
     };
     if (f.type === "reference" && f.reference) {
       return (
         <RefSelect
+          id={id}
+          aria-label={f.label}
+          disabled={locked}
           targetName={f.reference}
           refKind={f.refKind ?? "catalog"}
           value={value || undefined}
@@ -265,7 +263,7 @@ export function CommandFormDialog({
           disabled={locked}
           onValueChange={(next) => onChange(next === NO_SELECTION_VALUE ? "" : next)}
         >
-          <SelectTrigger id={id} autoFocus={autoFocus}>
+          <SelectTrigger id={id} autoFocus={autoFocus} aria-label={f.label}>
             <SelectValue placeholder={t("form.select", { name: f.label })} />
           </SelectTrigger>
           <SelectContent>
@@ -282,7 +280,7 @@ export function CommandFormDialog({
       );
     }
     if (f.type === "date") {
-      return <DatePicker value={value} onChange={onChange} />;
+      return <DatePicker value={value} onChange={onChange} aria-label={f.label} isDisabled={locked} />;
     }
     return (
       <Input
@@ -318,6 +316,7 @@ export function CommandFormDialog({
       type="button"
       variant="outline"
       size="sm"
+      tooltip={false}
       disabled={locked}
       onClick={() => addRow(g)}
       className="mt-1 w-full justify-start border-dashed text-muted-foreground"
@@ -369,9 +368,9 @@ export function CommandFormDialog({
                     variant="ghost"
                     size="icon"
                     disabled={locked}
-                    onClick={() => removeRow(g.key, ri)}
-                    aria-label={`Remove row ${ri + 1}`}
-                    title="Remove row"
+                    onClick={() => removeRow(g, ri)}
+                    aria-label={t("form.removeRow", { row: ri + 1 })}
+                    tooltip={t("form.removeRow", { row: ri + 1 })}
                     className="size-8 shrink-0 text-muted-foreground opacity-50 hover:text-destructive group-hover:opacity-100"
                   >
                     <Trash2 className="size-4" aria-hidden="true" />
@@ -404,6 +403,7 @@ export function CommandFormDialog({
           <Button
             type="button"
             variant="outline"
+            tooltip={false}
             disabled={locked}
             onClick={onClose}
           >
@@ -411,6 +411,7 @@ export function CommandFormDialog({
           </Button>
           <Button
             type="button"
+            tooltip={!canSubmit ? t("tooltip.command.submitBlocked") : description || false}
             disabled={!canSubmit || locked}
             onClick={() => void submit()}
           >

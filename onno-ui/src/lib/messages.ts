@@ -307,6 +307,7 @@ export const DEFAULT_MESSAGES: Record<string, string> = {
   "login.submit": "Sign in",
   "login.submitting": "Signing in...",
   "login.invalid": "The username or password is not correct.",
+  "login.loadError": "Couldn't load the sign-in screen. Try refreshing.",
   // Sign-in error banner, keyed by the ?error=<code> the server redirects back with (e.g. a failed
   // SSO/Telegram round-trip lands on /login?error=telegram). An unknown code falls back to generic.
   // Keep in sync with UiMessages.DEFAULTS.
@@ -375,6 +376,22 @@ export const DEFAULT_MESSAGES: Record<string, string> = {
   "history.field.date": "Date",
   "history.value.yes": "Yes",
   "history.value.no": "No",
+  "value.yes": "Yes",
+  "value.no": "No",
+  "tooltip.calendar.today": "Jump to today",
+  "tooltip.calendar.openItem": "Open this record in a tab",
+  "tooltip.batch.open": "Open each selected record in its own tab",
+  "tooltip.batch.delete": "Mark the selected records for deletion",
+  "tooltip.batch.deleteConfirm": "Click again to confirm the deletion",
+  "tooltip.command.submitBlocked": "Fill in the required fields first",
+  "tooltip.error.signIn": "Sign out and open the sign-in page",
+  "tooltip.error.retry": "Load this screen again",
+  "tooltip.ref.pick": "Use the highlighted record",
+  "tooltip.ref.pickBlocked": "Highlight a record first",
+  "tooltip.form.addRow": "Append an empty row to this table",
+  "tooltip.form.undoRemoveRow": "Put the removed row back",
+  "tooltip.tags.add": "Attach a tag to this record",
+  "tooltip.login.demo": "Sign in as {user}",
   "history.value.empty": "empty",
 
   "action.close": "Close",

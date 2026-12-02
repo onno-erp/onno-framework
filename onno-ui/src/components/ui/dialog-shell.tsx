@@ -125,6 +125,7 @@ export function DialogShell({
                     variant="ghost"
                     size="icon"
                     onClick={close}
+                    tooltip={t("action.close")}
                     aria-label={t("action.close")}
                     className="size-8 shrink-0 text-muted-foreground hover:text-foreground"
                   >

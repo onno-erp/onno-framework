@@ -1047,3 +1047,24 @@
 
 /* A fitted WorkspaceToolbar that ran out of room keeps each control's icon and drops its optional label. */
 [data-toolbar-condensed] [data-toolbar-label] { display: none; }
+
+/* Checkbox: the box eases between its colours, the mark draws itself in (a stroke reveal, like a
+   pen) and fades out, and a press dips the box slightly. Radix keeps the indicator mounted until
+   the exit animation ends. */
+[data-slot="checkbox"] {
+  transition: background-color 140ms ease-out, border-color 140ms ease-out, transform 100ms ease-out;
+}
+[data-slot="checkbox"]:active:not(:disabled) { transform: scale(0.9); }
+[data-slot="checkbox-indicator"] svg * { stroke-dasharray: 24; stroke-dashoffset: 0; }
+[data-slot="checkbox-indicator"][data-state="checked"] svg *,
+[data-slot="checkbox-indicator"][data-state="indeterminate"] svg * {
+  animation: onno-check-draw 180ms cubic-bezier(0.65, 0, 0.35, 1) 40ms backwards;
+}
+[data-slot="checkbox-indicator"][data-state="unchecked"] { animation: onno-check-out 90ms ease-in forwards; }
+@keyframes onno-check-draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+@keyframes onno-check-out { to { opacity: 0; transform: scale(0.8); } }
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="checkbox"] { transition: none; }
+  [data-slot="checkbox"]:active:not(:disabled) { transform: none; }
+  [data-slot="checkbox-indicator"], [data-slot="checkbox-indicator"] svg * { animation: none !important; }
+}

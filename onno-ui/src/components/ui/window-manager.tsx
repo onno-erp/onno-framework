@@ -607,7 +607,7 @@ function WindowFrame({ id, spec, onClose, children }: {
 
 function WindowButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return (
-    <Button type="button" variant="ghost" size="icon" aria-label={label} title={label}
+    <Button type="button" variant="ghost" size="icon" aria-label={label} tooltip={label}
       onClick={event => { event.stopPropagation(); onClick(); }}
       className="size-8 text-muted-foreground hover:text-foreground">
       {children}

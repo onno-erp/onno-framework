@@ -432,6 +432,15 @@ export function ListCell({ row, col }: { row: EntityRecord; col: ListColumn }) {
   }
   const raw = rawCellValue(row, col, t);
   if (col.render) return <>{col.render(row[responseKey(col)] ?? null, row)}</>;
+  // A yes/no column reads as a check (or nothing), never the words "true"/"false".
+  if (col.type === "boolean" && responseKey(col) !== "posted" && col.columnName !== "_posted") {
+    const v = row[responseKey(col)];
+    if (v == null || v === "") return null;
+    const yes = v === true || v === "true";
+    return yes
+      ? <Check className="size-4 text-foreground" role="img" aria-label={t("value.yes")} />
+      : <span className="sr-only">{t("value.no")}</span>;
+  }
   if (isImageInput(col.input) && raw) {
     if (looksLikeImageUrl(raw)) {
       const avatar = col.input === "avatar";
@@ -675,8 +684,8 @@ export function OptionsFacet({
     <legend className="text-xs font-medium text-muted-foreground">{label}</legend>
     {searchable && <Input aria-label={`${t("list.searchLabel")} ${label}`} value={query} onChange={event => setQuery(event.target.value)} placeholder={t("list.searchLabel")} />}
     <div className="flex max-h-64 flex-col gap-1 overflow-y-auto">
-      <Button size="sm" className="min-h-10 w-full justify-between rounded-field px-3 text-left" variant={!active ? "secondary" : "ghost"} aria-pressed={!active} onClick={() => onChange([])}>{t("list.all")}{!active && <Check className="size-4 shrink-0" />}</Button>
-      {visible.map(option => <Button key={option.value} size="sm" className="min-h-10 w-full justify-between gap-3 whitespace-normal rounded-field px-3 text-left" variant={selected.includes(option.value) ? "secondary" : "ghost"} aria-pressed={selected.includes(option.value)} onClick={() => toggle(option.value)}><span className="flex min-w-0 items-center gap-2">{option.color && <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{backgroundColor:option.color}} />}{option.label}</span>{selected.includes(option.value) && <Check className="size-4 shrink-0" />}</Button>)}
+      <Button size="sm" className="min-h-10 w-full justify-between rounded-field px-3 text-left" variant={!active ? "secondary" : "ghost"} aria-pressed={!active} tooltip={false} onClick={() => onChange([])}>{t("list.all")}{!active && <Check className="size-4 shrink-0" />}</Button>
+      {visible.map(option => <Button key={option.value} size="sm" className="min-h-10 w-full justify-between gap-3 whitespace-normal rounded-field px-3 text-left" variant={selected.includes(option.value) ? "secondary" : "ghost"} aria-pressed={selected.includes(option.value)} tooltip={false} onClick={() => toggle(option.value)}><span className="flex min-w-0 items-center gap-2">{option.color && <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{backgroundColor:option.color}} />}{option.label}</span>{selected.includes(option.value) && <Check className="size-4 shrink-0" />}</Button>)}
       {searchable && !visible.length && <p className="text-sm text-muted-foreground">{t("empty.noMatches")}</p>}
     </div>
   </fieldset>;
@@ -1565,7 +1574,7 @@ function useFilterOptions(filters: ListFilterControl[] | undefined): ListFilterC
 }
 
 export function EntityListView({
-  list,
+  list: listProp,
   headerExtra,
   toolbarContent,
   toolbarFooter,
@@ -1611,6 +1620,11 @@ export function EntityListView({
     filterSidebar?: boolean;
   };
 }) {
+  // A `renderer` prop is a custom body on its own: it is the list's custom view (opened by default
+  // unless the descriptor's `custom` says otherwise), with or without a `list.custom` entry.
+  const list = useMemo(() => renderer
+    ? { ...listProp, custom: { ...listProp.custom, component: renderer, defaultView: listProp.custom?.defaultView ?? true } }
+    : listProp, [listProp, renderer]);
   const bootstrapPage = useRef(initialPage);
   const { kind, name, columns, pageSize } = list;
   const listExportRoles = useListExportRoles();
@@ -1801,7 +1815,7 @@ export function EntityListView({
   });
 
   const SelectionWidget = list.selectionComponent;
-  const CustomRenderer = (renderer ?? list.custom?.component) as ListRendererComponent | undefined;
+  const CustomRenderer = list.custom?.component as ListRendererComponent | undefined;
   const ownsLoadingMore = Boolean(CustomRenderer?.ownsLoadingMore);
   // Calendar/timeline read the catalog/document list feed, so a register never offers them.
   const schedulable = kind === "catalogs" || kind === "documents";
@@ -3290,18 +3304,18 @@ export function EntityListView({
           {selected.size > 0 && !mapMode && !customMode && !scheduleMode ? (
             <div role="group" aria-label={t("list.selectionActions")} className="flex shrink-0 items-center gap-2 border-r border-border pr-2">
               {canWrite && SelectionWidget ? <SelectionWidget ids={[...selected]} complete={() => { clearSelection(); reload(); }} /> : null}
-              <Button size="toolbar" variant="subtle" onClick={() => {
+              <Button size="toolbar" variant="subtle" tooltip={t("tooltip.batch.open")} onClick={() => {
                 for (const id of selected) openRoute(rowOpenUrl(kind, name, id), { newWorkspaceTab: true });
               }}><ExternalLink />{t("action.open")}</Button>
               {(list.selectionDownloads ?? []).filter(d => !builtInHidden(d.key)).map(d => (
-                <Button key={d.key} size="toolbar" variant="subtle" disabled={pending.has(`download:${d.key}`)}
+                <Button key={d.key} size="toolbar" variant="subtle" tooltip={false} disabled={pending.has(`download:${d.key}`)}
                   onClick={() => void runSelectionDownload(d, [...selected])}>
                   {pending.has(`download:${d.key}`) ? <Loader2 className="animate-spin" /> : <Icon name={downloadIcon(d.key)} size={16} />}
                   {d.title}
                 </Button>
               ))}
               {recordCommands.map(c => (
-                <Button key={c.key} size="toolbar" variant="subtle" disabled={pending.has(`batch:${c.key}`)}
+                <Button key={c.key} size="toolbar" variant="subtle" tooltip={c.description || false} disabled={pending.has(`batch:${c.key}`)}
                   onClick={() => { setArmedDelete(false); void runBatchCommand(c, [...selected]); }}>
                   {pending.has(`batch:${c.key}`) ? <Loader2 className="animate-spin" />
                     : <Icon name={commandIcon(c)} size={16} />}
@@ -3309,6 +3323,7 @@ export function EntityListView({
                 </Button>
               ))}
               {canWrite && !builtInHidden("delete") ? <Button size="toolbar" variant="subtle" className="hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
+                tooltip={t(armedDelete ? "tooltip.batch.deleteConfirm" : "tooltip.batch.delete")}
                 disabled={pending.has("batch:__delete")} onClick={() => {
                   if (!armedDelete) { setArmedDelete(true); return; }
                   setArmedDelete(false); void runBatchDelete([...selected]);
@@ -3514,11 +3529,11 @@ export function EntityListView({
 
   );
 
-  const filterTrigger = <Button variant="subtle" aria-label={t("list.filters")} aria-expanded={filterSheetOpen} onClick={dockFilters || toolbarOptions?.filterSidebar ? () => setFilterSheetOpen(value => !value) : undefined} className="relative size-9 shrink-0 rounded-field border-input bg-muted p-0"><ListFilter className="size-4" />{activeFilterCount + (queryParams?.eq?.length ?? 0) > 0 && <span className="absolute right-1 top-1 size-2 rounded-full bg-primary" />}</Button>;
+  const filterTrigger = <Button variant="subtle" tooltip={t("list.filters")} aria-label={t("list.filters")} aria-expanded={filterSheetOpen} onClick={dockFilters || toolbarOptions?.filterSidebar ? () => setFilterSheetOpen(value => !value) : undefined} className="relative size-9 shrink-0 rounded-field border-input bg-muted p-0"><ListFilter className="size-4" />{activeFilterCount + (queryParams?.eq?.length ?? 0) > 0 && <span className="absolute right-1 top-1 size-2 rounded-full bg-primary" />}</Button>;
   const filterContents = <div data-compact-filter-sheet="" className="onno-compact-controls w-full min-w-0">{listToolbar}</div>;
   const toolbarPresentation = mobileControls ? <div data-compact-list-toolbar="" className="onno-compact-controls min-w-0 w-full">
     <div className="flex items-center gap-2">
-      {dockFilters && <Button variant="subtle" aria-label={t(sidebarCollapsed ? "list.showSidebar" : "list.hideSidebar")} title={t(sidebarCollapsed ? "list.showSidebar" : "list.hideSidebar")} aria-expanded={!sidebarCollapsed} aria-controls={sidebarId} onClick={() => setSidebarCollapsed(value => !value)} className="relative size-9 shrink-0 rounded-field border-input bg-muted p-0">
+      {dockFilters && <Button variant="subtle" aria-label={t(sidebarCollapsed ? "list.showSidebar" : "list.hideSidebar")} tooltip={t(sidebarCollapsed ? "list.showSidebar" : "list.hideSidebar")} aria-expanded={!sidebarCollapsed} aria-controls={sidebarId} onClick={() => setSidebarCollapsed(value => !value)} className="relative size-9 shrink-0 rounded-field border-input bg-muted p-0">
         {sidebarCollapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
         {sidebarCollapsed && activeFilterCount + (queryParams?.eq?.length ?? 0) > 0 && <span className="absolute right-1 top-1 size-2 rounded-full bg-primary" />}
       </Button>}

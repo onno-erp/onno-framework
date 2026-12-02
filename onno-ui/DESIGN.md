@@ -182,7 +182,17 @@ visible; selection must not change toolbar height. Batch delete retains two-step
 
 Checkboxes follow the shadcn/Radix primitive: 16px square, 4px corners, a neutral input border
 and subtle dark fill while unchecked, and primary fill for checked or mixed states. Use the shared
-`Checkbox` for forms and list selection; do not add accent borders to unchecked instances.
+`Checkbox` for forms and list selection; do not add accent borders to unchecked instances. The box
+eases between its colours, the mark draws itself in and fades out, and a press dips the box
+(`index.css`, off under `prefers-reduced-motion`); do not add a second animation on top.
+
+**Every `Button` says what it does.** Pass `tooltip` with the effect, not the label again
+("Post the order and write its stock movements", not "Post"). It opens on hover and keyboard focus
+with the same bubble as `HintIcon`, also on a disabled button, where it should say why the action is
+unavailable. An icon-only button uses a text tooltip as its accessible name, so it needs no
+separate `aria-label` or `title`. Where the label already says everything (Cancel, Close, OK, a
+choice in a list) write `tooltip={false}`: the opt-out is explicit, and `onno/button-tooltip` warns
+on a Button with neither. Tooltip text is chrome, so it goes through `useMessages()`.
 
 ### Radius mapping
 

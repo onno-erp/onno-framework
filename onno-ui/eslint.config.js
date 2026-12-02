@@ -36,6 +36,11 @@ export default tseslint.config(
     rules: { "onno/design-tokens": "error" },
   },
   {
+    // Every Button says what it does, or opts out explicitly with tooltip={false}.
+    files: ["src/**/*.tsx"],
+    rules: { "onno/button-tooltip": "warn" },
+  },
+  {
     // Tests fake browser APIs and data with loose shapes.
     files: ["tests/**", "**/*.test.{ts,tsx}"],
     rules: { "@typescript-eslint/no-explicit-any": "off" },

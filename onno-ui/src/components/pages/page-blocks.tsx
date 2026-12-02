@@ -69,11 +69,17 @@ export type RowWidth = number | { px: number };
 /** Columns side by side on desktop (stacked on phones). Without `widths` the columns share equally. */
 export function Row({ children, widths, className }: { children: ReactNode; widths?: RowWidth[]; className?: string }) {
   const vp = useViewport();
-  const items = Array.isArray(children) ? children : [children];
-  if (vp === "mobile") return <div className={cn("flex w-full flex-col gap-2", className)}>{items}</div>;
+  // `{cond && <Stat />}` children render nothing, so they take no column (and no gap). Each kept
+  // child keeps its authored position, so `widths[i]` still means the i-th child as written.
+  const items = (Array.isArray(children) ? children : [children])
+    .map((child: ReactNode, i: number) => ({ child, i }))
+    .filter(({ child }) => child != null && typeof child !== "boolean");
+  if (vp === "mobile") {
+    return <div className={cn("flex w-full flex-col gap-2", className)}>{items.map(({ child, i }) => <div key={i} className="contents">{child}</div>)}</div>;
+  }
   return (
     <div className={cn("flex w-full gap-3", className)}>
-      {items.map((child, i) => {
+      {items.map(({ child, i }) => {
         const w = widths?.[i] ?? 1;
         const style = typeof w === "number" ? { flex: `${w} 1 0` } : { width: w.px, flexShrink: 0 };
         return (

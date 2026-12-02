@@ -1285,7 +1285,9 @@ Behaviour stays in Java, as Spring beans in `onno-framework` packages:
   or `api`, not `fetch("/api/...")`) and, inside the package, `onno/notify-caught-error` (a caught
   failure goes through `notifyError`, which the api layer has not already toasted) and
   `onno/design-tokens` (semantic colour tokens, not `text-amber-700`; weights 400/500 only). Apps enable
-  them with `onno.configs.app` from `@onno/ui/eslint`.
+  them with `onno.configs.app` from `@onno/ui/eslint`. `onno/button-tooltip` (a warning, apps
+  included) asks every `<Button>` for a `tooltip` saying what it does, or an explicit
+  `tooltip={false}`.
 
 Every public `@onno/ui` export has a Storybook story in `onno-ui/stories/` (`npm run storybook
 --workspace=@onno/ui`, offline over recorded bookstore API responses); a new public component or

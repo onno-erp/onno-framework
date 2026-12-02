@@ -214,6 +214,37 @@ const designTokens = {
   },
 };
 
+const buttonTooltip = {
+  meta: {
+    type: "suggestion",
+    docs: docs("A Button explains what it does in a `tooltip`, or opts out with `tooltip={false}`."),
+    schema: [],
+    messages: {
+      missing: "This Button has no `tooltip`. Say what it does, e.g. `tooltip=\"Post the order and write its movements\"` (shown on hover and keyboard focus; an icon-only button also uses it as its accessible name). If the label already says everything (Cancel, Close), write `tooltip={false}`.",
+    },
+  },
+  create(context) {
+    // Only the @onno/ui Button: an app's own `Button` component is not ours to judge.
+    const buttons = new Set();
+    return {
+      ImportDeclaration(node) {
+        const from = node.source.value;
+        if (typeof from !== "string" || !(from === "@onno/ui" || /(^|\/)ui\/button$/.test(from) || from === "./button")) return;
+        for (const spec of node.specifiers) {
+          if (spec.type === "ImportSpecifier" && spec.imported.name === "Button") buttons.add(spec.local.name);
+        }
+      },
+      JSXOpeningElement(node) {
+        if (node.name.type !== "JSXIdentifier" || !buttons.has(node.name.name)) return;
+        // A spread may carry the tooltip; trust it rather than guess.
+        const covered = node.attributes.some((a) =>
+          a.type === "JSXSpreadAttribute" || (a.name?.type === "JSXIdentifier" && a.name.name === "tooltip"));
+        if (!covered) context.report({ node: node.name, messageId: "missing" });
+      },
+    };
+  },
+};
+
 const plugin = {
   meta: { name: "@onno/ui/eslint" },
   rules: {
@@ -222,6 +253,7 @@ const plugin = {
     "no-raw-api-fetch": noRawApiFetch,
     "notify-caught-error": notifyCaughtError,
     "design-tokens": designTokens,
+    "button-tooltip": buttonTooltip,
   },
   configs: {},
 };
@@ -238,6 +270,7 @@ plugin.configs.app = {
     "onno/no-private-imports": "error",
     "onno/icon-component": "error",
     "onno/no-raw-api-fetch": "error",
+    "onno/button-tooltip": "warn",
   },
 };
 

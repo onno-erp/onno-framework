@@ -1,4 +1,4 @@
-import { useState, cloneElement, type ReactElement, type ReactNode } from "react";
+import { useState, cloneElement, type MouseEvent, type ReactElement, type ReactNode } from "react";
 import { Popover, PopoverTrigger, PopoverContent } from "./popover";
 import { FacetSheet, SheetDoneButton, useFacetOverlay } from "./facet-sheet";
 import { useMessages } from "../../providers/messages-provider";
@@ -21,7 +21,11 @@ export function ResponsiveActionPanel({label, trigger, children, open: controlle
     <PopoverContent align={align} aria-label={label} className="flex w-auto max-w-[calc(100vw-2rem)] flex-col gap-2 p-2">{content}</PopoverContent>
   </Popover>;
   return <>
-    {cloneElement(trigger, {onClick:()=>setOpen(true), "aria-expanded":open, "aria-haspopup":"dialog"})}
+    {cloneElement(trigger, {
+      // Compose with the trigger's own handler (as Radix's asChild trigger does on desktop).
+      onClick: (e: MouseEvent) => { trigger.props.onClick?.(e); if (!e.defaultPrevented) setOpen(true); },
+      "aria-expanded": open, "aria-haspopup": "dialog",
+    })}
     <FacetSheet label={label} open={open} onClose={()=>setOpen(false)} footer={presentation === "controls" ? <SheetDoneButton onClick={()=>setOpen(false)}>{t("list.done")}</SheetDoneButton> : undefined}>
       <div className="flex flex-col gap-2 p-3">{content}</div>
     </FacetSheet>
