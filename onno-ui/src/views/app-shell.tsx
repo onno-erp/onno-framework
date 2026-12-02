@@ -1949,7 +1949,7 @@ function Shell() {
       <div className="flex h-screen w-full overflow-hidden" style={{ background: pageBg }}>
         {shell ? (
           <NavigationHost navigation={shell.navigation} activePath={commandPane?.activePath ?? ""} mobile={false} onNavigate={navigateFromMenu}
-            header={<button type="button" onClick={() => openPath(shell.home)} className="px-2 py-3 text-left text-lg font-semibold">{shell.brand || "onno"}</button>}
+            header={<button type="button" onClick={() => openPath(shell.home)} className="px-2 py-3 text-left text-lg font-medium">{shell.brand || "onno"}</button>}
             footer={<div className="mt-auto space-y-2"><NotificationTrigger />{desktopAccountEl(false)}</div>}>
           <DesktopNavigation
             brand={shell.brand}
@@ -1987,7 +1987,7 @@ function Shell() {
                   onPointerDown={(e) => startResize(i, e)}
                   className="group mx-0.5 flex w-2 shrink-0 cursor-col-resize items-center justify-center"
                 >
-                  <div className="h-10 w-1 rounded-control bg-border transition-colors group-hover:bg-blue-500" />
+                  <div className="h-10 w-1 rounded-control bg-border transition-colors group-hover:bg-primary" />
                 </div>
               ) : null}
             </div>

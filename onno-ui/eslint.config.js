@@ -31,6 +31,11 @@ export default tseslint.config(
     },
   },
   {
+    // Semantic colours and the 400/500 weights, so themes and dark mode apply (DESIGN.md).
+    files: ["src/**/*.{ts,tsx}", "stories/**/*.{ts,tsx}"],
+    rules: { "onno/design-tokens": "error" },
+  },
+  {
     // Tests fake browser APIs and data with loose shapes.
     files: ["tests/**", "**/*.test.{ts,tsx}"],
     rules: { "@typescript-eslint/no-explicit-any": "off" },

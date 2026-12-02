@@ -86,7 +86,7 @@ function SparklineCard({ props, value, points, integer }: { props: SparklineProp
           </div>
           <AnimatedNumber
             value={value != null ? fmtNum(value) : "—"}
-            className="text-[15px] font-semibold tabular-nums"
+            className="text-[15px] font-medium tabular-nums"
           />
         </div>
         <TrendLine data={points} color={color} kind={props.type === "line" ? "line" : "area"} height={40} />

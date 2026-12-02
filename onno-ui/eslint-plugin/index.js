@@ -186,6 +186,34 @@ const notifyCaughtError = {
   },
 };
 
+const PALETTE = "slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose";
+const RAW_COLOR = new RegExp(`(?<![\\w-])(?:[\\w-]+:)*((?:text|bg|border|ring|outline|fill|stroke|from|via|to|divide|decoration|accent|caret|shadow)-(?:${PALETTE})-\\d{2,3})(?![\\w-])`);
+const HEAVY_WEIGHT = /(?<![\w-])(?:[\w-]+:)*(font-(?:semibold|bold|extrabold|black))(?![\w-])/;
+
+const designTokens = {
+  meta: {
+    type: "problem",
+    docs: docs("Class names use the theme's tokens: semantic colours and the 400/500 weights (DESIGN.md)."),
+    schema: [],
+    messages: {
+      color: "`{{cls}}` is a fixed Tailwind palette colour: it ignores the theme (`onno.ui.theme.*`) and dark mode. Use a semantic token: `text-success-text`/`bg-success/15`, `text-warning-text`/`bg-warning/10`, `text-destructive-text`, `text-info-text`, `bg-primary`, `text-muted-foreground` (DESIGN.md › Tokens).",
+      weight: "`{{cls}}`: the type scale has regular 400 and medium 500 only. Use `font-medium` (DESIGN.md › Tokens).",
+    },
+  },
+  create(context) {
+    const check = (node, text) => {
+      const color = RAW_COLOR.exec(text);
+      if (color) context.report({ node, messageId: "color", data: { cls: color[1] } });
+      const weight = HEAVY_WEIGHT.exec(text);
+      if (weight) context.report({ node, messageId: "weight", data: { cls: weight[1] } });
+    };
+    return {
+      Literal(node) { if (typeof node.value === "string") check(node, node.value); },
+      TemplateElement(node) { check(node, node.value.cooked ?? node.value.raw); },
+    };
+  },
+};
+
 const plugin = {
   meta: { name: "@onno/ui/eslint" },
   rules: {
@@ -193,6 +221,7 @@ const plugin = {
     "icon-component": iconComponent,
     "no-raw-api-fetch": noRawApiFetch,
     "notify-caught-error": notifyCaughtError,
+    "design-tokens": designTokens,
   },
   configs: {},
 };

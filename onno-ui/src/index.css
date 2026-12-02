@@ -93,6 +93,13 @@
     --success-foreground: 0 0% 100%;
     --warning: 38 92% 50%;
     --warning-foreground: 0 0% 100%;
+    /* Status text and solid fills that stay readable on the page (light: dark ink). */
+    --success-text: 163 94% 24%;
+    --success-solid: 161 94% 30%;
+    --warning-text: 26 90% 37%;
+    --warning-solid: 32 95% 44%;
+    --info-text: 201 96% 32%;
+    --destructive-text: 0 74% 42%;
     /* Motion tokens used by workspace chrome. Position changes should settle quickly without
        feeling linear; reduced-motion overrides live beside the component treatment below. */
     --duration-fast: 250ms;
@@ -184,6 +191,13 @@
     --success-foreground: 0 0% 100%;
     --warning: 38 92% 50%;
     --warning-foreground: 0 0% 100%;
+    /* Status text and solid fills that stay readable on the page (dark: light ink). */
+    --success-text: 158 64% 52%;
+    --success-solid: 161 94% 30%;
+    --warning-text: 46 97% 65%;
+    --warning-solid: 32 95% 44%;
+    --info-text: 199 95% 74%;
+    --destructive-text: 0 91% 71%;
     /* Lifted a touch in lightness/saturation so the palette reads on the dark canvas. */
     --chart-1: 222 90% 66%;
     --chart-2: 152 55% 52%;
@@ -606,7 +620,7 @@
     border-radius: 9999px;
     font-family: inherit;
     font-size: 12.5px;
-    font-weight: 600;
+    font-weight: 500;
     line-height: 1;
     white-space: nowrap;
     cursor: pointer;
@@ -993,7 +1007,7 @@
 [data-filter-sidebar] [data-filter-rail] fieldset > div > button[aria-pressed="true"] {
   background: hsl(var(--primary) / 0.12);
   color: hsl(var(--primary));
-  font-weight: 600;
+  font-weight: 500;
 }
 [data-filter-sidebar] legend { padding-left: 12px; }
 

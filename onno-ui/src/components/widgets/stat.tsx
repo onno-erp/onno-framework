@@ -284,7 +284,7 @@ function StatCard({ props, headline, delta, points, showTrend, showComparison, i
           <div className="flex items-baseline gap-2">
             <AnimatedNumber
               value={headline != null ? fmtNum(headline) : "—"}
-              className={cn("font-semibold leading-none tabular-nums", showTrend ? "text-[28px]" : "text-[46px] tracking-normal")}
+              className={cn("font-medium leading-none tabular-nums", showTrend ? "text-[28px]" : "text-[46px] tracking-normal")}
             />
             {showTrend && delta != null && (
               <span className={`flex items-center gap-0.5 text-xs font-medium ${deltaClass}`}>

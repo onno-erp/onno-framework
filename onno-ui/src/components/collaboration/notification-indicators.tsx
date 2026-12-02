@@ -23,7 +23,7 @@ export function UnreadBadge() {
   return (
     <span className="flex h-full w-full items-center justify-end">
       <NotificationBadgeMotion count={unreadCount} className="!static">
-        <span className="flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold leading-5 text-primary-foreground">
+        <span className="flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-medium leading-5 text-primary-foreground">
           {unreadCount > 99 ? "99+" : unreadCount}
         </span>
       </NotificationBadgeMotion>
