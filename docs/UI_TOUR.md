@@ -46,7 +46,8 @@ Both in `onno-web-starter/src/main/java/su/onno/web/`.
 
 - `GET /api/ui/model` — every entity the user can read (`kind`, `logicalName`, `title`, `context`,
   `route`, `canWrite`; no icon — the client picks one), the readable information registers, the `@Constant` settings (for
-  administrators), the user and roles. Navigation is built from this. Branding is not in it: it is
+  holders of `settings.edit`), the user (roles, granted `permissions`, `unrestricted`) and the
+  declared roles. Navigation is built from this. Branding is not in it: it is
   served once, by the public `GET /api/branding` (`UiConfigController.java`), which the login screen
   and the shell both read; `GET /api/config` carries read-only mode, locale and chrome strings.
 - `GET /api/ui/view/{catalogs|documents|registers}/{name}[/{id}]` — the default screen for a route,
@@ -69,7 +70,7 @@ Both in `onno-web-starter/src/main/java/su/onno/web/`.
   `GenericCatalogController`, `GenericDocumentController`, `GenericRegisterController`; the SQL is
   in `CatalogQueryService`, `DocumentQueryService`, `RegisterQueryService`.
 - Writes: `CatalogCommandService`, `DocumentCommandService` (hooks, rules, posting).
-- Access: `AccessService` (roles) and `RecordAccess` (row-level policies) guard both.
+- Access: `AccessService` (the app's `RoleGrants`) and `RecordAccess` (row-level policies) guard both.
 - Live updates: `EventPublisher` → `GET /api/events` (SSE).
 
 **Serving the UI** — `SpaIndexHtml`, `UiAutoConfiguration`: the app's own build if its jar has one
@@ -285,7 +286,7 @@ List selection: the header checkbox and ⌘A/Ctrl+A select every record matching
 
 
 Navigation sections and nested groups accept React `actions` and recursive `items`; `roles`
-filters branches and empty groups disappear. Desktop active routes reveal ancestor groups; the
+and `permission` filter branches and empty groups disappear. Desktop active routes reveal ancestor groups; the
 mobile More menu uses the same tree, while bottom tabs derive from its leaf destinations.
 Register `navigationComponent: AppNavigation` for a custom desktop/menu layout. Compose
 `Navigation`, `NavigationSection`, `NavigationGroup`, `NavigationLink`, and `DefaultNavigation`;
@@ -305,8 +306,8 @@ standard and custom views rather than duplicate business or lifecycle behavior.
 
 ### Table sort priority
 
-Use column headers directly: ascending → descending → removed. A newly clicked column appends
-a criterion; header numbers show priority. For example, `Status ↑ 1` and `Total ↓ 2` puts statuses
+Use column headers directly: ascending → descending → removed. An ordinary click replaces the
+other criteria; Shift+click adds or changes one while preserving the others. Header numbers show priority. For example, `Status ↑ 1` and `Total ↓ 2` puts statuses
 in label order and sorts totals descending within an equal status. Removing and re-adding a
 criterion moves it last. No extra toolbar controls are required. Flat, grouped and picker tables
 share this behavior. An initial `sort: "status,-total"` uses the same ordered field format.
@@ -320,6 +321,23 @@ Date-time columns retain timestamp precision.
 Date-only Instant sorting passes the column's display time zone with the day criterion
 (`field:day@Zone/Name`). Local calendar dates are never shifted. PolyRef sorting resolves all
 declared target types under their own read permissions rather than ordering encoded ids.
+
+Text sort keys ignore case and fold Russian `ё` (including its decomposed spelling) to `е`.
+Equal labels retain the following sort criteria and the unique row-id tiebreaker; this same SQL
+key is used for ordering and cursor comparisons on H2 and PostgreSQL.
+PostgreSQL uses the built-in ICU root collation (`pg_catalog."und-x-icu"`) when available.
+Russian case folding also works on databases created with the binary `C` locale.
+
+### Record numbers
+
+Default UI lists and record labels omit leading zeros in codes and document numbers
+(`CON-00000001` → `CON-1`). This is presentation only: persisted values, API payloads,
+server sorting, filters and pagination cursors retain the original identifiers. Authored cell
+renderers and explicit value formats keep control of their own presentation.
+
+Custom React labels can use the same formatter: `import { formatRecordNumber } from "@onno/ui";`
+and `formatRecordNumber(order.number)` (also accepts catalog codes). Format only the identifier,
+not the whole label or a business description.
 
 ### Information-register lists
 

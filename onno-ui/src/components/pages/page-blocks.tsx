@@ -11,23 +11,13 @@ import { columnFor, fieldFor, type EntityCustomization, type ListCustomization }
 import { useCustomizedList } from "../../lib/app-config";
 import type { WhereClause } from "../../lib/measure";
 import { PageGutterContext } from "../../lib/page-gutter";
+import { useViewport } from "../../lib/viewport";
 
 /**
  * The page-level building blocks an app composes its own pages from. Every
  * component defaults from the business model — an `EntityList` needs only the entity — and takes
  * props only for what differs.
  */
-
-function useViewport(): "mobile" | "desktop" {
-  const get = () => (window.innerWidth < 600 ? "mobile" : "desktop");
-  const [vp, setVp] = useState<"mobile" | "desktop">(get);
-  useEffect(() => {
-    const on = () => setVp(get());
-    window.addEventListener("resize", on);
-    return () => window.removeEventListener("resize", on);
-  }, []);
-  return vp;
-}
 
 /** Fetch the server's default view for a route (`/documents/orders`, `/catalogs/books/<id>`, …). */
 export function useDefaultView(path: string | null): { view: ViewModel | null; error: number | null } {
@@ -80,11 +70,17 @@ export type RowWidth = number | { px: number };
 /** Columns side by side on desktop (stacked on phones). Without `widths` the columns share equally. */
 export function Row({ children, widths, className }: { children: ReactNode; widths?: RowWidth[]; className?: string }) {
   const vp = useViewport();
-  const items = Array.isArray(children) ? children : [children];
-  if (vp === "mobile") return <div className={cn("flex w-full flex-col gap-2", className)}>{items}</div>;
+  // `{cond && <Stat />}` children render nothing, so they take no column (and no gap). Each kept
+  // child keeps its authored position, so `widths[i]` still means the i-th child as written.
+  const items = (Array.isArray(children) ? children : [children])
+    .map((child: ReactNode, i: number) => ({ child, i }))
+    .filter(({ child }) => child != null && typeof child !== "boolean");
+  if (vp === "mobile") {
+    return <div className={cn("flex w-full flex-col gap-2", className)}>{items.map(({ child, i }) => <div key={i} className="contents">{child}</div>)}</div>;
+  }
   return (
     <div className={cn("flex w-full gap-3", className)}>
-      {items.map((child, i) => {
+      {items.map(({ child, i }) => {
         const w = widths?.[i] ?? 1;
         const style = typeof w === "number" ? { flex: `${w} 1 0` } : { width: w.px, flexShrink: 0 };
         return (

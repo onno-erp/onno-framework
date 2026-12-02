@@ -189,12 +189,21 @@ public class DocumentQueryService {
                                  List<String> eq, List<String> in, List<String> like,
                                  List<String> prefix, List<String> ge, List<String> le,
                                  String whereJson) {
+        return keysetPage(subject, desc, cursorToken, beforeToken, focus, limit, sortColumn, descending, search,
+                from, to, eq, in, like, prefix, ge, le, whereJson, null);
+    }
+
+    KeysetPage keysetPage(AccessSubject subject, DocumentDescriptor desc, String cursorToken,
+                          String beforeToken, UUID focus, int limit, String sortColumn, boolean descending,
+                          String search, String from, String to, List<String> eq, List<String> in, List<String> like,
+                          List<String> prefix, List<String> ge, List<String> le, String whereJson,
+                          EntityListExport.Group group) {
         EntitySurfaceDescriptor surface = surface(desc);
         String fingerprint = su.onno.query.Cursor.context(EntityQuerySupport.cursorSubject(subject),
                 scopes.policies().fingerprint(subject), search, eq, in, like, prefix, ge, le, whereJson, from, to);
         var terms = ListSort.parse(sortColumn, descending, surface::storageColumn, surface.sortableColumns(),
                 surface.defaultSortColumn(), surface.defaultDescending());
-        var sorting = new ListSortProjection(registry, scopes, access, subject, desc.attributes(), terms);
+        var sorting = new ListSortProjection(jdbi, registry, scopes, access, subject, desc.attributes(), terms);
 
         ListFilter.Result filter = ListFilter.parse(eq, in, like, prefix, ge, le,
                 surface.filterableColumns(), surface.numericColumns());
@@ -208,7 +217,7 @@ public class DocumentQueryService {
         if (!wf.isEmpty()) where.append(" AND (").append(wf.sql()).append(")");
         where.append(scope.and());
 
-        KeysetWindow.Raw window = KeysetWindow.fetch(jdbi, sorting.source(desc.tableName(), desc.tableName()), where.toString(), q -> {
+        java.util.function.Consumer<org.jdbi.v3.core.statement.Query> bind = q -> {
                     sorting.bind(q);
                     EntityQuerySupport.bindSearch(q, search);
                     searchClause.bind(q);
@@ -217,8 +226,18 @@ public class DocumentQueryService {
                     filter.bindings().forEach(q::bind);
                     wf.bindings().forEach(q::bind);
                     scope.bind(q);
-                }, sorting.order(List.of("_id"), terms.getFirst().descending()),
-                new KeysetWindow.Position(cursorToken, beforeToken, focus), limit, sorting.context(fingerprint));
+                };
+        String source = sorting.source(desc.tableName(), desc.tableName());
+        var order = sorting.order(List.of("_id"), terms.getFirst().descending());
+        String context = sorting.context(fingerprint);
+        if (group != null) {
+            KeysetPage grouped = group.page(jdbi, source, where.toString(), bind, order, cursorToken, limit, context);
+            sorting.clean(grouped.rows());
+            EntityQuerySupport.decorateRows(refResolver, desc.attributes(), grouped.rows(), subject);
+            return grouped;
+        }
+        KeysetWindow.Raw window = KeysetWindow.fetch(jdbi, source, where.toString(), bind, order,
+                new KeysetWindow.Position(cursorToken, beforeToken, focus), limit, context);
 
         sorting.clean(window.rows());
         EntityQuerySupport.decorateRows(refResolver, desc.attributes(), window.rows(), subject);

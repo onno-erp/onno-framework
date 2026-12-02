@@ -189,7 +189,7 @@ public class RegisterQueryService {
             String whereJson, String sortColumn, boolean descending, String cursor, int limit) {
         var terms = ListSort.parse(sortColumn, descending, f -> storageColumn(desc, f), movementColumns(desc), "_period", descending);
         var attributes = java.util.stream.Stream.concat(desc.dimensions().stream(), desc.resources().stream()).toList();
-        var sorting = new ListSortProjection(registry, scopes, access, subject, attributes, terms);
+        var sorting = new ListSortProjection(jdbi, registry, scopes, access, subject, attributes, terms);
         ListFilter.Result scoped = withWhere(scope(subject, desc, desc.tableName()).andInto(normalizedFilters(filters)),
                 Where.compile(whereJson, movementWhereSchema(desc)));
         StringBuilder where = new StringBuilder("_active = true");
@@ -296,7 +296,7 @@ public class RegisterQueryService {
                 withWhere(normalizedFilters(filters), Where.compile(whereJson, balanceWhereSchema(desc))), asOf);
         var terms = ListSort.parse(sortColumn, descending, f -> storageColumn(desc, f), balanceColumns(desc), null, descending);
         var attributes = java.util.stream.Stream.concat(desc.dimensions().stream(), desc.resources().stream()).toList();
-        var sorting = new ListSortProjection(registry, scopes, access, subject, attributes, terms);
+        var sorting = new ListSortProjection(jdbi, registry, scopes, access, subject, attributes, terms);
         List<String> unique = desc.dimensions().stream().map(AttributeDescriptor::columnName).toList();
         if (unique.isEmpty()) unique = List.of(desc.resources().getFirst().columnName());
         var page = KeysetWindow.collection(jdbi, sorting.source(source.from(), desc.totalsTableName()),
@@ -606,10 +606,18 @@ public class RegisterQueryService {
         return "SUM" + signed(resourceColumn);
     }
 
-    /** Convert HTTP query values to the JDBC type declared by the register dimension. */
+    /**
+     * Convert HTTP query values to the JDBC type declared by the register dimension. An enum takes
+     * its stored UUID or its constant name, exactly as a {@code where} does.
+     */
     private static Object filterValue(AttributeDescriptor dimension, String raw) {
         Class<?> type = dimension.javaType();
-        if (dimension.isRef() || type.isEnum() || type == java.util.UUID.class) {
+        if (type.isEnum()) {
+            @SuppressWarnings("unchecked")
+            Class<? extends Enum<?>> enumType = (Class<? extends Enum<?>>) type;
+            return EnumValues.filterId(enumType, raw, "Invalid value for dimension " + dimension.fieldName());
+        }
+        if (dimension.isRef() || type == java.util.UUID.class) {
             return java.util.UUID.fromString(raw);
         }
         if (type == java.math.BigDecimal.class) return new java.math.BigDecimal(raw);

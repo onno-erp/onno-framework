@@ -1,0 +1,200 @@
+{
+  "": {
+    "form": {
+      "kind": "catalogs",
+      "name": "customers",
+      "id": "3cc3b3a6-06f3-4538-accc-f929c9cd22fc",
+      "duplicate": false,
+      "readOnly": false,
+      "refreshable": true,
+      "actions": [
+        {
+          "key": "openInList",
+          "url": "onno://catalogs/customers?focus=3cc3b3a6-06f3-4538-accc-f929c9cd22fc"
+        },
+        {
+          "key": "duplicate",
+          "url": "onno://catalogs/customers/3cc3b3a6-06f3-4538-accc-f929c9cd22fc/duplicate"
+        },
+        {
+          "key": "delete",
+          "url": "onno://delete/catalogs/customers/3cc3b3a6-06f3-4538-accc-f929c9cd22fc",
+          "danger": true
+        }
+      ],
+      "meta": {
+        "name": "Customers",
+        "title": "Customers",
+        "tableName": "catalog_customers",
+        "codeLength": 9,
+        "hierarchical": false,
+        "autoNumber": true,
+        "codePrefix": "CU-",
+        "context": "Sales",
+        "readRoles": [
+          "MANAGER"
+        ],
+        "writeRoles": [
+          "MANAGER"
+        ],
+        "attributes": [
+          {
+            "fieldName": "status",
+            "displayName": "Client status",
+            "columnName": "status",
+            "javaType": "CustomerStatus",
+            "length": 255,
+            "required": false,
+            "isRef": false,
+            "refTarget": null,
+            "isPolymorphicRef": false,
+            "precision": 15,
+            "scale": 2,
+            "secret": false,
+            "isEnum": true,
+            "enumTitle": "Client status",
+            "enumValues": [
+              {
+                "name": "LEAD",
+                "label": "Lead",
+                "color": "#2563EB",
+                "id": "923ce316-766c-377a-b075-0dbbfda2baef"
+              },
+              {
+                "name": "ACTIVE",
+                "label": "Active",
+                "color": "#059669",
+                "id": "ecdf5200-89a7-3b45-929e-6951e4996afb"
+              },
+              {
+                "name": "VIP",
+                "label": "VIP",
+                "color": "#7C3AED",
+                "id": "f06a18bc-7095-36a5-b718-e9703c29e986"
+              },
+              {
+                "name": "AT_RISK",
+                "label": "At risk",
+                "color": "#D97706",
+                "id": "ebe93f82-1f02-3d64-8470-f06ae42ea5dc"
+              },
+              {
+                "name": "INACTIVE",
+                "label": "Inactive",
+                "color": "#6B7280",
+                "id": "bac1bc02-2245-3478-961a-bdfbb6d6e689"
+              }
+            ]
+          },
+          {
+            "fieldName": "email",
+            "displayName": "Email",
+            "columnName": "email",
+            "javaType": "String",
+            "length": 200,
+            "required": false,
+            "isRef": false,
+            "refTarget": null,
+            "isPolymorphicRef": false,
+            "precision": 15,
+            "scale": 2,
+            "secret": false,
+            "email": true,
+            "isEnum": false
+          },
+          {
+            "fieldName": "phone",
+            "displayName": "Phone",
+            "columnName": "phone",
+            "javaType": "String",
+            "length": 50,
+            "required": false,
+            "isRef": false,
+            "refTarget": null,
+            "isPolymorphicRef": false,
+            "precision": 15,
+            "scale": 2,
+            "secret": false,
+            "isEnum": false
+          },
+          {
+            "fieldName": "city",
+            "displayName": "City",
+            "columnName": "city",
+            "javaType": "String",
+            "length": 120,
+            "required": false,
+            "isRef": false,
+            "refTarget": null,
+            "isPolymorphicRef": false,
+            "precision": 15,
+            "scale": 2,
+            "secret": false,
+            "isEnum": false
+          },
+          {
+            "fieldName": "latitude",
+            "displayName": "Latitude",
+            "columnName": "latitude",
+            "javaType": "BigDecimal",
+            "length": 255,
+            "required": false,
+            "isRef": false,
+            "refTarget": null,
+            "isPolymorphicRef": false,
+            "precision": 9,
+            "scale": 6,
+            "secret": false,
+            "isEnum": false
+          },
+          {
+            "fieldName": "longitude",
+            "displayName": "Longitude",
+            "columnName": "longitude",
+            "javaType": "BigDecimal",
+            "length": 255,
+            "required": false,
+            "isRef": false,
+            "refTarget": null,
+            "isPolymorphicRef": false,
+            "precision": 9,
+            "scale": 6,
+            "secret": false,
+            "isEnum": false
+          }
+        ],
+        "tabularSections": [],
+        "systemColumns": [
+          {
+            "fieldName": "code",
+            "displayName": "Code",
+            "columnName": "_code"
+          },
+          {
+            "fieldName": "description",
+            "displayName": "Description",
+            "columnName": "_description"
+          }
+        ],
+        "formValidations": []
+      },
+      "initial": {
+        "id": "3cc3b3a6-06f3-4538-accc-f929c9cd22fc",
+        "code": "CU-000000036",
+        "description": "Juno Novak",
+        "deletionMark": false,
+        "folder": false,
+        "parent": null,
+        "version": 0,
+        "status": "ecdf5200-89a7-3b45-929e-6951e4996afb",
+        "email": "juno.novak@example.com",
+        "phone": null,
+        "city": "Cape Town",
+        "latitude": -33.88363,
+        "longitude": 18.402069,
+        "statusDisplay": "Active",
+        "statusColor": "#059669"
+      }
+    }
+  }
+}

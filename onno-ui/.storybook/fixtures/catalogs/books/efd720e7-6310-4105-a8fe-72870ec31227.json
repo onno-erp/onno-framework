@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "efd720e7-6310-4105-a8fe-72870ec31227",
+    "code": "B-000000033",
+    "description": "Educated",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Tara Westover",
+    "isbn": "9780001000032",
+    "category": "fc6f9175-c39c-40da-b2e8-4f784d8e04ae",
+    "supplier": "f9b76990-0a5b-4bd0-afe9-3d50c5fae40a",
+    "price": 13.5,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1774287363i/35133922.jpg",
+    "categoryDisplay": "Biography",
+    "categoryCode": "CAT-000000007",
+    "categoryColor": "#7C3AED",
+    "categoryRef": {
+      "id": "fc6f9175-c39c-40da-b2e8-4f784d8e04ae",
+      "type": "Categories",
+      "display": "Biography",
+      "code": "CAT-000000007",
+      "color": "#7C3AED"
+    },
+    "supplierDisplay": "Penguin Random House",
+    "supplierCode": "SUP-000000001",
+    "supplierRef": {
+      "id": "f9b76990-0a5b-4bd0-afe9-3d50c5fae40a",
+      "type": "Suppliers",
+      "display": "Penguin Random House",
+      "code": "SUP-000000001"
+    }
+  }
+}

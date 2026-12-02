@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "60d149d5-19da-4526-8c31-4164b2f1c30f",
+    "code": "B-000000023",
+    "description": "Guns, Germs, and Steel",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Jared Diamond",
+    "isbn": "9780001000022",
+    "category": "22904f27-de09-43b7-badc-cb4d4bc2a2bf",
+    "supplier": "b6d950de-112f-4a95-bebd-b9f5ff5253dc",
+    "price": 13,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1453215833i/1842.jpg",
+    "categoryDisplay": "History",
+    "categoryCode": "CAT-000000006",
+    "categoryColor": "#A16207",
+    "categoryRef": {
+      "id": "22904f27-de09-43b7-badc-cb4d4bc2a2bf",
+      "type": "Categories",
+      "display": "History",
+      "code": "CAT-000000006",
+      "color": "#A16207"
+    },
+    "supplierDisplay": "Bloomsbury",
+    "supplierCode": "SUP-000000007",
+    "supplierRef": {
+      "id": "b6d950de-112f-4a95-bebd-b9f5ff5253dc",
+      "type": "Suppliers",
+      "display": "Bloomsbury",
+      "code": "SUP-000000007"
+    }
+  }
+}

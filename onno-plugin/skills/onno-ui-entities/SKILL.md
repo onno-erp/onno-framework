@@ -223,7 +223,7 @@ decision (it records on every write path), never a UI one.
 
 ## Rules
 
-- Presentation only. Never hide a field to "secure" it; use `@AccessControl`/record policies.
+- Presentation only. Never hide a field to "secure" it; use `RoleGrants`/record policies.
 - Give every column a human label — directly (`labels`) or through the field's `label`/Java
   `displayName`.
 - Don't rebuild the list in a component to change columns or filters; customize it.
@@ -233,9 +233,10 @@ decision (it records on every write path), never a UI one.
 Read [references/examples.md](references/examples.md) for complete customizations from the
 example app.
 
-List `sort` also accepts ordered comma-separated fields, e.g. `"status,-total"`. Header clicks
-append criteria in priority order, cycle ascending → descending → removed, and show numbered arrows.
-Flat and grouped lists share the behavior. The first explicit header choice replaces initial sort.
+List `sort` also accepts ordered comma-separated fields, e.g. `"status,-total"`. Ordinary header
+clicks replace the other criteria; Shift+click adds or changes one while preserving the others.
+Each criterion cycles ascending → descending → removed; numbered arrows show priority.
+Flat and grouped lists share this behavior.
 Catalog defaults use description ascending; refs/enums order by readable labels on the server.
 
 Date-only Instant sorting passes the column's display time zone with the day criterion

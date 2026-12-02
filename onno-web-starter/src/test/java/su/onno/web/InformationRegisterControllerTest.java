@@ -1,5 +1,8 @@
 package su.onno.web;
 
+import su.onno.access.RoleGrants;
+import su.onno.access.RoleKey;
+
 import su.onno.service.AccessService;
 import su.onno.service.InformationRegisterQueryService;
 import su.onno.service.RecordScopeCompiler;
@@ -34,17 +37,20 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class InformationRegisterControllerTest {
+
+    enum TestRole implements RoleKey { CUSTOMER }
+
+    private static final RoleGrants GRANTS = RoleGrants.of(TestRole.class)
+            .role(TestRole.CUSTOMER, r -> r.read(Client.class, Price.class, CurrentPrice.class));
     // Fixture fields are read reflectively by MetadataScanner, not by test code.
     @SuppressWarnings("unused")
     @Catalog(name = "HistoryClients")
-    @AccessControl(readRoles = "CUSTOMER")
     static class Client extends CatalogObject {
         @Attribute private UUID owner;
     }
 
     @SuppressWarnings("unused")
     @InformationRegister(name = "PriceHistory", periodicity = Periodicity.SECOND)
-    @AccessControl(readRoles = "CUSTOMER")
     static class Price extends InformationRecord {
         @Dimension private Ref<Client> customer;
         @Dimension private String region;
@@ -55,7 +61,6 @@ class InformationRegisterControllerTest {
 
     @SuppressWarnings("unused")
     @InformationRegister(name = "CurrentPrices")
-    @AccessControl(readRoles = "CUSTOMER")
     static class CurrentPrice extends InformationRecord {
         @Dimension private Ref<Client> customer;
         @Resource private BigDecimal amount;
@@ -94,7 +99,7 @@ class InformationRegisterControllerTest {
                         .read(RecordScope.eq("owner", Subject.recordId())),
                 RecordAccessPolicy.forRegister(Price.class).appliesTo("CUSTOMER").read(RecordScope.via("customer")),
                 RecordAccessPolicy.forRegister(CurrentPrice.class).appliesTo("CUSTOMER").read(RecordScope.via("customer"))));
-        var access = new AccessService(registry);
+        var access = new AccessService(registry, GRANTS);
         var query = new InformationRegisterQueryService(registry, jdbi, new RecordScopeCompiler(policies), access);
         controller = new GenericInformationRegisterController(query, access);
         listController = new InformationRegisterListController(registry, query, access,
@@ -227,6 +232,41 @@ class InformationRegisterControllerTest {
                 .andExpect(status().isBadRequest());
         mvc(subject).perform(get(url).param("sort", "token")).andExpect(status().isBadRequest());
         mvc(AccessSubject.user("outsider", Set.of())).perform(get(url)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void compoundSortPagesHistoryAndLatestValuesWithIndependentDirections() throws Exception {
+        String url = "/api/list/information-registers/price_history";
+        for (String sort : List.of("_period,-amount", "_period:day,-amount", "+_period,-amount")) {
+            for (boolean sliced : List.of(false, true)) {
+                var amounts = new java.util.ArrayList<Object>();
+                String cursor = null;
+                do {
+                    var request = get(url).param("sort", sort).param("dir", "asc")
+                            .param("limit", "1").param("count", "exact");
+                    if (sliced) request.param("at", "2024-03-15T00:00:00");
+                    if (cursor != null) request.param("cursor", cursor);
+                    var window = page(subject, request);
+                    assertThat(window.get("total")).isEqualTo(sliced ? 2 : 5);
+                    assertThat(rows(window)).hasSize(1);
+                    assertThat(json.writeValueAsString(rows(window))).doesNotContain("_onno_sort_");
+                    amounts.add(rows(window).getFirst().get("amount"));
+                    assertThat(amounts).hasSizeLessThanOrEqualTo(5);
+                    cursor = (String) window.get("nextCursor");
+                } while (cursor != null);
+                assertThat(amounts).containsExactlyElementsOf(sliced ? (sort.contains(":day") ? List.of(30.0, 20.0) : List.of(20.0, 30.0))
+                        : sort.contains(":day") ? List.of(60.0, 30.0, 20.0, 10.0, 40.0)
+                        : List.of(60.0, 20.0, 10.0, 30.0, 40.0));
+            }
+        }
+        var first = page(subject, get(url).param("sort", "_period,-amount").param("limit", "1"));
+        mvc(subject).perform(get(url).param("sort", "_period,+amount")
+                .param("cursor", (String) first.get("nextCursor"))).andExpect(status().isBadRequest());
+        for (String invalid : List.of("_period,token", "_period,nope")) {
+            mvc(subject).perform(get(url).param("sort", invalid)).andExpect(status().isBadRequest());
+        }
+        assertThat(rows(page(subject, get("/api/list/information-registers/current_prices")
+                .param("sort", "amount,_id")))).hasSize(1);
     }
 
     @Test

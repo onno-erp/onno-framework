@@ -5,7 +5,7 @@
  */
 import { expectTypeOf } from "vitest";
 import {
-  Chart, EntityList, Row, Stat, count, links, openRoute, sum, useRecords,
+  Chart, EntityList, Row, Stat, count, formatRecordNumber, links, openRoute, sum, useRecords,
   type AppDefinition, type DateField, type EntityCustomization, type LucideIcon, type Measure,
   type NumericField, type ValueFormat, type Where,
 } from "@onno/ui";
@@ -239,6 +239,9 @@ void OwnRecord;
 function OrderedSortExample({ list }: ListPageProps<"Orders">) {
   return <EntityList list={list} defaultSort="status,-total" sort="total,status" />;
 }
+
+expectTypeOf(formatRecordNumber("CON-00000001")).toEqualTypeOf<string>();
+expectTypeOf(formatRecordNumber(null)).toEqualTypeOf<string>();
 
 // Information-register list/navigation customization is typed without granting write APIs.
 defineAppTyped({

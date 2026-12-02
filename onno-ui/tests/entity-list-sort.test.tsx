@@ -30,11 +30,14 @@ describe("list sorting by header click order", () => {
     }));
     render(<EntityListView list={list} />);
     await waitFor(() => expect(urls).toHaveLength(1));
-    const click = async (name: string, sort: string) => {
-      fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${name}`) }));
+    const click = async (name: string, sort: string, shiftKey = true) => {
+      const header = screen.getByRole("button", { name: new RegExp(`^${name}`) });
+      expect(fireEvent.mouseDown(header, { shiftKey, button: 0 })).toBe(!shiftKey);
+      if (shiftKey) expect(header).toHaveFocus();
+      fireEvent.click(header, { shiftKey });
       await waitFor(() => expect(serializeSort(parseSort(urls.at(-1)?.searchParams.get("sort") ?? "", urls.at(-1)?.searchParams.get("dir") === "desc"))).toBe(sort));
     };
-    await click("status", "status"); // replaces the default date sort
+    await click("status", "status", false); // replaces the default date sort
     await click("price", "status,price");
     expect(screen.getByRole("button", { name: /^status/ })).toHaveTextContent("1");
     expect(screen.getByRole("button", { name: /^price/ })).toHaveTextContent("2");
@@ -50,6 +53,30 @@ describe("list sorting by header click order", () => {
     await click("price", "status");
     await click("status", "-status");
     await click("status", "");
+  });
+
+  it("replaces other criteria on plain clicks and preserves the visible default on Shift+click", async () => {
+    const urls: URL[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      urls.push(new URL(url, "http://localhost"));
+      return new Response(JSON.stringify({ rows: [], hasMore: false }));
+    }));
+    render(<EntityListView list={list} />);
+    await waitFor(() => expect(urls).toHaveLength(1));
+    const click = async (name: string, expected: string, shiftKey = false) => {
+      const header = screen.getByRole("button", { name: new RegExp(`^${name}`) });
+      expect(fireEvent.mouseDown(header, { shiftKey, button: 0 })).toBe(!shiftKey);
+      if (shiftKey) expect(header).toHaveFocus();
+      fireEvent.click(header, { shiftKey });
+      await waitFor(() => expect(serializeSort(parseSort(urls.at(-1)?.searchParams.get("sort") ?? "", urls.at(-1)?.searchParams.get("dir") === "desc"))).toBe(expected));
+    };
+    await click("price", "-date,price", true);
+    await click("status", "status");
+    await click("price", "price");
+    await click("status", "price,status", true);
+    await click("status", "-status");
+    await click("status", "");
+    await click("price", "price");
   });
 
   it("restores all criteria from the URL and keeps them on reload", async () => {
@@ -78,7 +105,7 @@ describe("list sorting by header click order", () => {
     await waitFor(() => expect(urls).toHaveLength(1));
     fireEvent.click(screen.getByRole("button", { name: "Date" }));
     await waitFor(() => expect(urls.at(-1)?.searchParams.get("sort")).toBe("_date:day@Europe/Moscow"));
-    fireEvent.click(screen.getByRole("button", { name: "price" }));
+    fireEvent.click(screen.getByRole("button", { name: "price" }), { shiftKey: true });
     await waitFor(() => expect(urls.at(-1)?.searchParams.get("sort")).toBe("_date:day@Europe/Moscow,price"));
     expect(serializeSort(parseSort("_date:day@Europe/Moscow,price"))).toBe("_date,price");
     expect(daySortColumn("starts_at", { date: { dateStyle: "medium", timeZone: "America/New_York" } })).toBe("starts_at:day@America/New_York");

@@ -1,23 +1,25 @@
-import { describe, expect, it } from "vitest";
-import { viewportFor } from "@/views/app-shell";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, renderHook } from "@testing-library/react";
+import { useViewport } from "@/lib/viewport";
+import { stubScreenWidth } from "./viewport-fixtures";
 
-describe("viewportFor", () => {
-  it("keeps the desktop shell on a scaled or zoomed laptop", () => {
-    // 1366px at 150% display scaling, and a 1920px screen at 200%.
-    expect(viewportFor(911, false)).toBe("desktop");
-    expect(viewportFor(960, false)).toBe("desktop");
-    expect(viewportFor(720, false)).toBe("desktop");
-  });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-  it("gives touch devices the tablet shell below 1024px", () => {
-    expect(viewportFor(911, true)).toBe("tablet");
-    expect(viewportFor(1023, true)).toBe("tablet");
-    expect(viewportFor(1024, true)).toBe("desktop");
-  });
+describe("the shell's shared viewport", () => {
+  it.each([[700, "mobile"], [911, "tablet"], [960, "tablet"], [1024, "desktop"]] as const)(
+    "uses the shared CSS breakpoint at %dpx", (width, expected) => {
+      stubScreenWidth(width);
+      expect(renderHook(() => useViewport()).result.current).toBe(expected);
+    },
+  );
 
-  it("narrows to the bottom bar whatever the pointer", () => {
-    expect(viewportFor(719, false)).toBe("tablet");
-    expect(viewportFor(599, false)).toBe("mobile");
-    expect(viewportFor(599, true)).toBe("mobile");
+  it("follows media-query changes without a separate window resize listener", () => {
+    const width = stubScreenWidth(1280);
+    const { result } = renderHook(() => useViewport());
+    expect(result.current).toBe("desktop");
+    width.resize(900);
+    expect(result.current).toBe("tablet");
+    width.resize(700);
+    expect(result.current).toBe("mobile");
   });
 });

@@ -33,8 +33,8 @@ export function serializeSort(sort: ListSort, resolve = (column: string) => colu
 }
 
 /** New keys append, direction changes keep priority, removing a key closes the priority gap. */
-export function toggleListSort(sort: ListSort, column: string): ListSort {
-  const columns = sortColumns(sort);
+export function toggleListSort(sort: ListSort, column: string, additive = true): ListSort {
+  const columns = sortColumns(sort).filter(s => additive || s.column === column);
   const index = columns.findIndex(s => s.column === column);
   if (index < 0) columns.push({ column, descending: false });
   else if (!columns[index].descending) columns[index] = { column, descending: true };

@@ -120,7 +120,7 @@ function popupDom(items: PopupItem[], t: Translate): HTMLElement | null {
     if (it.label) {
       const title = document.createElement("div");
       title.textContent = it.label;
-      title.className = "text-sm font-semibold leading-snug text-popover-foreground";
+      title.className = "text-sm font-medium leading-snug text-popover-foreground";
       wrap.appendChild(title);
     }
     if (it.sublabel) {

@@ -31,6 +31,7 @@ class RecordScopeArchitectureTest {
             "CatalogCommandService.java", "DocumentCommandService.java", "RecordWriteGuard.java",
             // scope-aware helpers
             "RefResolver.java", "RecordAccess.java", "EventPublisher.java", "MentionResolver.java",
+            "ListSortProjection.java",
             // DDL only
             "RecordScopeIndexes.java",
             // identity lookups of the caller's own record (login → identity row), never listed
@@ -40,7 +41,9 @@ class RecordScopeArchitectureTest {
             "AssignmentNotificationSource.java",
             // lists a record's join rows under the caller's READ scope (RecordAccess.clause) before
             // replacing them through the command services
-            "RelationWriteService.java");
+            "RelationWriteService.java",
+            // Groups and streams only predicates prepared by the scoped query services.
+            "EntityListExport.java");
 
     @Test
     void onlyAuditedClassesQueryEntityTables() throws IOException {

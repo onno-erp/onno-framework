@@ -14,7 +14,6 @@ import su.onno.types.PolyRef;
 import su.onno.annotations.AccumulationRegister;
 import su.onno.annotations.Dimension;
 import su.onno.annotations.Resource;
-import su.onno.annotations.AccessControl;
 import su.onno.annotations.Catalog;
 import su.onno.annotations.Document;
 import su.onno.annotations.EnumLabel;
@@ -33,14 +32,13 @@ import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 
 class ListSortQueryTest {
-    @AccessControl(readRoles = "VIEWER")
     @Catalog(name = "SortClients")
     static class Client extends CatalogObject {
         @Attribute private String tier;
     }
     @Enumeration(name = "SortStatus")
-    enum Status { @EnumLabel("Zulu") FIRST, @EnumLabel("Alpha") SECOND }
-    @AccessControl(readRoles = "VIEWER")
+    enum Status { @EnumLabel("Zulu") FIRST, @EnumLabel("Alpha") SECOND,
+        @EnumLabel("Ёлка") TREE, @EnumLabel("Яблоко") APPLE, @EnumLabel("ЁЖ") HEDGEHOG }
     @Document(name = "SortOrders")
     static class Order extends DocumentObject {
         @Attribute private Ref<Client> customer;
@@ -56,7 +54,6 @@ class ListSortQueryTest {
         @Resource private Integer quantity;
     }
     @Document(name = "SortTargetDocuments")
-    @AccessControl(readRoles = "VIEWER")
     static class TargetDocument extends DocumentObject {
     }
 
@@ -229,7 +226,7 @@ class ListSortQueryTest {
                 return !type.equals("document") || !name.equals(target.logicalName().toLowerCase(Locale.ROOT));
             }
         };
-        var access = new AccessService(registry, () -> List.of(policy));
+        var access = new AccessService(registry, su.onno.access.RoleGrants.open(), () -> List.of(policy));
         var service = new DocumentQueryService(registry, jdbi, scope, access);
         var viewer = AccessSubject.user("viewer", Set.of("VIEWER"));
         assertThat(scope.isScoped(Client.class, viewer, su.onno.access.AccessMode.READ)).isTrue();
@@ -240,6 +237,87 @@ class ListSortQueryTest {
             assertThat(row.get("target_restricted")).isEqualTo(true);
             assertThat(row.get("target")).isNull();
         });
+    }
+
+    @Test void groupedCatalogExportKeepsEverySortCriterionAcrossWindows() {
+        client("C1", "Zulu", "b"); client("C2", "Alpha", "a"); client("C3", "Zulu", "a");
+        client("C4", "Alpha", "b");
+        var group = EntityListExport.Group.resolve(EntitySurfaceDescriptor.catalog(clients),
+                new EntityListExport.Grouping("tier", null));
+        var rows = new ArrayList<Map<String, Object>>();
+        String cursor = null;
+        do {
+            var page = catalogs.keysetPage(AccessSubject.system(), clients, cursor, null, null, 1,
+                    "-_description,_code", false, null, NONE, NONE, NONE, NONE, NONE, NONE, null, group);
+            rows.addAll(page.rows()); cursor = page.nextCursor();
+            if (rows.size() > 4) throw new AssertionError("Cursor loop");
+        } while (cursor != null);
+        assertThat(rows).extracting(row -> row.get("_code")).containsExactly("C3", "C2", "C1", "C4");
+        assertThat(rows).allSatisfy(row -> assertThat(row.keySet()).noneMatch(key -> key.startsWith("_onno_sort_")));
+    }
+
+    @Test void groupedDocumentExportKeepsMixedDirectionsAndLabelSorting() {
+        UUID customer = client("C1", "Client", null);
+        order("O1", customer, Status.FIRST, 10); order("O2", customer, Status.FIRST, 20);
+        order("O3", customer, Status.FIRST, 20); order("O4", customer, Status.SECOND, 30);
+        var group = EntityListExport.Group.resolve(EntitySurfaceDescriptor.document(orders),
+                new EntityListExport.Grouping("customer", null));
+        var rows = new ArrayList<Map<String, Object>>();
+        String cursor = null;
+        do {
+            var page = documents.keysetPage(AccessSubject.system(), orders, cursor, null, null, 1,
+                    "status,-price,_number", false, null, null, null, NONE, NONE, NONE, NONE, NONE, NONE, null, group);
+            rows.addAll(page.rows()); cursor = page.nextCursor();
+            if (rows.size() > 4) throw new AssertionError("Cursor loop");
+        } while (cursor != null);
+        assertThat(numbers(rows)).containsExactly("O4", "O2", "O3", "O1");
+    }
+
+    @Test void cyrillicNamesUseAlphabeticOrderAcrossForwardBackwardAndFocusedWindows() {
+        UUID apple = client("C6", "яблоко", null);
+        client("C4", "Ёлка", null); client("C2", "ежевика", null);
+        client("C5", "жук", null); client("C1", "арбуз", null);
+        client("C3", "ёж", null);
+        List<Map<String, Object>> rows = new ArrayList<>();
+        String cursor = null;
+        do {
+            var page = clients(cursor, null, null, 1, null);
+            rows.addAll(page.rows()); cursor = page.nextCursor();
+            if (rows.size() > 6) throw new AssertionError("Cursor loop");
+        } while (cursor != null);
+        assertThat(rows).extracting(row -> row.get("_code"))
+                .containsExactly("C1", "C3", "C2", "C4", "C5", "C6");
+        assertThat(codes(clients(null, null, null, 6, "-_description")))
+                .containsExactly("C6", "C5", "C4", "C2", "C3", "C1");
+        var first = clients(null, null, null, 2, null);
+        var second = clients(first.nextCursor(), null, null, 2, null);
+        assertThat(codes(clients(null, second.prevCursor(), null, 2, null))).containsExactly("C1", "C3");
+        assertThat(codes(clients(null, null, apple, 2, null))).contains("C6");
+    }
+
+    @Test void cyrillicReferencesAndCanonicalYoSpellingsKeepSecondaryOrdering() {
+        UUID first = client("C1", "ёж", null), second = client("C2", "ЁЖ", null);
+        UUID third = client("C3", "яблоко", null);
+        order("O1", first, Status.FIRST, 20); order("O2", second, Status.FIRST, 10);
+        order("O3", third, Status.FIRST, 1);
+        assertThat(numbers(orderRows(documents, AccessSubject.system(), "customer,price")))
+                .containsExactly("O2", "O1", "O3");
+    }
+
+    @Test void cyrillicEnumLabelsAndPolymorphicReferencesUseTheSameTextOrder() {
+        UUID tree = client("C1", "Ёлка", null), apple = client("C2", "яблоко", null);
+        order("O1", tree, Status.TREE, 20); order("O2", apple, Status.APPLE, 10);
+        order("O3", tree, Status.HEDGEHOG, 1);
+        assertThat(numbers(orderRows(documents, AccessSubject.system(), "status,price")))
+                .containsExactly("O3", "O1", "O2");
+        jdbi.useHandle(h -> {
+            h.createUpdate("UPDATE " + orders.tableName() + " SET target = :v WHERE _number IN ('O1','O3')")
+                    .bind("v", PolyRef.of(Client.class, tree).externalForm()).execute();
+            h.createUpdate("UPDATE " + orders.tableName() + " SET target = :v WHERE _number = 'O2'")
+                    .bind("v", PolyRef.of(Client.class, apple).externalForm()).execute();
+        });
+        assertThat(numbers(orderRows(documents, AccessSubject.system(), "target,price")))
+                .containsExactly("O3", "O1", "O2");
     }
 
     @Test void defaultCatalogOrderUsesNamesIgnoringCase() {
