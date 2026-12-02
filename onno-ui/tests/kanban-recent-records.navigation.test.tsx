@@ -47,9 +47,8 @@ function mockRows() {
   const rows = [{ id: "r-1", description: "Example record", posted: false }];
   api.listCatalogPage.mockResolvedValue({ rows, hasMore: false, nextCursor: null });
   api.listDocumentsPage.mockResolvedValue({ rows, hasMore: false, nextCursor: null });
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ rows }), {
-    headers: { "Content-Type": "application/json" },
-  })));
+  // RecentRecords reads its rows through the api layer (the view columns come the same way).
+  api.getJson.mockImplementation(async (url: string) => (url.startsWith("/api/list/") ? { rows } : {}));
 }
 
 describe("dashboard records use workspace navigation", () => {
@@ -101,8 +100,7 @@ describe("record components take typed where and render functions", () => {
   it("RecentRecords sends where as JSON and renders primary/secondary/amount", async () => {
     model("document");
     const rows = [{ id: "r-1", number: "SO-1", customerDisplay: "Acme", statusDisplay: "Open", total: 10, date: "2026-11-01T00:00:00" }];
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ rows })));
-    vi.stubGlobal("fetch", fetchMock);
+    api.getJson.mockImplementation(async (url: string) => (url.startsWith("/api/list/") ? { rows } : {}));
     render(<RecentRecords entity="SalesOrders" limit={5} where={{ posted: true }}
       primary={(o) => `${o.number} · ${o.customerDisplay}`} secondary={(o) => o.statusDisplay as string}
       amount={(o) => Number(o.total) * 3} />);
@@ -110,7 +108,8 @@ describe("record components take typed where and render functions", () => {
     expect(await screen.findByText("SO-1 · Acme")).toBeTruthy();
     expect(screen.getByText("Open")).toBeTruthy();
     expect(screen.getByText("30.00")).toBeTruthy();
-    const query = new URL(fetchMock.mock.calls[0][0] as string, "http://x").searchParams;
+    const listCall = api.getJson.mock.calls.find(([url]) => String(url).startsWith("/api/list/"))!;
+    const query = new URL(listCall[0] as string, "http://x").searchParams;
     expect(query.get("where")).toBe(JSON.stringify({ posted: true }));
     expect(query.get("sort")).toBe("date");
     expect(query.get("filter")).toBeNull();

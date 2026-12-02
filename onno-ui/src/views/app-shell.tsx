@@ -15,7 +15,6 @@ import { api } from "../lib/api";
 import { cn, copyToClipboard } from "../lib/utils";
 import { stripBasePath, withBasePath } from "../lib/base-path";
 import { useDirtyForms } from "../lib/dirty-forms";
-import { useViewport } from "../lib/viewport";
 import { MobileNavigationFrame } from "../components/shell/mobile-navigation-frame";
 import { ContentPane, type ContentAction } from "./content-pane";
 import {
@@ -317,11 +316,6 @@ function Shell() {
   const confirmOpenRef = useRef(false);
   confirmOpenRef.current = confirm !== null;
 
-
-  const resolvedTheme = useMemo<"light" | "dark">(() => {
-    if (theme === "dark" || theme === "light") return theme;
-    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  }, [theme]);
 
   useEffect(() => {
     const onResize = () => setViewport(viewportFor(window.innerWidth, touchPointer()));

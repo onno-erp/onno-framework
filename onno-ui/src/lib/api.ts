@@ -774,10 +774,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify(pick),
     }, { silent: true }),
-  listCatalogPage: (name: string, where?: WhereClause, page?: RecordsPage & { cursor?: string | null }) => {
+  listCatalogPage: (name: string, where?: WhereClause, page?: RecordsPage & { cursor?: string | null }, opts?: FetchOptions) => {
     const params = recordsParams(where, { ...page, limit: page?.limit ?? 100 });
     if (page?.cursor) params.set("cursor", page.cursor);
-    return fetchJson<CollectionPage<EntityRecord>>(`${BASE}/list/catalogs/${toSnakeCase(name)}?${params}`);
+    return fetchJson<CollectionPage<EntityRecord>>(`${BASE}/list/catalogs/${toSnakeCase(name)}?${params}`, undefined, opts);
   },
   getCatalogItem: (name: string, id: string) =>
     fetchJson<EntityRecord>(`${BASE}/catalogs/${name}/${id}`),
@@ -809,12 +809,12 @@ export const api = {
     ).then((page) => page.rows ?? []);
   },
   listDocumentsPage: (name: string, from?: string, to?: string, where?: WhereClause,
-      page?: RecordsPage & { cursor?: string | null }) => {
+      page?: RecordsPage & { cursor?: string | null }, opts?: FetchOptions) => {
     const params = recordsParams(where, { ...page, limit: page?.limit ?? 100 });
     if (from) params.set("from", from);
     if (to) params.set("to", to);
     if (page?.cursor) params.set("cursor", page.cursor);
-    return fetchJson<CollectionPage<EntityRecord>>(`${BASE}/list/documents/${toSnakeCase(name)}?${params}`);
+    return fetchJson<CollectionPage<EntityRecord>>(`${BASE}/list/documents/${toSnakeCase(name)}?${params}`, undefined, opts);
   },
   getDocument: (name: string, id: string) =>
     fetchJson<EntityRecord>(`${BASE}/documents/${name}/${id}`),
@@ -865,11 +865,11 @@ export const api = {
   // returning O(buckets) rows instead of the entity's whole table (#199, see ListDataController).
   // `params` is the ready-to-send query — metric/field, groupBy/groupByDate, seriesBy, where,
   // dateField/from/to — exactly as built by the component (see useAggregateBuckets).
-  aggregate: (kind: "catalogs" | "documents" | "registers", name: string, params: Record<string, string>) => {
+  aggregate: (kind: "catalogs" | "documents" | "registers", name: string, params: Record<string, string>, opts?: FetchOptions) => {
     // See listCatalog: normalize so every caller shares one fetch.
     name = toSnakeCase(name);
     const qs = new URLSearchParams(params).toString();
-    return fetchJson<AggregateBuckets>(`${BASE}/list/${kind}/${name}/aggregate${qs ? "?" + qs : ""}`);
+    return fetchJson<AggregateBuckets>(`${BASE}/list/${kind}/${name}/aggregate${qs ? "?" + qs : ""}`, undefined, opts);
   },
   /**
    * The opening values of a command's inputs — its server-side `defaults` hook evaluated for this
@@ -927,8 +927,8 @@ export const api = {
     fetchJson<HistoryPage>(
       `${BASE}/history/${kind}/${name}/${id}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`
     ),
-  listComments: (kind: "catalogs" | "documents", name: string, id: string, cursor?: string | null) =>
-    fetchJson<CollectionPage<CommentView>>(`${BASE}/comments/${kind}/${name}/${id}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`),
+  listComments: (kind: "catalogs" | "documents", name: string, id: string, cursor?: string | null, opts?: FetchOptions) =>
+    fetchJson<CollectionPage<CommentView>>(`${BASE}/comments/${kind}/${name}/${id}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`, undefined, opts),
   addComment: (kind: "catalogs" | "documents", name: string, id: string, body: string, parentId?: string | null) =>
     fetchJson<CommentView>(`${BASE}/comments/${kind}/${name}/${id}`, {
       method: "POST",
