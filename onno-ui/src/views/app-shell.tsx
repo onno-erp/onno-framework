@@ -609,9 +609,9 @@ function Shell() {
   // detail, list, page, dashboard, register), so every screen the app can show is shareable by URL.
   const copyLink = useCallback((path: string) => {
     void copyToClipboard(shareableUrl(path)).then((ok) =>
-      ok ? toast.success("Link copied") : toast.error("Couldn't copy link")
+      ok ? toast.success(t("clipboard.linkCopied")) : toast.error(t("clipboard.linkFailed"))
     );
-  }, []);
+  }, [t]);
 
   // All navigation sources use the same pane placement and existing-tab reuse rules.
   const openSurface = useCallback((path: string, explicitMain = false, newTab = false) => {

@@ -1,3 +1,5 @@
+/// <reference lib="es2021.intl" />
+import { isValid, parseISO } from "date-fns";
 import type { EntityRecord } from "./types";
 
 /**
@@ -168,3 +170,52 @@ export function resolveCurrency(
   }
   return undefined;
 }
+
+/** Share Intl date formatters across rows and keep explicit number-format locale overrides. */
+export function createFormatters(locale?: string) {
+  const dates = new Map<string, Intl.DateTimeFormat>();
+  const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" });
+  const dateFormatter = (options: Intl.DateTimeFormatOptions) => {
+    const key = JSON.stringify(options);
+    let formatter = dates.get(key);
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat(locale, options);
+      dates.set(key, formatter);
+    }
+    return formatter;
+  };
+  return {
+    locale,
+    date: (value: Date | string, options: Intl.DateTimeFormatOptions) => {
+      const date = typeof value === "string" ? parseISO(value.replace(" ", "T")) : value;
+      return isValid(date) ? dateFormatter(options).format(date) : "";
+    },
+    dateRange: (start: Date, end: Date, options: Intl.DateTimeFormatOptions) => dateFormatter(options).formatRange(start, end),
+    relativeTime: (value: string | null | undefined, options: { now?: number; absoluteAfterDays?: number } = {}) => {
+      if (!value) return "";
+      const date = parseISO(value.replace(" ", "T"));
+      if (!isValid(date)) return "";
+      const seconds = Math.round((date.getTime() - (options.now ?? Date.now())) / 1000);
+      if (options.absoluteAfterDays != null && Math.abs(seconds) >= options.absoluteAfterDays * 86400) {
+        return dateFormatter({ year: "numeric", month: "short", day: "numeric" }).format(date);
+      }
+      const units: [Intl.RelativeTimeFormatUnit, number][] = [
+        ["year", 31536000], ["month", 2592000], ["week", 604800],
+        ["day", 86400], ["hour", 3600], ["minute", 60],
+      ];
+      for (const [unit, size] of units) {
+        if (Math.abs(seconds) >= size) return relative.format(Math.trunc(seconds / size), unit);
+      }
+      return relative.format(seconds === 0 ? 0 : seconds, "second");
+    },
+    number: (value: number, options?: NumberFormatOptions) =>
+      formatNumber(value, { ...options, locale: options?.locale || locale }),
+    compact: (value: number, options?: NumberFormatOptions) =>
+      formatCompact(value, { ...options, locale: options?.locale || locale }),
+  };
+}
+
+export type Formatters = ReturnType<typeof createFormatters>;
+
+export const SHORT_DAY = { month: "short", day: "numeric" } as const;
+export const CLOCK_TIME = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;

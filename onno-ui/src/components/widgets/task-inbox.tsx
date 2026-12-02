@@ -1,3 +1,5 @@
+import { useFormatters } from "../../hooks/use-formatters";
+import { useMessages } from "../../providers/messages-provider";
 import { useRequestScope } from "../../hooks/use-request-scope";
 import { openRoute } from "../../lib/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -38,26 +40,6 @@ const singularize = (value: string) => {
   return value;
 };
 
-const timeAgo = (iso?: string | null) => {
-  if (!iso) return "";
-  const then = new Date(iso).getTime();
-  if (Number.isNaN(then)) return "";
-  const seconds = Math.max(1, Math.round((Date.now() - then) / 1000));
-  const formatter = new Intl.RelativeTimeFormat(undefined, { numeric: "auto", style: "narrow" });
-  const units: [Intl.RelativeTimeFormatUnit, number][] = [
-    ["year", 31_536_000],
-    ["month", 2_592_000],
-    ["week", 604_800],
-    ["day", 86_400],
-    ["hour", 3_600],
-    ["minute", 60],
-  ];
-  for (const [unit, size] of units) {
-    if (seconds >= size) return formatter.format(-Math.floor(seconds / size), unit);
-  }
-  return formatter.format(-seconds, "second");
-};
-
 const historyEventText = (event: ProcessWorkItemEvent) => {
   const actor = event.actor || "Someone";
   switch (event.type) {
@@ -95,6 +77,8 @@ export function TaskInbox({ title, hint }: TaskInboxProps) {
 }
 
 function TaskInboxBody({ title, hint }: TaskInboxProps) {
+  const t = useMessages();
+  const { relativeTime } = useFormatters();
   const requests = useRequestScope("tasks");
   const activeHistory = useRef<string | null>(null);
   const historySequence = useRef(0);
@@ -182,10 +166,10 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
     setBusy(task.id);
     try {
       await api.claimProcessTask(task.id);
-      toast.success("Task claimed");
+      toast.success(t("task.claimed"));
       await reload();
     } catch (failure) {
-      notifyError(failure, { fallback: "Could not claim task" });
+      notifyError(failure, { fallback: t("task.claimFailed") });
       await reload();
     } finally {
       setBusy(null);
@@ -196,11 +180,11 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
     setBusy(task.id);
     try {
       await api.completeProcessTask(task.id, outcome);
-      toast.success(`Task completed: ${humanize(outcome)}`);
+      toast.success(t("task.completed", { outcome: humanize(outcome) }));
       setCompleting(null);
       await reload();
     } catch (failure) {
-      notifyError(failure, { fallback: "Could not complete task" });
+      notifyError(failure, { fallback: t("task.completeFailed") });
       setCompleting(null);
       await reload();
     } finally {
@@ -222,7 +206,7 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
       setHistoryCursor(page.nextCursor);
     } catch (failure) {
       if (current()) {
-        notifyError(failure, { fallback: "Could not load task history" });
+        notifyError(failure, { fallback: t("task.historyFailed") });
         setHistoryTask(null);
       }
     } finally {
@@ -312,7 +296,7 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
             ) : (
               <div>
                 {visibleTasks.map((task, index) => {
-                  const age = timeAgo(task.status === "CLAIMED" ? task.claimedAt : task.createdAt);
+                  const age = relativeTime(task.status === "CLAIMED" ? task.claimedAt : task.createdAt);
                   const subjectLabel = task.subject?.label
                     || humanize(singularize(task.subject?.entityName || ""));
                   const assignee = task.assigneeId
@@ -521,6 +505,7 @@ function TaskHistoryDialog({
   peopleById: Map<string, TaskAssigneeOption>;
   onClose: () => void;
 }) {
+  const { relativeTime } = useFormatters();
   return (
     <DialogShell
       size="sm"
@@ -552,7 +537,7 @@ function TaskHistoryDialog({
                   className="mt-0.5 text-xs text-muted-foreground"
                   title={new Date(event.occurredAt).toLocaleString()}
                 >
-                  {timeAgo(event.occurredAt)}
+                  {relativeTime(event.occurredAt)}
                   {event.reason ? ` · ${event.reason}` : ""}
                 </div>
               </div>
@@ -573,6 +558,7 @@ function DelegateTaskDialog({
   onClose: () => void;
   onDelegated: () => Promise<void>;
 }) {
+  const t = useMessages();
   const [query, setQuery] = useState("");
   const [options, setOptions] = useState<TaskAssigneeOption[]>([]);
   const [target, setTarget] = useState<TaskAssigneeOption | null>(null);
@@ -599,10 +585,10 @@ function DelegateTaskDialog({
     setSubmitting(true);
     try {
       await api.delegateProcessTask(task.id, target.actorId, reason.trim());
-      toast.success(`Task delegated to ${target.display}`);
+      toast.success(t("task.delegated", { name: target.display }));
       await onDelegated();
     } catch (failure) {
-      notifyError(failure, { fallback: "Could not delegate task" });
+      notifyError(failure, { fallback: t("task.delegateFailed") });
     } finally {
       setSubmitting(false);
     }

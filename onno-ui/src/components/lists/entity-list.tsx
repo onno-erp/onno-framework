@@ -3136,7 +3136,7 @@ export function EntityListView({
                 <ContextMenuItem
                   onSelect={() => {
                     void copyToClipboard(rowShareableUrl(rowMenu.url)).then((ok) =>
-                      ok ? toast.success("Link copied") : toast.error("Couldn't copy link")
+                      ok ? toast.success(t("clipboard.linkCopied")) : toast.error(t("clipboard.linkFailed"))
                     );
                     close();
                   }}

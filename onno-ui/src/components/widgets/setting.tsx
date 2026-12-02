@@ -1,3 +1,4 @@
+import { useMessages } from "../../providers/messages-provider";
 import { useEffect, useState } from "react";
 import { toast } from "../ui/toast";
 import { Check } from "lucide-react";
@@ -47,6 +48,7 @@ export function Setting(props: SettingProps) {
 }
 
 function SettingBody({ constant, title, hint, label: labelProp }: SettingProps) {
+  const t = useMessages();
   const name = constant ?? "";
   const [meta, setMeta] = useState<SettingMeta | null>(null);
   const [value, setValue] = useState<unknown>("");
@@ -90,11 +92,11 @@ function SettingBody({ constant, title, hint, label: labelProp }: SettingProps) 
     try {
       // Silent: this widget owns the failure toast (with its "Couldn't save" context).
       await api.saveSettings({ [meta.name]: value }, { silent: true });
-      toast.success("Setting saved");
+      toast.success(t("setting.saved"));
       setBaseline(value);
       void queryClient.invalidateQueries({ queryKey: settingsKey });
     } catch (e) {
-      notifyError(e, { format: (m) => `Couldn't save: ${m}` });
+      notifyError(e, { format: (error) => t("form.saveError", { error }) });
     } finally {
       setSaving(false);
     }

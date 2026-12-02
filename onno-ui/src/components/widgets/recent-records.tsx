@@ -1,11 +1,12 @@
 import { openRoute } from "../../lib/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { format } from "date-fns";
 import { toSnakeCase } from "../../lib/utils";
 import { useEntityVersion } from "../../lib/aggregate-data";
 import { useEntitySource } from "../../lib/entity-source";
 import { whereParam, type WhereClause } from "../../lib/measure";
-import { formatAmount, toNumber } from "../../lib/format";
+import { SHORT_DAY, toNumber } from "../../lib/format";
+import { useFormatters } from "../../hooks/use-formatters";
+import { useMessages } from "../../providers/messages-provider";
 import type { EntityRecord } from "../../lib/types";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { HintIcon } from "../ui/hint-icon";
@@ -41,7 +42,7 @@ export interface RecentRecordsProps {
   unitPosition?: "prefix" | "suffix";
   /** Fraction-digit policy of the amount. */
   format?: "integer" | "decimal";
-  /** BCP-47 locale for the amount; default the browser's. */
+  /** BCP-47 locale for the amount; defaults to the app locale. */
   locale?: string;
 }
 
@@ -84,14 +85,16 @@ export function recentRecordsParams(
 const isEmpty = (node: ReactNode) => node == null || node === false || node === "";
 
 export function RecentRecords(props: RecentRecordsProps) {
+  const t = useMessages();
   return (
-    <Boundary label={props.title || "Recent records"}>
+    <Boundary label={props.title || t("recentRecords.title")}>
       <RecentRecordsCard {...props} />
     </Boundary>
   );
 }
 
 function RecentRecordsCard(props: RecentRecordsProps) {
+  const { date, number } = useFormatters();
   const { title, hint, entity, locale } = props;
   const maxItems = props.limit || 8;
   const [items, setItems] = useState<EntityRecord[]>([]);
@@ -108,19 +111,12 @@ function RecentRecordsCard(props: RecentRecordsProps) {
     const n = (props.amount ?? defaultAmount)(row);
     if (n == null || !Number.isFinite(n)) return "";
     const currency = typeof props.currency === "function" ? props.currency(row) ?? undefined : props.currency;
-    return formatAmount(n, { currency, unit: props.unit, unitPosition: props.unitPosition, format: props.format, locale });
+    return number(n, { currency, unit: props.unit, unitPosition: props.unitPosition, format: props.format, locale });
   };
 
   const when = (row: EntityRecord): string => {
     const raw = row[dateField];
-    if (typeof raw === "string" && raw) {
-      try {
-        return format(new Date(raw), "MMM d");
-      } catch {
-        // fall through
-      }
-    }
-    return "";
+    return typeof raw === "string" && raw ? date(raw, SHORT_DAY) : "";
   };
 
   useEffect(() => {

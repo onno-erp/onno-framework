@@ -48,6 +48,19 @@ class UiMessageBundlesTest {
     }
 
     @Test
+    void widgetAndNotificationLabelsUseRussianAndKeepPlaceholders() {
+        UiMessages messages = new UiMessages(UiMessageBundles.load("ru"));
+
+        assertThat(messages.get("chart.other")).isEqualTo("Прочее");
+        assertThat(messages.get("calendar.agenda")).isEqualTo("Повестка");
+        assertThat(messages.get("kanban.noItems")).isEqualTo("Нет записей");
+        assertThat(messages.format("task.delegated", "name", "Анна"))
+                .isEqualTo("Задача передана: Анна");
+        assertThat(messages.format("upload.tooLarge", "name", "photo.png", "max", 10))
+                .isEqualTo("Файл «photo.png» слишком большой (максимум 10 МБ).");
+    }
+
+    @Test
     void resolutionLayersDefaultsThenBundleThenExplicitOverrides() {
         // Mirror UiAutoConfiguration#uiMessages: bundle first, explicit onno.ui.messages on top.
         Map<String, String> merged = new LinkedHashMap<>(UiMessageBundles.load("ru"));

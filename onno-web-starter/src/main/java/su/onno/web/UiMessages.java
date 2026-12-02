@@ -33,6 +33,33 @@ public final class UiMessages {
     static {
         Map<String, String> d = new LinkedHashMap<>();
 
+        // Notifications and validation (shared with the frontend).
+        d.put("task.claimed", "Task claimed");
+        d.put("task.claimFailed", "Could not claim task");
+        d.put("task.completed", "Task completed: {outcome}");
+        d.put("task.completeFailed", "Could not complete task");
+        d.put("task.historyFailed", "Could not load task history");
+        d.put("task.delegated", "Task delegated to {name}");
+        d.put("task.delegateFailed", "Could not delegate task");
+        d.put("comments.postFailed", "Couldn't post comment: {error}");
+        d.put("setting.saved", "Setting saved");
+        d.put("clipboard.linkCopied", "Link copied");
+        d.put("clipboard.linkFailed", "Couldn't copy link");
+        d.put("clipboard.secretCopied", "Copied");
+        d.put("account.signedOut", "Signed out everywhere");
+        d.put("account.disabled", "Account disabled");
+        d.put("account.enabled", "Account enabled");
+        d.put("account.created", "User created");
+        d.put("account.rolesUpdated", "Roles updated");
+        d.put("account.passwordChanged", "Password changed");
+        d.put("upload.notImage", "\"{name}\" isn't an image.");
+        d.put("upload.tooLarge", "\"{name}\" is too large (max {max} MB).");
+        d.put("upload.failed", "Couldn't upload \"{name}\".");
+        d.put("periodClose.pickDate", "Pick a close date");
+        d.put("periodClose.reasonRequired", "Give a reason for reopening");
+        d.put("periodClose.closed", "{name} closed through {date}");
+        d.put("periodClose.reopened", "{name} reopened");
+
         // CRM inbox widget (onno-crm-starter) — keep in sync with DEFAULT_MESSAGES.
         d.put("crm.activity.addSummary", "Add a call or meeting summary");
         d.put("crm.activity.callCompleted", "Phone call");
@@ -413,6 +440,22 @@ public final class UiMessages {
         d.put("action.feedback.completed", "Action completed");
 
         // Calendar/date controls (React date inputs and dashboard calendar widgets).
+        d.put("calendar.title", "Calendar");
+        d.put("calendar.more", "+{count} more");
+        d.put("kanban.title", "Kanban");
+        d.put("kanban.all", "All");
+        d.put("kanban.noItems", "No items");
+        d.put("kanban.moveFailed", "Move failed");
+        d.put("kanban.unsupportedGrouping", "Kanban grouping {field} is not supported.");
+        d.put("chart.title", "Chart");
+        d.put("chart.type.bar", "Bar");
+        d.put("chart.type.line", "Line");
+        d.put("chart.type.area", "Area");
+        d.put("chart.scale.absolute", "Absolute");
+        d.put("chart.scale.indexed", "Indexed");
+        d.put("chart.scale.normalized", "Normalized");
+        d.put("chart.other", "Other");
+        d.put("recentRecords.title", "Recent records");
         d.put("calendar.today", "Today");
         d.put("calendar.month", "Month");
         d.put("calendar.week", "Week");

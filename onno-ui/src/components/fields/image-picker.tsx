@@ -1,3 +1,5 @@
+import { useMessages } from "../../providers/messages-provider";
+import type { Translate } from "../../lib/messages";
 import { useRef, useState } from "react";
 import { toast } from "../ui/toast";
 import { ImagePlus, Loader2, Trash2, Upload, X } from "lucide-react";
@@ -17,13 +19,13 @@ import { cn } from "../../lib/utils";
 const MAX_BYTES = 10 * 1024 * 1024;
 
 // Stream one image file to object storage and return its stored URL, or null on rejection.
-async function uploadImage(file: File): Promise<string | null> {
+async function uploadImage(file: File, t: Translate): Promise<string | null> {
   if (!file.type.startsWith("image/")) {
-    toast.error(`"${file.name}" isn't an image.`);
+    toast.error(t("upload.notImage", { name: file.name }));
     return null;
   }
   if (file.size > MAX_BYTES) {
-    toast.error(`"${file.name}" is too large (max ${Math.round(MAX_BYTES / 1024 / 1024)} MB).`);
+    toast.error(t("upload.tooLarge", { name: file.name, max: MAX_BYTES / 1024 / 1024 }));
     return null;
   }
   try {
@@ -31,7 +33,7 @@ async function uploadImage(file: File): Promise<string | null> {
     return stored.url;
   } catch (error) {
     // A lapsed session is left to the auth recovery.
-    if (!isSessionLapse(error)) toast.error(`Couldn't upload "${file.name}".`);
+    if (!isSessionLapse(error)) toast.error(t("upload.failed", { name: file.name }));
     return null;
   }
 }
@@ -45,6 +47,7 @@ export function ImagePicker({
   onChange: (val: string) => void;
   variant?: "image" | "avatar";
 }) {
+  const t = useMessages();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -55,7 +58,7 @@ export function ImagePicker({
     if (!file || busy) return;
     setBusy(true);
     try {
-      const url = await uploadImage(file);
+      const url = await uploadImage(file, t);
       if (url) onChange(url);
     } finally {
       setBusy(false);
@@ -169,6 +172,7 @@ export function GalleryPicker({
   value?: string;
   onChange: (val: string) => void;
 }) {
+  const t = useMessages();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(0);
@@ -184,7 +188,7 @@ export function GalleryPicker({
     const accepted: string[] = [];
     try {
       // Upload concurrently, then append in selection order so the gallery keeps a stable order.
-      const results = await Promise.all(list.map((file) => uploadImage(file)));
+      const results = await Promise.all(list.map((file) => uploadImage(file, t)));
       for (const url of results) {
         if (url) accepted.push(url);
       }

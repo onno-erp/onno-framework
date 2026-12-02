@@ -1,3 +1,4 @@
+import { useMessages } from "../../providers/messages-provider";
 import { useRef, useState } from "react";
 import { toast } from "../ui/toast";
 import { FileUp, Loader2, Paperclip, Trash2, Upload } from "lucide-react";
@@ -42,6 +43,7 @@ export function FilePicker({
   value?: string;
   onChange: (val: string) => void;
 }) {
+  const t = useMessages();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -51,7 +53,7 @@ export function FilePicker({
   const accept = async (file: File | undefined | null) => {
     if (!file || busy) return;
     if (file.size > MAX_BYTES) {
-      toast.error(`"${file.name}" is too large (max ${Math.round(MAX_BYTES / 1024 / 1024)} MB).`);
+      toast.error(t("upload.tooLarge", { name: file.name, max: MAX_BYTES / 1024 / 1024 }));
       return;
     }
     setUploadName(file.name);
@@ -61,7 +63,7 @@ export function FilePicker({
       onChange(stored.url);
     } catch (error) {
       // A lapsed session is left to the auth recovery.
-      if (!isSessionLapse(error)) toast.error(`Couldn't upload "${file.name}".`);
+      if (!isSessionLapse(error)) toast.error(t("upload.failed", { name: file.name }));
     } finally {
       setBusy(false);
       setUploadName(null);

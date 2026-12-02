@@ -1,6 +1,5 @@
 import { openRoute } from "../../lib/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { format } from "date-fns";
 import {
   DragDropContext,
   Droppable,
@@ -23,7 +22,10 @@ import { Badge } from "../ui/badge";
 import { Avatar, AvatarImage, AvatarFallback } from "../ui/avatar";
 import { logicalEntityKey } from "../../lib/entity-keys";
 import type { WhereClause } from "../../lib/measure";
-import { formatAmount, toNumber } from "../../lib/format";
+import { SHORT_DAY, toNumber } from "../../lib/format";
+import { DEFAULT_MESSAGES, makeTranslate, type Translate } from "../../lib/messages";
+import { useFormatters } from "../../hooks/use-formatters";
+import { useMessages } from "../../providers/messages-provider";
 import { pickAvatar, recordDetails, recordTitle, useRecordColumns, type RecordColumn } from "../../lib/record-presentation";
 import { RecordsTruncated } from "./records-truncated";
 
@@ -64,7 +66,7 @@ export interface KanbanProps {
   unitPosition?: "prefix" | "suffix";
   /** Fraction-digit policy of the amount. */
   format?: "integer" | "decimal";
-  /** BCP-47 locale for the amount; default the browser's. */
+  /** BCP-47 locale for the amount; defaults to the app locale. */
   locale?: string;
 }
 
@@ -119,12 +121,13 @@ export function kanbanColumns(
   info: GroupFieldInfo | undefined,
   rows: EntityRecord[],
   noValueLabel = "—",
+  t: Translate = makeTranslate(DEFAULT_MESSAGES),
 ): Column[] {
   if (field === "posted" && kind === "document") {
     return [
       {
         key: "draft",
-        label: "Draft",
+        label: t("status.draft"),
         match: (r) => !r.posted,
         apply: (name, row) => api.unpostDocument(toSnakeCase(name), row.id as string),
         optimistic: (row) => ({ ...row, posted: false }),
@@ -132,7 +135,7 @@ export function kanbanColumns(
       },
       {
         key: "posted",
-        label: "Posted",
+        label: t("status.posted"),
         match: (r) => Boolean(r.posted),
         apply: (name, row) => api.postDocument(toSnakeCase(name), row.id as string),
         optimistic: (row) => ({ ...row, posted: true }),
@@ -210,14 +213,17 @@ type ListColumnInfo = { fieldName: string; type?: string };
 type ListFilterInfo = { key: string; type?: string; options?: { value: string; label: string; color?: string }[] };
 
 export function Kanban(props: KanbanProps) {
+  const t = useMessages();
   return (
-    <Boundary label={props.title || "Kanban"}>
+    <Boundary label={props.title || t("kanban.title")}>
       <KanbanBoard {...props} />
     </Boundary>
   );
 }
 
 function KanbanBoard(props: KanbanProps) {
+  const t = useMessages();
+  const { date, number } = useFormatters();
   const { title, hint, entity, by: groupBy, dateField: dateFieldProp, limit } = props;
   const [items, setItems] = useState<EntityRecord[]>([]);
   const source = useEntitySource(entity, { where: props.where });
@@ -257,7 +263,7 @@ function KanbanBoard(props: KanbanProps) {
     const n = (props.amount ?? defaultKanbanAmount)(row);
     if (n == null || !Number.isFinite(n)) return "";
     const currency = typeof props.currency === "function" ? props.currency(row) ?? undefined : props.currency;
-    return formatAmount(n, { currency, unit: props.unit, unitPosition: props.unitPosition, format: props.format, locale: props.locale });
+    return number(n, { currency, unit: props.unit, unitPosition: props.unitPosition, format: props.format, locale: props.locale });
   };
   const kind = entityType === "catalog" ? "catalog" : "document";
   // Catalogs have no posting state: ungrouped, they show one column of cards.
@@ -266,9 +272,9 @@ function KanbanBoard(props: KanbanProps) {
   const fieldInfo = useGroupFieldInfo(route, field, !!field && field !== "posted", items);
   const columns = useMemo<Column[]>(
     () => (!field
-      ? [{ key: "all", label: "All", match: () => true, variant: "secondary" }]
-      : kanbanColumns(kind, field, fieldInfo, items)),
-    [kind, field, fieldInfo, items],
+      ? [{ key: "all", label: t("kanban.all"), match: () => true, variant: "secondary" }]
+      : kanbanColumns(kind, field, fieldInfo, items, undefined, t)),
+    [kind, field, fieldInfo, items, t],
   );
   const visibleCount = columns.reduce((n, col) => n + items.filter(col.match).slice(0, limit || 12).length, 0);
   const draggable = columns.some((column) => column.apply != null);
@@ -312,7 +318,7 @@ function KanbanBoard(props: KanbanProps) {
       void load().catch(notifyError);
     } catch (err) {
       // The api layer usually toasted already; notifyError adds one only when it didn't.
-      notifyError(err, { fallback: "Move failed" });
+      notifyError(err, { fallback: t("kanban.moveFailed") });
       void load().catch(notifyError);
     }
   };
@@ -336,7 +342,7 @@ function KanbanBoard(props: KanbanProps) {
         </CardHeader>
         <CardContent>
           <p className="text-xs text-muted-foreground">
-            Kanban grouping <code>{groupBy ?? "posted"}</code> is not supported.
+            {t("kanban.unsupportedGrouping", { field: groupBy ?? "posted" })}
           </p>
         </CardContent>
       </Card>
@@ -352,7 +358,7 @@ function KanbanBoard(props: KanbanProps) {
           {!canWrite ? (
             // Mirrors the calendar's read-only chip: cards open records, dragging is off.
             <span className="ml-auto flex items-center gap-1 text-[10px] text-muted-foreground">
-              <Lock className="h-2.5 w-2.5" /> read only
+              <Lock className="h-2.5 w-2.5" /> {t("calendar.readOnly")}
             </span>
           ) : null}
         </div>
@@ -391,7 +397,7 @@ function KanbanBoard(props: KanbanProps) {
                       <div className="flex flex-col gap-1.5 min-h-[40px]">
                         {cards.length === 0 && !dropSnapshot.isDraggingOver && (
                           <div className="rounded-field border border-dashed border-border/60 px-2 py-3 text-center text-[11px] text-muted-foreground">
-                            No items
+                            {t("kanban.noItems")}
                           </div>
                         )}
                         {cards.map((row, index) => {
@@ -401,6 +407,8 @@ function KanbanBoard(props: KanbanProps) {
                           const primaryDisplay = primaryOf(row);
                           const secondaryDisplay = secondaryOf(row);
                           const money = amountOf(row);
+                          const rawDate = row[dateField];
+                          const dateLabel = typeof rawDate === "string" && rawDate ? date(rawDate, SHORT_DAY) : "";
                           const handleOpen = () => {
                             if (!id) return;
                             const kind = entityType === "catalog" ? "catalogs" : "documents";
@@ -431,9 +439,9 @@ function KanbanBoard(props: KanbanProps) {
                                     <span className="font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
                                       {!props.caption && caption === primaryDisplay ? null : caption}
                                     </span>
-                                    {typeof row[dateField] === "string" && row[dateField] && (
+                                    {dateLabel && (
                                       <span className="text-[10px] text-muted-foreground tabular-nums">
-                                        {format(new Date(row[dateField] as string), "MMM d")}
+                                        {dateLabel}
                                       </span>
                                     )}
                                   </div>

@@ -1,3 +1,5 @@
+import { useFormatters } from "../../hooks/use-formatters";
+import { useMessages } from "../../providers/messages-provider";
 import { useRequestScope } from "../../hooks/use-request-scope";
 import { useUiEvents } from "../../hooks/use-ui-events";
 import { openRoute } from "../../lib/navigation";
@@ -42,25 +44,6 @@ function initials(name: string | null): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "?";
   return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
-}
-
-// A compact "time ago" for recent comments, falling back to an absolute date for older ones.
-// createdAt is a zone-qualified instant ("…Z"), so new Date() reads it as the same point in time
-// for every viewer and localizes it to their zone.
-function timeAgo(iso: string | null): string {
-  if (!iso) return "";
-  const then = new Date(iso).getTime();
-  if (Number.isNaN(then)) return "";
-  const secs = Math.round((Date.now() - then) / 1000);
-  if (secs < 45) return "just now";
-  if (secs < 90) return "a minute ago";
-  const mins = Math.round(secs / 60);
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.round(hours / 24);
-  if (days < 7) return `${days}d ago`;
-  return new Date(iso).toLocaleDateString(localeOutsideReact(), { year: "numeric", month: "short", day: "numeric" });
 }
 
 function absolute(iso: string | null): string | undefined {
@@ -212,6 +195,8 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
   target: CommentTarget; composerOnly?: boolean; onPosted?: () => void;
   onDraftChange?: (body: string) => void; disabled?: boolean;
 }) {
+  const t = useMessages();
+  const { relativeTime } = useFormatters();
   const { kind, name, id } = target;
   const requests = useRequestScope(JSON.stringify([kind, name, id, composerOnly]));
   const [comments, setComments] = useState<CommentView[] | null>(null);
@@ -409,7 +394,7 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
     } catch (e) {
       // The api layer toasts a rejected comment (422 empty/too long); what it leaves to us (a
       // network error) is reported here once, with this context; a 401 goes to the auth recovery.
-      notifyError(e, { format: (message) => `Couldn't post comment: ${message}` });
+      notifyError(e, { format: (error) => t("comments.postFailed", { error }) });
     } finally {
       setBusy(false);
     }
@@ -542,7 +527,7 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
           <div className="flex items-baseline gap-2">
             <span className="text-sm font-medium text-foreground">{c.authorName || "Unknown"}</span>
             <span className="text-xs text-muted-foreground" title={absolute(c.createdAt)}>
-              {timeAgo(c.createdAt)}
+              {relativeTime(c.createdAt, { absoluteAfterDays: 7 })}
               {c.editedAt ? " · edited" : ""}
             </span>
             <button

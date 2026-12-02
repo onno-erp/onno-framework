@@ -1,5 +1,5 @@
 import { format } from "date-fns";
-import { assembleSeries, bucketKey, bucketLabel, SINGLE_SERIES, type BucketAcc, type GroupByDate, type SeriesData } from "./aggregate-data";
+import { assembleSeries, bucketKey, bucketLabel, SINGLE_SERIES, type BucketAcc, type BucketLabels, type GroupByDate, type SeriesData } from "./aggregate-data";
 
 /**
  * Chart data a page already holds — rows from its own endpoint, a computed table, anything — instead of
@@ -75,7 +75,7 @@ const toNumber = (v: unknown): number | null => {
  * behave the same: one row per x bucket, a key per series. A row with an x but no number still makes
  * its bucket (an empty day reads 0); a row without an x is skipped.
  */
-export function seriesFromRows(rows: ChartRow[], spec: RowSeriesSpec): SeriesData {
+export function seriesFromRows(rows: ChartRow[], spec: RowSeriesSpec, labels?: BucketLabels): SeriesData {
   const dated = rowsAreDated(rows, spec.x);
   const window = spec.window;
   if (dated && window && (window.from > -Infinity || window.to < Infinity)) {
@@ -93,7 +93,7 @@ export function seriesFromRows(rows: ChartRow[], spec: RowSeriesSpec): SeriesDat
   for (const row of rows) {
     const xv = row[spec.x];
     if (!present(xv)) continue;
-    const { key, label, iso } = bucketKey(dated ? isoOf(xv) : xv, groupByDate);
+    const { key, label, iso } = bucketKey(dated ? isoOf(xv) : xv, groupByDate, labels);
     let bucket = buckets.get(key);
     if (!bucket) {
       bucket = { sortKey: key, label, iso, series: new Map() };
@@ -101,10 +101,10 @@ export function seriesFromRows(rows: ChartRow[], spec: RowSeriesSpec): SeriesDat
     }
     const value = toNumber(row[spec.value]);
     if (value == null) continue;
-    const series = spec.splitBy ? bucketLabel(row[spec.splitBy]) : SINGLE_SERIES;
+    const series = spec.splitBy ? bucketLabel(row[spec.splitBy], labels?.t) : SINGLE_SERIES;
     bucket.series.set(series, (bucket.series.get(series) ?? 0) + value);
     seriesTotals.set(series, (seriesTotals.get(series) ?? 0) + value);
     total += value;
   }
-  return assembleSeries(buckets, seriesTotals, total, !!spec.splitBy, Math.max(1, spec.maxSeries ?? 8), groupByDate);
+  return assembleSeries(buckets, seriesTotals, total, !!spec.splitBy, Math.max(1, spec.maxSeries ?? 8), groupByDate, labels);
 }
