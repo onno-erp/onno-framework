@@ -287,6 +287,23 @@ Gradle runs the same through `onno-web-starter`: `typecheckFrontend`, `testFront
 `lintFrontend` (all part of `check`) and `buildFrontend`, which builds the default shell into that starter's jar. These are
 verification and packaging steps, separate from the normal Vite edit loop.
 
+### Storybook
+
+Every public export has stories in `stories/` (Controls, Fields, Widgets, Lists, Records,
+Collaboration, Auth, Shell, Recipes), rendered inside the shell's providers over the bookstore
+example's model:
+
+```bash
+npm run storybook --workspace=@onno/ui          # http://localhost:6006, no backend needed
+npm run build-storybook --workspace=@onno/ui    # static site in onno-ui/storybook-static
+```
+
+Data-bound stories replay API responses recorded from the example (`.storybook/fixtures/`) through
+Mock Service Worker. After an API or model change, start the example backend
+(`npm run dev:backend`) and run `npm run storybook:record --workspace=@onno/ui`, then open the
+affected stories: the dev server proxies `/api` to the backend and rewrites the fixtures. A new
+public component gets a story in the same change. Details: [`.storybook/README.md`](.storybook/README.md).
+
 Where things live is walked through in [docs/UI_TOUR.md](../docs/UI_TOUR.md); the visual rules
 (tokens, controls, islands, mobile) are in [DESIGN.md](DESIGN.md). Adding something apps can import
 means implementing it here, then one line in `src/index.ts` (and its types in `public-types.ts`).

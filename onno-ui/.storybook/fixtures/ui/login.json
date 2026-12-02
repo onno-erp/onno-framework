@@ -1,0 +1,19 @@
+{
+  "": {
+    "passwordEnabled": true,
+    "providers": [],
+    "mode": "in-memory",
+    "demoAccounts": [
+      {
+        "label": "Sign in as Admin",
+        "username": "admin@onnobooks.local",
+        "password": "admin"
+      },
+      {
+        "label": "Sign in as Store manager",
+        "username": "manager@onnobooks.local",
+        "password": "manager"
+      }
+    ]
+  }
+}

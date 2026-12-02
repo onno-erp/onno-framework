@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "e9261af4-472f-4383-898c-5f1d2401e7a2",
+    "code": "B-000000029",
+    "description": "Steve Jobs",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Walter Isaacson",
+    "isbn": "9780001000028",
+    "category": "fc6f9175-c39c-40da-b2e8-4f784d8e04ae",
+    "supplier": "0f19ff78-bcaf-430d-9da1-1ba3b5bd8a77",
+    "price": 16,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1511288482i/11084145.jpg",
+    "categoryDisplay": "Biography",
+    "categoryCode": "CAT-000000007",
+    "categoryColor": "#7C3AED",
+    "categoryRef": {
+      "id": "fc6f9175-c39c-40da-b2e8-4f784d8e04ae",
+      "type": "Categories",
+      "display": "Biography",
+      "code": "CAT-000000007",
+      "color": "#7C3AED"
+    },
+    "supplierDisplay": "Macmillan",
+    "supplierCode": "SUP-000000005",
+    "supplierRef": {
+      "id": "0f19ff78-bcaf-430d-9da1-1ba3b5bd8a77",
+      "type": "Suppliers",
+      "display": "Macmillan",
+      "code": "SUP-000000005"
+    }
+  }
+}

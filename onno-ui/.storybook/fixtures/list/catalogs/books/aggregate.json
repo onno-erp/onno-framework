@@ -1,0 +1,10 @@
+{
+  "field=price&metric=avg": {
+    "buckets": [
+      {
+        "value": 13.177857142857
+      }
+    ],
+    "truncated": false
+  }
+}

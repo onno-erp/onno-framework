@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "307f91fa-1b3c-41a1-bcb8-4bc62a2f6b6d",
+    "code": "B-000000004",
+    "description": "Pride and Prejudice",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Jane Austen",
+    "isbn": "9780001000003",
+    "category": "d5deccbf-51e5-469c-9082-8fb30b33a096",
+    "supplier": "2360164f-e884-49c4-967b-e00fc5859021",
+    "price": 8,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1681804503i/129915654.jpg",
+    "categoryDisplay": "Fiction",
+    "categoryCode": "CAT-000000003",
+    "categoryColor": "#C2410C",
+    "categoryRef": {
+      "id": "d5deccbf-51e5-469c-9082-8fb30b33a096",
+      "type": "Categories",
+      "display": "Fiction",
+      "code": "CAT-000000003",
+      "color": "#C2410C"
+    },
+    "supplierDisplay": "Simon & Schuster",
+    "supplierCode": "SUP-000000004",
+    "supplierRef": {
+      "id": "2360164f-e884-49c4-967b-e00fc5859021",
+      "type": "Suppliers",
+      "display": "Simon & Schuster",
+      "code": "SUP-000000004"
+    }
+  }
+}

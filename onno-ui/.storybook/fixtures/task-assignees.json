@@ -1,0 +1,58 @@
+{
+  "q=": [
+    {
+      "actorId": "cbfbf641-f4db-4605-aca4-8b1d3ede600f",
+      "username": "admin@onnobooks.local",
+      "display": "Ada Sinclair",
+      "avatarUrl": "https://api.dicebear.com/10.x/glass/svg?seed=Ada+Sinclair"
+    },
+    {
+      "actorId": "ef4d901a-8f74-4aaf-87d2-d3f637dfc9e5",
+      "username": "diego@onnobooks.local",
+      "display": "Diego Santos",
+      "avatarUrl": "https://api.dicebear.com/10.x/glass/svg?seed=Diego+Santos"
+    },
+    {
+      "actorId": "31ca25e2-79a5-4310-8fa4-3e389fdcfa47",
+      "username": "hana@onnobooks.local",
+      "display": "Hana Kim",
+      "avatarUrl": "https://api.dicebear.com/10.x/glass/svg?seed=Hana+Kim"
+    },
+    {
+      "actorId": "fe99291f-acf0-4d0d-b021-485a5c98945e",
+      "username": "liam@onnobooks.local",
+      "display": "Liam Walsh",
+      "avatarUrl": "https://api.dicebear.com/10.x/glass/svg?seed=Liam+Walsh"
+    },
+    {
+      "actorId": "d3ff4450-9a59-468a-af18-2dca99885cd4",
+      "username": "manager@onnobooks.local",
+      "display": "Mara Ellis",
+      "avatarUrl": "https://api.dicebear.com/10.x/glass/svg?seed=Mara+Ellis"
+    },
+    {
+      "actorId": "30ae1532-d83e-4a44-9a0d-fcce09273d4f",
+      "username": "nadia@onnobooks.local",
+      "display": "Nadia Brooks",
+      "avatarUrl": "https://api.dicebear.com/10.x/glass/svg?seed=Nadia+Brooks"
+    },
+    {
+      "actorId": "292bedd2-facb-45b9-82ee-f1058994c24c",
+      "username": "owen@onnobooks.local",
+      "display": "Owen Reid",
+      "avatarUrl": "https://api.dicebear.com/10.x/glass/svg?seed=Owen+Reid"
+    },
+    {
+      "actorId": "59b4fb9a-e16f-4630-9494-de3261e5785c",
+      "username": "priya@onnobooks.local",
+      "display": "Priya Nair",
+      "avatarUrl": "https://api.dicebear.com/10.x/glass/svg?seed=Priya+Nair"
+    },
+    {
+      "actorId": "4e5c905e-87a3-4173-a4e9-ab51809c8584",
+      "username": "theo@onnobooks.local",
+      "display": "Theo Park",
+      "avatarUrl": "https://api.dicebear.com/10.x/glass/svg?seed=Theo+Park"
+    }
+  ]
+}
