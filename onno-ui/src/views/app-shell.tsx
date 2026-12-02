@@ -15,6 +15,7 @@ import { api } from "../lib/api";
 import { cn, copyToClipboard } from "../lib/utils";
 import { stripBasePath, withBasePath } from "../lib/base-path";
 import { useDirtyForms } from "../lib/dirty-forms";
+import { useViewport } from "../lib/viewport";
 import { MobileNavigationFrame } from "../components/shell/mobile-navigation-frame";
 import { ContentPane, type ContentAction } from "./content-pane";
 import {
@@ -82,6 +83,7 @@ import { DesktopAccountDock } from "../components/shell/desktop-account-dock";
  * between islands resize them. `onno://` action URLs become navigation, theme toggle and sign-out.
  * A live SSE channel (/api/events) refetches whichever islands show the changed surface.
  */
+
 // Phone-portrait gets the full-width bottom bar; large/landscape phones and tablets
 // share the "tablet" class (a compact bottom bar pinned bottom-right); desktop gets
 // the sidebar + islands.
@@ -277,7 +279,7 @@ function Shell() {
   const navigationType = useNavigationType();
   const navigate = useNavigate();
   const { logout } = useAuth();
-  const { theme, setTheme } = useTheme();
+  const { theme, resolvedTheme, setTheme } = useTheme();
   const branding = useBranding();
   const t = useMessages();
   const { openPanel: openNotificationPanel } = useNotifications();
