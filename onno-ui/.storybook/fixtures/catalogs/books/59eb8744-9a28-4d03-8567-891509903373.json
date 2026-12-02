@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "59eb8744-9a28-4d03-8567-891509903373",
+    "code": "B-000000070",
+    "description": "Shoe Dog",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Phil Knight",
+    "isbn": "9780001000069",
+    "category": "89937a85-8041-477d-9a7a-db0bf6d4efdc",
+    "supplier": "6a4741ce-f681-4e08-a48e-0967a1e6341d",
+    "price": 14.5,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1457284880i/27220736.jpg",
+    "categoryDisplay": "Business",
+    "categoryCode": "CAT-000000012",
+    "categoryColor": "#0F766E",
+    "categoryRef": {
+      "id": "89937a85-8041-477d-9a7a-db0bf6d4efdc",
+      "type": "Categories",
+      "display": "Business",
+      "code": "CAT-000000012",
+      "color": "#0F766E"
+    },
+    "supplierDisplay": "O'Reilly Media",
+    "supplierCode": "SUP-000000006",
+    "supplierRef": {
+      "id": "6a4741ce-f681-4e08-a48e-0967a1e6341d",
+      "type": "Suppliers",
+      "display": "O'Reilly Media",
+      "code": "SUP-000000006"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "c3aaf64b-c9c4-4e85-88aa-78f0536f14c9",
+    "code": "B-000000068",
+    "description": "The Pragmatic Programmer",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Hunt & Thomas",
+    "isbn": "9780001000067",
+    "category": "89937a85-8041-477d-9a7a-db0bf6d4efdc",
+    "supplier": "2360164f-e884-49c4-967b-e00fc5859021",
+    "price": 35,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1401432508i/4099.jpg",
+    "categoryDisplay": "Business",
+    "categoryCode": "CAT-000000012",
+    "categoryColor": "#0F766E",
+    "categoryRef": {
+      "id": "89937a85-8041-477d-9a7a-db0bf6d4efdc",
+      "type": "Categories",
+      "display": "Business",
+      "code": "CAT-000000012",
+      "color": "#0F766E"
+    },
+    "supplierDisplay": "Simon & Schuster",
+    "supplierCode": "SUP-000000004",
+    "supplierRef": {
+      "id": "2360164f-e884-49c4-967b-e00fc5859021",
+      "type": "Suppliers",
+      "display": "Simon & Schuster",
+      "code": "SUP-000000004"
+    }
+  }
+}

@@ -53,6 +53,10 @@ chain, including repository saves; it returns no record data. Caller-facing cata
 validation previews check a supplied parent's read scope first, with identical preview errors for
 unknown and inaccessible parents (`RecordPolicyConformanceTest`).
 
+The audited `EntityListExport` helper shares the query services' scoped SQL
+predicates for grouped windows; it does not grant an independent read path. Export downloads are
+included in `RecordPolicyConformanceTest` to check row scope and reference masking end to end.
+
 ## Accepting existing violations
 
 To adopt a rule in an app that already breaks it, freeze the current violations and fail only on

@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "f5b63ca0-05f6-48d1-a415-a9a379d33248",
+    "code": "B-000000053",
+    "description": "Mistborn",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Brandon Sanderson",
+    "isbn": "9780001000052",
+    "category": "7e521856-aa8e-4a56-91cc-d2fc85277b4b",
+    "supplier": "0f19ff78-bcaf-430d-9da1-1ba3b5bd8a77",
+    "price": 12.5,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1617768316i/68428.jpg",
+    "categoryDisplay": "Fantasy",
+    "categoryCode": "CAT-000000010",
+    "categoryColor": "#9333EA",
+    "categoryRef": {
+      "id": "7e521856-aa8e-4a56-91cc-d2fc85277b4b",
+      "type": "Categories",
+      "display": "Fantasy",
+      "code": "CAT-000000010",
+      "color": "#9333EA"
+    },
+    "supplierDisplay": "Macmillan",
+    "supplierCode": "SUP-000000005",
+    "supplierRef": {
+      "id": "0f19ff78-bcaf-430d-9da1-1ba3b5bd8a77",
+      "type": "Suppliers",
+      "display": "Macmillan",
+      "code": "SUP-000000005"
+    }
+  }
+}

@@ -153,3 +153,25 @@ export function autoGranularityForSpan(days: number): TimeGranularity {
 export function autoGranularityForRange(range: TimeRange, now = Date.now()): TimeGranularity {
   return autoGranularityForSpan(rangeSpanDays(range, 365, now));
 }
+
+const isoDay = (t: number) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/**
+ * The range as calendar days (yyyy-MM-dd, both inclusive) for a page that asks its own endpoint for
+ * the window: a relative range ends today, an absolute one keeps the days it names, and an open
+ * bound (all time, or a window without a start or end) is null.
+ */
+export function rangeDays(range: TimeRange, now = Date.now()): { from: string | null; to: string | null } {
+  if (range.kind === "all") return { from: null, to: null };
+  if (range.kind === "absolute") {
+    const day = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null);
+    // A datetime end bound (from drag-zoom over hours) is exclusive: midnight belongs to the day before.
+    const to = range.to && /T00:00(:00)?$/.test(range.to) ? new Date(Date.parse(range.to.slice(0, 10)) - MS.d).toISOString().slice(0, 10) : day(range.to);
+    return { from: day(range.from), to };
+  }
+  const { from, to } = resolveRange(range, now);
+  return { from: isoDay(from), to: isoDay(to) };
+}

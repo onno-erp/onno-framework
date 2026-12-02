@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "6ab22cd8-8fb8-42ad-90bb-491494169f0c",
+    "code": "B-000000010",
+    "description": "The Very Hungry Caterpillar",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Eric Carle",
+    "isbn": "9780001000009",
+    "category": "24d04bf6-81d3-4de4-a735-7279975d7594",
+    "supplier": "12e03688-2865-4176-b840-dd42e2b5f53e",
+    "price": 6.99,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1603739265i/4948.jpg",
+    "categoryDisplay": "Children's",
+    "categoryCode": "CAT-000000004",
+    "categoryColor": "#DB2777",
+    "categoryRef": {
+      "id": "24d04bf6-81d3-4de4-a735-7279975d7594",
+      "type": "Categories",
+      "display": "Children's",
+      "code": "CAT-000000004",
+      "color": "#DB2777"
+    },
+    "supplierDisplay": "HarperCollins",
+    "supplierCode": "SUP-000000002",
+    "supplierRef": {
+      "id": "12e03688-2865-4176-b840-dd42e2b5f53e",
+      "type": "Suppliers",
+      "display": "HarperCollins",
+      "code": "SUP-000000002"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "f605c802-623b-46c2-85c3-a0587d325f8b",
+    "code": "B-000000006",
+    "description": "One Hundred Years of Solitude",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Gabriel García Márquez",
+    "isbn": "9780001000005",
+    "category": "d5deccbf-51e5-469c-9082-8fb30b33a096",
+    "supplier": "6a4741ce-f681-4e08-a48e-0967a1e6341d",
+    "price": 13.5,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1327881361i/320.jpg",
+    "categoryDisplay": "Fiction",
+    "categoryCode": "CAT-000000003",
+    "categoryColor": "#C2410C",
+    "categoryRef": {
+      "id": "d5deccbf-51e5-469c-9082-8fb30b33a096",
+      "type": "Categories",
+      "display": "Fiction",
+      "code": "CAT-000000003",
+      "color": "#C2410C"
+    },
+    "supplierDisplay": "O'Reilly Media",
+    "supplierCode": "SUP-000000006",
+    "supplierRef": {
+      "id": "6a4741ce-f681-4e08-a48e-0967a1e6341d",
+      "type": "Suppliers",
+      "display": "O'Reilly Media",
+      "code": "SUP-000000006"
+    }
+  }
+}

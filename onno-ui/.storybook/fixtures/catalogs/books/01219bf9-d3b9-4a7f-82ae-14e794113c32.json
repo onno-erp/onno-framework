@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "01219bf9-d3b9-4a7f-82ae-14e794113c32",
+    "code": "B-000000001",
+    "description": "The Great Gatsby",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "F. Scott Fitzgerald",
+    "isbn": "9780001000000",
+    "category": "d5deccbf-51e5-469c-9082-8fb30b33a096",
+    "supplier": "f9b76990-0a5b-4bd0-afe9-3d50c5fae40a",
+    "price": 9.5,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1650033243i/41733839.jpg",
+    "categoryDisplay": "Fiction",
+    "categoryCode": "CAT-000000003",
+    "categoryColor": "#C2410C",
+    "categoryRef": {
+      "id": "d5deccbf-51e5-469c-9082-8fb30b33a096",
+      "type": "Categories",
+      "display": "Fiction",
+      "code": "CAT-000000003",
+      "color": "#C2410C"
+    },
+    "supplierDisplay": "Penguin Random House",
+    "supplierCode": "SUP-000000001",
+    "supplierRef": {
+      "id": "f9b76990-0a5b-4bd0-afe9-3d50c5fae40a",
+      "type": "Suppliers",
+      "display": "Penguin Random House",
+      "code": "SUP-000000001"
+    }
+  }
+}

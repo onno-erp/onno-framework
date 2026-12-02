@@ -1,0 +1,256 @@
+{
+  "": {
+    "form": {
+      "kind": "documents",
+      "name": "orders",
+      "id": null,
+      "duplicate": false,
+      "readOnly": false,
+      "canPost": true,
+      "meta": {
+        "name": "Orders",
+        "title": "Orders",
+        "tableName": "document_orders",
+        "numberLength": 11,
+        "autoNumber": true,
+        "numberPrefix": "O-",
+        "context": "Sales",
+        "readRoles": [
+          "MANAGER"
+        ],
+        "writeRoles": [
+          "MANAGER"
+        ],
+        "postRoles": [],
+        "unpostRoles": [],
+        "postable": true,
+        "attributes": [
+          {
+            "fieldName": "customer",
+            "displayName": "Customer",
+            "columnName": "customer",
+            "javaType": "Ref",
+            "length": 255,
+            "required": true,
+            "isRef": true,
+            "refTarget": "Customers",
+            "isPolymorphicRef": false,
+            "refKind": "catalog",
+            "refOpenButton": true,
+            "refClearButton": false,
+            "precision": 15,
+            "scale": 2,
+            "secret": false,
+            "isEnum": false
+          },
+          {
+            "fieldName": "status",
+            "displayName": "Status",
+            "columnName": "status",
+            "javaType": "OrderStatus",
+            "length": 255,
+            "required": false,
+            "isRef": false,
+            "refTarget": null,
+            "isPolymorphicRef": false,
+            "precision": 15,
+            "scale": 2,
+            "secret": false,
+            "isEnum": true,
+            "enumTitle": "Order status",
+            "enumValues": [
+              {
+                "name": "NEW",
+                "label": "New",
+                "color": "#6B7280",
+                "id": "6d4529eb-8a54-349a-8306-ef0faae0c1d0"
+              },
+              {
+                "name": "CONFIRMED",
+                "label": "Confirmed",
+                "color": "#D97706",
+                "id": "1752583e-512b-31f2-8ed2-60aa6d5e0271"
+              },
+              {
+                "name": "SHIPPED",
+                "label": "Shipped",
+                "color": "#4F46E5",
+                "id": "41087631-826b-3d36-8d20-9dc324379d65"
+              },
+              {
+                "name": "COMPLETED",
+                "label": "Completed",
+                "color": "#059669",
+                "id": "8716f47e-afcd-3f53-959a-9cea71f9f060"
+              },
+              {
+                "name": "CANCELLED",
+                "label": "Cancelled",
+                "color": "#DC2626",
+                "id": "4f1fcff6-a420-35bb-ad6d-bc6f8c9c9436"
+              }
+            ]
+          },
+          {
+            "fieldName": "assignedTo",
+            "displayName": "Assigned to",
+            "columnName": "assigned_to",
+            "javaType": "Ref",
+            "length": 255,
+            "required": false,
+            "isRef": true,
+            "refTarget": "Employees",
+            "isPolymorphicRef": false,
+            "refKind": "catalog",
+            "refOpenButton": true,
+            "refClearButton": true,
+            "precision": 15,
+            "scale": 2,
+            "secret": false,
+            "isEnum": false
+          },
+          {
+            "fieldName": "total",
+            "displayName": "Total",
+            "columnName": "total",
+            "javaType": "BigDecimal",
+            "length": 255,
+            "required": false,
+            "isRef": false,
+            "refTarget": null,
+            "isPolymorphicRef": false,
+            "precision": 14,
+            "scale": 2,
+            "secret": false,
+            "isEnum": false
+          },
+          {
+            "fieldName": "note",
+            "displayName": "Note",
+            "columnName": "note",
+            "javaType": "String",
+            "length": 1000,
+            "required": false,
+            "isRef": false,
+            "refTarget": null,
+            "isPolymorphicRef": false,
+            "precision": 15,
+            "scale": 2,
+            "secret": false,
+            "isEnum": false
+          },
+          {
+            "fieldName": "open",
+            "displayName": "Open",
+            "columnName": "open",
+            "javaType": "Boolean",
+            "length": 255,
+            "required": false,
+            "isRef": false,
+            "refTarget": null,
+            "isPolymorphicRef": false,
+            "precision": 15,
+            "scale": 2,
+            "secret": false,
+            "isEnum": false
+          }
+        ],
+        "systemColumns": [
+          {
+            "fieldName": "number",
+            "displayName": "Number",
+            "columnName": "_number"
+          },
+          {
+            "fieldName": "date",
+            "displayName": "Date",
+            "columnName": "_date"
+          },
+          {
+            "fieldName": "posted",
+            "displayName": "Status",
+            "columnName": "_posted"
+          }
+        ],
+        "tabularSections": [
+          {
+            "name": "items",
+            "tableName": "document_orders_items",
+            "attributes": [
+              {
+                "fieldName": "book",
+                "displayName": "Book",
+                "columnName": "book",
+                "javaType": "Ref",
+                "length": 255,
+                "required": false,
+                "isRef": true,
+                "refTarget": "Books",
+                "isPolymorphicRef": false,
+                "refKind": "catalog",
+                "refOpenButton": true,
+                "refClearButton": true,
+                "precision": 15,
+                "scale": 2,
+                "secret": false,
+                "isEnum": false
+              },
+              {
+                "fieldName": "quantity",
+                "displayName": "Quantity",
+                "columnName": "quantity",
+                "javaType": "BigDecimal",
+                "length": 255,
+                "required": false,
+                "isRef": false,
+                "refTarget": null,
+                "isPolymorphicRef": false,
+                "precision": 12,
+                "scale": 0,
+                "secret": false,
+                "isEnum": false
+              },
+              {
+                "fieldName": "unitPrice",
+                "displayName": "Unit price",
+                "columnName": "unit_price",
+                "javaType": "BigDecimal",
+                "length": 255,
+                "required": false,
+                "isRef": false,
+                "refTarget": null,
+                "isPolymorphicRef": false,
+                "precision": 12,
+                "scale": 2,
+                "secret": false,
+                "isEnum": false
+              },
+              {
+                "fieldName": "amount",
+                "displayName": "Amount",
+                "columnName": "amount",
+                "javaType": "BigDecimal",
+                "length": 255,
+                "required": false,
+                "isRef": false,
+                "refTarget": null,
+                "isPolymorphicRef": false,
+                "precision": 14,
+                "scale": 2,
+                "secret": false,
+                "isEnum": false
+              }
+            ]
+          }
+        ],
+        "formValidations": []
+      },
+      "initial": {
+        "status": "6d4529eb-8a54-349a-8306-ef0faae0c1d0",
+        "total": 0,
+        "statusDisplay": "New",
+        "statusColor": "#6B7280"
+      }
+    }
+  }
+}

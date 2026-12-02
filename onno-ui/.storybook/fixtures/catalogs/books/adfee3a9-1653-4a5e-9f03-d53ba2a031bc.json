@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "adfee3a9-1653-4a5e-9f03-d53ba2a031bc",
+    "code": "B-000000035",
+    "description": "Leonardo da Vinci",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Walter Isaacson",
+    "isbn": "9780001000034",
+    "category": "fc6f9175-c39c-40da-b2e8-4f784d8e04ae",
+    "supplier": "e9a967c5-7e19-4c1c-845d-8d7c7cf59569",
+    "price": 18,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1523543570i/34684622.jpg",
+    "categoryDisplay": "Biography",
+    "categoryCode": "CAT-000000007",
+    "categoryColor": "#7C3AED",
+    "categoryRef": {
+      "id": "fc6f9175-c39c-40da-b2e8-4f784d8e04ae",
+      "type": "Categories",
+      "display": "Biography",
+      "code": "CAT-000000007",
+      "color": "#7C3AED"
+    },
+    "supplierDisplay": "Hachette Book Group",
+    "supplierCode": "SUP-000000003",
+    "supplierRef": {
+      "id": "e9a967c5-7e19-4c1c-845d-8d7c7cf59569",
+      "type": "Suppliers",
+      "display": "Hachette Book Group",
+      "code": "SUP-000000003"
+    }
+  }
+}

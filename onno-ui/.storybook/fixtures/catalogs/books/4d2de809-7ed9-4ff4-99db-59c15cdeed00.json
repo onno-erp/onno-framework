@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "4d2de809-7ed9-4ff4-99db-59c15cdeed00",
+    "code": "B-000000066",
+    "description": "The Lean Startup",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Eric Ries",
+    "isbn": "9780001000065",
+    "category": "89937a85-8041-477d-9a7a-db0bf6d4efdc",
+    "supplier": "12e03688-2865-4176-b840-dd42e2b5f53e",
+    "price": 13.5,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1629999184i/10127019.jpg",
+    "categoryDisplay": "Business",
+    "categoryCode": "CAT-000000012",
+    "categoryColor": "#0F766E",
+    "categoryRef": {
+      "id": "89937a85-8041-477d-9a7a-db0bf6d4efdc",
+      "type": "Categories",
+      "display": "Business",
+      "code": "CAT-000000012",
+      "color": "#0F766E"
+    },
+    "supplierDisplay": "HarperCollins",
+    "supplierCode": "SUP-000000002",
+    "supplierRef": {
+      "id": "12e03688-2865-4176-b840-dd42e2b5f53e",
+      "type": "Suppliers",
+      "display": "HarperCollins",
+      "code": "SUP-000000002"
+    }
+  }
+}

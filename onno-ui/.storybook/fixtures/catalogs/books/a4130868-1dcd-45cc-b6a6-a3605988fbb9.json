@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "a4130868-1dcd-45cc-b6a6-a3605988fbb9",
+    "code": "B-000000002",
+    "description": "To Kill a Mockingbird",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Harper Lee",
+    "isbn": "9780001000001",
+    "category": "d5deccbf-51e5-469c-9082-8fb30b33a096",
+    "supplier": "12e03688-2865-4176-b840-dd42e2b5f53e",
+    "price": 10,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1612238791i/56916837.jpg",
+    "categoryDisplay": "Fiction",
+    "categoryCode": "CAT-000000003",
+    "categoryColor": "#C2410C",
+    "categoryRef": {
+      "id": "d5deccbf-51e5-469c-9082-8fb30b33a096",
+      "type": "Categories",
+      "display": "Fiction",
+      "code": "CAT-000000003",
+      "color": "#C2410C"
+    },
+    "supplierDisplay": "HarperCollins",
+    "supplierCode": "SUP-000000002",
+    "supplierRef": {
+      "id": "12e03688-2865-4176-b840-dd42e2b5f53e",
+      "type": "Suppliers",
+      "display": "HarperCollins",
+      "code": "SUP-000000002"
+    }
+  }
+}

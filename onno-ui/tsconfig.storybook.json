@@ -1,0 +1,15 @@
+{
+  // Type-checks the Storybook config and stories (`npm run storybook`), which import @onno/ui the
+  // way an app does. tsconfig.app.json (src only) never sees them.
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"],
+    "paths": {
+      "@/*": ["./src/*"],
+      "@onno/ui": ["./src/index.ts"],
+      "@onno/ui/icons": ["./src/icons.ts"]
+    }
+  },
+  "include": [".storybook", "stories", "src/**/*.d.ts"]
+}
