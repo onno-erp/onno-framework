@@ -316,6 +316,7 @@ export function CommandFormDialog({
       type="button"
       variant="outline"
       size="sm"
+      tooltip={false}
       disabled={locked}
       onClick={() => addRow(g)}
       className="mt-1 w-full justify-start border-dashed text-muted-foreground"
@@ -368,8 +369,8 @@ export function CommandFormDialog({
                     size="icon"
                     disabled={locked}
                     onClick={() => removeRow(g, ri)}
-                    aria-label={`Remove row ${ri + 1}`}
-                    title="Remove row"
+                    aria-label={t("form.removeRow", { row: ri + 1 })}
+                    tooltip={t("form.removeRow", { row: ri + 1 })}
                     className="size-8 shrink-0 text-muted-foreground opacity-50 hover:text-destructive group-hover:opacity-100"
                   >
                     <Trash2 className="size-4" aria-hidden="true" />
@@ -402,6 +403,7 @@ export function CommandFormDialog({
           <Button
             type="button"
             variant="outline"
+            tooltip={false}
             disabled={locked}
             onClick={onClose}
           >
@@ -409,6 +411,7 @@ export function CommandFormDialog({
           </Button>
           <Button
             type="button"
+            tooltip={!canSubmit ? t("tooltip.command.submitBlocked") : description || false}
             disabled={!canSubmit || locked}
             onClick={() => void submit()}
           >

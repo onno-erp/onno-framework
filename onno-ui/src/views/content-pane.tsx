@@ -82,18 +82,19 @@ function PaneErrorState({
         {kind === "unauthorized" ? (
           // onno://logout clears the shell cache and lands on /login — the same path the
           // account menu's Sign out takes, so a dead session re-authenticates cleanly.
-          <Button size="sm" onClick={() => onAction({ url: "onno://logout" })}>
+          <Button size="sm" tooltip={t("tooltip.error.signIn")} onClick={() => onAction({ url: "onno://logout" })}>
             {t("error.signIn")}
           </Button>
         ) : (
           <>
             {kind === "generic" ? (
-              <Button size="sm" onClick={onRetry}>
+              <Button size="sm" tooltip={t("tooltip.error.retry")} onClick={onRetry}>
                 {t("error.retry")}
               </Button>
             ) : null}
             <Button
               size="sm"
+              tooltip={false}
               variant={kind === "generic" ? "outline" : "secondary"}
               onClick={() => onAction({ url: "onno://" })}
             >

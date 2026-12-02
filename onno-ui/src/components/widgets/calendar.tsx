@@ -907,14 +907,14 @@ function CalendarChrome({ props, state, data }: {
         <div className="flex flex-wrap items-center gap-2">
           {/* Phones always get the agenda, so the view toggle is desktop-only. */}
           {!isMobile && <Segmented size="sm" value={view} onChange={switchView} options={viewOptions} />}
-          <Button variant="outline" size="sm" className="h-7 px-2" onClick={goToday}>
+          <Button variant="outline" size="sm" className="h-7 px-2" tooltip={t("tooltip.calendar.today")} onClick={goToday}>
             {t("calendar.today")}
           </Button>
           <div className="flex">
-            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => step(-1)} aria-label={t("calendar.previous")}>
+            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => step(-1)} tooltip={t("calendar.previous")}>
               <ChevronLeft className="h-3.5 w-3.5" />
             </Button>
-            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => step(1)} aria-label={t("calendar.next")}>
+            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => step(1)} tooltip={t("calendar.next")}>
               <ChevronRight className="h-3.5 w-3.5" />
             </Button>
           </div>
@@ -1034,7 +1034,7 @@ function CardHeading({ eyebrow, title, dot, onBack, onClose }: {
   return (
     <div className="flex items-start gap-2 px-4 pb-1 pt-3">
       {onBack ? (
-        <Button variant="ghost" size="icon" className="-ml-2 -mt-1 h-7 w-7 shrink-0" onClick={onBack} aria-label={t("calendar.back")}>
+        <Button variant="ghost" size="icon" className="-ml-2 -mt-1 h-7 w-7 shrink-0" onClick={onBack} tooltip={t("calendar.back")}>
           <ChevronLeft className="h-3.5 w-3.5" />
         </Button>
       ) : dot ? (
@@ -1044,7 +1044,7 @@ function CardHeading({ eyebrow, title, dot, onBack, onClose }: {
         <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{eyebrow}</p>
         <p className="mt-0.5 break-words text-sm font-medium leading-snug">{title}</p>
       </div>
-      <Button variant="ghost" size="icon" className="-mr-2 -mt-1 h-7 w-7 shrink-0" onClick={onClose} aria-label={t("calendar.close")}>
+      <Button variant="ghost" size="icon" className="-mr-2 -mt-1 h-7 w-7 shrink-0" onClick={onClose} tooltip={t("calendar.close")}>
         <X className="h-3.5 w-3.5" />
       </Button>
     </div>
@@ -1122,7 +1122,7 @@ function EventCard({ item, fallbackLabel, amount, onBack, onOpen, onClose }: {
         {typeof ext.amount === "number" && <div className="tabular-nums"><dd>{amount(ext)}</dd></div>}
       </dl>
       <div className="border-t border-border px-4 py-2.5">
-        <Button size="sm" variant="outline" className="h-7 w-full gap-1.5" onClick={onOpen}>
+        <Button size="sm" variant="outline" className="h-7 w-full gap-1.5" tooltip={t("tooltip.calendar.openItem")} onClick={onOpen}>
           <ExternalLink className="h-3.5 w-3.5" /> {t("calendar.openItem")}
         </Button>
       </div>
@@ -1217,11 +1217,11 @@ function PeriodPicker({ title, focus, yearOnly, onPick }: {
       </PopoverTrigger>
       <PopoverContent align="start" className="w-64 p-3">
         <div className="mb-2 flex items-center justify-between">
-          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => changeYear(pickerYear - 1)} aria-label={t("calendar.previous")}>
+          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => changeYear(pickerYear - 1)} tooltip={t("calendar.previous")}>
             <ChevronLeft className="h-3.5 w-3.5" />
           </Button>
           <span className="text-sm font-medium tabular-nums" aria-label={t("calendar.yearPicker")}>{pickerYear}</span>
-          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => changeYear(pickerYear + 1)} aria-label={t("calendar.next")}>
+          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => changeYear(pickerYear + 1)} tooltip={t("calendar.next")}>
             <ChevronRight className="h-3.5 w-3.5" />
           </Button>
         </div>
