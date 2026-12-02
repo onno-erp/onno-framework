@@ -15,7 +15,6 @@ import { api } from "../lib/api";
 import { cn, copyToClipboard } from "../lib/utils";
 import { stripBasePath, withBasePath } from "../lib/base-path";
 import { useDirtyForms } from "../lib/dirty-forms";
-import { useViewport } from "../lib/viewport";
 import { MobileNavigationFrame } from "../components/shell/mobile-navigation-frame";
 import { ContentPane, type ContentAction } from "./content-pane";
 import {
