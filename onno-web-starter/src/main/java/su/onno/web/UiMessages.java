@@ -332,6 +332,7 @@ public final class UiMessages {
         d.put("login.submit", "Sign in");
         d.put("login.submitting", "Signing in...");
         d.put("login.invalid", "The username or password is not correct.");
+        d.put("login.loadError", "Couldn't load the sign-in screen. Try refreshing.");
         // Sign-in error banner, keyed by the ?error=<code> the server redirects back with (e.g. a
         // failed SSO/Telegram round-trip lands on /login?error=telegram). Keep in sync with the
         // frontend DEFAULT_MESSAGES.
@@ -400,6 +401,8 @@ public final class UiMessages {
         d.put("history.field.date", "Date");
         d.put("history.value.yes", "Yes");
         d.put("history.value.no", "No");
+        d.put("value.yes", "Yes");
+        d.put("value.no", "No");
         d.put("history.value.empty", "empty");
 
         d.put("action.close", "Close");

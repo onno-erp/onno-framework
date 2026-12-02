@@ -307,6 +307,7 @@ export const DEFAULT_MESSAGES: Record<string, string> = {
   "login.submit": "Sign in",
   "login.submitting": "Signing in...",
   "login.invalid": "The username or password is not correct.",
+  "login.loadError": "Couldn't load the sign-in screen. Try refreshing.",
   // Sign-in error banner, keyed by the ?error=<code> the server redirects back with (e.g. a failed
   // SSO/Telegram round-trip lands on /login?error=telegram). An unknown code falls back to generic.
   // Keep in sync with UiMessages.DEFAULTS.
@@ -375,6 +376,8 @@ export const DEFAULT_MESSAGES: Record<string, string> = {
   "history.field.date": "Date",
   "history.value.yes": "Yes",
   "history.value.no": "No",
+  "value.yes": "Yes",
+  "value.no": "No",
   "history.value.empty": "empty",
 
   "action.close": "Close",

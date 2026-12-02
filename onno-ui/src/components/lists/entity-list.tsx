@@ -425,6 +425,15 @@ export function ListCell({ row, col }: { row: EntityRecord; col: ListColumn }) {
   }
   const raw = rawCellValue(row, col, t);
   if (col.render) return <>{col.render(row[responseKey(col)] ?? null, row)}</>;
+  // A yes/no column reads as a check (or nothing), never the words "true"/"false".
+  if (col.type === "boolean" && responseKey(col) !== "posted" && col.columnName !== "_posted") {
+    const v = row[responseKey(col)];
+    if (v == null || v === "") return null;
+    const yes = v === true || v === "true";
+    return yes
+      ? <Check className="size-4 text-foreground" role="img" aria-label={t("value.yes")} />
+      : <span className="sr-only">{t("value.no")}</span>;
+  }
   if (isImageInput(col.input) && raw) {
     if (looksLikeImageUrl(raw)) {
       const avatar = col.input === "avatar";
@@ -1558,7 +1567,7 @@ function useFilterOptions(filters: ListFilterControl[] | undefined): ListFilterC
 }
 
 export function EntityListView({
-  list,
+  list: listProp,
   headerExtra,
   toolbarContent,
   toolbarFooter,
@@ -1604,6 +1613,11 @@ export function EntityListView({
     filterSidebar?: boolean;
   };
 }) {
+  // A `renderer` prop is a custom body on its own: it is the list's custom view (opened by default
+  // unless the descriptor's `custom` says otherwise), with or without a `list.custom` entry.
+  const list = useMemo(() => renderer
+    ? { ...listProp, custom: { ...listProp.custom, component: renderer, defaultView: listProp.custom?.defaultView ?? true } }
+    : listProp, [listProp, renderer]);
   const bootstrapPage = useRef(initialPage);
   const { kind, name, columns, pageSize } = list;
   const touchToolbar = useTouchLayout();
@@ -1790,7 +1804,7 @@ export function EntityListView({
   });
 
   const SelectionWidget = list.selectionComponent;
-  const CustomRenderer = (renderer ?? list.custom?.component) as ListRendererComponent | undefined;
+  const CustomRenderer = list.custom?.component as ListRendererComponent | undefined;
   const ownsLoadingMore = Boolean(CustomRenderer?.ownsLoadingMore);
   // Calendar/timeline read the catalog/document list feed, so a register never offers them.
   const schedulable = kind === "catalogs" || kind === "documents";

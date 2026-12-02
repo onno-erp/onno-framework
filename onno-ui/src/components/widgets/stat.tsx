@@ -131,8 +131,9 @@ export interface StatProps {
   /** With `value`: the sparkline's points, oldest first. */
   points?: number[];
   /**
-   * A denominator: the headline becomes `measure` ÷ `ratioTo` × 100 over the selected window. A
-   * ratio tile is headline-only (no trend/sparkline).
+   * A denominator: the headline becomes `measure` ÷ `ratioTo` over the selected window, shown as a
+   * percentage ("92.3%"; "—" when the denominator is 0). An authored `unit`/`format`/`currency`
+   * formats the ×100 figure instead. A ratio tile is headline-only (no trend/sparkline).
    */
   ratioTo?: MeasureSpec;
   /** Show the change against the previous period with a sparkline (default true). */
@@ -218,17 +219,20 @@ function StatBody(props: StatProps & { measure: MeasureSpec }) {
   const ratio = useMeasureSeries(ratioTo ?? null, { window });
   const ratioBefore = useMeasureSeries(ratioTo && previous ? ratioTo : null, { window: previous });
 
-  const headline = (value: number, denominator: number) =>
-    ratioTo ? (denominator !== 0 ? (value / denominator) * 100 : 0) : value;
+  // A ratio over an empty denominator has no value ("—"), not 0%.
+  const headline = (value: number, denominator: number): number | null =>
+    ratioTo ? (denominator !== 0 ? (value / denominator) * 100 : null) : value;
   const headlineValue = headline(current.series.total, ratio.series.total);
   const previousValue = headline(before.series.total, ratioBefore.series.total);
   const points = current.series.rows.map((r) => ({ value: Number(r.value) || 0 }));
-  const delta = previous && previousValue !== 0 ? (headlineValue - previousValue) / previousValue : null;
+  const delta = previous && headlineValue != null && previousValue != null && previousValue !== 0
+    ? (headlineValue - previousValue) / previousValue : null;
 
   return (
     <StatCard
       props={props}
       headline={current.source ? headlineValue : null}
+      percent={!!ratioTo}
       delta={previous ? delta : null}
       points={points}
       showTrend={showTrend}
@@ -239,9 +243,11 @@ function StatBody(props: StatProps & { measure: MeasureSpec }) {
 }
 
 /** The stat tile itself, for both a measured and a given figure. */
-function StatCard({ props, headline, delta, points, showTrend, showComparison, integer }: {
+function StatCard({ props, headline, delta, points, showTrend, showComparison, integer, percent = false }: {
   props: StatProps;
   headline: number | null;
+  /** The headline is a percentage (a `ratioTo` tile): shown as "92.3%" unless a unit/format is authored. */
+  percent?: boolean;
   delta: number | null;
   points: Array<{ value: number }>;
   showTrend: boolean;
@@ -252,6 +258,9 @@ function StatCard({ props, headline, delta, points, showTrend, showComparison, i
   const { title, hint, compareLabel } = props;
   const color = resolveColor(props.colors?.join(","));
   const fmtNum = (n: number) => {
+    if (percent && !props.unit && !props.currency && !props.format) {
+      return new Intl.NumberFormat(props.locale || undefined, { style: "percent", maximumFractionDigits: 1 }).format(n / 100);
+    }
     const options = {
       currency: props.currency,
       unit: props.unit,

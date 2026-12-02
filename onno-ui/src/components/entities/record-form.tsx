@@ -1556,7 +1556,7 @@ function AttrControl({
 
   if (attr.isRef && attr.refTarget) {
     return (
-      <RefSelect {...referenceProps(attr, value, onChange, filterValues, optionContext, excludedIds)} />
+      <RefSelect {...referenceProps(attr, value, onChange, filterValues, optionContext, excludedIds)} invalid={invalid} />
     );
   }
 

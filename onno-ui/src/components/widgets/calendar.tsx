@@ -182,33 +182,53 @@ export function weekTitle(first: Date, dateLocale?: Locale): string {
 }
 
 /**
+ * A moved calendar time, written in the shape the field already uses. The server takes a
+ * `LocalDateTime` only offset-free and an `Instant` only with an offset, and the read API returns
+ * each in that same shape, so the current value tells which one the field is: a trailing `Z` or
+ * offset → a UTC instant, a bare `yyyy-MM-dd` → a date, anything else → a local date-time.
+ */
+export function calendarWriteValue(at: Date, current: unknown): string {
+  const shape = typeof current === "string" ? current.trim() : "";
+  if (/(?:[zZ]|[+-]\d{2}(?::?\d{2})?)$/.test(shape) && shape.includes("T")) return at.toISOString();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(shape)) return format(at, "yyyy-MM-dd");
+  return format(at, "yyyy-MM-dd'T'HH:mm:ss");
+}
+
+/**
  * Read-side optimistic values and write-side partial payload for a calendar drag/resize.
  *
  * A calendar may render a custom business field such as `startsAt` instead of the document's
  * `date`. The generic document endpoint still windows calendar reads by its date system field, so a move keeps
  * both values aligned while also updating the configured end field. Catalogs have no such system
- * date, so `syncDocumentDate` is off for them and only the configured fields are written.
+ * date, so `syncDocumentDate` is off for them and only the configured fields are written. Each
+ * value keeps its field's wire shape ({@link calendarWriteValue}); the document `date` is a
+ * `LocalDateTime`, so it is always written offset-free.
  */
 export function calendarMoveValues(
   dateField: string,
   endDateField: string | undefined,
-  startIso: string,
-  endIso: string | undefined,
+  startAt: Date,
+  endAt: Date | null | undefined,
+  row: EntityRecord,
   syncDocumentDate = true
 ): { optimistic: EntityRecord; payload: EntityRecord } {
   const startWriteKey = logicalEntityKey(dateField);
-  const optimistic: EntityRecord = { [startWriteKey]: startIso };
+  const startValue = calendarWriteValue(startAt, row[startWriteKey] ?? row[dateField]);
+  const optimistic: EntityRecord = { [startWriteKey]: startValue };
   const payload: EntityRecord = {};
   if (syncDocumentDate) {
-    optimistic.date = startIso;
-    payload.date = startIso;
+    const documentDate = format(startAt, "yyyy-MM-dd'T'HH:mm:ss");
+    optimistic.date = documentDate;
+    payload.date = documentDate;
   }
-  payload[startWriteKey] = startIso;
+  payload[startWriteKey] = startValue;
 
-  if (endDateField && endIso) {
+  if (endDateField && endAt) {
     const endWriteKey = logicalEntityKey(endDateField);
-    optimistic[endWriteKey] = endIso;
-    payload[endWriteKey] = endIso;
+    // An empty end field has no shape of its own: follow the start field's.
+    const endValue = calendarWriteValue(endAt, row[endWriteKey] ?? row[endDateField] ?? row[startWriteKey] ?? row[dateField]);
+    optimistic[endWriteKey] = endValue;
+    payload[endWriteKey] = endValue;
   }
   return { optimistic, payload };
 }
@@ -386,9 +406,8 @@ function useEntityCalendar(props: CalendarProps, range: Range): CalendarData {
   }, [items, kind, columns, start, end, duration, allDay]);
 
   const move = async (id: string, startAt: Date, endAt: Date | null) => {
-    const startIso = startAt.toISOString();
-    const endIso = endAt ? endAt.toISOString() : undefined;
-    const values = calendarMoveValues(start, end, startIso, endIso, kind === "document");
+    const row = items.find((r) => r.id === id) ?? {};
+    const values = calendarMoveValues(start, end, startAt, endAt, row, kind === "document");
     setItems((prev) => prev.map((r) => (r.id === id ? { ...r, ...values.optimistic } : r)));
     try {
       if (kind === "catalog") await api.updateCatalogItem(name, id, values.payload);

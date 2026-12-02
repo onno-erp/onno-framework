@@ -281,21 +281,9 @@ function KanbanBoard(props: KanbanProps) {
     const { destination, source, draggableId } = result;
     if (!destination) return;
 
-    // Same-column reorder: keep changes local, no backend call.
-    if (destination.droppableId === source.droppableId) {
-      if (destination.index === source.index) return;
-      const col = columns.find((c) => c.key === source.droppableId);
-      if (!col) return;
-      setItems((prev) => {
-        const colRows = prev.filter(col.match);
-        const [moved] = colRows.splice(source.index, 1);
-        if (!moved) return prev;
-        colRows.splice(destination.index, 0, moved);
-        let cursor = 0;
-        return prev.map((row) => (col.match(row) ? colRows[cursor++] : row));
-      });
-      return;
-    }
+    // Cards are in the server's order, which a drop cannot change: a reorder inside one column
+    // used to move the card on screen only, and the next refresh silently put it back.
+    if (destination.droppableId === source.droppableId) return;
 
     // Cross-column move: optimistic, then call apply.
     const target = columns.find((c) => c.key === destination.droppableId);

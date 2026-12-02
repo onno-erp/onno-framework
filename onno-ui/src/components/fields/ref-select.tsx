@@ -60,6 +60,8 @@ export interface RefSelectProps {
   allowCreate?: boolean;
   /** Disables the field: the trigger does not open and the open/clear buttons are hidden. */
   disabled?: boolean;
+  /** Marks the field invalid (`aria-invalid`), drawing the destructive border like the other controls. */
+  invalid?: boolean;
   /** Empty-field text; defaults to "Select {targetName}". */
   placeholder?: string;
   /**
@@ -119,6 +121,7 @@ export function RefSelect({
   showAll: showAllEnabled = true,
   allowCreate = true,
   disabled = false,
+  invalid = false,
   placeholder,
   valueLabel,
   id,
@@ -182,8 +185,10 @@ export function RefSelect({
   useEffect(() => {
     if (!open) return;
     setLoading(true);
+    // Declared in the effect (not the timer) so the cleanup can drop a slower, older reply that
+    // would otherwise overwrite the results for what the user typed since.
+    let cancelled = false;
     const t = setTimeout(() => {
-      let cancelled = false;
       const run = api.searchRefOptions({
         targetKind: isDocument ? "document" : "catalog",
         targetName,
@@ -203,11 +208,11 @@ export function RefSelect({
         .then((r) => !cancelled && setItems(r))
         .catch(() => {})
         .finally(() => !cancelled && setLoading(false));
-      return () => {
-        cancelled = true;
-      };
     }, 180);
-    return () => clearTimeout(t);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
   }, [open, query, name, targetName, isDocument, whereKey, contextKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pick = (item: EntityRecord) => {
@@ -269,6 +274,9 @@ export function RefSelect({
       id={id}
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
+      aria-invalid={invalid || undefined}
+      aria-haspopup="dialog"
+      aria-expanded={open}
       disabled={disabled}
       onClick={() => setOpenUnlessDisabled(true)}
       // text-left: a button centers text by default, and the selected row stretches full width.
