@@ -396,6 +396,8 @@ public final class TypeScriptModelGenerator {
                         .append(enumeration.javaClass().getSimpleName()).append(" | null;\n");
                 ts.append(indent).append("  ").append(name).append("Display?: string;\n");
                 ts.append(indent).append("  ").append(name).append("Color?: string;\n");
+                ts.append(indent).append("  ").append(name).append("Name?: keyof typeof ")
+                        .append(enumeration.javaClass().getSimpleName()).append(";\n");
             } else {
                 ts.append(indent).append("  ").append(name).append(": ").append(tsType(a.javaType()))
                         .append(a.javaType().isPrimitive() ? "" : " | null").append(";\n");

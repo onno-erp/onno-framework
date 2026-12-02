@@ -37,8 +37,8 @@ public class RefResolver {
     private final ConcurrentHashMap<String, Optional<DocumentDescriptor>> documentsByName = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Class<?>, Map<String, EnumView>> enumDisplayNames = new ConcurrentHashMap<>();
 
-    /** A resolved enum value's display label and optional badge colour (empty when uncoloured). */
-    private record EnumView(String label, String color) {}
+    /** A resolved enum value's constant name, display label and optional badge colour (empty when uncoloured). */
+    private record EnumView(String name, String label, String color) {}
 
     public RefResolver(MetadataRegistry registry, Jdbi jdbi) {
         this(registry, jdbi, RecordScopeCompiler.unrestricted(registry), new AccessService(registry));
@@ -388,7 +388,7 @@ public class RefResolver {
             if (enumDesc == null) return Map.of();
             Map<String, EnumView> views = new HashMap<>();
             for (EnumerationValueDescriptor v : enumDesc.values()) {
-                views.put(v.id().toString(), new EnumView(v.label(), v.color()));
+                views.put(v.id().toString(), new EnumView(v.name(), v.label(), v.color()));
             }
             return Map.copyOf(views);
         });
@@ -399,9 +399,14 @@ public class RefResolver {
             if (val != null) {
                 EnumView view = idToView.get(val.toString());
                 row.put(attr.columnName() + "_display", view != null ? view.label() : val.toString());
-                // A colour rides alongside _display so list/detail cells can paint a status pill.
-                if (view != null && !view.color().isEmpty()) {
-                    row.put(attr.columnName() + "_color", view.color());
+                // The constant name so headless clients can check statusName == "NEW" without
+                // loading the enumeration metadata.
+                if (view != null) {
+                    row.put(attr.columnName() + "_name", view.name());
+                    // A colour rides alongside _display so list/detail cells can paint a status pill.
+                    if (!view.color().isEmpty()) {
+                        row.put(attr.columnName() + "_color", view.color());
+                    }
                 }
             }
         }

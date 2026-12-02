@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "6349f0bb-b35e-44ed-9a74-f6ab3722ce29",
+    "code": "B-000000071",
+    "description": "Salt, Fat, Acid, Heat",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Samin Nosrat",
+    "isbn": "9780001000070",
+    "category": "e85953de-b07c-40f8-8949-08ea9441dde3",
+    "supplier": "b6d950de-112f-4a95-bebd-b9f5ff5253dc",
+    "price": 22,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1599649084i/30753841.jpg",
+    "categoryDisplay": "Cooking",
+    "categoryCode": "CAT-000000013",
+    "categoryColor": "#EA580C",
+    "categoryRef": {
+      "id": "e85953de-b07c-40f8-8949-08ea9441dde3",
+      "type": "Categories",
+      "display": "Cooking",
+      "code": "CAT-000000013",
+      "color": "#EA580C"
+    },
+    "supplierDisplay": "Bloomsbury",
+    "supplierCode": "SUP-000000007",
+    "supplierRef": {
+      "id": "b6d950de-112f-4a95-bebd-b9f5ff5253dc",
+      "type": "Suppliers",
+      "display": "Bloomsbury",
+      "code": "SUP-000000007"
+    }
+  }
+}

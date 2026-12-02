@@ -131,6 +131,13 @@ export const Kanban = KanbanImpl as <E extends EntityName>(props: KanbanProps<E>
 export const EntityMap = EntityMapImpl as <E extends EntityName>(props: EntityMapProps<E>) => El;
 /** The time-range picker every stat and chart on the page follows. */
 export { TimeRange } from "./components/widgets/chart";
+/**
+ * The page's shared time range, for a page that loads its own data for it:
+ * `const { range } = useTimeRange(); const { from, to } = rangeDays(range);` (yyyy-MM-dd, inclusive,
+ * null when open). Drag-zooming a chart changes it too.
+ */
+export { useTimeRange } from "./providers/time-range-provider";
+export { rangeDays, resolveRange } from "./lib/time-range";
 /** An editor for one `@Constant` setting: `<Setting constant="Store Name" />`. */
 export const Setting = SettingImpl as (props: SettingProps) => El;
 /** Period-close administration: closes in force, close/reopen forms and audit (managers only). */
@@ -271,6 +278,9 @@ export const subscribeUiEvents = subscribeUiEventsImpl as unknown as (listener: 
 export const useUiEvents = useUiEventsImpl as unknown as (listener: (event: UiEvent) => void, filter?: UiEventFilter) => void;
 
 // ---- text and formatting ----------------------------------------------------------------------
+
+/** A compact code/document number for UI labels; storage and sort keys stay unchanged. */
+export { shortRecordNumber as formatRecordNumber } from "./lib/record-number";
 
 /** The app's chrome strings (`onno.ui.messages` over the bundled defaults) as a hook. */
 export { useMessages as useTranslate, useAppLocale as useLocale } from "./providers/messages-provider";

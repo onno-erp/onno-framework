@@ -1,0 +1,114 @@
+{
+  "": {
+    "register": {
+      "title": "Book stock",
+      "views": [
+        {
+          "key": "balance",
+          "label": "Balance",
+          "list": {
+            "kind": "registers",
+            "name": "book_stock",
+            "title": "Book stock",
+            "columns": [
+              {
+                "columnName": "book",
+                "label": "Book"
+              },
+              {
+                "columnName": "quantity",
+                "label": "Quantity"
+              }
+            ],
+            "searchable": false,
+            "sort": {
+              "column": "book",
+              "descending": false
+            },
+            "filters": [
+              {
+                "key": "quantity",
+                "label": "Quantity",
+                "column": "quantity",
+                "type": "numberRange",
+                "options": []
+              }
+            ],
+            "newUrl": null,
+            "canWrite": false,
+            "pageSize": 50,
+            "feed": "/api/list/registers/book_stock/balance"
+          }
+        },
+        {
+          "key": "movements",
+          "label": "Movements",
+          "list": {
+            "kind": "registers",
+            "name": "book_stock",
+            "title": "Book stock",
+            "columns": [
+              {
+                "columnName": "_period",
+                "label": "Period"
+              },
+              {
+                "columnName": "_movement_type",
+                "label": "Type"
+              },
+              {
+                "columnName": "book",
+                "label": "Book"
+              },
+              {
+                "columnName": "quantity",
+                "label": "Quantity"
+              }
+            ],
+            "searchable": false,
+            "sort": {
+              "column": "_period",
+              "descending": true
+            },
+            "filters": [
+              {
+                "key": "period",
+                "label": "Period",
+                "column": "_period",
+                "type": "dateRange",
+                "options": []
+              },
+              {
+                "key": "type",
+                "label": "Type",
+                "column": "_movement_type",
+                "type": "options",
+                "options": [
+                  {
+                    "value": "RECEIPT",
+                    "label": "Receipt"
+                  },
+                  {
+                    "value": "EXPENSE",
+                    "label": "Expense"
+                  }
+                ]
+              },
+              {
+                "key": "quantity",
+                "label": "Quantity",
+                "column": "quantity",
+                "type": "numberRange",
+                "options": []
+              }
+            ],
+            "newUrl": null,
+            "canWrite": false,
+            "pageSize": 50,
+            "feed": "/api/list/registers/book_stock/movements"
+          }
+        }
+      ]
+    }
+  }
+}

@@ -84,7 +84,7 @@ describe("RefSelect contextual options (#272)", () => {
       name: /Sam Lee.*Overlaps event EV-12.*Unavailable/,
     });
     expect(disabled).toBeDisabled();
-    expect(screen.getByText("Available")).toHaveClass("text-emerald-700");
+    expect(screen.getByText("Available")).toHaveClass("text-success-text");
   });
 
   it("sends a cascading field's where with each search, never a filter string", async () => {

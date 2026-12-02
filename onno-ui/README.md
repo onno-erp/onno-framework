@@ -132,6 +132,13 @@ export function DashboardPage() {
 
 The full reference app is [`example/src/main/ui`](../example/src/main/ui).
 
+Standard entity lists, including embedded lists and custom row/card renderers over a standard feed,
+offer **Export → XLSX / CSV** to configured export roles (default `ADMIN`). The file includes every
+matching authorized row with the current search, filters, sort, grouping and column order.
+Information-register lists preserve history/latest-values mode, its selected date, filters and sort.
+Picking, map/schedule modes and custom feeds do not show the button. The server enforces roles and row limits;
+see [list export](../onno-web-starter/README.md#list-export--apilistexportkindname).
+
 ## The public API
 
 Everything an app can import is in [`src/index.ts`](src/index.ts); the types are in
@@ -145,7 +152,7 @@ Everything an app can import is in [`src/index.ts`](src/index.ts); the types are
 | Navigation | `openRecord(entity, id?, prefill?)`, `openRoute(link \| path, { newWorkspaceTab?, newTab? })` (an open replaces the active tab's screen and its Back returns; `newWorkspaceTab` opens a new workspace tab, `newTab` a browser tab), `RouteLink` (an anchor that opens in the workspace), `links.record` / `newRecord` / `list` / `page` (typed `onno://` links). A command result's `navigateTo` is applied after its feedback and refresh. |
 | Model | `useModel()`, `useHasRole(...roles)`, `useHasPermission(permission)`. |
 | Page blocks | `Page`, `Row`, `RecordPage`, `RecordFields`, `RecordLines`, `PageHeader`, `DefaultView`, `DefaultHome`, `EntityList` (an entity's full list; controllable: `where`, `defaultGroupBy`/`groupBy`, `sort`, `view`, `search`, `selection` with `on…Change`; `calendar`/`timeline` views). `RecordPage` takes `history` (default: when the entity records history). |
-| Widgets | `Stat`, `Sparkline`, `Gauge`, `Chart`, `TimeRange`, `RecentRecords`, `Kanban`, `Calendar`, `EntityMap`, `Setting`, `TaskInbox`, `UserAccounts`, `ChangePassword`, `PeriodClose` (period-close administration), `RecordHistory` (one record's change history). Typed per entity; they read data themselves and follow the page's time range. |
+| Widgets | `Stat`, `Sparkline`, `Gauge`, `Chart`, `TimeRange`, `RecentRecords`, `Kanban`, `Calendar`, `EntityMap`, `Setting`, `TaskInbox`, `UserAccounts`, `ChangePassword`, `PeriodClose` (period-close administration), `RecordHistory` (one record's change history). Typed per entity; they read data themselves and follow the page's time range. `Chart`, `Stat` and `Sparkline` also plot data the page already has: `<Chart data={rows} x="day" value="reach" />`, `<Stat value={n} previous={m} points={[…]} />`, `<Sparkline points={[…]} />`; a dated `data` chart follows and zooms the page's time range too, and `useTimeRange()` with `rangeDays(range)` gives a page the window to load. |
 | Controls | `Button`, `Badge`, `Input`, `Label`, `Textarea`, `Checkbox`, `Switch`, `Segmented`, `Card…`, `Popover…`, `Select…`, `ContextMenu…`, `DialogShell`, `ResponsiveActionPanel`, `WorkspaceToolbar`, `DatePicker`, `DateTimePicker`, `TimePicker`, `InstantPicker`, `ColorPicker`, `RefSelect`, `EntityTags`, `EntityTagMenu`, `CommentComposer`, `CommentBody`, `EntityListView`, `OptionsFacet`, `toast`, `HintIcon`. |
 | Data | `useRecords(entity, { where, sort, limit })`, `useRecord`, `useAggregate(measure, by)`, `useBalance`, `useTurnover`, `useMovements` (every window of the register feed), `useInformationRegister`, `useConstant`, `useSetConstants`, `useCreateRecord`, `useUpdateRecord`, `useDeleteRecord`, `usePostDocument`, `useUnpostDocument`, `useCommand(entity, key)`, `useCommandPresentations(kind, name)` (the entity's `commands` customization, merged, for a surface that lists commands itself); `api` (register reads `getMovements`/`getBalance`/`getTurnover` return one `{ rows, nextCursor, hasMore }` window; `allRegisterRows` follows the cursor), `queryClient` and TanStack Query's `useQuery`/`useMutation`. |
 | Measures | `count`, `sum`, `avg`, `min`, `max` — `sum("Orders", "total", { posted: true })`. |
@@ -294,6 +301,23 @@ Gradle runs the same through `onno-web-starter`: `typecheckFrontend`, `testFront
 `lintFrontend` (all part of `check`) and `buildFrontend`, which builds the default shell into that starter's jar. These are
 verification and packaging steps, separate from the normal Vite edit loop.
 
+### Storybook
+
+Every public export has stories in `stories/` (Controls, Fields, Widgets, Lists, Records,
+Collaboration, Auth, Shell, Recipes), rendered inside the shell's providers over the bookstore
+example's model:
+
+```bash
+npm run storybook --workspace=@onno/ui          # http://localhost:6006, no backend needed
+npm run build-storybook --workspace=@onno/ui    # static site in onno-ui/storybook-static
+```
+
+Data-bound stories replay API responses recorded from the example (`.storybook/fixtures/`) through
+Mock Service Worker. After an API or model change, start the example backend
+(`npm run dev:backend`) and run `npm run storybook:record --workspace=@onno/ui`, then open the
+affected stories: the dev server proxies `/api` to the backend and rewrites the fixtures. A new
+public component gets a story in the same change. Details: [`.storybook/README.md`](.storybook/README.md).
+
 Where things live is walked through in [docs/UI_TOUR.md](../docs/UI_TOUR.md); the visual rules
 (tokens, controls, islands, mobile) are in [DESIGN.md](DESIGN.md). Adding something apps can import
 means implementing it here, then one line in `src/index.ts` (and its types in `public-types.ts`).
@@ -312,6 +336,8 @@ rules in `eslint-plugin/`. Each onno rule's message states the fix:
 | `onno/icon-component` | `icon: "truck"` or `icon="truck"`: icons are imported Lucide components. |
 | `onno/no-raw-api-fetch` | `fetch("/api/...")`: use the typed hooks or `api` from `@onno/ui`. |
 | `onno/notify-caught-error` | `toast.error(caught)` in a `catch`: report it with `notifyError` (one failed request, one toast). Package-internal. |
+| `onno/button-tooltip` | A `<Button>` from `@onno/ui` with no `tooltip`: say what it does (`tooltip="Post the order and write its movements"`), or opt out with `tooltip={false}` when the label says everything. A warning, in `configs.app` too. |
+| `onno/design-tokens` | Fixed Tailwind palette colours (`text-amber-700`) and `font-semibold`/`font-bold` in class names: use semantic tokens (`text-warning-text`, `bg-success/15`) and `font-medium`. Package-internal. |
 
 An app on `@onno/ui` gets the app-facing rules from `@onno/ui/eslint`. ESLint is an optional peer
 dependency; the export imports nothing, and it does not configure a parser, so pair it with
@@ -400,6 +426,17 @@ backend port 8080 unless configured; this repository's example explicitly defaul
 
 For framework contributors, the [component organization](DESIGN.md#component-organization) describes
 the internal folders. Application imports continue to use the public `@onno/ui` entry point.
+
+### Record numbers
+
+Default UI lists and record labels omit leading zeros in codes and document numbers
+(`CON-00000001` → `CON-1`). This is presentation only: persisted values, API payloads,
+server sorting, filters and pagination cursors retain the original identifiers. Authored cell
+renderers and explicit value formats keep control of their own presentation.
+
+Custom React labels can use the same formatter: `import { formatRecordNumber } from "@onno/ui";`
+and `formatRecordNumber(order.number)` (also accepts catalog codes). Format only the identifier,
+not the whole label or a business description.
 
 ### Information registers
 

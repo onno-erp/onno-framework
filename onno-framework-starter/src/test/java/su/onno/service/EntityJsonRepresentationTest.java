@@ -142,6 +142,30 @@ class EntityJsonRepresentationTest {
     }
 
     @Test
+    void declaredColumnWinsOverAnotherScalarAttributesSidecarSuffixAndEnumNameMaps() {
+        CatalogDescriptor descriptor = scanner.scan(ScalarAndEnumCatalog.class);
+        Map<String, Object> raw = new LinkedHashMap<>();
+        raw.put("_id", UUID.randomUUID());
+        raw.put("user", "alice");
+        raw.put("user_name", "alice@acme.test");
+        raw.put("status", UUID.randomUUID());
+        raw.put("status_display", "Новый");
+        raw.put("status_name", "NEW");
+        raw.put("status_color", "#F4C7C3");
+
+        Map<String, Object> logical = EntityJsonRepresentation.catalog(
+                descriptor, raw, EntityJsonRepresentation.Mode.LOGICAL);
+
+        assertThat(logical)
+                .containsEntry("user", "alice")
+                .containsEntry("login", "alice@acme.test")
+                .containsEntry("statusDisplay", "Новый")
+                .containsEntry("statusName", "NEW")
+                .containsEntry("statusColor", "#F4C7C3")
+                .doesNotContainKeys("userName", "user_name", "status_name");
+    }
+
+    @Test
     void unknownRepresentationIsRejected() {
         assertThatThrownBy(() -> EntityJsonRepresentation.parse("v3"))
                 .isInstanceOf(ServiceException.class)
@@ -183,5 +207,19 @@ class EntityJsonRepresentationTest {
 
         @Attribute(name = "product_id")
         private UUID product;
+    }
+
+    enum SampleStatus { NEW }
+
+    @Catalog(name = "ScalarAndEnumCatalog")
+    static class ScalarAndEnumCatalog extends CatalogObject {
+        @Attribute
+        private String user;
+
+        @Attribute(name = "user_name")
+        private String login;
+
+        @Attribute
+        private SampleStatus status;
     }
 }

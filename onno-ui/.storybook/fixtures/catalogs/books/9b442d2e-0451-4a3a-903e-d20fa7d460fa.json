@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "9b442d2e-0451-4a3a-903e-d20fa7d460fa",
+    "code": "B-000000059",
+    "description": "Thinking, Fast and Slow",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Daniel Kahneman",
+    "isbn": "9780001000058",
+    "category": "ee923785-d1e8-42cc-af34-393863c68d9c",
+    "supplier": "e9a967c5-7e19-4c1c-845d-8d7c7cf59569",
+    "price": 15,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1317793965i/11468377.jpg",
+    "categoryDisplay": "Self-Help",
+    "categoryCode": "CAT-000000011",
+    "categoryColor": "#16A34A",
+    "categoryRef": {
+      "id": "ee923785-d1e8-42cc-af34-393863c68d9c",
+      "type": "Categories",
+      "display": "Self-Help",
+      "code": "CAT-000000011",
+      "color": "#16A34A"
+    },
+    "supplierDisplay": "Hachette Book Group",
+    "supplierCode": "SUP-000000003",
+    "supplierRef": {
+      "id": "e9a967c5-7e19-4c1c-845d-8d7c7cf59569",
+      "type": "Suppliers",
+      "display": "Hachette Book Group",
+      "code": "SUP-000000003"
+    }
+  }
+}

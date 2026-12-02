@@ -40,7 +40,8 @@ class TypeScriptModelGeneratorTest {
         assertThat(ts).contains("export type TestService = CatalogRecord & {")
                 .contains("  name: string | null;")
                 .contains("  category: TestServiceCategory | null;")
-                .contains("  categoryDisplay?: string;");
+                .contains("  categoryDisplay?: string;")
+                .contains("  categoryName?: keyof typeof TestServiceCategory;");
     }
 
     @Test

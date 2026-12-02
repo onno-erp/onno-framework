@@ -1209,6 +1209,10 @@ The compiler checks the field references, the IDE refactors through them, and th
 
 ### UI: React on `@onno/ui`, behaviour in Java
 
+System code/number labels omit leading zeros for display. Use `formatRecordNumber(value)` from
+`@onno/ui` in authored React labels too. Keep stored identifiers, API payloads and server sort keys
+unchanged; never apply the formatter to business descriptions or edit payloads.
+
 The server describes the business model and enforces every rule; it never describes screens. The UI
 is the npm package **`@onno/ui`** (`onno-ui/`): a React shell that renders a default list and record
 form for every readable entity, navigation grouped by bounded context, and the register reports. An
@@ -1344,8 +1348,15 @@ Behaviour stays in Java, as Spring beans in `onno-framework` packages:
   and starter package roots, never `@onno/ui/src/...` or `lucide-react`), `onno/icon-component`
   (icons are imported Lucide components, never name strings), `onno/no-raw-api-fetch` (typed hooks
   or `api`, not `fetch("/api/...")`) and, inside the package, `onno/notify-caught-error` (a caught
-  failure goes through `notifyError`, which the api layer has not already toasted). Apps enable
-  them with `onno.configs.app` from `@onno/ui/eslint`.
+  failure goes through `notifyError`, which the api layer has not already toasted) and
+  `onno/design-tokens` (semantic colour tokens, not `text-amber-700`; weights 400/500 only). Apps enable
+  them with `onno.configs.app` from `@onno/ui/eslint`. `onno/button-tooltip` (a warning, apps
+  included) asks every `<Button>` for a `tooltip` saying what it does, or an explicit
+  `tooltip={false}`.
+
+Every public `@onno/ui` export has a Storybook story in `onno-ui/stories/` (`npm run storybook
+--workspace=@onno/ui`, offline over recorded bookstore API responses); a new public component or
+prop gets its story in the same change — see [onno-ui/README.md](onno-ui/README.md#storybook).
 
 Keep UI concerns out of domain classes; keep business rules out of React. The web layer's endpoints
 and settings are in [onno-web-starter/README.md](onno-web-starter/README.md). Hands-on playbooks:
@@ -1669,6 +1680,12 @@ provider download URLs. Filesystem media metadata lives under an unservable .met
 
 
 ## Collection pagination implementation
+
+List export uses the audited `EntityListExport` helper: grouped catalog/document windows must reuse
+the query services' scoped predicates, and register exports must pass the same `where` as their feed.
+Keep the export role gate, row cap, secret exclusion and prepared-file journal in place. The web
+controller writes bounded windows in one repeatable-read snapshot before sending an attachment;
+`RecordPolicyConformanceTest` covers the download path as well as ordinary JSON reads.
 
 Forward collection windows use `su.onno.query.KeysetWindow` with typed tuples issued by
 `su.onno.query.Cursor`. Keep access predicates in SQL before LIMIT. Register balances seek by
