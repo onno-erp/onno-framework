@@ -68,6 +68,10 @@ class RefResolverEnumLabelTest {
         assertThat(labelled.get(statusAttr.columnName() + "_display")).isEqualTo("Новый");
         assertThat(unlabelled.get(statusAttr.columnName() + "_display")).isEqualTo("SHIPPED");
 
+        // The constant name so headless clients can test statusName == "NEW" without loading metadata.
+        assertThat(labelled.get(statusAttr.columnName() + "_name")).isEqualTo("NEW");
+        assertThat(unlabelled.get(statusAttr.columnName() + "_name")).isEqualTo("SHIPPED");
+
         // A coloured value rides its @EnumLabel(color = …) hex as {col}_color; an uncoloured value
         // adds no colour key at all (so the cell falls back to plain text).
         assertThat(labelled.get(statusAttr.columnName() + "_color")).isEqualTo("#F4C7C3");

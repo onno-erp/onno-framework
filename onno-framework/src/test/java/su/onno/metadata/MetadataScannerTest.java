@@ -1,6 +1,7 @@
 package su.onno.metadata;
 
 import su.onno.fixtures.NotACatalog;
+import su.onno.fixtures.TestLabeledStatus;
 import su.onno.fixtures.TestProduct;
 import su.onno.fixtures.TestTitledDocument;
 
@@ -115,5 +116,87 @@ class MetadataScannerTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Unsafe SQL identifier")
                 .hasMessageContaining("unsafe-column");
+    }
+
+    @su.onno.annotations.Catalog(name = "ConflictEnumNameCatalog")
+    static class ConflictEnumNameCatalog extends su.onno.model.CatalogObject {
+        @SuppressWarnings("unused")
+        @su.onno.annotations.Attribute
+        private TestLabeledStatus status;
+
+        @SuppressWarnings("unused")
+        @su.onno.annotations.Attribute
+        private String statusName;
+    }
+
+    @su.onno.annotations.Catalog(name = "ConflictCustomColumnCatalog")
+    static class ConflictCustomColumnCatalog extends su.onno.model.CatalogObject {
+        @SuppressWarnings("unused")
+        @su.onno.annotations.Attribute(name = "st")
+        private TestLabeledStatus status;
+
+        @SuppressWarnings("unused")
+        @su.onno.annotations.Attribute(name = "other_col")
+        private String statusName;
+    }
+
+    @su.onno.annotations.Document(name = "ConflictEnumDisplayDocument")
+    static class ConflictEnumDisplayDocument extends su.onno.model.DocumentObject {
+        @SuppressWarnings("unused")
+        @su.onno.annotations.Attribute
+        private TestLabeledStatus status;
+
+        @SuppressWarnings("unused")
+        @su.onno.annotations.Attribute
+        private String statusDisplay;
+    }
+
+    @Test
+    void scan_rejectsAttributeCollidingWithEnumNameSidecar() {
+        assertThatThrownBy(() -> scanner.scan(ConflictEnumNameCatalog.class))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("statusName")
+                .hasMessageContaining("status");
+    }
+
+    @Test
+    void scan_rejectsAttributeCollidingWithLogicalSidecarEvenWithCustomColumnName() {
+        assertThatThrownBy(() -> scanner.scan(ConflictCustomColumnCatalog.class))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("statusName")
+                .hasMessageContaining("status");
+    }
+
+    @su.onno.annotations.Document(name = "ConflictEnumTabularSectionDocument")
+    static class ConflictEnumTabularSectionDocument extends su.onno.model.DocumentObject {
+        @SuppressWarnings("unused")
+        @su.onno.annotations.Attribute
+        private TestLabeledStatus status;
+
+        @SuppressWarnings("unused")
+        @su.onno.annotations.TabularSection(name = "statusName")
+        private java.util.List<DummyRow> statusName = new java.util.ArrayList<>();
+    }
+
+    static class DummyRow extends su.onno.model.TabularSectionRow {
+        @SuppressWarnings("unused")
+        @su.onno.annotations.Attribute
+        private String note;
+    }
+
+    @Test
+    void scanDocument_rejectsTabularSectionCollidingWithEnumSidecar() {
+        assertThatThrownBy(() -> scanner.scanDocument(ConflictEnumTabularSectionDocument.class))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("statusName")
+                .hasMessageContaining("status");
+    }
+
+    @Test
+    void scanDocument_rejectsAttributeCollidingWithEnumDisplaySidecar() {
+        assertThatThrownBy(() -> scanner.scanDocument(ConflictEnumDisplayDocument.class))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("statusDisplay")
+                .hasMessageContaining("status");
     }
 }

@@ -18,7 +18,10 @@ import java.lang.reflect.Field;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 public class MetadataScanner {
@@ -60,11 +63,13 @@ public class MetadataScanner {
         int codeLength = catalog.codeLength();
 
         List<AttributeDescriptor> attributes = scanAttributes(clazz, CatalogObject.class);
+        List<TabularSectionDescriptor> tabularSections = scanTabularSections(clazz, storageKey);
+        validateSidecarConflicts(clazz, attributes, tabularSections);
 
         return new CatalogDescriptor(logicalName, displayTitle, tableName, clazz, codeLength,
                 catalog.hierarchical(), catalog.autoNumber(), catalog.codePrefix(),
                 catalog.context(), readRoles(clazz), writeRoles(clazz), attributes,
-                List.of(catalog.previousNames()), scanTabularSections(clazz, storageKey));
+                List.of(catalog.previousNames()), tabularSections);
     }
 
     public DocumentDescriptor scanDocument(Class<?> clazz) {
@@ -85,6 +90,7 @@ public class MetadataScanner {
 
         List<AttributeDescriptor> attributes = scanAttributes(clazz, DocumentObject.class);
         List<TabularSectionDescriptor> tabularSections = scanTabularSections(clazz, storageKey);
+        validateSidecarConflicts(clazz, attributes, tabularSections);
 
         return new DocumentDescriptor(logicalName, displayTitle, tableName, clazz, numberLength,
                 document.autoNumber(), document.numberPrefix(), document.context(),
@@ -110,6 +116,9 @@ public class MetadataScanner {
 
         List<AttributeDescriptor> dimensions = scanDimensions(clazz, AccumulationRecord.class);
         List<AttributeDescriptor> resources = scanResources(clazz, AccumulationRecord.class);
+        List<AttributeDescriptor> allFields = new ArrayList<>(dimensions);
+        allFields.addAll(resources);
+        validateSidecarConflicts(clazz, allFields);
 
         return new AccumulationRegisterDescriptor(
                 logicalName, displayTitle, tableName, totalsTableName, clazz, type,
@@ -198,6 +207,10 @@ public class MetadataScanner {
         List<AttributeDescriptor> dimensions = scanDimensions(clazz, InformationRecord.class);
         List<AttributeDescriptor> resources = scanResources(clazz, InformationRecord.class);
         List<AttributeDescriptor> attributes = scanAttributes(clazz, InformationRecord.class);
+        List<AttributeDescriptor> allFields = new ArrayList<>(dimensions);
+        allFields.addAll(resources);
+        allFields.addAll(attributes);
+        validateSidecarConflicts(clazz, allFields);
 
         return new InformationRegisterDescriptor(
                 logicalName, displayTitle, tableName, clazz, periodicity, reg.context(),
@@ -369,6 +382,7 @@ public class MetadataScanner {
                         ? naming.catalogTabularSectionTable(documentName, sectionName)
                         : naming.tabularSectionTable(documentName, sectionName);
                 List<AttributeDescriptor> rowAttributes = scanAttributes(rowClass, TabularSectionRow.class);
+                validateSidecarConflicts(rowClass, rowAttributes);
 
                 result.add(new TabularSectionDescriptor(
                         sectionName,
@@ -382,6 +396,77 @@ public class MetadataScanner {
         }
 
         return result;
+    }
+
+    private static void validateSidecarConflicts(Class<?> entityClass,
+                                                 List<AttributeDescriptor> attributes) {
+        validateSidecarConflicts(entityClass, attributes, List.of());
+    }
+
+    /**
+     * Reject attribute or tabular-section names that would collide with the sidecar keys the read
+     * path adds to ref and enum columns (see {@link AttributeSidecars}). A collision silently
+     * overwrites one or the other, so it must fail fast at startup.
+     *
+     * <p>The check covers both storage column names ({@code snake_case}) and logical JSON keys
+     * ({@code camelCase}), so custom {@code @Attribute(name = "...")} mappings cannot mask a
+     * logical collision either.
+     */
+    private static void validateSidecarConflicts(Class<?> entityClass,
+                                                 List<AttributeDescriptor> attributes,
+                                                 List<TabularSectionDescriptor> tabularSections) {
+        Map<String, AttributeDescriptor> byColumn = new HashMap<>();
+        Map<String, AttributeDescriptor> byField = new HashMap<>();
+        for (AttributeDescriptor attr : attributes) {
+            byColumn.put(attr.columnName().toLowerCase(Locale.ROOT), attr);
+            byField.put(attr.fieldName(), attr);
+        }
+        Map<String, TabularSectionDescriptor> sectionsByName = new HashMap<>();
+        for (TabularSectionDescriptor section : tabularSections) {
+            sectionsByName.put(section.name().toLowerCase(Locale.ROOT), section);
+        }
+
+        for (AttributeDescriptor attr : attributes) {
+            Map<String, String> sidecars = AttributeSidecars.forAttribute(attr);
+            if (sidecars.isEmpty()) {
+                continue;
+            }
+            String kind = attr.javaType().isEnum() ? "enum" : "ref";
+            String baseColumn = attr.columnName().toLowerCase(Locale.ROOT);
+            for (Map.Entry<String, String> entry : sidecars.entrySet()) {
+                String storageSidecar = baseColumn + entry.getKey();
+                AttributeDescriptor storageConflict = byColumn.get(storageSidecar);
+                if (storageConflict != null) {
+                    throw new IllegalStateException(
+                            entityClass.getName() + ": attribute '" + storageConflict.fieldName()
+                                    + "' (column '" + storageSidecar + "') conflicts with the generated"
+                                    + " sidecar key '" + storageSidecar + "' of " + kind
+                                    + " attribute '" + attr.fieldName() + "'. Rename '"
+                                    + storageConflict.fieldName() + "' to avoid the collision.");
+                }
+                String logicalSidecar = attr.fieldName() + entry.getValue();
+                AttributeDescriptor logicalConflict = byField.get(logicalSidecar);
+                if (logicalConflict != null) {
+                    throw new IllegalStateException(
+                            entityClass.getName() + ": attribute '" + logicalConflict.fieldName()
+                                    + "' conflicts with the generated sidecar key '" + logicalSidecar
+                                    + "' of " + kind + " attribute '" + attr.fieldName()
+                                    + "'. Rename '" + logicalConflict.fieldName()
+                                    + "' to avoid the collision.");
+                }
+                TabularSectionDescriptor sectionConflict = sectionsByName.get(logicalSidecar.toLowerCase(Locale.ROOT));
+                if (sectionConflict == null) {
+                    sectionConflict = sectionsByName.get(storageSidecar);
+                }
+                if (sectionConflict != null) {
+                    throw new IllegalStateException(
+                            entityClass.getName() + ": tabular section '" + sectionConflict.name()
+                                    + "' conflicts with the generated sidecar key '" + logicalSidecar
+                                    + "' of " + kind + " attribute '" + attr.fieldName()
+                                    + "'. Rename the tabular section to avoid the collision.");
+                }
+            }
+        }
     }
 
     private String extractRefTargetName(Field field) {
