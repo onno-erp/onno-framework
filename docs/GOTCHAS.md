@@ -97,15 +97,18 @@ for the wire contract, [ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit
 - **An enum is stored as its deterministic UUID; clients may send the constant name.** The UUID is
   derived from `FQCN.CONSTANT`, so it is stable across databases. Writes, `where` filters, register
   `{dimension}=` parameters and New-form prefill accept either `"NEW"` or that UUID; reads return the
-  UUID. The `@EnumLabel` label is never accepted as a value. Display strings/colors come from `@EnumLabel` and ride the `FieldDisplay` /
-  `FieldColor` sidecars (`{col}_display` / `{col}_color` in storage compatibility mode).
+  UUID alongside `FieldName` (the constant name, `{col}_name` in storage mode). The `@EnumLabel`
+  label is never accepted as a value. Display strings/colors come from `@EnumLabel` and ride the
+  `FieldDisplay` / `FieldColor` sidecars (`{col}_display` / `{col}_color` in storage compatibility
+  mode). Attributes or tabular sections whose names collide with a `Ref<>`/`PolyRef` or enum
+  sidecar (such as `statusName`, `statusDisplay`, `statusColor`) are rejected at startup.
 - **Temporal reads and writes are ISO-8601 wall-clock values.** `LocalDate` reads/writes as
   `yyyy-MM-dd`; `LocalDateTime` reads/writes as offset-free `yyyy-MM-ddTHH:mm[:ss[.fraction]]`.
   Since `LocalDateTime` has no zone, writes containing `Z` or a numeric offset are rejected with a
   field-specific `400`; choose the intended wall time and send it without an offset. The read API
   still normalizes PostgreSQL/JDBC timestamp representations and the bundled form normalizes loaded
   values before resubmitting them. Default logical reads can round-trip writable values without
-  renaming keys; display/ref/color companions are read-only and ignored by partial writes.
+  renaming keys; display/name/ref/color companions are read-only and ignored by partial writes.
 - **`LocalTime` is `HH:mm[:ss[.fraction]]`; `Instant` is the opposite of `LocalDateTime`.** An
   `Instant` write must carry `Z` or a numeric offset (an offset-free value is a `400` — the server
   never guesses a zone); reads always come back as ISO UTC (`…Z`). The UI shows and edits instants

@@ -75,7 +75,7 @@ class WriteLifecycleCommandServiceTest {
         static final AtomicInteger AFTER_WRITES = new AtomicInteger();
         @Attribute(length = 60) private String title;
         @Attribute private LifecycleStatus status;
-        @Attribute(length = 60) private String statusName; // derived mirror of the enum
+        @Attribute(length = 60) private String derivedStatusName; // derived mirror of the enum
         @Attribute(length = 120) private String summary;    // derived from number + title
         @Attribute private boolean filled;                  // set by onFilling
         @Attribute private LocalDateTime startsAt;
@@ -87,7 +87,7 @@ class WriteLifecycleCommandServiceTest {
         }
 
         @Override public void beforeWrite() {
-            this.statusName = status == null ? null : status.name();
+            this.derivedStatusName = status == null ? null : status.name();
             this.summary = (getNumber() == null ? "" : getNumber()) + " / " + (title == null ? "" : title);
             for (LifecycleOrderLine item : items) {
                 BigDecimal quantity = item.quantity == null ? BigDecimal.ZERO : item.quantity;
@@ -346,9 +346,12 @@ class WriteLifecycleCommandServiceTest {
 
         Map<String, Object> row = documentQuery.get(AccessSubject.system(), orderDesc, id);
         String number = (String) row.get("_number");
-        assertThat(row.get(column(orderDesc.attributes(), "statusName"))).isEqualTo("IN_PROGRESS");
+        assertThat(row.get(column(orderDesc.attributes(), "derivedStatusName"))).isEqualTo("IN_PROGRESS");
         assertThat(row.get(column(orderDesc.attributes(), "summary"))).isEqualTo(number + " / Spring order");
         assertThat(row.get(column(orderDesc.attributes(), "filled"))).isEqualTo(Boolean.TRUE);
+        assertThat(row.get("status_name")).isEqualTo("IN_PROGRESS");
+        assertThat(EntityJsonRepresentation.document(orderDesc, row, EntityJsonRepresentation.Mode.LOGICAL))
+                .containsEntry("statusName", "IN_PROGRESS");
     }
 
     @Test
@@ -363,7 +366,7 @@ class WriteLifecycleCommandServiceTest {
         documentCommands.update(orderDesc, id, update, admin);
 
         Map<String, Object> row = documentQuery.get(AccessSubject.system(), orderDesc, id);
-        assertThat(row.get(column(orderDesc.attributes(), "statusName"))).isEqualTo("DONE");
+        assertThat(row.get(column(orderDesc.attributes(), "derivedStatusName"))).isEqualTo("DONE");
     }
 
     @Test
@@ -489,7 +492,7 @@ class WriteLifecycleCommandServiceTest {
                 .anyMatch(m -> m.contains("needs a status"));
         // Dry run only — the stored document still carries its status.
         Map<String, Object> row = documentQuery.get(AccessSubject.system(), orderDesc, id);
-        assertThat(row.get(column(orderDesc.attributes(), "statusName"))).isEqualTo("NEW");
+        assertThat(row.get(column(orderDesc.attributes(), "derivedStatusName"))).isEqualTo("NEW");
     }
 
     @Test

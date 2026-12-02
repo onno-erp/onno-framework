@@ -343,6 +343,7 @@ Catalog/document responses use **logical API names by default**. Attributes use 
 | `<fieldName>Code` | catalog-`Ref<>` attrs only | the target's code |
 | `<fieldName>Avatar` | catalog-`Ref<>` attrs only | the target's `avatar_url` |
 | `<fieldName>Color` | enum & catalog-`Ref<>` attrs | `@EnumLabel(color)` hex, or the ref target's `color` column — a status pill |
+| `<fieldName>Name` | enum attrs | the Java enum constant name (e.g. `NEW`), so clients can check values without loading metadata |
 | `<fieldName>Restricted` | `Ref<>`/`PolyRef` attrs | `true` when the viewer may not read the target; see [Restricted references](#restricted-references) |
 | `parentRestricted` | hierarchical catalogs | `true` when the parent is outside the viewer's record scope (`parent` is then `null`) |
 
@@ -357,7 +358,7 @@ to its server-side query descriptors.
 Writes accept both vocabularies during the compatibility period. For example, `taxId` and `tax_id`
 are aliases, as are `description` and `_description`; the logical spelling is canonical. Supplying
 both with equal values is allowed. Supplying both with different values returns `400` instead of
-choosing one silently. Read-only keys and display/ref/color companions remain ignored by partial
+choosing one silently. Read-only keys and display/name/ref/color companions remain ignored by partial
 writes, so a default logical GET payload can be submitted to PUT without renaming writable keys.
 
 ### Temporal values
@@ -456,13 +457,15 @@ two sibling keys so the client need not make a second call:
   a `color` attribute (column-name convention, like `avatar_url`) holding a non-blank value — this
   is what lets a user-editable status *catalog* keep the colored pills a status enum had. Absent
   when there is no colour.
+- `{fieldName}Name` — enum attributes only: the Java enum constant name (e.g. `NEW`), emitted alongside
+  `Display` and `Color` so headless clients can inspect the semantic value without loading metadata.
 
 The raw `{fieldName}` value remains the UUID for `Ref<>`, or `fully.qualified.JavaType|UUID` for a
 `PolyRef`, so writers can round-trip it unchanged. A polymorphic `Ref` companion also includes `kind`
 (`catalog`/`document`) and `javaType`; its `type` is the selected target's logical name.
 
 With `?representation=storage`, these companions retain their former `{column}_display`,
-`{column}_ref`, `{column}_code`, `{column}_avatar`, `{column}_color` and `{column}_restricted` names.
+`{column}_name`, `{column}_ref`, `{column}_code`, `{column}_avatar`, `{column}_color` and `{column}_restricted` names.
 
 ### Restricted references
 
