@@ -76,8 +76,13 @@ public final class EntityListExport {
         var allowed = new HashSet<>(systems);
         attributes.stream().filter(field -> !field.secret()).map(AttributeDescriptor::columnName)
                 .forEach(allowed::add);
-        if (terms.sort() != null && !terms.sort().isBlank() && !allowed.contains(terms.sort())) {
-            throw new ServiceException(ServiceException.Status.BAD_REQUEST, "Invalid export sort column");
+        if (terms.sort() != null) {
+            for (String token : terms.sort().split(",")) {
+                String column = token.trim().replaceFirst("^[-+]", "").replaceFirst(":day(?:@.*)?$", "");
+                if (!column.isEmpty() && !allowed.contains(column)) {
+                    throw new ServiceException(ServiceException.Status.BAD_REQUEST, "Invalid export sort column");
+                }
+            }
         }
         var filters = ListFilter.parse(terms.eq(), terms.in(), terms.like(), terms.prefix(),
                 terms.ge(), terms.le(), allowed, query.numericFilterColumns(register));
@@ -193,13 +198,14 @@ public final class EntityListExport {
         }
 
         KeysetPage page(Jdbi jdbi, String table, String where, Consumer<org.jdbi.v3.core.statement.Query> bind,
-                        String sort, boolean desc, boolean nonNullable, String cursor, int limit, String fingerprint) {
+                        List<KeysetWindow.Order> sorting, String cursor, int limit, String fingerprint) {
             String source = "(SELECT *, " + ListGroups.groupExpression(column, date, granularity) + " AS "
                     + GROUP_KEY + " FROM " + table + " WHERE " + where + ") export_rows";
             var order = new ArrayList<KeysetWindow.Order>();
             order.add(new KeysetWindow.Order(GROUP_KEY, false));
-            if (!column.equals(sort) || date) order.add(new KeysetWindow.Order(sort, desc, nonNullable));
-            order.add(KeysetWindow.Order.notNull("_id", desc));
+            for (var term : sorting) {
+                if (!term.column().equals(GROUP_KEY)) order.add(term);
+            }
             var page = su.onno.service.KeysetWindow.collection(jdbi, source, "*", "1=1", bind, order, cursor,
                     limit, su.onno.query.Cursor.context(fingerprint, "export", this));
             return new KeysetPage(page.rows(), page.nextCursor(), page.hasMore());

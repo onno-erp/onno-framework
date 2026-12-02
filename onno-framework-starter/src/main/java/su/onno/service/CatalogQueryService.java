@@ -214,7 +214,9 @@ public class CatalogQueryService {
         EntitySurfaceDescriptor surface = surface(desc);
         String fingerprint = su.onno.query.Cursor.context(EntityQuerySupport.cursorSubject(subject),
                 scopes.policies().fingerprint(subject), search, eq, in, like, prefix, ge, le, whereJson);
-        String col = surface.safeSort(sortColumn);
+        var terms = ListSort.parse(sortColumn, descending, surface::storageColumn, surface.sortableColumns(),
+                "_description", false);
+        var sorting = new ListSortProjection(jdbi, registry, scopes, access, subject, desc.attributes(), terms);
 
         ListFilter.Result filter = ListFilter.parse(eq, in, like, prefix, ge, le,
                 surface.filterableColumns(), surface.numericColumns());
@@ -225,23 +227,27 @@ public class CatalogQueryService {
                 + filterClause(filter) + filterClause(wf) + scope.and();
 
         java.util.function.Consumer<org.jdbi.v3.core.statement.Query> bind = q -> {
+                    sorting.bind(q);
                     EntityQuerySupport.bindSearch(q, search);
                     searchClause.bind(q);
                     filter.bindings().forEach(q::bind);
                     wf.bindings().forEach(q::bind);
                     scope.bind(q);
                 };
+        String source = sorting.source(desc.tableName(), desc.tableName());
+        var order = sorting.order(List.of("_id"), terms.getFirst().descending());
+        String context = sorting.context(fingerprint);
         if (group != null) {
-            KeysetPage grouped = group.page(jdbi, desc.tableName(), where, bind, col, descending,
-                    surface.isNonNullableSort(col), cursorToken, limit, fingerprint);
+            KeysetPage grouped = group.page(jdbi, source, where, bind, order, cursorToken, limit, context);
+            sorting.clean(grouped.rows());
             if (desc.hierarchical()) EntityQuerySupport.maskParents(jdbi, desc.tableName(), grouped.rows(), scope);
             EntityQuerySupport.decorateRows(refResolver, desc.attributes(), grouped.rows(), subject);
             return grouped;
         }
-        KeysetWindow.Raw window = KeysetWindow.fetch(jdbi, desc.tableName(), where, bind, col,
-                descending, !surface.isNonNullableSort(col),
-                new KeysetWindow.Position(cursorToken, beforeToken, focus), limit, fingerprint);
+        KeysetWindow.Raw window = KeysetWindow.fetch(jdbi, source, where, bind, order,
+                new KeysetWindow.Position(cursorToken, beforeToken, focus), limit, context);
 
+        sorting.clean(window.rows());
         // Cursors were minted from the raw rows; ref-resolution/redaction reshape the maps after.
         List<Map<String, Object>> rows = window.rows();
         if (desc.hierarchical()) EntityQuerySupport.maskParents(jdbi, desc.tableName(), rows, scope);

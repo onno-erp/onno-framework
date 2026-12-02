@@ -427,6 +427,38 @@ backend port 8080 unless configured; this repository's example explicitly defaul
 For framework contributors, the [component organization](DESIGN.md#component-organization) describes
 the internal folders. Application imports continue to use the public `@onno/ui` entry point.
 
+### Sorting table columns
+
+Click a column header to order ascending, click again for descending, and a third time to remove
+that criterion. An ordinary click replaces the other criteria; Shift+click adds a column at the
+next priority or changes an existing criterion without dropping the others. Header arrows show
+direction; header numbers show priority. Changing a direction keeps its priority; removing
+and re-adding a column with Shift places it last.
+The same headers work in flat and grouped lists, embedded lists and reference-picker tables.
+
+Catalogs without an explicit sort open alphabetically by description. Text comparison ignores
+case; reference columns use the viewer-visible target label and enumerations use their labels,
+rather than UUIDs. Numbers, dates and booleans keep their native ordering. Nulls come last.
+Sorting runs on the server before pagination, including backward and focused windows.
+
+List customizations, `EntityList`'s `sort`/`defaultSort`, and its `onSortChange` support ordered
+comma-separated fields, e.g. `sort: "status,-total"` (status ascending, total descending).
+The full criteria sequence survives URL sharing, refresh, grouping and controlled state.
+
+When a date column explicitly displays only a calendar day (`format: { date: "medium" }`),
+its sort also compares local calendar days: subsequent criteria order records within the day.
+Date-time columns retain timestamp precision.
+
+Date-only Instant sorting passes the column's display time zone with the day criterion
+(`field:day@Zone/Name`). Local calendar dates are never shifted. PolyRef sorting resolves all
+declared target types under their own read permissions rather than ordering encoded ids.
+
+Text sort keys ignore case and fold Russian `ё` (including its decomposed spelling) to `е`.
+Equal labels retain the following sort criteria and the unique row-id tiebreaker; this same SQL
+key is used for ordering and cursor comparisons on H2 and PostgreSQL.
+PostgreSQL uses the built-in ICU root collation (`pg_catalog."und-x-icu"`) when available.
+Russian case folding also works on databases created with the binary `C` locale.
+
 ### Record numbers
 
 Default UI lists and record labels omit leading zeros in codes and document numbers

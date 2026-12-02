@@ -962,12 +962,47 @@ Catalog header and section replacements share one transaction, including the ver
 `POST /api/catalogs/{name}/{id}/duplicate` also copies tabular-section rows in their original order.
 The copy receives fresh record and row IDs; secret attributes are omitted, as for documents.
 
+### Sorting multiple list columns
+
+`/api/list/catalogs/{name}`, `/api/list/documents/{name}` and accumulation-register list feeds
+accept `sort=status,-total&dir=asc`: priority is left to right, each `-` key descends and `+`
+ascends. Unsigned keys follow `dir`; existing single-column requests keep their behavior.
+Logical and storage field names are accepted through metadata allowlists. Invalid/secret fields
+are ignored, duplicate fields keep their first position. With no valid keys, catalogs order by
+description ascending, documents by date descending, and movements by period.
+
+Text sorts ignore case, references sort by readable target labels, enumerations by display labels.
+Restricted references have a constant null sort key and reveal no private label through ordering
+or cursors. Native numbers, dates and booleans retain typed order. Null values follow non-null
+values in either direction. Criteria apply before LIMIT; ties use the row id or balance dimensions.
+Forward, backward and focus windows use the same complete tuple. Changing any criterion invalidates
+an old cursor (400); restart without a cursor. Sorting does not change stored values or payload labels.
+
+Text sort keys ignore case and fold Russian `ё` (including its decomposed spelling) to `е`.
+Equal labels retain the following sort criteria and the unique row-id tiebreaker; this same SQL
+key is used for ordering and cursor comparisons on H2 and PostgreSQL.
+PostgreSQL uses the built-in ICU root collation (`pg_catalog."und-x-icu"`) when available.
+Russian case folding also works on databases created with the binary `C` locale.
+
+
+Date-only local date/time columns request a `:day` sort modifier (e.g.
+`sort=date:day,total&dir=asc`). The server seeks on `CAST(date_column AS DATE)` so
+hidden time and fractional seconds do not override later criteria within a day. Plain
+`sort=date,total` retains timestamp precision. The derived date is included in the cursor.
+
+Instant date-only sorts use `field:day@Europe/Moscow` (an IANA zone id, or a zone offset).
+The SQL day key follows the requested display zone; `:day` without a zone uses UTC.
+LocalDate/LocalDateTime remain zone-less. The zone is validated, bound as a query value, and
+included in the cursor context. PolyRef columns sort by the readable label of each declared
+catalog/document target, applying target RBAC and record policies before looking up its label.
+
 ### Standard information-register UI feed
 
 `GET /api/ui/view/information-registers/{name}` returns `{informationRegister: {periodic, list}}`.
 `GET /api/list/information-registers/{name}` supplies `{rows, nextCursor, hasMore, total?}` in the
 same logical vocabulary as the information-register REST API. It accepts `cursor`, `limit`,
-`sort` (a non-secret storage column), `dir`, `where`, the standard list `eq/in/like/prefix/ge/le`
+`sort` (comma-separated non-secret storage columns, with optional `+`/`-` directions
+and `:day` for date-only ordering), `dir`, `where`, the standard list `eq/in/like/prefix/ge/le`
 filters and `count=exact`. Optional `at` selects the latest record per dimension tuple on a periodic
 register; value filters apply after slicing. The slice is paged and does not use the legacy
 5000-row slice cap. Defaults are period then ID descending (periodic) or ID descending.

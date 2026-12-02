@@ -236,6 +236,10 @@ function OwnRecord({ descriptor }: { descriptor: FormDescriptor }) {
 }
 void OwnRecord;
 
+function OrderedSortExample({ list }: ListPageProps<"Orders">) {
+  return <EntityList list={list} defaultSort="status,-total" sort="total,status" />;
+}
+
 expectTypeOf(formatRecordNumber("CON-00000001")).toEqualTypeOf<string>();
 expectTypeOf(formatRecordNumber(null)).toEqualTypeOf<string>();
 

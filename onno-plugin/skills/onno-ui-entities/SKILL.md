@@ -232,3 +232,13 @@ decision (it records on every write path), never a UI one.
 
 Read [references/examples.md](references/examples.md) for complete customizations from the
 example app.
+
+List `sort` also accepts ordered comma-separated fields, e.g. `"status,-total"`. Ordinary header
+clicks replace the other criteria; Shift+click adds or changes one while preserving the others.
+Each criterion cycles ascending → descending → removed; numbered arrows show priority.
+Flat and grouped lists share this behavior.
+Catalog defaults use description ascending; refs/enums order by readable labels on the server.
+
+Date-only Instant sorting passes the column's display time zone with the day criterion
+(`field:day@Zone/Name`). Local calendar dates are never shifted. PolyRef sorting resolves all
+declared target types under their own read permissions rather than ordering encoded ids.

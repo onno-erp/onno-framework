@@ -31,6 +31,7 @@ class RecordScopeArchitectureTest {
             "CatalogCommandService.java", "DocumentCommandService.java", "RecordWriteGuard.java",
             // scope-aware helpers
             "RefResolver.java", "RecordAccess.java", "EventPublisher.java", "MentionResolver.java",
+            "ListSortProjection.java",
             // DDL only
             "RecordScopeIndexes.java",
             // identity lookups of the caller's own record (login → identity row), never listed

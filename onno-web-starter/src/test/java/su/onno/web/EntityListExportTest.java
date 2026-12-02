@@ -191,6 +191,20 @@ class EntityListExportTest {
     }
 
     @Test
+    void registerExportRetainsAllSortCriteriaAndRejectsAnInvalidSecondaryKey() {
+        var registerQuery = new RegisterQueryService(registry, jdbi, scopes, access);
+        var terms = new EntityListExport.Query("-amount,site", false, null, null, null,
+                NONE, NONE, NONE, NONE, NONE, NONE, null);
+        assertThat(EntityListExport.register(registerQuery, access, ADMIN, Map.of(), stock.logicalName(),
+                terms, List.of(new EntityListExport.Column("site", "Site")), 10, false, null).rows()).isEmpty();
+        var invalid = new EntityListExport.Query("amount,not_a_column", false, null, null, null,
+                NONE, NONE, NONE, NONE, NONE, NONE, null);
+        assertThatThrownBy(() -> EntityListExport.register(registerQuery, access, ADMIN, Map.of(), stock.logicalName(),
+                invalid, List.of(new EntityListExport.Column("site", "Site")), 10, false, null))
+                .isInstanceOf(ServiceException.class);
+    }
+
+    @Test
     void rejectsLargerResultsAndAllowsAnEmptyResult() {
         assertThat(export(1).rows()).isEmpty();
         insert("C-001", "match", "eu", "gold");

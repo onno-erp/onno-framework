@@ -201,9 +201,9 @@ public class DocumentQueryService {
         EntitySurfaceDescriptor surface = surface(desc);
         String fingerprint = su.onno.query.Cursor.context(EntityQuerySupport.cursorSubject(subject),
                 scopes.policies().fingerprint(subject), search, eq, in, like, prefix, ge, le, whereJson, from, to);
-        boolean defaultSort = surface.isDefaultSort(sortColumn);
-        String col = surface.safeSort(sortColumn);
-        boolean dirDesc = defaultSort ? surface.defaultDescending() : descending;
+        var terms = ListSort.parse(sortColumn, descending, surface::storageColumn, surface.sortableColumns(),
+                surface.defaultSortColumn(), surface.defaultDescending());
+        var sorting = new ListSortProjection(jdbi, registry, scopes, access, subject, desc.attributes(), terms);
 
         ListFilter.Result filter = ListFilter.parse(eq, in, like, prefix, ge, le,
                 surface.filterableColumns(), surface.numericColumns());
@@ -218,6 +218,7 @@ public class DocumentQueryService {
         where.append(scope.and());
 
         java.util.function.Consumer<org.jdbi.v3.core.statement.Query> bind = q -> {
+                    sorting.bind(q);
                     EntityQuerySupport.bindSearch(q, search);
                     searchClause.bind(q);
                     if (from != null) q.bind("from", from);
@@ -226,16 +227,19 @@ public class DocumentQueryService {
                     wf.bindings().forEach(q::bind);
                     scope.bind(q);
                 };
+        String source = sorting.source(desc.tableName(), desc.tableName());
+        var order = sorting.order(List.of("_id"), terms.getFirst().descending());
+        String context = sorting.context(fingerprint);
         if (group != null) {
-            KeysetPage grouped = group.page(jdbi, desc.tableName(), where.toString(), bind, col, dirDesc,
-                    surface.isNonNullableSort(col), cursorToken, limit, fingerprint);
+            KeysetPage grouped = group.page(jdbi, source, where.toString(), bind, order, cursorToken, limit, context);
+            sorting.clean(grouped.rows());
             EntityQuerySupport.decorateRows(refResolver, desc.attributes(), grouped.rows(), subject);
             return grouped;
         }
-        KeysetWindow.Raw window = KeysetWindow.fetch(jdbi, desc.tableName(), where.toString(), bind, col,
-                dirDesc, !surface.isNonNullableSort(col),
-                new KeysetWindow.Position(cursorToken, beforeToken, focus), limit, fingerprint);
+        KeysetWindow.Raw window = KeysetWindow.fetch(jdbi, source, where.toString(), bind, order,
+                new KeysetWindow.Position(cursorToken, beforeToken, focus), limit, context);
 
+        sorting.clean(window.rows());
         EntityQuerySupport.decorateRows(refResolver, desc.attributes(), window.rows(), subject);
         return window.decorated();
     }
