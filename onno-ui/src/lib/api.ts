@@ -173,7 +173,7 @@ function fetchJson<T>(url: string, init?: RequestInit, opts?: FetchOptions): Pro
 function reportFailure<T>(request: Promise<T>, opts?: FetchOptions): Promise<T> {
   return request.catch((error: unknown) => {
     if (error instanceof ApiError && !opts?.silent && !error.notified
-        && !isSessionLapse(error) && !error.fieldErrors && !error.feedback) {
+        && !isSessionLapse(error) && !error.fieldErrors && !error.feedback && !error.formErrors.length) {
       // eslint-disable-next-line onno/notify-caught-error -- this is the api layer's own toast; `notified` stops a second one
       toast.error(error.message);
       error.notified = true;
@@ -199,21 +199,7 @@ async function doFetch<T>(url: string, init?: RequestInit): Promise<T> {
     headers,
   });
   if (!res.ok) {
-    let message = `${res.status} ${res.statusText}`;
-    let fieldErrors: Record<string, string[]> | undefined;
-    let feedback: CommandFeedback | undefined;
-    try {
-      const body = await res.json();
-      if (body.message) message = body.message;
-      else if (body.error) message = body.error;
-      if (body.fieldErrors && typeof body.fieldErrors === "object" && Object.keys(body.fieldErrors).length) {
-        fieldErrors = body.fieldErrors as Record<string, string[]>;
-      }
-      if (typeof body.severity === "string" && ["info", "success", "warning", "error"].includes(body.severity)) {
-        feedback = body as CommandFeedback;
-      }
-    } catch { /* ignore parse errors */ }
-    const error = new ApiError(message, res.status, fieldErrors, feedback);
+    const error = await parseApiError(res);
     // Whether to toast is each caller's decision (reportFailure), not the request's.
     // A 401 here is a lapsed session (the login endpoint's bad-credentials 401 is handled by its
     // own caller and never reaches a logged-in tab). Hand off to the registered recovery handler.
@@ -293,14 +279,8 @@ export async function uploadMedia(file: File): Promise<StoredMedia> {
     body: form,
   });
   if (!res.ok) {
-    let message = `${res.status} ${res.statusText}`;
-    try {
-      const body = await res.json();
-      if (body.message) message = body.message;
-      else if (body.error) message = body.error;
-    } catch { /* ignore parse errors */ }
     if (res.status === 401) onUnauthorized?.();
-    throw new ApiError(message, res.status);
+    throw await parseApiError(res);
   }
   return (await res.json()) as StoredMedia;
 }
@@ -325,14 +305,8 @@ export async function downloadJson(url: string, body: object, fallbackName: stri
     body: JSON.stringify(body),
   });
   if (!res.ok) {
-    let message = `${res.status} ${res.statusText}`;
-    try {
-      const body = await res.json();
-      if (body.message) message = body.message;
-      else if (body.error) message = body.error;
-    } catch { /* ignore parse errors */ }
     if (res.status === 401) onUnauthorized?.();
-    throw new ApiError(message, res.status);
+    throw await parseApiError(res);
   }
   const disposition = res.headers.get("Content-Disposition") ?? "";
   const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
@@ -575,6 +549,27 @@ export interface FormFeedback {
   message: string;
 }
 
+/** Decode both ProblemDetail and older error responses used by application endpoints. */
+export async function parseApiError(response: Response, fallback?: string): Promise<ApiError> {
+  const value: unknown = await response.json().catch(() => undefined);
+  const object = (input: unknown): Record<string, unknown> | undefined =>
+    input !== null && typeof input === "object" && !Array.isArray(input) ? input as Record<string, unknown> : undefined;
+  const messages = (input: unknown): string[] =>
+    Array.isArray(input) ? input.filter((entry): entry is string => typeof entry === "string") : [];
+  const body = object(value) ?? {};
+  const message = [body.detail, body.message, body.title, body.error]
+    .find((entry): entry is string => typeof entry === "string" && !!entry.trim())
+    ?? fallback ?? `${response.status} ${response.statusText}`.trim();
+  const fieldErrors = Object.fromEntries(Object.entries(object(body.fieldErrors) ?? {})
+    .map(([key, entries]) => [key, messages(entries)] as const)
+    .filter(([, errors]) => errors.length > 0));
+  const candidate = object(body.feedback) ?? body;
+  const feedback = ["info", "success", "warning", "error"].includes(String(candidate.severity))
+    ? candidate as unknown as CommandFeedback : undefined;
+  return new ApiError(message, response.status, Object.keys(fieldErrors).length ? fieldErrors : undefined,
+    feedback, messages(body.formErrors));
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -582,7 +577,8 @@ export class ApiError extends Error {
     /** Per-field validation messages from a 422, keyed by attribute field name. */
     public fieldErrors?: Record<string, string[]>,
     /** Typed expected command rejection (a CommandRejectedException, HTTP 422). */
-    public feedback?: CommandFeedback
+    public feedback?: CommandFeedback,
+    public formErrors: string[] = [],
   ) {
     super(message);
   }

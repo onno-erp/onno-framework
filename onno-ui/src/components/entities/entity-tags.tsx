@@ -1,3 +1,4 @@
+import { parseApiError } from "../../lib/api";
 import { Badge } from "../ui/badge";
 import { ContextMenuCheckboxItem } from "../ui/context-menu";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -13,7 +14,7 @@ export type EntityTagsProps = { kind: "catalogs" | "documents"; name: string; id
 async function request<T>(url: string, method = "GET", body?: unknown): Promise<T> {
   const token = document.cookie.split(";").map(v => v.trim()).find(v => v.startsWith("XSRF-TOKEN="))?.slice(11);
   const response = await fetch(url, { method, credentials: "same-origin", headers: { "Content-Type": "application/json", ...(token ? { "X-XSRF-TOKEN": decodeURIComponent(token) } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
-  if (!response.ok) { const error = await response.json().catch(() => ({})); throw new Error(error.message || error.detail || ""); }
+  if (!response.ok) throw await parseApiError(response);
   const text = await response.text(); return text ? JSON.parse(text) : undefined;
 }
 export function EntityTags({ kind, name, id, readOnly = false }: EntityTagsProps) {

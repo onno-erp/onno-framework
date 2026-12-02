@@ -1,5 +1,9 @@
 package su.onno.crm.service;
 
+import su.onno.error.OperationRejectedException;
+
+import su.onno.error.NotFoundException;
+
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
@@ -16,7 +20,7 @@ public class CrmChatGroupService {
     private final ObjectMapper json;
     private final CrmFeatures features;
     public CrmChatGroupService(JdbcTemplate jdbc, ObjectMapper json, CrmFeatures features) { this.jdbc=jdbc;this.json=json;this.features=features; }
-    public void requireEnabled() { if(!features.chatGroups())throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"Chat groups are not enabled"); }
+    public void requireEnabled() { if(!features.chatGroups())throw new NotFoundException("Chat groups are not enabled"); }
     @PostConstruct public void initialize() {
         if(!features.chatGroups())return;
         jdbc.execute("CREATE TABLE IF NOT EXISTS onno_crm_chat_groups (owner VARCHAR(500) NOT NULL, scope VARCHAR(80) NOT NULL, data TEXT NOT NULL, PRIMARY KEY(owner,scope))");
@@ -33,19 +37,19 @@ public class CrmChatGroupService {
         jdbc.queryForObject("SELECT id FROM onno_crm_chat_group_guard WHERE id=1 FOR UPDATE",Integer.class);
         var groups=new ArrayList<>(list(owner,scope));
         if ("create".equals(operation)||"rename".equals(operation)) {
-            if(label==null||label.isBlank()||label.strip().length()>80)throw new IllegalArgumentException("Group name must contain 1–80 characters");
+            if(label==null||label.isBlank()||label.strip().length()>80)throw new OperationRejectedException("Group name must contain 1–80 characters");
             label=label.strip();
-            for(var group:groups)if(!group.key().equals(key)&&group.label().equalsIgnoreCase(label))throw new IllegalArgumentException("A group with this name already exists");
+            for(var group:groups)if(!group.key().equals(key)&&group.label().equalsIgnoreCase(label))throw new OperationRejectedException("A group with this name already exists");
         }
         if("create".equals(operation)) {
-            if(groups.size()>=30)throw new IllegalArgumentException("At most 30 groups are allowed");
+            if(groups.size()>=30)throw new OperationRejectedException("At most 30 groups are allowed");
             key="group_"+UUID.randomUUID().toString().replace("-","");
             groups.add(new Group(key,label,List.of()));
         } else if(!("move".equals(operation)&&key==null)&&!groups.stream().map(Group::key).toList().contains(key)) {
-            throw new IllegalArgumentException("Group no longer exists; refresh the inbox");
+            throw new OperationRejectedException("Group no longer exists; refresh the inbox");
         }
         if("move".equals(operation)||"create".equals(operation)) {
-            if(customer==null)throw new IllegalArgumentException("Choose a chat");
+            if(customer==null)throw new OperationRejectedException("Choose a chat");
             for(int i=0;i<groups.size();i++) {
                 var group=groups.get(i);var ids=new ArrayList<>(group.customerIds());ids.remove(customer);
                 if(group.key().equals(key))ids.add(customer);
@@ -55,7 +59,7 @@ public class CrmChatGroupService {
             for(int i=0;i<groups.size();i++)if(groups.get(i).key().equals(key))groups.set(i,new Group(key,label,groups.get(i).customerIds()));
         } else if("delete".equals(operation)) {
             final String target=key;groups.removeIf(g->g.key().equals(target));
-        } else throw new IllegalArgumentException("Unknown group operation");
+        } else throw new OperationRejectedException("Unknown group operation");
         String data=encode(groups);
         if(jdbc.update("UPDATE onno_crm_chat_groups SET data=? WHERE owner=? AND scope=?",data,owner,scope)==0)
             jdbc.update("INSERT INTO onno_crm_chat_groups(owner,scope,data) VALUES(?,?,?)",owner,scope,data);

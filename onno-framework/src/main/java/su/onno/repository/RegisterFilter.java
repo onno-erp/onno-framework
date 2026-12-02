@@ -1,5 +1,7 @@
 package su.onno.repository;
 
+import su.onno.error.FrameworkException;
+
 import su.onno.fields.Field;
 import su.onno.model.AccumulationRecord;
 
@@ -43,7 +45,7 @@ public class RegisterFilter<T extends AccumulationRecord> {
             String methodName = serialized.getImplMethodName();
             return getterToFieldName(methodName);
         } catch (Exception e) {
-            throw new RuntimeException("Failed to resolve field name from method reference", e);
+            throw new FrameworkException("Failed to resolve field name from method reference", e);
         }
     }
 

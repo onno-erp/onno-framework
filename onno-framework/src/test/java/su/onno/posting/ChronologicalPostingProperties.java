@@ -158,7 +158,7 @@ class ChronologicalPostingProperties {
             try {
                 HARNESS.engine.post(documents.get(index));
                 return true;
-            } catch (IllegalStateException rejected) {
+            } catch (su.onno.error.InsufficientBalanceException | IllegalStateException rejected) {
                 // negative balance, or "No stock" from the fixture: a legitimate business rejection
                 return false;
             }

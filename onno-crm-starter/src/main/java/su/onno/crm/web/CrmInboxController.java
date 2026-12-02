@@ -6,13 +6,11 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import su.onno.crm.domain.Conversation;
 import su.onno.crm.domain.ConversationMessage;
@@ -185,12 +183,6 @@ public class CrmInboxController {
         workspaces.requireAccess(principal,false);
     }
 
-    @ExceptionHandler(IllegalArgumentException.class)
-    @ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
-    public ErrorView invalid(IllegalArgumentException error) {
-        return new ErrorView(error.getMessage());
-    }
-
     /**
      * {@code attachments} are media URLs from {@code POST /api/media}, never raw bytes or links.
      * {@code from} is the id of one of the delivery connection's {@code senders}; omit it to send
@@ -271,5 +263,10 @@ public class CrmInboxController {
                 message.getSenderAccount(),
                 message.getSentTo(),
                 message.getCopyTo());
+    }
+    @org.springframework.web.bind.annotation.ExceptionHandler(IllegalArgumentException.class)
+    public org.springframework.http.ProblemDetail invalid(RuntimeException error) {
+        return su.onno.web.OnnoProblems.create(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY,
+                "command_rejected", error.getMessage());
     }
 }

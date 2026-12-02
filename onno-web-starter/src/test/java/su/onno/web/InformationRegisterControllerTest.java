@@ -368,7 +368,7 @@ class InformationRegisterControllerTest {
 
     private MockMvc mvc(AccessSubject caller) {
         return MockMvcBuilders.standaloneSetup(controller, listController)
-                .setControllerAdvice(new ServiceExceptionHandler())
+                .setControllerAdvice(new OnnoExceptionHandler())
                 .setCustomArgumentResolvers(AccessSubjectArgumentResolver.fixed(caller)).build();
     }
 

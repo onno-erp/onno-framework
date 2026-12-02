@@ -40,6 +40,4 @@ public class CrmChatGroupController {
         return groups.change(principal.getName(),scope,request.operation(),request.key(),request.label(),customer);
     }
     private String principalName(Principal principal) {if(principal==null)throw new ResponseStatusException(HttpStatus.FORBIDDEN);return principal.getName();}
-    @ExceptionHandler(IllegalArgumentException.class) @ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
-    public Map<String,String> invalid(IllegalArgumentException e) {return Map.of("message",e.getMessage());}
 }

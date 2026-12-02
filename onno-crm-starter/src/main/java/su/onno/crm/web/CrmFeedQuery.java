@@ -1,10 +1,12 @@
 package su.onno.crm.web;
 
+import su.onno.error.InvalidRequestException;
+
+import su.onno.error.AccessDeniedException;
+
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
 import org.springframework.stereotype.Service;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 import su.onno.crm.domain.Conversation;
 import su.onno.crm.repository.ConversationRepository;
 import su.onno.metadata.MetadataRegistry;
@@ -99,7 +101,7 @@ public final class CrmFeedQuery {
             populate.accept(handle, (id, ignored) -> handle.createUpdate("INSERT INTO " + table + " (_id) VALUES (:id)")
                     .bind("id", id).execute());
             boolean any = handle.createQuery("SELECT EXISTS (SELECT 1 FROM " + table + ")").mapTo(Boolean.class).one();
-            if (!any) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Contact is outside your inbox workspaces");
+            if (!any) throw new AccessDeniedException("Contact is outside your inbox workspaces");
             String source = "(SELECT m._id, m.conversation AS _conversation, m.sent_at AS _at, 'message' AS _source"
                     + " FROM " + messageTable + " m JOIN " + table + " a ON a._id = m.conversation"
                     + " WHERE m._deletion_mark = false UNION ALL"
@@ -125,7 +127,7 @@ public final class CrmFeedQuery {
                 finally { handle.execute("DROP TABLE " + table); }
             }));
         } catch (Cursor.ScopeMismatchException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cursor belongs to another CRM feed or access scope", e);
+            throw new InvalidRequestException("Cursor belongs to another CRM feed or access scope", e);
         }
     }
 }

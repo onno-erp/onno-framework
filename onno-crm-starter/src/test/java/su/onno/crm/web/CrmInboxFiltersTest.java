@@ -12,9 +12,9 @@ class CrmInboxFiltersTest {
   assertThat(FIELDS).containsEntry("subject",CrmInboxFilters.Kind.TEXT).containsEntry("lastMessageAt",CrmInboxFilters.Kind.DATE)
     .containsEntry("unreadCount",CrmInboxFilters.Kind.NUMBER).containsEntry("status",CrmInboxFilters.Kind.VALUE).containsEntry("stage",CrmInboxFilters.Kind.VALUE);
   var range=new LinkedMultiValueMap<String,String>();range.add("ge","status,x");
-  assertThatThrownBy(()->CrmInboxFilters.predicate(FIELDS,range)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+  assertThatThrownBy(()->CrmInboxFilters.predicate(FIELDS,range)).isInstanceOf(su.onno.error.InvalidRequestException.class);
   var unknown=new LinkedMultiValueMap<String,String>();unknown.add("eq","nope,x");
-  assertThatThrownBy(()->CrmInboxFilters.predicate(FIELDS,unknown)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+  assertThatThrownBy(()->CrmInboxFilters.predicate(FIELDS,unknown)).isInstanceOf(su.onno.error.InvalidRequestException.class);
  }
  @Test void facetFiltersMatchAnySelectedValueAndIntersectOtherFilters() {
   var params=new LinkedMultiValueMap<String,String>();params.add("in","stage,WON");params.add("in","stage,NEW");params.add("like","subject,booking");

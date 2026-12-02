@@ -113,7 +113,7 @@ that matters to an integrator:
   (the shell and static assets) is served anonymously so the login screen can load. The public API
   paths are `/api/theme`, `/api/config`, `/api/branding`, `/api/ui/login` (the login screen's
   methods and demo accounts), `/api/auth/login`, `/api/auth/me` and `/api/auth/csrf`.
-  Unauthenticated `/api/**` calls get `401` with `{"error":"unauthenticated"}` — not an HTTP Basic
+  Unauthenticated `/api/**` calls get `401` with a problem response with `code: "unauthenticated"` — not an HTTP Basic
   challenge.
 - **Auth is a session cookie, established by a JSON login** (or a bearer JWT in the auth starter's
   `resource-server` mode).
@@ -559,3 +559,9 @@ Readable information registers have a read-only `/information-registers/{name}` 
 `GET /api/list/information-registers/{name}` supplies sortable, filtered keyset windows with optional
 exact count. Periodic registers support `at` for a paged latest-values slice. Role and dimension
 record policies apply on every request. See [the read contract](../docs/HEADLESS_READ_API.md).
+
+## HTTP errors
+
+The framework MVC advice returns RFC 9457 problem details. Expected exception messages
+appear in `detail` without enabling `server.error.include-message`. Validation returns
+`fieldErrors` and `formErrors`; structured command rejections put their feedback in `feedback`.

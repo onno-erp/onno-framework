@@ -81,11 +81,11 @@ class PostingHistoryTest {
         HistoryPostedVisit visit = storedVisit();
         engine.post(visit);
 
-        assertThatThrownBy(() -> engine.post(visit)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> engine.post(visit)).isInstanceOf(su.onno.error.DocumentStateException.class);
         assertThatThrownBy(() -> {
             engine.unpost(visit);
             engine.unpost(visit);
-        }).isInstanceOf(IllegalStateException.class);
+        }).isInstanceOf(su.onno.error.DocumentStateException.class);
 
         assertThat(history.list(visit.getId())).extracting(HistoryEntry::event)
                 .containsExactly(RecordHistory.UNPOSTED, RecordHistory.POSTED);

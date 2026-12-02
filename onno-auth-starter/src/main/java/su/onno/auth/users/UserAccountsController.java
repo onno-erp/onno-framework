@@ -5,6 +5,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.ProblemDetail;
+import su.onno.auth.AuthProblems;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -152,25 +154,23 @@ public class UserAccountsController {
     }
 
     @ExceptionHandler(UserAccountException.class)
-    ResponseEntity<Map<String, String>> refused(UserAccountException e) {
+    ProblemDetail refused(UserAccountException e) {
         HttpStatus status = switch (e.reason()) {
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
             case INVALID -> HttpStatus.BAD_REQUEST;
             case CONFLICT -> HttpStatus.CONFLICT;
         };
-        return ResponseEntity.status(status).body(Map.of("error", e.reason().name().toLowerCase(),
-                "message", e.getMessage()));
+        return AuthProblems.create(status, e.reason().name().toLowerCase(java.util.Locale.ROOT), e.getMessage());
     }
 
     @ExceptionHandler(PasswordPolicy.InvalidPasswordException.class)
-    ResponseEntity<Map<String, String>> weakPassword(PasswordPolicy.InvalidPasswordException e) {
-        return ResponseEntity.badRequest().body(Map.of("error", "password_policy", "message", e.getMessage()));
+    ProblemDetail weakPassword(PasswordPolicy.InvalidPasswordException e) {
+        return AuthProblems.create(HttpStatus.BAD_REQUEST, "password_policy", e.getMessage());
     }
 
     @ExceptionHandler(ForbiddenException.class)
-    ResponseEntity<Map<String, String>> forbidden(ForbiddenException e) {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                .body(Map.of("error", "forbidden", "message", "Managing accounts needs the users.manage permission."));
+    ProblemDetail forbidden(ForbiddenException e) {
+        return AuthProblems.create(HttpStatus.FORBIDDEN, "forbidden", "Managing accounts needs the users.manage permission.");
     }
 
     private void requireManager(Authentication authentication) {

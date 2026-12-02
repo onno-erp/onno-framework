@@ -1,5 +1,13 @@
 package su.onno.process;
 
+import su.onno.error.NotFoundException;
+
+import su.onno.error.InvalidRequestException;
+
+import su.onno.error.ConflictException;
+
+import su.onno.error.AccessDeniedException;
+
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
 import su.onno.metadata.MetadataRegistry;
@@ -72,7 +80,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
         Objects.requireNonNull(payload, "payload");
         Objects.requireNonNull(actor, "actor");
         if (definitions.require(definition.key()) != definition) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "Start the latest registered process definition bean for key "
                             + definition.key());
         }
@@ -267,11 +275,11 @@ public final class JdbcProcessEngine implements ProcessEngine {
                 if (actor.id().value().equals(row.assignee) || isAdmin(actor)) {
                     return new Mutation<>(toWorkItem(row), row.instanceId, new Audience());
                 }
-                throw new IllegalStateException(
+                throw new ConflictException(
                         "Work item is already claimed by " + row.assigneeDisplay);
             }
             if (row.status != WorkItemStatus.OPEN) {
-                throw new IllegalStateException("Work item is not open");
+                throw new ConflictException("Work item is not open");
             }
             requireCandidate(row, actor);
             Instant now = Instant.now(clock);
@@ -289,7 +297,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                     .bind("version", row.version)
                     .execute();
             if (changed != 1) {
-                throw new IllegalStateException("Work item was changed by another user");
+                throw new ConflictException("Work item was changed by another user");
             }
             insertWorkItemEvent(handle, row, WorkItemEventType.CLAIMED,
                     actor.identity(), null, actor.identity(), null, now);
@@ -313,17 +321,17 @@ public final class JdbcProcessEngine implements ProcessEngine {
         Objects.requireNonNull(actor, "actor");
         String explanation = reason == null ? "" : reason.trim();
         if (explanation.isEmpty()) {
-            throw new IllegalArgumentException("reason is required");
+            throw new InvalidRequestException("reason is required");
         }
         Mutation<ProcessWorkItem> mutation = jdbi.inTransaction(handle -> {
             WorkRow initial = requireWorkItem(handle, workItemId, false);
             requireInstance(handle, initial.instanceId, true);
             WorkRow row = requireWorkItem(handle, workItemId, true);
             if (row.status != WorkItemStatus.CLAIMED) {
-                throw new IllegalStateException("Claim the work item before delegating it");
+                throw new ConflictException("Claim the work item before delegating it");
             }
             if (!isAdmin(actor) && !actor.id().value().equals(row.assignee)) {
-                throw new SecurityException(
+                throw new AccessDeniedException(
                         "Only the current assignee may delegate this work item");
             }
             if (target.id().value().equals(row.assignee)) {
@@ -342,7 +350,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                     .bind("version", row.version)
                     .execute();
             if (changed != 1) {
-                throw new IllegalStateException("Work item was changed by another user");
+                throw new ConflictException("Work item was changed by another user");
             }
             insertWorkItemEvent(handle, row, WorkItemEventType.DELEGATED,
                     actor.identity(), row.assigneeIdentity(), target, explanation, now);
@@ -385,7 +393,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                     .mapTo(Integer.class)
                     .one() > 0;
             if (!allowed) {
-                throw new SecurityException(
+                throw new AccessDeniedException(
                         "Current user cannot access this work item history");
             }
             return su.onno.query.KeysetWindow.fetch(handle, "onno_process_work_item_events", "*",
@@ -424,18 +432,18 @@ public final class JdbcProcessEngine implements ProcessEngine {
             InstanceRow instance = requireInstance(handle, initial.instanceId, true);
             WorkRow work = requireWorkItem(handle, workItemId, true);
             if (work.status == WorkItemStatus.COMPLETED) {
-                throw new IllegalStateException("Work item is already completed");
+                throw new ConflictException("Work item is already completed");
             }
             if (work.status == WorkItemStatus.CLAIMED) {
                 if (!isAdmin(actor) && !actor.id().value().equals(work.assignee)) {
-                    throw new IllegalStateException(
+                    throw new ConflictException(
                             "Work item is claimed by " + work.assigneeDisplay);
                 }
             } else {
                 requireCandidate(work, actor);
             }
             if (instance.status != ProcessStatus.ACTIVE) {
-                throw new IllegalStateException("Process instance is not active");
+                throw new ConflictException("Process instance is not active");
             }
 
             ProcessDefinition<?, ?> definition = exactDefinition(handle, instance);
@@ -445,7 +453,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                     ensureWorkToken(handle, instance, work), true);
             if (token.status != ProcessTokenStatus.WAITING_HUMAN
                     || !token.stepKey.equals(work.stepKey)) {
-                throw new IllegalStateException(
+                throw new ConflictException(
                         "The work item's execution token is not waiting at " + work.stepKey);
             }
 
@@ -468,7 +476,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                     .bind("version", work.version)
                     .execute();
             if (changed != 1) {
-                throw new IllegalStateException("Work item was changed by another user");
+                throw new ConflictException("Work item was changed by another user");
             }
             insertWorkItemEvent(handle, work, WorkItemEventType.COMPLETED,
                     actor.identity(), null, null, null, now);
@@ -499,7 +507,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
         Objects.requireNonNull(actor, "actor");
         String explanation = reason == null ? "" : reason.trim();
         if (explanation.isEmpty()) {
-            throw new IllegalArgumentException("reason is required");
+            throw new InvalidRequestException("reason is required");
         }
         Mutation<ProcessSnapshot> mutation = jdbi.inTransaction(handle -> {
             InstanceRow instance = requireInstance(handle, instanceId, true);
@@ -507,14 +515,14 @@ public final class JdbcProcessEngine implements ProcessEngine {
                 return new Mutation<>(snapshot(handle, instance), instanceId, new Audience());
             }
             if (instance.status == ProcessStatus.COMPLETED) {
-                throw new IllegalStateException("Completed process instances cannot be cancelled");
+                throw new ConflictException("Completed process instances cannot be cancelled");
             }
             ProcessDefinition<?, ?> definition = exactDefinition(handle, instance);
             Object payload = read(instance.payload, definition.payloadType());
             if (!isAdmin(actor)
                     && !actor.id().value().equals(instance.startedBy)
                     && cancellationDenied(definition, payload, actor)) {
-                throw new SecurityException(
+                throw new AccessDeniedException(
                         "Current user cannot cancel process " + instance.definitionKey);
             }
             Audience audience = new Audience();
@@ -536,7 +544,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
         Mutation<ProcessSnapshot> mutation = jdbi.inTransaction(handle -> {
             InstanceRow instance = requireInstance(handle, instanceId, true);
             if (instance.status != ProcessStatus.ACTIVE) {
-                throw new IllegalStateException("Only active process instances can be migrated");
+                throw new ConflictException("Only active process instances can be migrated");
             }
             ProcessDefinition<?, ?> source = exactDefinition(handle, instance);
             ProcessDefinition<?, ?> latest = definitions.require(instance.definitionKey);
@@ -547,7 +555,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
             if (!isAdmin(actor)
                     && !actor.id().value().equals(instance.startedBy)
                     && cancellationDenied(source, sourcePayload, actor)) {
-                throw new SecurityException(
+                throw new AccessDeniedException(
                         "Current user cannot migrate process " + instance.definitionKey);
             }
 
@@ -585,7 +593,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
             for (TokenRow old : ordered) {
                 ProcessNode<?, ?> target = migrated.targets.get(old.id);
                 if (target == null) {
-                    throw new IllegalArgumentException(
+                    throw new InvalidRequestException(
                             "Process migration did not map token " + old.id);
                 }
                 if (old.childInstanceId != null) {
@@ -1538,7 +1546,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
 
     private InstanceRow requireInstance(Handle handle, UUID id, boolean lock) {
         return findInstance(handle, id, lock)
-                .orElseThrow(() -> new IllegalArgumentException(
+                .orElseThrow(() -> new NotFoundException(
                         "Unknown process instance: " + id));
     }
 
@@ -1553,7 +1561,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
 
     private TokenRow requireToken(Handle handle, UUID id, boolean lock) {
         return findToken(handle, id, lock)
-                .orElseThrow(() -> new IllegalArgumentException(
+                .orElseThrow(() -> new NotFoundException(
                         "Unknown process token: " + id));
     }
 
@@ -1585,7 +1593,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                 .bind("id", id)
                 .map((rs, ctx) -> workRow(rs))
                 .findOne()
-                .orElseThrow(() -> new IllegalArgumentException(
+                .orElseThrow(() -> new NotFoundException(
                         "Unknown work item: " + id));
     }
 
@@ -1643,7 +1651,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
 
     private void requireCandidate(WorkRow row, ProcessActor actor) {
         if (!assignment(row).allows(actor)) {
-            throw new SecurityException("User is not a candidate for this work item");
+            throw new AccessDeniedException("User is not a candidate for this work item");
         }
     }
 

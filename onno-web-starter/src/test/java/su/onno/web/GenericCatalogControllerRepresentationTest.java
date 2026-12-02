@@ -49,7 +49,7 @@ class GenericCatalogControllerRepresentationTest {
     void setUp() {
         mvc = MockMvcBuilders.standaloneSetup(
                 new GenericCatalogController(query, access, commands, messages, batch))
-                .setControllerAdvice(new ServiceExceptionHandler())
+                .setControllerAdvice(new OnnoExceptionHandler())
                 .setCustomArgumentResolvers(AccessSubjectArgumentResolver.fixed(AccessSubject.system()))
                 .build();
     }

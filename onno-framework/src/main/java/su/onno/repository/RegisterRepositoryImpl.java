@@ -1,5 +1,7 @@
 package su.onno.repository;
 
+import su.onno.error.FrameworkException;
+
 import su.onno.model.AccumulationRecord;
 import su.onno.model.MovementType;
 import su.onno.posting.RegisterPersistence;
@@ -126,7 +128,7 @@ public class RegisterRepositoryImpl<T extends AccumulationRecord> implements Reg
             pendingMovements.add(record);
             return record;
         } catch (Exception e) {
-            throw new RuntimeException("Failed to create register record instance", e);
+            throw new FrameworkException("Failed to create register record instance", e);
         }
     }
 }

@@ -446,3 +446,8 @@ Readable information registers appear in default navigation, grouped by context,
 is read-only: no record form, New, Edit, Delete, balance or turnover actions. Periodic registers
 offer History (with a period range) and Latest values as of the end of a selected local date.
 Both modes use a scoped keyset feed, including sorting and authored filters.
+
+## HTTP errors
+
+The UI decodes RFC 9457 problem details and legacy application error bodies. Save failures
+with `formErrors` appear in the record form even when no individual field is invalid.

@@ -1,10 +1,12 @@
 package su.onno.crm.service;
 
+import su.onno.error.NotFoundException;
+
+import su.onno.error.AccessDeniedException;
+
 import java.security.Principal;
 import java.util.*;
 import org.springframework.stereotype.Service;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 import su.onno.crm.domain.Conversation;
 import su.onno.crm.repository.ConversationRepository;
 import su.onno.service.AccessService;
@@ -49,7 +51,7 @@ public class CrmInboxWorkspaceService {
     }
     public void requireAccess(Principal principal, boolean write) {
         if(principal==null || definitions.stream().noneMatch(w->permitted(w,principal,write)))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Inbox workspace access required");
+            throw new AccessDeniedException("Inbox workspace access required");
     }
     public boolean enabled(){return !definitions.isEmpty();}
     public boolean permitted(CrmInboxWorkspace workspace, Principal principal, boolean write) {
@@ -61,7 +63,7 @@ public class CrmInboxWorkspaceService {
     public List<CrmInboxWorkspace> available(Principal principal){return definitions.stream().filter(w->permitted(w,principal,false)).toList();}
     public CrmInboxWorkspace requireWorkspace(String key,Principal principal,boolean write){
         return definitions.stream().filter(w->w.key().equals(key)&&permitted(w,principal,write)).findFirst()
-            .orElseThrow(()->new ResponseStatusException(HttpStatus.FORBIDDEN,"Inbox workspace access denied"));
+            .orElseThrow(()->new AccessDeniedException("Inbox workspace access denied"));
     }
     public CrmWorkspaceService.Config config(CrmInboxWorkspace workspace) {
         var result=workspace.configure().apply(configuration.get().config());
@@ -108,14 +110,14 @@ public class CrmInboxWorkspaceService {
             .toList();
     }
     public Conversation requireConversation(UUID id,Principal principal,boolean write) {
-        var conversation=conversations.findActiveById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
-        if(!canAccess(conversation,principal,write)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Conversation is outside your inbox workspaces");
+        var conversation=conversations.findActiveById(id).orElseThrow(()->new NotFoundException("Not found"));
+        if(!canAccess(conversation,principal,write)) throw new AccessDeniedException("Conversation is outside your inbox workspaces");
         return conversation;
     }
     public Conversation requireConversation(String workspace,UUID id,Principal principal,boolean write) {
         var definition=requireWorkspace(workspace,principal,write);
         var conversation=requireConversation(id,principal,write);
-        if(!definition.selection().test(conversation))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Conversation is outside this workspace");
+        if(!definition.selection().test(conversation))throw new AccessDeniedException("Conversation is outside this workspace");
         return conversation;
     }
     public void requireCustomer(UUID customer,Principal principal,boolean write) {
@@ -123,7 +125,7 @@ public class CrmInboxWorkspaceService {
         contacts.requireRead(customer,principal);
         final UUID canonicalCustomer=customer;
         var related=conversations.findAllActive().stream().filter(c->c.getCustomer()!=null&&canonicalCustomer.equals(c.getCustomer())).toList();
-        if(accessible(related,principal,write).isEmpty())throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Contact is outside your inbox workspaces");
+        if(accessible(related,principal,write).isEmpty())throw new AccessDeniedException("Contact is outside your inbox workspaces");
     }
     public void requireAllCustomerConversations(UUID customer,Principal principal) {
         customer=contacts.canonical(customer);
@@ -131,7 +133,7 @@ public class CrmInboxWorkspaceService {
         final UUID canonicalCustomer=customer;
         var related=conversations.findAllActive().stream().filter(c->c.getCustomer()!=null&&canonicalCustomer.equals(c.getCustomer())).toList();
         if(accessible(related,principal,true).size()!=related.size())
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"All affected conversations must be writable");
+            throw new AccessDeniedException("All affected conversations must be writable");
     }
 
     /** Contact identities this principal may see: those of another user's personal account are left out. */

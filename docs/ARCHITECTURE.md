@@ -1309,3 +1309,9 @@ The descriptor comes from `/api/ui/view/information-registers/{name}`, while
 `/api/list/information-registers/{name}` pages scoped records or a dated latest-values slice.
 It reuses the standard list renderer, customizations, sorting and filters, without accumulation
 register tabs or record-write actions. The canonical information-register REST reads stay unchanged.
+
+## HTTP errors
+
+The web starter maps domain and framework MVC failures to RFC 9457 problem details.
+Posting, process, and service code report typed failures without referring to HTTP classes.
+The UI reads the common problem response and displays form-wide validation separately from fields.

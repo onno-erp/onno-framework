@@ -96,6 +96,20 @@ describe("RecordForm save failure (#505)", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
+  it("shows a form-only ProblemDetail inline without duplicating it in a toast", async () => {
+    stubFetch(() => response(400, {
+      detail: "Cannot save",
+      formErrors: ["Episode dates overlap"],
+    }));
+
+    render(<RecordForm form={form} />);
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+
+    expect(await screen.findByText("Episode dates overlap")).toBeInTheDocument();
+    await settle();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   it("keeps its 'Couldn't save' context for a network failure", async () => {
     stubFetch(() => {
       throw new TypeError("Failed to fetch");

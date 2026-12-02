@@ -4,7 +4,7 @@ import org.h2.jdbcx.JdbcDataSource;
 import org.jdbi.v3.core.Jdbi;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
+import su.onno.error.InvalidRequestException;
 import su.onno.crm.domain.Conversation;
 import su.onno.crm.domain.ConversationMessage;
 import su.onno.crm.repository.ConversationRepository;
@@ -64,7 +64,7 @@ class CrmFeedQueryTest {
         assertThat(rest.page().nextCursor()).isNull();assertThat(rest.total()).isEqualTo(7);
         assertThat(inbox(values,"damaged",2,false,"alice").page().rows()).containsExactly(new UUID(0,0),new UUID(0,1));
         assertThatThrownBy(()->inbox(values,first.page().nextCursor(),2,false,"bob"))
-                .isInstanceOfSatisfying(ResponseStatusException.class,e->assertThat(e.getStatusCode().value()).isEqualTo(400));
+                .isInstanceOf(InvalidRequestException.class);
     }
     private CrmFeedQuery.Window inbox(Map<UUID,Object> values,String cursor,int size,boolean count,String context) {
         return query.inbox("unreadCount",true,cursor,size,context,count,(h,sink)->values.forEach(sink::add));
@@ -79,7 +79,7 @@ class CrmFeedQueryTest {
         assertThat(ids).doesNotContain("message:"+new UUID(0,100));
         var first=query.activity(null,1,"customer:alice",(h,sink)->sink.add(visible,null),row->row.get("_id"));
         assertThatThrownBy(()->query.activity(first.nextCursor(),1,"customer:bob",(h,sink)->sink.add(visible,null),row->row))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(InvalidRequestException.class);
         assertThat(query.activity("damaged",1,"customer:alice",(h,sink)->sink.add(visible,null),row->row.get("_id")).rows())
                 .containsExactly(new UUID(0,6));
     }

@@ -1,5 +1,7 @@
 package su.onno.validation;
 
+import su.onno.error.InvalidRequestException;
+
 import java.util.List;
 import java.util.Map;
 
@@ -15,7 +17,7 @@ import java.util.Map;
  * starter registers a handler that performs the HTTP mapping; headless apps can catch this
  * directly.</p>
  */
-public class ValidationException extends RuntimeException {
+public class ValidationException extends InvalidRequestException {
 
     /** The offending field's name when the failure is attributable to a single field; else {@code null}. */
     private final String field;
@@ -43,6 +45,8 @@ public class ValidationException extends RuntimeException {
         this.fieldErrors = fieldErrors;
         this.formErrors = formErrors;
     }
+
+    @Override public String code() { return "validation"; }
 
     public String getField() {
         return field;

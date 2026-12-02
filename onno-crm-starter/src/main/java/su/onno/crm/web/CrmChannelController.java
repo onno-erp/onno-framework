@@ -45,10 +45,12 @@ public class CrmChannelController {
         var connection=connections.stream().filter(c->c.key().equals(key)).findFirst()
                 .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"String connector is not installed"));
         if(request==null || request.action==null || !connection.view().actions().contains(request.action))
-            throw new IllegalArgumentException("This channel action is unavailable");
+            throw new su.onno.error.OperationRejectedException("This channel action is unavailable");
         connection.command(request.action,request.credential);
         return connection.view();
     }
-    @ExceptionHandler(IllegalArgumentException.class) @ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
-    public Map<String,String> invalid(IllegalArgumentException error) { return Map.of("message",error.getMessage()); }
+    @ExceptionHandler(IllegalArgumentException.class)
+    public org.springframework.http.ProblemDetail invalid(IllegalArgumentException error) {
+        return su.onno.web.OnnoProblems.create(HttpStatus.UNPROCESSABLE_ENTITY, "command_rejected", error.getMessage());
+    }
 }

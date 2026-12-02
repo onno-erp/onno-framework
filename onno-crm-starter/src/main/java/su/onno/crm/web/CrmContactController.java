@@ -2,10 +2,7 @@ package su.onno.crm.web;
 
 import java.security.Principal;
 import java.util.*;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
-import su.onno.crm.domain.Channel;
 import su.onno.crm.service.*;
 
 /** Read projection and channel identity commands; the host's generated catalog owns contact CRUD. */
@@ -30,6 +27,9 @@ public class CrmContactController {
         return new CrmContactService.Contact(c.catalogName(),c.fields(),inboxWorkspaces.visibleIdentities(c.identities(),p),
                 inboxWorkspaces.accessible(c.conversations(),p,false),c.canWrite());
     }
-    @ExceptionHandler({IllegalArgumentException.class,org.springframework.dao.OptimisticLockingFailureException.class})
-    @ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY) public Map<String,String> invalid(RuntimeException e){return Map.of("message",e.getMessage()==null?"CRM data changed; reload":e.getMessage());}
+    @org.springframework.web.bind.annotation.ExceptionHandler({IllegalArgumentException.class, org.springframework.dao.OptimisticLockingFailureException.class})
+    public org.springframework.http.ProblemDetail invalid(RuntimeException error) {
+        return su.onno.web.OnnoProblems.create(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY,
+                "command_rejected", error.getMessage() == null ? "CRM data changed; reload" : error.getMessage());
+    }
 }

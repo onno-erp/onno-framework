@@ -200,20 +200,8 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
 
     @Bean
     @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
-    public OnnoValidationExceptionHandler onnoValidationExceptionHandler() {
-        return new OnnoValidationExceptionHandler();
-    }
-
-    @Bean
-    @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
-    public ServiceExceptionHandler serviceExceptionHandler() {
-        return new ServiceExceptionHandler();
-    }
-
-    @Bean
-    @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
-    public CommandRejectedExceptionHandler commandRejectedExceptionHandler() {
-        return new CommandRejectedExceptionHandler();
+    public OnnoExceptionHandler onnoExceptionHandler() {
+        return new OnnoExceptionHandler();
     }
 
     @Bean
@@ -360,12 +348,6 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
     @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
     public su.onno.web.period.PeriodCloseAccess periodCloseAccess(AccessService access) {
         return new su.onno.web.period.PeriodCloseAccess(access);
-    }
-
-    @Bean
-    @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
-    public su.onno.web.period.PeriodClosedExceptionHandler periodClosedExceptionHandler() {
-        return new su.onno.web.period.PeriodClosedExceptionHandler();
     }
 
     @Bean

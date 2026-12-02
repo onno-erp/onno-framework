@@ -1,3 +1,4 @@
+import { parseApiError } from "../lib/api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Lock, LogIn, SearchX, TriangleAlert } from "lucide-react";
 import { Button } from "../components/ui/button";
@@ -156,16 +157,7 @@ export function ContentPane({
     fetch(ep, { credentials: "include" })
       .then(async (r) => {
         if (r.ok) return r.json() as Promise<ViewModel>;
-        // Pull the server's reason out of Spring's error JSON when it's exposed
-        // (server.error.include-message=always); tolerate a non-JSON error body.
-        let detail: string | null = null;
-        try {
-          const body = (await r.json()) as { message?: unknown; error?: unknown };
-          if (typeof body.message === "string" && body.message.trim()) detail = body.message;
-          else if (typeof body.error === "string" && body.error.trim()) detail = body.error;
-        } catch {
-          // ignore — keep the status-based copy only
-        }
+        const { message: detail } = await parseApiError(r);
         return Promise.reject<never>({ status: r.status, detail } satisfies PaneError);
       })
       .then((view) => {

@@ -976,3 +976,11 @@ cursors are bound to filters, date, sort and caller. No write or record-detail s
 The canonical `/api/information-registers/{name}/records` and `/slice-last` contracts are unchanged.
 
 Information-register reference columns retain the standard storage-ID sort order.
+
+## HTTP errors
+
+Framework HTTP failures use `application/problem+json` with `status`, `type`, `title`,
+`detail`, `instance`, and `code`. Read `detail` for the user message and `code` for
+branching in clients. Validation adds `fieldErrors` and `formErrors`. Rejected commands expose
+the original command feedback in `feedback`; this does not change successful commands or
+validation-preview responses. Closed-period errors retain the scope and cutoff date.

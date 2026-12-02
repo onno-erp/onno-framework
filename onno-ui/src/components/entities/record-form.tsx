@@ -816,9 +816,10 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       // owns it.
       // A relation row's errors name the join entity's fields, not this form's: toast them.
       const formKeys = new Set([...fields.map((f) => f.key), ...sections.map((ts) => ts.name)]);
-      if (e instanceof ApiError && e.fieldErrors && Object.keys(e.fieldErrors).some((field) => formKeys.has(field))) {
+      if (e instanceof ApiError && (e.formErrors.length || Object.keys(e.fieldErrors ?? {}).some((field) => formKeys.has(field)))) {
+        setServerFormErrors(e.formErrors);
         const mapped: Record<string, string> = {};
-        for (const [field, messages] of Object.entries(e.fieldErrors)) {
+        for (const [field, messages] of Object.entries(e.fieldErrors ?? {})) {
           mapped[field] = Array.isArray(messages) ? messages[0] : String(messages);
         }
         setErrors(mapped);

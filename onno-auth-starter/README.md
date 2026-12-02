@@ -97,7 +97,7 @@ which always stays public.
   saves the `SecurityContext` into the HTTP session and returns the standard `JSESSIONID` cookie.
   Send that cookie on subsequent requests.
 - **Session creation policy is `IF_REQUIRED`** — a session is created on successful login.
-- **Unauthorized `/api/**` requests get `401` with JSON** `{"error":"unauthenticated"}` (no redirect
+- **Unauthorized `/api/**` requests get `401` with JSON** a problem response with `code: "unauthenticated"` (no redirect
   to a login page).
 
 ### Public demo auto-login and iframe embedding
@@ -607,3 +607,9 @@ normalized the same way (`ROLE_manager` → `MANAGER`; the configured `roles.pre
 normalized name) and matched to the declared roles, or to other names through `fromIdp(...)`.
 Every `EntityAccessPolicy` constrains every role — that is how privacy boundaries hold for everyone
 (for example, CRM personal-account records must use owner-scoped APIs).
+
+## HTTP errors
+
+Account management errors, session revocation and unauthenticated API requests use RFC 9457
+problem details. Read `code` for identifiers such as `session_revoked`, and `detail` for the
+message.

@@ -6,7 +6,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.web.server.ResponseStatusException;
 import su.onno.annotations.Catalog;
 import su.onno.model.CatalogObject;
 import su.onno.crm.TestBindings;
@@ -63,10 +62,10 @@ class CrmHostBindingTest {
     }
     @Test void catalogAndRecordPermissionsCannotBeBypassedByInboxAccess() {
         when(access.canRead(viewer,"catalog","HotelGuests")).thenReturn(false);
-        assertThatThrownBy(()->contacts.get(guest.getId(),viewer)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(()->contacts.get(guest.getId(),viewer)).isInstanceOf(su.onno.error.AccessDeniedException.class);
         when(access.canRead(viewer,"catalog","HotelGuests")).thenReturn(true);
         recordsReadable=false;
-        assertThatThrownBy(()->contacts.fields(guest.getId(),viewer)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(()->contacts.fields(guest.getId(),viewer)).isInstanceOf(su.onno.error.AccessDeniedException.class);
     }
     @Test void providerIdentityReusesHostRecordAndUnknownContactsNeedExplicitPolicy() {
         var seed=new CrmCustomerBinding.IncomingContact(Channel.EMAIL,"mailbox","Guest@Example.test","Guest",null,null,null,"Email");
@@ -93,7 +92,7 @@ class CrmHostBindingTest {
     }
     @Test void disabledGroupsCreateNoStorageAndRejectCommands() {
         var groups=new CrmChatGroupService(jdbc,new com.fasterxml.jackson.databind.ObjectMapper(),new CrmFeatures(false));groups.initialize();
-        assertThatThrownBy(()->groups.change("support","inbox","create",null,"VIP",guest.getId())).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(()->groups.change("support","inbox","create",null,"VIP",guest.getId())).isInstanceOf(su.onno.error.NotFoundException.class);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME LIKE 'ONNO_CRM_CHAT_GROUP%'",Integer.class)).isZero();
     }
 }
