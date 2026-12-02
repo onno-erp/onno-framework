@@ -168,7 +168,10 @@ function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
               <Label htmlFor="onno-period-reason">{mode === "close" ? "Note" : "Reason"}</Label>
               <Textarea id="onno-period-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
             </div>
-            <Button type="submit" disabled={busy}>
+            <Button type="submit" disabled={busy}
+              tooltip={mode === "close"
+                ? "Lock documents dated on or before this date against changes and posting"
+                : "Move the lock back so documents after this date can change again; the reason is audited"}>
               {mode === "close" ? "Close period" : "Reopen period"}
             </Button>
           </form>

@@ -297,7 +297,7 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
         ) : error ? (
           <div className="flex items-center justify-between gap-3 px-3 py-3">
             <p className="text-sm text-destructive">{error}</p>
-            <Button variant="outline" size="sm" onClick={() => void reload()}>Retry</Button>
+            <Button variant="outline" size="sm" tooltip="Load your tasks again" onClick={() => void reload()}>Retry</Button>
           </div>
         ) : tasks.length === 0 ? (
           <div className="flex items-center gap-2 px-3 py-5 text-sm text-muted-foreground">
@@ -379,6 +379,7 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
                             <Button
                               className="h-8"
                               size="sm"
+                              tooltip="Take this task: it leaves the other candidates' inboxes and you can complete or delegate it"
                               onClick={() => void claim(task)}
                               disabled={busy === task.id}
                             >
@@ -393,6 +394,7 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
                                   key={outcome}
                                   size="sm"
                                   variant="outline"
+                                  tooltip={`Complete the task as "${humanize(outcome)}" and move the process on`}
                                   onClick={() => setCompleting({ task, outcome })}
                                   disabled={busy === task.id}
                                 >
@@ -403,6 +405,7 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
                                 className="h-8"
                                 size="sm"
                                 variant="outline"
+                                tooltip="Hand this task to someone else, with a reason kept in its history"
                                 onClick={() => setDelegating(task)}
                                 disabled={busy === task.id}
                               >
@@ -414,6 +417,7 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
                             className="h-8"
                             size="sm"
                             variant="ghost"
+                            tooltip="Who created, claimed, delegated and completed this task"
                             onClick={() => void openHistory(task)}
                           >
                             <Clock3 /> History
@@ -428,7 +432,7 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
           </>
         )}
       </div>
-      {nextCursor && <Button variant="outline" size="sm" disabled={loadingMore}
+      {nextCursor && <Button variant="outline" size="sm" disabled={loadingMore} tooltip={false}
         onClick={() => void loadMore()}>Load more tasks</Button>}
 
       {completing ? (
@@ -489,8 +493,8 @@ function ConfirmOutcomeDialog({
       dismissable={!submitting}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={submitting}>Cancel</Button>
-          <Button onClick={onConfirm} disabled={submitting}>
+          <Button variant="outline" tooltip={false} onClick={onClose} disabled={submitting}>Cancel</Button>
+          <Button tooltip="Complete the task with this outcome; it cannot be undone" onClick={onConfirm} disabled={submitting}>
             {submitting ? <Loader2 className="animate-spin" /> : null}
             Confirm {humanize(outcome)}
           </Button>
@@ -527,8 +531,8 @@ function TaskHistoryDialog({
       title="Task history"
       description={task.title}
       onOpenChange={(open) => { if (!open) onClose(); }}
-      footer={<>{hasMore && <Button variant="outline" disabled={loading} onClick={onLoadMore}>Load more history</Button>}
-        <Button variant="outline" onClick={onClose}>Close</Button></>}
+      footer={<>{hasMore && <Button variant="outline" tooltip={false} disabled={loading} onClick={onLoadMore}>Load more history</Button>}
+        <Button variant="outline" tooltip={false} onClick={onClose}>Close</Button></>}
     >
       {loading ? (
         <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
@@ -616,8 +620,10 @@ function DelegateTaskDialog({
       dismissable={!submitting}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={submitting}>Cancel</Button>
-          <Button onClick={() => void submit()} disabled={!target || !reason.trim() || submitting}>
+          <Button variant="outline" tooltip={false} onClick={onClose} disabled={submitting}>Cancel</Button>
+          <Button
+            tooltip={!target ? "Choose who takes the task first" : !reason.trim() ? "Give a reason first" : "Reassign the task and record the reason in its history"}
+            onClick={() => void submit()} disabled={!target || !reason.trim() || submitting}>
             {submitting ? <Loader2 className="animate-spin" /> : <UserRoundPlus />}
             Delegate
           </Button>

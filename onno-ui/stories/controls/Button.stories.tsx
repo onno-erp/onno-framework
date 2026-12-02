@@ -36,7 +36,23 @@ export const Sizes: Story = {
       <Button {...args} size="default">Default</Button>
       <Button {...args} size="sm">Small</Button>
       <Button {...args} size="toolbar" variant="outline"><Download /> Toolbar</Button>
-      <Button {...args} size="icon" variant="ghost" aria-label="Add"><Plus /></Button>
+      <Button {...args} size="icon" variant="ghost" tooltip="Add"><Plus /></Button>
+    </div>
+  ),
+};
+
+/**
+ * `tooltip` says what the button does, on hover and keyboard focus. It also shows on a disabled
+ * button (to say why), and names an icon-only button for screen readers. `tooltip={false}` opts
+ * out where the label says everything; `onno/button-tooltip` warns on a Button with neither.
+ */
+export const Tooltips: Story = {
+  render: (args) => (
+    <div className="flex flex-wrap items-center gap-2 pt-10">
+      <Button {...args} tooltip="Post the order and write its stock movements">Post</Button>
+      <Button {...args} variant="outline" disabled tooltip="Fill in the customer first">Save</Button>
+      <Button {...args} size="icon" variant="ghost" tooltip="Add a row"><Plus /></Button>
+      <Button {...args} variant="outline" tooltip={false}>Cancel</Button>
     </div>
   ),
 };

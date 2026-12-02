@@ -403,6 +403,21 @@ public final class UiMessages {
         d.put("history.value.no", "No");
         d.put("value.yes", "Yes");
         d.put("value.no", "No");
+        // Button tooltips: what the action does (Button's `tooltip`).
+        d.put("tooltip.calendar.today", "Jump to today");
+        d.put("tooltip.calendar.openItem", "Open this record in a tab");
+        d.put("tooltip.batch.open", "Open each selected record in its own tab");
+        d.put("tooltip.batch.delete", "Mark the selected records for deletion");
+        d.put("tooltip.batch.deleteConfirm", "Click again to confirm the deletion");
+        d.put("tooltip.command.submitBlocked", "Fill in the required fields first");
+        d.put("tooltip.error.signIn", "Sign out and open the sign-in page");
+        d.put("tooltip.error.retry", "Load this screen again");
+        d.put("tooltip.ref.pick", "Use the highlighted record");
+        d.put("tooltip.ref.pickBlocked", "Highlight a record first");
+        d.put("tooltip.form.addRow", "Append an empty row to this table");
+        d.put("tooltip.form.undoRemoveRow", "Put the removed row back");
+        d.put("tooltip.tags.add", "Attach a tag to this record");
+        d.put("tooltip.login.demo", "Sign in as {user}");
         d.put("history.value.empty", "empty");
 
         d.put("action.close", "Close");

@@ -67,7 +67,7 @@ export function LoginForm({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
           />
         </div>
         {error && <p className="text-sm text-destructive">{error}</p>}
-        <Button className="w-full" type="submit" disabled={submitting || !username || !password}>
+        <Button className="w-full" type="submit" tooltip={false} disabled={submitting || !username || !password}>
           {submitting ? t("login.submitting") : t("login.submit")}
         </Button>
       </form>
@@ -84,6 +84,7 @@ export function LoginForm({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] 
               type="button"
               variant="outline"
               className="w-full"
+              tooltip={t("tooltip.login.demo", { user: account.username })}
               disabled={submitting}
               onClick={() => void submit(account.username, account.password)}
             >

@@ -1625,6 +1625,7 @@ function Shell() {
           <Button
             type="button"
             variant="outline"
+            tooltip={false}
             onClick={() => setConfirm(null)}
           >
             {t("action.cancel")}
@@ -1632,6 +1633,7 @@ function Shell() {
           <Button
             type="button"
             autoFocus
+            tooltip={false}
             variant={confirm.danger ? "destructive" : "default"}
             onClick={() => {
               confirm.onConfirm();

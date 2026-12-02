@@ -2,6 +2,7 @@ import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../../lib/utils";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./tooltip";
 
 const buttonVariants = cva(
   "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-control text-sm font-medium ring-offset-background transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
@@ -40,13 +41,46 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean;
+  /**
+   * What the button does, shown on hover and keyboard focus (the same bubble as the "?" hint).
+   * Say the effect, not the label again: "Post the order and write its stock movements". It also
+   * shows on a disabled button, so it can say why. An icon-only button with no `aria-label` uses a
+   * text tooltip as its accessible name. Pass `false` when the label already says everything
+   * (Cancel, Close): `onno/button-tooltip` warns on a Button with neither.
+   */
+  tooltip?: React.ReactNode | false;
+  /** Which side of the button the tooltip opens on (default top). */
+  tooltipSide?: "top" | "right" | "bottom" | "left";
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, outlineStyle, asChild = false, ...props }, ref) => {
+  ({ className, variant, size, outlineStyle, asChild = false, tooltip, tooltipSide, ...props }, ref) => {
     const Comp = asChild ? Slot : "button";
+    const hasTooltip = tooltip != null && tooltip !== false && tooltip !== "";
+    const label = hasTooltip && typeof tooltip === "string" && size === "icon" && !props["aria-label"] && !props["aria-labelledby"]
+      ? tooltip : undefined;
+    const button = (
+      <Comp
+        aria-label={label}
+        // A disabled button normally takes no pointer events; with a tooltip it keeps hover (a
+        // disabled control still swallows clicks), because that is when "why can't I?" matters.
+        // No wrapper element: one would remount the button whenever `disabled` flips.
+        className={cn(buttonVariants({ variant, size, outlineStyle, className }),
+          hasTooltip && "disabled:pointer-events-auto disabled:cursor-not-allowed")}
+        ref={ref}
+        {...props}
+      />
+    );
+    if (!hasTooltip) return button;
     return (
-      <Comp className={cn(buttonVariants({ variant, size, outlineStyle, className }))} ref={ref} {...props} />
+      <TooltipProvider delayDuration={400}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            {button}
+          </TooltipTrigger>
+          <TooltipContent side={tooltipSide}>{tooltip}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
     );
   }
 );

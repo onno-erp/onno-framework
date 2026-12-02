@@ -20,7 +20,7 @@ export function ChangePasswordView() {
         <div className="mt-5">
           <ChangePasswordForm onChanged={refresh} submitLabel="Save and continue" />
         </div>
-        <Button variant="link" className="mt-3 h-auto px-0 text-xs" onClick={() => void logout()}>
+        <Button variant="link" className="mt-3 h-auto px-0 text-xs" tooltip="Leave without changing the password; you will be asked again at the next sign-in" onClick={() => void logout()}>
           Sign out
         </Button>
       </div>
