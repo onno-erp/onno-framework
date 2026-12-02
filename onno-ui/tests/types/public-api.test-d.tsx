@@ -5,7 +5,7 @@
  */
 import { expectTypeOf } from "vitest";
 import {
-  Chart, EntityList, Row, Stat, count, links, openRoute, sum, useRecords,
+  Chart, EntityList, Row, Stat, count, formatRecordNumber, links, openRoute, sum, useRecords,
   type AppDefinition, type DateField, type EntityCustomization, type LucideIcon, type Measure,
   type NumericField, type ValueFormat, type Where,
 } from "@onno/ui";
@@ -235,3 +235,16 @@ function OwnRecord({ descriptor }: { descriptor: FormDescriptor }) {
   return <RecordField form={form} field="note">{(field) => <textarea value={field.value ?? ""} disabled={field.disabled} onChange={(event) => field.onChange(event.target.value)} />}</RecordField>;
 }
 void OwnRecord;
+
+expectTypeOf(formatRecordNumber("CON-00000001")).toEqualTypeOf<string>();
+expectTypeOf(formatRecordNumber(null)).toEqualTypeOf<string>();
+
+// Information-register list/navigation customization is typed without granting write APIs.
+defineAppTyped({
+  navigation: [{ title: "Finance", items: ["Rates", { entity: "Rates" }] }],
+  entities: { Rates: { fields: { rate: { format: { money: "USD" } } }, list: { columns: ["currency", "period", "rate"], sort: "-period" } } },
+});
+defineAppTyped({ entities: { Rates: { list: {
+  // @ts-expect-error information-register columns must exist
+  columns: ["missing"],
+} } } });

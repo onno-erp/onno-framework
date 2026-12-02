@@ -58,16 +58,25 @@ export interface OnnoInformationRegisters {}
 export interface OnnoConstants {}
 
 /**
- * Every role the app knows, augmented by `model.gen.ts` with the roles its `@AccessControl`
- * annotations name (plus `ADMIN`). A role that appears only at runtime — in a command's
- * `roles(...)` or the configured users — is added by the app:
- * `declare module "@onno/ui" { interface OnnoRoles { SUPPORT: true } }`.
+ * Every role the app knows, augmented by `model.gen.ts` with the constants of the app's Java
+ * `RoleKey` enums (normalized: upper case, no `ROLE_`). A role that exists only at runtime is added
+ * by the app: `declare module "@onno/ui" { interface OnnoRoles { SUPPORT: true } }`.
  */
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- augmented by model.gen.ts
 export interface OnnoRoles {}
 
 /** A role name, checked against `OnnoRoles` when generated. */
 export type RoleName = [keyof OnnoRoles] extends [never] ? string : Extract<keyof OnnoRoles, string>;
+
+/**
+ * Every permission key, augmented by `model.gen.ts` with each Java `Permission` constant of the app
+ * and of the framework modules on its classpath (`"settings.edit"`, `"users.manage"`, …).
+ */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- augmented by model.gen.ts
+export interface OnnoPermissions {}
+
+/** A permission key, checked against `OnnoPermissions` when generated. */
+export type PermissionName = [keyof OnnoPermissions] extends [never] ? string : Extract<keyof OnnoPermissions, string>;
 
 type Entities = OnnoEntities;
 type Typed = [keyof Entities] extends [never] ? false : true;
@@ -482,6 +491,24 @@ export type InformationWhere<N> = { [F in InfoField<N>]?: FieldPredicate<InfoVal
   not?: InformationWhere<N>;
 };
 
+/** Names that have a navigable list surface; information registers remain read-only. */
+export type NavigationEntityName = EntityName | (Typed extends true ? Extract<keyof OnnoInformationRegisters, string> : string);
+type InformationListField<N> = InfoField<N> | "id" | (InfoEntry<N> extends { periodic: true } ? "period" : never);
+
+/** Presentation of a read-only information-register list, without form or write commands. */
+export interface InformationRegisterCustomization<N extends InformationRegisterName = InformationRegisterName> {
+  icon?: LucideIcon;
+  fields?: Partial<Record<InformationListField<N>, Pick<FieldCustomization, "label" | "format" | "hidden" | "hideInList" | "input">>>;
+  list?: {
+    columns?: InformationListField<N>[];
+    labels?: Partial<Record<InformationListField<N>, string>>;
+    title?: string;
+    sort?: InformationListField<N> | `-${InformationListField<N>}`;
+    where?: InformationWhere<N>;
+    filters?: ListFilter<InformationListField<N>>[];
+  };
+}
+
 /** A `@Constant`'s name, checked against the model when generated. */
 export type ConstantName = [keyof OnnoConstants] extends [never] ? string : Extract<keyof OnnoConstants, string>;
 /** A `@Constant`'s value type. */
@@ -517,16 +544,16 @@ type Retyped<P, T> = Omit<P, keyof T> & T;
 
 /** Typed per entity: measures, groupings, `where` and render functions over the entity's records. */
 export type StatProps<E extends EntityName = EntityName> = Retyped<StatImpl, {
-  measure: Measure<E>;
+  measure?: Measure<E>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the ratio may measure any entity
   ratioTo?: Measure<any>;
   sparkline?: boolean | By<E>;
 }>;
-export type SparklineProps<E extends EntityName = EntityName> = Retyped<SparklineImpl, { measure: Measure<E>; by?: By<E> }>;
+export type SparklineProps<E extends EntityName = EntityName> = Retyped<SparklineImpl, { measure?: Measure<E>; by?: By<E> }>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the target may measure any entity
 export type GaugeProps<E extends EntityName = EntityName> = Retyped<GaugeImpl, { measure: Measure<E>; target?: number | Measure<any> }>;
 /** One series of a chart; each may measure a different entity. */
-export type ChartSeries<E extends EntityName = EntityName> = Retyped<ChartSeriesImpl, { measure: Measure<E> }>;
+export type ChartSeries<E extends EntityName = EntityName> = Retyped<ChartSeriesImpl, { measure?: Measure<E> }>;
 export type ChartProps<E extends EntityName = EntityName> = Retyped<ChartImpl, {
   measure?: Measure<E>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a series may measure any entity
@@ -582,6 +609,7 @@ export type EntityMapProps<E extends EntityName = EntityName> = Retyped<EntityMa
   label?: RecordRender<E, string | null | undefined>;
 }>;
 export type { ChartAxis, ChartThreshold, ChartType } from "./components/widgets/chart";
+export type { ChartRow } from "./lib/row-series";
 /** An editor for one `@Constant`, by its name. */
 export type SettingProps = Retyped<SettingImpl, { constant: ConstantName }>;
 export type { TimeRangeProps, TaskInboxProps, UserAccountsProps, ChangePasswordProps };
@@ -596,6 +624,8 @@ export interface PageOptions {
   label?: string;
   icon?: LucideIcon;
   roles?: RoleName[];
+  /** Only users holding this permission see the page and its nav link. */
+  permission?: PermissionName;
   when?: (model: AppModel) => boolean | Promise<boolean>;
   view?: boolean;
 }
@@ -689,17 +719,17 @@ export type PageDefinition<P extends PagePath = PagePath> = PageOptions & (
  */
 export type NavItemSpec<P extends PagePath = PagePath> =
   | NavGroupSpec<P>
-  | EntityName
+  | NavigationEntityName
   | P
-  | { entity: EntityName; label?: string; icon?: LucideIcon; roles?: RoleName[] }
-  | { path: P; label?: string; icon?: LucideIcon; roles?: RoleName[] };
+  | { entity: NavigationEntityName; label?: string; icon?: LucideIcon; roles?: RoleName[]; permission?: PermissionName }
+  | { path: P; label?: string; icon?: LucideIcon; roles?: RoleName[]; permission?: PermissionName };
 
-export interface NavGroupSpec<P extends PagePath = PagePath> { title: string; icon?: LucideIcon; actions?: ReactNode; roles?: RoleName[]; items: NavItemSpec<P>[] }
-export interface NavSectionSpec<P extends PagePath = PagePath> { title?: string | null; icon?: LucideIcon; actions?: ReactNode; roles?: RoleName[]; items: NavItemSpec<P>[] }
+export interface NavGroupSpec<P extends PagePath = PagePath> { title: string; icon?: LucideIcon; actions?: ReactNode; roles?: RoleName[]; permission?: PermissionName; items: NavItemSpec<P>[] }
+export interface NavSectionSpec<P extends PagePath = PagePath> { title?: string | null; icon?: LucideIcon; actions?: ReactNode; roles?: RoleName[]; permission?: PermissionName; items: NavItemSpec<P>[] }
 export type NavigationProps = Omit<import("./components/shell/navigation").NavigationProps, "navigation"> & { navigation: NavSection[] };
 export type NavigationGroupProps = { title: string; icon?: LucideIcon; actions?: ReactNode; children: ReactNode; defaultOpen?: boolean };
-export type NavigationLinkProps = ({ entity: EntityName; path?: never } | { path: PagePath; entity?: never }) & {
-  label?: string; icon?: LucideIcon; roles?: RoleName[]; className?: string;
+export type NavigationLinkProps = ({ entity: NavigationEntityName; path?: never } | { path: PagePath; entity?: never }) & {
+  label?: string; icon?: LucideIcon; roles?: RoleName[]; permission?: PermissionName; className?: string;
 };
 
 /**
@@ -710,7 +740,7 @@ export interface AppDefinition<P extends PagePath = PagePath> {
   /** Optional React replacement for the desktop navigation and mobile menu body. */
   navigationComponent?: ComponentType<NavigationProps>;
   /** How each entity's default list and form differ from the framework's, by entity name. */
-  entities?: { [E in EntityName]?: EntityCustomization<E> };
+  entities?: { [E in EntityName]?: EntityCustomization<E> } & { [N in Exclude<NavigationEntityName, EntityName>]?: InformationRegisterCustomization<N> };
   pages?: PageDefinition<P>[];
   /**
    * The sidebar. Omitted: entities grouped by context plus every labelled page. Items the user

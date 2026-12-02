@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "ab436b9c-3dc0-43d9-875c-9cc682ac0b95",
+    "code": "B-000000039",
+    "description": "And Then There Were None",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Agatha Christie",
+    "isbn": "9780001000038",
+    "category": "ac1337b7-93d8-4107-8908-9dc305d28b7d",
+    "supplier": "b6d950de-112f-4a95-bebd-b9f5ff5253dc",
+    "price": 8.5,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1638425885i/16299.jpg",
+    "categoryDisplay": "Mystery & Thriller",
+    "categoryCode": "CAT-000000008",
+    "categoryColor": "#334155",
+    "categoryRef": {
+      "id": "ac1337b7-93d8-4107-8908-9dc305d28b7d",
+      "type": "Categories",
+      "display": "Mystery & Thriller",
+      "code": "CAT-000000008",
+      "color": "#334155"
+    },
+    "supplierDisplay": "Bloomsbury",
+    "supplierCode": "SUP-000000007",
+    "supplierRef": {
+      "id": "b6d950de-112f-4a95-bebd-b9f5ff5253dc",
+      "type": "Suppliers",
+      "display": "Bloomsbury",
+      "code": "SUP-000000007"
+    }
+  }
+}

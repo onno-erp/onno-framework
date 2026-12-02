@@ -2,42 +2,42 @@ import { describe, expect, it } from "vitest";
 import { calendarEvent, calendarMoveValues, catalogWindowParams, formatDuration, timedMinutes, weekTitle, windowStart } from "@/components/widgets/calendar";
 
 describe("calendarMoveValues", () => {
-  it("keeps a custom business start field aligned with the document date", () => {
-    const move = calendarMoveValues(
-      "starts_at",
-      "ends_at",
-      "2026-07-27T10:00:00.000Z",
-      "2026-07-27T12:00:00.000Z"
-    );
+  const startAt = new Date(2026, 6, 27, 10, 0);
+  const endAt = new Date(2026, 6, 27, 12, 0);
 
-    expect(move.optimistic).toEqual({
-      date: "2026-07-27T10:00:00.000Z",
-      startsAt: "2026-07-27T10:00:00.000Z",
-      endsAt: "2026-07-27T12:00:00.000Z",
-    });
+  it("writes LocalDateTime fields and the document date offset-free (the server rejects a Z)", () => {
+    const move = calendarMoveValues("starts_at", "ends_at", startAt, endAt,
+      { startsAt: "2026-07-20T09:00:00", endsAt: "2026-07-20T10:00:00" });
+    const local = { date: "2026-07-27T10:00:00", startsAt: "2026-07-27T10:00:00", endsAt: "2026-07-27T12:00:00" };
+    expect(move.optimistic).toEqual(local);
+    expect(move.payload).toEqual(local);
+  });
+
+  it("keeps an Instant field's offset while the document date stays local", () => {
+    const move = calendarMoveValues("startsAt", "endsAt", startAt, endAt,
+      { startsAt: "2026-07-20T09:00:00Z", endsAt: null });
     expect(move.payload).toEqual({
-      date: "2026-07-27T10:00:00.000Z",
-      startsAt: "2026-07-27T10:00:00.000Z",
-      endsAt: "2026-07-27T12:00:00.000Z",
+      date: "2026-07-27T10:00:00",
+      startsAt: startAt.toISOString(),
+      endsAt: endAt.toISOString(),
     });
   });
 
+  it("writes a LocalDate field as a bare date", () => {
+    expect(calendarMoveValues("startsOn", undefined, startAt, null, { startsOn: "2026-07-20" }, false).payload)
+      .toEqual({ startsOn: "2026-07-27" });
+  });
+
   it("does not duplicate the default document date field", () => {
-    expect(calendarMoveValues("_date", undefined, "2026-07-27T10:00:00.000Z", undefined))
-      .toEqual({
-        optimistic: {
-          date: "2026-07-27T10:00:00.000Z",
-        },
-        payload: {
-          date: "2026-07-27T10:00:00.000Z",
-        },
-      });
+    expect(calendarMoveValues("_date", undefined, startAt, undefined, { date: "2026-07-20T09:00:00" }))
+      .toEqual({ optimistic: { date: "2026-07-27T10:00:00" }, payload: { date: "2026-07-27T10:00:00" } });
   });
 });
 
 describe("catalog calendars", () => {
   it("writes only the configured fields, since catalogs have no system date", () => {
-    expect(calendarMoveValues("startsAt", "endsAt", "2026-07-27T10:00:00", "2026-07-27T12:00:00", false)).toEqual({
+    expect(calendarMoveValues("startsAt", "endsAt", new Date(2026, 6, 27, 10), new Date(2026, 6, 27, 12),
+      { startsAt: "2026-07-20T10:00:00", endsAt: "2026-07-20T12:00:00" }, false)).toEqual({
       optimistic: { startsAt: "2026-07-27T10:00:00", endsAt: "2026-07-27T12:00:00" },
       payload: { startsAt: "2026-07-27T10:00:00", endsAt: "2026-07-27T12:00:00" },
     });
@@ -72,7 +72,7 @@ describe("calendar items", () => {
   });
 
   it("falls back to the number, a reference display and the total", () => {
-    const event = calendarEvent(row, base)!;
+    const event = calendarEvent(row, { ...base, columns: [{ fieldName: "customer", type: "ref" }] })!;
     expect(event.title).toBe("EV-1");
     expect(event.extendedProps).toMatchObject({ primary: "EV-1", secondary: "Acme", amount: 120, color: undefined });
     expect(event.classNames).toEqual(["fc-onno-posted"]);

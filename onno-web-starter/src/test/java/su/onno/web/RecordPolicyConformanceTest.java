@@ -91,6 +91,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "onno.scan-packages=su.onno.web.conformance.model",
         "onno.access.records.log-denials=true",
         "onno.ui.locale=en",
+        "onno.web.list.export-roles=CUSTOMER",
         "spring.main.banner-mode=off"
 })
 @RecordApplicationEvents
@@ -132,11 +133,13 @@ class RecordPolicyConformanceTest {
                 "GET /api/registers/{name}/movements", "GET /api/registers/{name}/balance",
                 "GET /api/registers/{name}/turnover", "GET /api/information-registers/{name}/records",
                 "GET /api/information-registers/{name}/slice-last",
+                "GET /api/list/information-registers/{name}",
                 // List feeds, groups, widget aggregates
                 "GET /api/list/catalogs/{name}", "GET /api/list/documents/{name}",
                 "GET /api/list/catalogs/{name}/groups", "GET /api/list/documents/{name}/groups",
                 "GET /api/list/catalogs/{name}/aggregate", "GET /api/list/documents/{name}/aggregate",
                 "GET /api/list/registers/{name}/movements", "GET /api/list/registers/{name}/balance",
+                "POST /api/list/export/{kind}/{name}",
                 "GET /api/list/registers/{name}/aggregate",
                 // Pickers, mentions, comments, tags, presence, commands, live checks
                 "POST /api/ref-options/search", "POST /api/ref-options/recent", "POST /api/ref-options/decorate", "GET /api/mentions", "GET /api/mentions/resolve",
@@ -157,7 +160,7 @@ class RecordPolicyConformanceTest {
                 "GET /api/ui/view/catalogs/{name}/new", "GET /api/ui/view/catalogs/{name}/{id}/duplicate",
                 "GET /api/ui/view/documents/{name}", "GET /api/ui/view/documents/{name}/{id}",
                 "GET /api/ui/view/documents/{name}/new", "GET /api/ui/view/documents/{name}/{id}/duplicate",
-                "GET /api/ui/view/registers/{name}", "GET /api/ui/pickers/{kind}/{name}",
+                "GET /api/ui/view/information-registers/{name}", "GET /api/ui/view/registers/{name}", "GET /api/ui/pickers/{kind}/{name}",
                 "GET /api/ui/record-refresh/{kind}/{name}/{id}",
                 // Task inbox: assignment decides visibility; subject labels are masked by scope
                 "GET /api/tasks")) {
@@ -403,6 +406,7 @@ class RecordPolicyConformanceTest {
     void noEndpointLeaksAnotherOwnersRecords() throws Exception {
         LeakTestApp.TOUCHES.set(0);
         readsAreScoped();
+        exportsAreScoped();
         restrictedRefsAndSearchAreNoOracle();
         treesPromoteOrphans();
         registersAreScopedByDimension();
@@ -424,6 +428,33 @@ class RecordPolicyConformanceTest {
             if (kind == Route.SCOPED && !hits.contains(route)) unexercised.add(route);
         });
         assertThat(unexercised).as("SCOPED routes the leak test never exercised").isEmpty();
+    }
+
+    private void exportsAreScoped() throws Exception {
+        String path = "/api/list/export/{kind}/{name}";
+        String catalog = ok(post(path, "catalogs", "LkInstances").contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"format":"csv","columns":[{"key":"_description","label":"Name"},
+                        {"key":"mirror","label":"Mirror"}]}
+                        """));
+        assertThat(catalog).contains("alpha-1", "alpha-mirror");
+        String documents = ok(post(path, "documents", "LkBuildJobs").contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"format":"csv","columns":[{"key":"note","label":"Note"}],"groupBy":"_date"}
+                        """));
+        assertThat(documents).contains("alpha job");
+        for (String view : List.of("movements", "balance")) {
+            String register = ok(post(path, "registers", "LkUsage").contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"format":"csv","view":"%s","columns":[{"key":"tenant","label":"Tenant"}]}
+                            """.formatted(view)));
+            assertThat(register.lines()).hasSize(2);
+        }
+        String information = ok(post(path, "information-registers", "LkTenantFacts")
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"format":"csv","columns":[{"key":"tenant","label":"Tenant"}]}
+                        """));
+        assertThat(information.lines()).hasSize(2);
     }
 
     private void readsAreScoped() throws Exception {
@@ -528,6 +559,9 @@ class RecordPolicyConformanceTest {
     private void registersAreScopedByDimension() throws Exception {
         assertThat((List<?>) jsonMap(ok(get("/api/information-registers/LkTenantFacts/records"))).get("rows")).hasSize(1);
         assertThat(jsonList(ok(get("/api/information-registers/LkTenantFacts/slice-last")))).hasSize(1);
+        Map<String, Object> facts = jsonMap(ok(get("/api/list/information-registers/LkTenantFacts").param("count", "exact")));
+        assertThat((List<?>) facts.get("rows")).hasSize(1);
+        assertThat(facts.get("total")).isEqualTo(1);
         List<Map<String, Object>> movements = pageRows(ok(get("/api/registers/LkUsage/movements")));
         assertThat(movements).hasSize(1);
         List<Map<String, Object>> balance = pageRows(ok(get("/api/registers/LkUsage/balance")));
@@ -627,6 +661,7 @@ class RecordPolicyConformanceTest {
         ok(get("/api/ui/view/documents/LkBuildJobs/" + jobA + "/duplicate"));
         status(get("/api/ui/view/documents/LkBuildJobs/" + jobB + "/duplicate"), 404);
         ok(get("/api/ui/view/registers/LkUsage"));
+        ok(get("/api/ui/view/information-registers/LkTenantFacts"));
     }
 
     private void writesAreScoped() throws Exception {

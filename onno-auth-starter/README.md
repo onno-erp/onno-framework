@@ -57,6 +57,7 @@ to contribute nothing and wire your own security.
 | `onno.auth.database.password-min-length` | `8` | `database` mode: minimum length of a password a holder or administrator chooses. |
 | `onno.auth.database.seed-password-change-required` | `true` | `database` mode: accounts seeded from `onno.auth.users` must set a new password at first sign-in. When `false`, every seed password must satisfy the policy or startup fails. |
 | `onno.auth.additional-public-paths` | — | Your Ant patterns permitted without authentication, combined with the framework's public paths below (which always stay public) and the implicit "everything outside `/api/**`". `onno.auth.public-paths` is the older name for the same thing and is also combined. |
+| `onno.auth.additional-csrf-ignored-paths` | — | Additional CSRF-exempt Ant patterns in cookie-based modes. Combined with the mandatory `/api/auth/login` exemption, legacy `onno.auth.csrf-ignored-paths`, and `AuthPathsContributor` beans. Does not grant anonymous access. |
 | `onno.auth.users[*].username` | — | `in-memory`: an account. `database`: a first-boot seed, copied into the empty store once and ignored afterwards. |
 | `onno.auth.users[*].password` | — | Plaintext password; BCrypt-encoded at startup. Missing username **or** password fails startup. |
 | `onno.auth.users[*].roles` | `[]` | Role names (stored as `ROLE_*` authorities by Spring's `User.roles(...)`). |
@@ -150,7 +151,7 @@ mechanisms keep a signed-in tab working:
 
 The SPA's `AuthProvider` drives the client side: a 4-minute `/api/auth/me` heartbeat plus a 401 hook on
 every data call route a lapsed session into recovery (remember-me re-auth, or the OIDC redirect)
-instead of a dead panel.
+instead of a dead panel. The UI shows no error toast for the 401 itself; the recovery is the answer.
 
 ### CSRF model
 
@@ -167,8 +168,48 @@ CSRF protection is **enabled** using `CookieCsrfTokenRepository.withHttpOnlyFals
 - A `CsrfCookieFilter` runs on every request and materializes the deferred token, so the
   `XSRF-TOKEN` cookie is present after the **first response** to a fresh client (e.g. `GET /api/auth/me`),
   rather than only after something downstream happens to read it.
-- **`POST /api/auth/login` is exempt from CSRF** (`ignoringRequestMatchers("/api/auth/login")`) — you
-  do not need a token to log in. Every other mutation under `/api/**` needs the header.
+- **`POST /api/auth/login` is always exempt from CSRF** — custom or empty CSRF-exclusion
+  lists cannot remove this exemption. Other mutations require the header unless explicitly exempted.
+
+Use `onno.auth.additional-csrf-ignored-paths` for additional Ant patterns. The legacy
+`onno.auth.csrf-ignored-paths` is still supported and merged, rather than replacing the mandatory
+login exemption. Public access and CSRF exemptions are independent: neither implies the other.
+Application-defined `/api/auth/login/{method}[/challenge]` endpoints remain CSRF-protected by default.
+
+```yaml
+onno:
+  auth:
+    additional-public-paths:
+      - /api/public/intake
+    additional-csrf-ignored-paths:
+      - /api/public/intake
+```
+
+Starters may contribute endpoints without overriding a `SecurityFilterChain` or mutating bound
+properties. Register one or more `su.onno.auth.spi.AuthPathsContributor` beans (the interface lives
+in `onno-framework`, so a connector need not depend on the auth starter):
+
+```java
+@Bean
+AuthPathsContributor intakePaths() {
+    return new AuthPathsContributor() {
+        @Override
+        public List<String> publicPaths() {
+            return List.of("/api/public/intake");
+        }
+
+        @Override
+        public List<String> csrfIgnoredPaths() {
+            return List.of("/api/public/intake");
+        }
+    };
+}
+```
+
+All contributors are combined with configuration and mandatory framework paths; duplicates are
+removed. Public patterns apply in every mode, including the database account-session guard.
+CSRF exclusions apply only in cookie-based modes; `resource-server` keeps CSRF disabled.
+Contributors affect the default onno chains, not an application-owned `SecurityFilterChain`.
 
 ### Endpoints (`AuthApiController`, base path `/api/auth`)
 
@@ -224,7 +265,13 @@ onno:
   that nobody can sign in.
 - **Management.** `UserAccounts` (inject it) creates accounts with a generated one-time password,
   disables/enables them, replaces roles, resets passwords and signs an account out everywhere. The
-  last enabled `ADMIN` can be neither disabled nor demoted.
+  last enabled account holding `users.manage` (`AuthPermissions.MANAGE_USERS`, granted in the app's
+  `RoleGrants`) can be neither disabled nor demoted. When no seed would hold `users.manage`, the
+  first seeded account gets the first declared role that grants it (logged). When accounts already exist but
+  none holds `users.manage` (for example after upgrading from the `ADMIN` superuser), startup logs a
+  warning naming the roles that grant it. Account roles are
+  normalized when written (`role_manager` → `MANAGER`); roles stored earlier are normalized when
+  compared.
 - **Immediate effect.** Each change bumps the account's security stamp. A guard filter re-reads the
   account on every request and signs out sessions issued under an older stamp (`401
   session_revoked`); remember-me cookies are bound to the stamp too.
@@ -243,11 +290,11 @@ onno:
 |--------|------|------|------|----------|
 | `GET` | `/api/auth/password-policy` | authenticated | — | `{"minLength":8}` |
 | `POST` | `/api/auth/password` | authenticated | `{"currentPassword":"…","newPassword":"…"}` | `204`; the session and remember-me cookie are re-issued under the new stamp. `400` with `message` on a wrong current password or a policy breach |
-| `GET` | `/api/auth/users` | `ADMIN` | — | Accounts (`id`, `username`, `roles`, `enabled`, `passwordChangeRequired`, `createdAt`, `passwordChangedAt`, `lastLoginAt`) |
-| `POST` | `/api/auth/users` | `ADMIN` | `{"username":"…","roles":["…"],"password":null}` | `201` `{account, temporaryPassword}` — the generated one-time password is returned only here. `409` on a duplicate username |
-| `PATCH` | `/api/auth/users/{id}` | `ADMIN` | `{"roles":[…]?,"enabled":bool?}` | The account. `409` when it would remove the last enabled administrator |
-| `POST` | `/api/auth/users/{id}/reset-password` | `ADMIN` | — | `{"temporaryPassword":"…"}`; the account is signed out everywhere |
-| `POST` | `/api/auth/users/{id}/sign-out` | `ADMIN` | — | The account; every session and remember-me cookie ends |
+| `GET` | `/api/auth/users` | `users.manage` | — | Accounts (`id`, `username`, `roles`, `enabled`, `passwordChangeRequired`, `createdAt`, `passwordChangedAt`, `lastLoginAt`) |
+| `POST` | `/api/auth/users` | `users.manage` | `{"username":"…","roles":["…"],"password":null}` | `201` `{account, temporaryPassword}` — the generated one-time password is returned only here. `409` on a duplicate username |
+| `PATCH` | `/api/auth/users/{id}` | `users.manage` | `{"roles":[…]?,"enabled":bool?}` | The account. `409` when it would remove the last enabled holder of `users.manage` |
+| `POST` | `/api/auth/users/{id}/reset-password` | `users.manage` | — | `{"temporaryPassword":"…"}`; the account is signed out everywhere |
+| `POST` | `/api/auth/users/{id}/sign-out` | `users.manage` | — | The account; every session and remember-me cookie ends |
 
 Not yet included (tracked in #545): password reset by e-mailed link, one-time-code login, password
 expiry/history, lockout, and a login journal with an active-session list.
@@ -554,6 +601,9 @@ class EmailCodeLogin implements LoginMethod {
   handling is on (`server.forward-headers-strategy=framework`) so `{baseUrl}` expands to the public
   origin and not the internal `http://localhost`.
 
-ADMIN bypasses entity role checks and ordinary `EntityAccessPolicy` gates. Policies explicitly
-returning `includesAdministrators() == true` enforce additional privacy boundaries even for ADMIN
+There is no superuser: the application's `RoleGrants` bean decides what each role may do (an app
+without one runs open — every signed-in user may do everything). IdP and account roles are
+normalized the same way (`ROLE_manager` → `MANAGER`; the configured `roles.prefix` is added to the
+normalized name) and matched to the declared roles, or to other names through `fromIdp(...)`.
+Every `EntityAccessPolicy` constrains every role — that is how privacy boundaries hold for everyone
 (for example, CRM personal-account records must use owner-scoped APIs).

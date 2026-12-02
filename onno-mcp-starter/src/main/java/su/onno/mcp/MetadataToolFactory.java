@@ -290,7 +290,7 @@ public class MetadataToolFactory implements McpToolProvider {
 
             tools.add(destructiveTool("delete_document",
                     "Delete a document",
-                    "Soft-deletes an existing document by id. If it is posted, it is unposted first. "
+                    "Soft-deletes an existing document by id. A posted document is rejected: unpost it first. "
                             + "Returns a small acknowledgement.",
                     idSchema("Document logical name (see describe_metadata)."),
                     (exchange, args) -> {
@@ -628,7 +628,8 @@ public class MetadataToolFactory implements McpToolProvider {
             props.append("\"id\":{\"type\":\"string\",\"description\":\"Record id (UUID).\"},");
         }
         props.append("\"values\":{\"type\":\"object\",\"description\":\"Field values keyed by field name "
-                + "(see describe_metadata). Reference/enum fields take an id string.\"}");
+                + "(see describe_metadata). Reference fields take an id string; enum fields take the "
+                + "constant name (or its id).\"}");
         required.append("]");
         return "{\"type\":\"object\",\"required\":" + required + ",\"properties\":{" + props + "}}";
     }

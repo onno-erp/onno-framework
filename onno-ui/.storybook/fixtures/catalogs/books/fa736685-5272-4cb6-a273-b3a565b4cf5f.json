@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "fa736685-5272-4cb6-a273-b3a565b4cf5f",
+    "code": "B-000000003",
+    "description": "Beloved",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Toni Morrison",
+    "isbn": "9780001000002",
+    "category": "d5deccbf-51e5-469c-9082-8fb30b33a096",
+    "supplier": "e9a967c5-7e19-4c1c-845d-8d7c7cf59569",
+    "price": 12,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1722944318i/6149.jpg",
+    "categoryDisplay": "Fiction",
+    "categoryCode": "CAT-000000003",
+    "categoryColor": "#C2410C",
+    "categoryRef": {
+      "id": "d5deccbf-51e5-469c-9082-8fb30b33a096",
+      "type": "Categories",
+      "display": "Fiction",
+      "code": "CAT-000000003",
+      "color": "#C2410C"
+    },
+    "supplierDisplay": "Hachette Book Group",
+    "supplierCode": "SUP-000000003",
+    "supplierRef": {
+      "id": "e9a967c5-7e19-4c1c-845d-8d7c7cf59569",
+      "type": "Suppliers",
+      "display": "Hachette Book Group",
+      "code": "SUP-000000003"
+    }
+  }
+}

@@ -1,4 +1,6 @@
+import { shortRecordNumber } from "../../lib/record-number";
 import { openRoute } from "../../lib/navigation";
+import { notifyError } from "../../lib/notify-error";
 import { ResponsiveActionPanel } from "../ui/responsive-action-panel";
 import { nearestScrollAncestor, trailingPaddingTo } from "../../lib/fill-height";
 import { ExtensionSlot } from "../../lib/ui-extensions";
@@ -6,7 +8,7 @@ import { Button, buttonVariants } from "../ui/button";
 import { ListSelectionCheckbox, selectLoaded } from "./list-selection-checkbox";
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { PageGutterContext } from "../../lib/page-gutter";
-import { ArrowDown, ArrowLeftRight, ArrowUp, CalendarDays, Check, ChevronsUpDown, Copy, ExternalLink, GanttChart, LayoutGrid, Link2, ListFilter, Loader2, Map as MapIcon, PanelLeftClose, PanelLeftOpen, Plus, Rows3, Search, SquarePlus, Table2, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowLeftRight, ArrowUp, CalendarDays, Check, ChevronsUpDown, Copy, ExternalLink, FileSpreadsheet, FileText, GanttChart, LayoutGrid, Link2, ListFilter, Loader2, Map as MapIcon, PanelLeftClose, PanelLeftOpen, Plus, Rows3, Search, SquarePlus, Table2, Trash2, X } from "lucide-react";
 import { CalendarDate, getLocalTimeZone, parseDate, startOfMonth, startOfYear, today } from "@internationalized/date";
 import { toast } from "../ui/toast";
 import { ListMapView, type ListMapConfig } from "../maps/list-map-view";
@@ -45,8 +47,10 @@ import {
   ContextMenuSub,
 } from "../ui/context-menu";
 import { Icon } from "../../lib/icons";
-import { api, ApiError, downloadSelection } from "../../lib/api";
+import { api, ApiError, downloadJson, downloadSelection, handleUnauthorized, isSessionLapse } from "../../lib/api";
+import { useAuthUser } from "../../providers/auth-provider";
 import { useCommandFeedback } from "../../lib/command-feedback";
+import { errorMessage } from "../../lib/notify-error";
 import { isInteractiveLayerOpen, matchesKey, shortcutLabel } from "../../lib/keybindings";
 import { withBasePath } from "../../lib/base-path";
 import { cn, copyToClipboard, enumPillStyle, rowStyleClass } from "../../lib/utils";
@@ -61,7 +65,7 @@ import {
 } from "../../lib/cell-format";
 import { linkify } from "../../lib/linkify";
 import type { EntityRecord } from "../../lib/types";
-import { useMessages } from "../../providers/messages-provider";
+import { useListExportRoles, useMessages } from "../../providers/messages-provider";
 import { RestrictedRef, isRestrictedRef } from "../fields/restricted-ref";
 import type { Translate } from "../../lib/messages";
 import { localeOutsideReact } from "../../lib/messages-outside-react";
@@ -212,9 +216,9 @@ export type PickRowState = {
 /** Badge tones of a picker row; the same palette the dropdown's option badges use. */
 const PICK_TONE_CLASS: Record<string, string> = {
   neutral: "bg-muted text-muted-foreground",
-  success: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
-  warning: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
-  danger: "bg-red-500/15 text-red-700 dark:text-red-400",
+  success: "bg-success/15 text-success-text",
+  warning: "bg-warning/15 text-warning-text",
+  danger: "bg-destructive/15 text-destructive-text",
   accent: "bg-primary/15 text-primary",
 };
 
@@ -412,7 +416,11 @@ function rawCellValue(row: EntityRecord, col: ListColumn, t: Translate): string 
  */
 function displayCellValue(raw: string, col: ListColumn): string {
   if (raw === "__SECRET_SET__") return "•••• set";
-  return formatValue(raw, col.format) ?? formatTimestampDefault(raw) ?? raw;
+  const formatted = formatValue(raw, col.format);
+  if (formatted !== null) return formatted;
+  const key = responseKey(col);
+  if (key === "code" || key === "number" || key === "_code" || key === "_number") return shortRecordNumber(raw);
+  return formatTimestampDefault(raw) ?? raw;
 }
 
 /** One list cell: an image thumbnail for image/avatar columns, otherwise formatted text. */
@@ -424,6 +432,15 @@ export function ListCell({ row, col }: { row: EntityRecord; col: ListColumn }) {
   }
   const raw = rawCellValue(row, col, t);
   if (col.render) return <>{col.render(row[responseKey(col)] ?? null, row)}</>;
+  // A yes/no column reads as a check (or nothing), never the words "true"/"false".
+  if (col.type === "boolean" && responseKey(col) !== "posted" && col.columnName !== "_posted") {
+    const v = row[responseKey(col)];
+    if (v == null || v === "") return null;
+    const yes = v === true || v === "true";
+    return yes
+      ? <Check className="size-4 text-foreground" role="img" aria-label={t("value.yes")} />
+      : <span className="sr-only">{t("value.no")}</span>;
+  }
   if (isImageInput(col.input) && raw) {
     if (looksLikeImageUrl(raw)) {
       const avatar = col.input === "avatar";
@@ -664,11 +681,11 @@ export function OptionsFacet({
   };
 
   if (inline) return <fieldset className="w-full min-w-0 space-y-2">
-    <legend className="text-xs font-semibold text-muted-foreground">{label}</legend>
+    <legend className="text-xs font-medium text-muted-foreground">{label}</legend>
     {searchable && <Input aria-label={`${t("list.searchLabel")} ${label}`} value={query} onChange={event => setQuery(event.target.value)} placeholder={t("list.searchLabel")} />}
     <div className="flex max-h-64 flex-col gap-1 overflow-y-auto">
-      <Button size="sm" className="min-h-10 w-full justify-between rounded-field px-3 text-left" variant={!active ? "secondary" : "ghost"} aria-pressed={!active} onClick={() => onChange([])}>{t("list.all")}{!active && <Check className="size-4 shrink-0" />}</Button>
-      {visible.map(option => <Button key={option.value} size="sm" className="min-h-10 w-full justify-between gap-3 whitespace-normal rounded-field px-3 text-left" variant={selected.includes(option.value) ? "secondary" : "ghost"} aria-pressed={selected.includes(option.value)} onClick={() => toggle(option.value)}><span className="flex min-w-0 items-center gap-2">{option.color && <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{backgroundColor:option.color}} />}{option.label}</span>{selected.includes(option.value) && <Check className="size-4 shrink-0" />}</Button>)}
+      <Button size="sm" className="min-h-10 w-full justify-between rounded-field px-3 text-left" variant={!active ? "secondary" : "ghost"} aria-pressed={!active} tooltip={false} onClick={() => onChange([])}>{t("list.all")}{!active && <Check className="size-4 shrink-0" />}</Button>
+      {visible.map(option => <Button key={option.value} size="sm" className="min-h-10 w-full justify-between gap-3 whitespace-normal rounded-field px-3 text-left" variant={selected.includes(option.value) ? "secondary" : "ghost"} aria-pressed={selected.includes(option.value)} tooltip={false} onClick={() => toggle(option.value)}><span className="flex min-w-0 items-center gap-2">{option.color && <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{backgroundColor:option.color}} />}{option.label}</span>{selected.includes(option.value) && <Check className="size-4 shrink-0" />}</Button>)}
       {searchable && !visible.length && <p className="text-sm text-muted-foreground">{t("empty.noMatches")}</p>}
     </div>
   </fieldset>;
@@ -1539,7 +1556,7 @@ function useFilterOptions(filters: ListFilterControl[] | undefined): ListFilterC
           .filter((r) => r.id != null && !r.deletionMark)
           .map((r) => {
             const photo = IDENTITY_AVATAR_FIELDS.map((f) => r[f]).find((v) => typeof v === "string" && v);
-            return { value: String(r.id), label: String(r.description || r.code || r.id), ...(photo ? { avatarUrl: String(photo) } : {}) };
+            return { value: String(r.id), label: String(r.description || shortRecordNumber(r.code) || r.id), ...(photo ? { avatarUrl: String(photo) } : {}) };
           }),
     })),
   }, queryClient);
@@ -1557,7 +1574,7 @@ function useFilterOptions(filters: ListFilterControl[] | undefined): ListFilterC
 }
 
 export function EntityListView({
-  list,
+  list: listProp,
   headerExtra,
   toolbarContent,
   toolbarFooter,
@@ -1603,8 +1620,17 @@ export function EntityListView({
     filterSidebar?: boolean;
   };
 }) {
+  // A `renderer` prop is a custom body on its own: it is the list's custom view (opened by default
+  // unless the descriptor's `custom` says otherwise), with or without a `list.custom` entry.
+  const list = useMemo(() => renderer
+    ? { ...listProp, custom: { ...listProp.custom, component: renderer, defaultView: listProp.custom?.defaultView ?? true } }
+    : listProp, [listProp, renderer]);
   const bootstrapPage = useRef(initialPage);
   const { kind, name, columns, pageSize } = list;
+  const listExportRoles = useListExportRoles();
+  const user = useAuthUser();
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const touchToolbar = useTouchLayout();
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -1789,7 +1815,7 @@ export function EntityListView({
   });
 
   const SelectionWidget = list.selectionComponent;
-  const CustomRenderer = (renderer ?? list.custom?.component) as ListRendererComponent | undefined;
+  const CustomRenderer = list.custom?.component as ListRendererComponent | undefined;
   const ownsLoadingMore = Boolean(CustomRenderer?.ownsLoadingMore);
   // Calendar/timeline read the catalog/document list feed, so a register never offers them.
   const schedulable = kind === "catalogs" || kind === "documents";
@@ -2043,7 +2069,7 @@ export function EntityListView({
   // Build the shared query params (sort + search + declarative filters). The keyset cursor/limit
   // parameters are added by the caller.
   const baseWhereSig = list.baseWhere ? JSON.stringify(list.baseWhere) : "";
-  const buildParams = useCallback(() => {
+  const buildParams = useCallback((search = debounced) => {
     const params = new URLSearchParams();
     for (const [key, values] of Object.entries(queryParams ?? {})) for (const value of values) params.append(key, value);
     // A default-view base filter (PageBuilder.list) is a server-side constraint applied on top of the
@@ -2053,7 +2079,7 @@ export function EntityListView({
       params.set("sort", sort.column);
       params.set("dir", sort.descending ? "desc" : "asc");
     }
-    if (debounced) params.set("q", debounced);
+    if (search) params.set("q", search);
     // Declarative filters → eq/in/like/prefix/ge/le params (column,value); the server re-validates
     // the column. Several filters AND together; a multi-select sends one `in` per picked value.
     for (const f of filters) {
@@ -2075,6 +2101,45 @@ export function EntityListView({
     return params;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queryParamSig, baseWhereSig, sort.column, sort.descending, debounced, filters, filterSig]);
+
+  const standardFeed = `/api/list/${kind}/${name}`;
+  const encodedFeed = `/api/list/${kind}/${encodeURIComponent(name)}`;
+  const registerView = kind === "registers" ? (["movements", "balance"] as const).find(view =>
+    list.feed === `${standardFeed}/${view}` || list.feed === `${encodedFeed}/${view}`) : undefined;
+  const informationRegisterFeed = kind === "registers" && (
+    list.feed === `/api/list/information-registers/${name}`
+    || list.feed === `/api/list/information-registers/${encodeURIComponent(name)}`
+  );
+  const exportableFeed = kind === "registers" ? !!registerView || informationRegisterFeed
+    : !list.feed || list.feed === standardFeed || list.feed === encodedFeed;
+  const canExport = exportableFeed && columns.length > 0
+    && user?.roles.some(role => listExportRoles.includes(role.trim().toUpperCase().replace(/^ROLE_/, "")));
+
+  async function exportList(format: "csv" | "xlsx") {
+    setExportOpen(false);
+    setExportBusy(true);
+    const params = buildParams(query.trim());
+    const queryValues: Record<string, string[]> = Object.fromEntries(
+      [...new Set(params.keys())].map(key => [key, params.getAll(key)]),
+    );
+    try {
+      await downloadJson(`/api/list/export/${informationRegisterFeed ? "information-registers" : kind}/${encodeURIComponent(name)}`, {
+        format,
+        view: registerView,
+        columns: columns.map(column => ({ key: column.columnName, label: column.label })),
+        query: queryValues,
+        groupBy: grouped ? groupBy : undefined,
+        granularity: grouped ? granularity : undefined,
+      }, `${name}.${format}`);
+    } catch (error) {
+      notifyError(error, { format: () => error instanceof ApiError && error.status === 413
+        ? t("list.export.tooManyRows")
+        : error instanceof ApiError && error.status === 422
+          ? t("list.export.textTooLong") : t("list.export.failed") });
+    } finally {
+      setExportBusy(false);
+    }
+  }
 
   // The shared query (sort + search + filters) the grouped view fetches groups/rows with, as a
   // string so its effects can depend on it.
@@ -2431,8 +2496,8 @@ export function EntityListView({
   // Run a command: POST /api/commands and apply the CommandResult — toast, refresh. A command with
   // inputs first opens the dialog to collect them (formInputs arrive on the second, submitting
   // call). While the (possibly slow/async) handler runs, the button shows a spinner and is
-  // disabled, so there's feedback and no double-submit. (api.runCommand is CSRF-aware and toasts
-  // failures.)
+  // disabled, so there's feedback and no double-submit. (api.runCommand is CSRF-aware; a failure
+  // is reported once — here, or by the form dialog that asked for it.)
   const runCommand = useCallback(
     (command: ListCommand, id?: string, formInputs?: CommandFormValues, propagateError = false): Promise<void> | void => {
       if (command.form?.length && !formInputs) {
@@ -2453,7 +2518,7 @@ export function EntityListView({
         })
         .catch((error) => {
           if (propagateError) throw error;
-          feedback.fromError(error);
+          feedback.notifyError(error);
         })
         .finally(() =>
           setPending((s) => {
@@ -2495,7 +2560,10 @@ export function EntityListView({
     try {
       while (true) {
         const response = await fetch(`${feedBase}?${params}`, { credentials: "include", signal: controller.signal });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        if (!response.ok) {
+          if (response.status === 401) handleUnauthorized();
+          throw new ApiError(`HTTP ${response.status}`, response.status);
+        }
         const data: FeedWindow = await response.json();
         if (controller.signal.aborted) return;
         for (const row of data.rows ?? []) {
@@ -2510,8 +2578,9 @@ export function EntityListView({
       setAllMatchingIds(ids);
       setSelected(ids);
       selAnchorRef.current = 0;
-    } catch {
-      if (!controller.signal.aborted) toast.error(t("list.selectAllFailed"));
+    } catch (error) {
+      // A lapsed session is left to the auth recovery.
+      if (!controller.signal.aborted && !isSessionLapse(error)) toast.error(t("list.selectAllFailed"));
     } finally {
       if (selectAllRequest.current === controller) {
         selectAllRequest.current = null;
@@ -2603,10 +2672,15 @@ export function EntityListView({
       await downloadSelection(download.url, ids, `${download.key}.zip`);
       toast.dismiss(toastId);
     } catch (error) {
-      // Turns the loading toast into the error; downloadSelection never toasts, so this is the only one.
-      // eslint-disable-next-line onno/notify-caught-error
-      toast.error(error instanceof Error && error.message ? error.message : t("list.download.failed", { label: download.title }),
-        { id: toastId });
+      if (isSessionLapse(error)) {
+        // A lapsed session is left to the auth recovery; just retire the loading toast.
+        toast.dismiss(toastId);
+      } else {
+        // Turns the loading toast into the error; downloadSelection never toasts, so this is the only one.
+        // eslint-disable-next-line onno/notify-caught-error
+        toast.error(error instanceof Error && error.message ? error.message : t("list.download.failed", { label: download.title }),
+          { id: toastId });
+      }
     } finally {
       setPending((s) => {
         const n = new Set(s);
@@ -2649,9 +2723,11 @@ export function EntityListView({
         clearSelection();
         reload();
       } catch (error) {
-        // the api layer already toasted the failure — just retire the loading toast
+        // Retire the loading toast; a form-driven batch hands the failure to its dialog, any other
+        // is reported here once.
         toast.dismiss(toastId);
         if (propagateFeedback) throw error;
+        feedback.notifyError(error);
       } finally {
         batchBusyRef.current = false;
         setPending((s) => {
@@ -2679,8 +2755,9 @@ export function EntityListView({
         );
         clearSelection();
         reload();
-      } catch {
+      } catch (error) {
         toast.dismiss(toastId);
+        feedback.notifyError(error);
       } finally {
         batchBusyRef.current = false;
         setPending((s) => {
@@ -2690,7 +2767,7 @@ export function EntityListView({
         });
       }
     },
-    [kind, name, reload, clearSelection, t]
+    [kind, name, reload, clearSelection, t, feedback]
   );
 
   // Surgically refresh a single changed row in place: fetch just that id (same decorated shape as a
@@ -2896,20 +2973,33 @@ export function EntityListView({
         if (batchBusyRef.current) return;
         batchBusyRef.current = true;
         let ok = 0;
+        // Why copies failed, for the summary below: only what the api layer did not toast itself
+        // (a network error, field errors, typed feedback), each reason once.
+        const reasons = new Set<string>();
         try {
           for (const id of ids) {
             try {
               if (kind === "documents") await api.duplicateDocument(name, id);
               else await api.duplicateCatalogItem(name, id);
               ok++;
-            } catch {
-              // already toasted by the api layer
+            } catch (error) {
+              // A lapsed session ends the paste with no summary: the auth recovery takes over.
+              if (isSessionLapse(error)) return;
+              if (!(error instanceof ApiError && error.notified)) reasons.add(errorMessage(error));
             }
           }
         } finally {
           batchBusyRef.current = false;
         }
-        (ok === ids.length ? toast.success : toast.error)(t("clipboard.pasted", { ok, n: ids.length }));
+        // A summary, not a report: name the first few reasons and elide the rest.
+        const SHOWN_REASONS = 3;
+        const description = reasons.size ? (
+          <div className="onno-toast__body">
+            {[...reasons].slice(0, SHOWN_REASONS).map((reason) => <p key={reason} className="onno-toast__message">{reason}</p>)}
+            {reasons.size > SHOWN_REASONS ? <p className="onno-toast__message">…</p> : null}
+          </div>
+        ) : undefined;
+        (ok === ids.length ? toast.success : toast.error)(t("clipboard.pasted", { ok, n: ids.length }), { description });
         reload();
       })();
     };
@@ -3178,7 +3268,7 @@ export function EntityListView({
             Balance/Movements toggle) sits between the fixed title and the count, so a changing
             count (or the "…" while it loads) never shifts the control the user is clicking. */}
         <div className="mr-1 flex min-h-8 min-w-0 items-center gap-2">
-          {showControl("title") && toolbarOptions?.title !== false && <h1 className="max-w-40 truncate whitespace-nowrap text-base font-semibold text-foreground">{list.title}</h1>}
+          {showControl("title") && toolbarOptions?.title !== false && <h1 className="max-w-40 truncate whitespace-nowrap text-base font-medium text-foreground">{list.title}</h1>}
           {headerExtra}
           {selected.size > 0 && <ExtensionSlot name="entity.list.selection" className="flex items-center gap-2" context={{execute:async(key,input)=>{const c=allCommands.find(c=>c.key===key&&c.target!=="collection");if(!c)throw new Error("Unknown selection command");await runBatchCommand(c,[...selected],input as CommandFormValues,true);},surface:"entity-list",kind,name,selectedIds:[...selected],permissions:{canWrite},refresh:reload,openRecord:(kind,name,id)=>openRoute(`onno://${kind}/${name}/${id}`)}} />}
           {showControl("count") && toolbarOptions?.count !== false && <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
@@ -3214,18 +3304,18 @@ export function EntityListView({
           {selected.size > 0 && !mapMode && !customMode && !scheduleMode ? (
             <div role="group" aria-label={t("list.selectionActions")} className="flex shrink-0 items-center gap-2 border-r border-border pr-2">
               {canWrite && SelectionWidget ? <SelectionWidget ids={[...selected]} complete={() => { clearSelection(); reload(); }} /> : null}
-              <Button size="toolbar" variant="subtle" onClick={() => {
+              <Button size="toolbar" variant="subtle" tooltip={t("tooltip.batch.open")} onClick={() => {
                 for (const id of selected) openRoute(rowOpenUrl(kind, name, id), { newWorkspaceTab: true });
               }}><ExternalLink />{t("action.open")}</Button>
               {(list.selectionDownloads ?? []).filter(d => !builtInHidden(d.key)).map(d => (
-                <Button key={d.key} size="toolbar" variant="subtle" disabled={pending.has(`download:${d.key}`)}
+                <Button key={d.key} size="toolbar" variant="subtle" tooltip={false} disabled={pending.has(`download:${d.key}`)}
                   onClick={() => void runSelectionDownload(d, [...selected])}>
                   {pending.has(`download:${d.key}`) ? <Loader2 className="animate-spin" /> : <Icon name={downloadIcon(d.key)} size={16} />}
                   {d.title}
                 </Button>
               ))}
               {recordCommands.map(c => (
-                <Button key={c.key} size="toolbar" variant="subtle" disabled={pending.has(`batch:${c.key}`)}
+                <Button key={c.key} size="toolbar" variant="subtle" tooltip={c.description || false} disabled={pending.has(`batch:${c.key}`)}
                   onClick={() => { setArmedDelete(false); void runBatchCommand(c, [...selected]); }}>
                   {pending.has(`batch:${c.key}`) ? <Loader2 className="animate-spin" />
                     : <Icon name={commandIcon(c)} size={16} />}
@@ -3233,6 +3323,7 @@ export function EntityListView({
                 </Button>
               ))}
               {canWrite && !builtInHidden("delete") ? <Button size="toolbar" variant="subtle" className="hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
+                tooltip={t(armedDelete ? "tooltip.batch.deleteConfirm" : "tooltip.batch.delete")}
                 disabled={pending.has("batch:__delete")} onClick={() => {
                   if (!armedDelete) { setArmedDelete(true); return; }
                   setArmedDelete(false); void runBatchDelete([...selected]);
@@ -3412,6 +3503,25 @@ export function EntityListView({
               {compact ? null : t("action.new")}
             </button>
           ) : null}
+          {canExport && !picking && !mapMode && !scheduleMode ? (
+            <Popover open={exportOpen} onOpenChange={setExportOpen}>
+              <PopoverTrigger asChild>
+                <Button type="button" size="toolbar" variant="subtle" disabled={exportBusy}
+                  title={t("list.export")} aria-label={t("list.export")} aria-haspopup="menu">
+                  {exportBusy ? <Loader2 className="animate-spin" /> : <Icon name="download" size={16} />}
+                  {!compact && t("list.export")}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" role="menu" aria-label={t("list.export")} className="min-w-40 p-1">
+                <ContextMenuItem disabled={exportBusy} onSelect={() => void exportList("xlsx")}>
+                  <FileSpreadsheet aria-hidden="true" /> XLSX
+                </ContextMenuItem>
+                <ContextMenuItem disabled={exportBusy} onSelect={() => void exportList("csv")}>
+                  <FileText aria-hidden="true" /> CSV
+                </ContextMenuItem>
+              </PopoverContent>
+            </Popover>
+          ) : null}
         </div>
       </div>
       {toolbarContent && <div className="border-t border-border/50 px-2.5 py-2">{toolbarContent}</div>}
@@ -3419,11 +3529,11 @@ export function EntityListView({
 
   );
 
-  const filterTrigger = <Button variant="subtle" aria-label={t("list.filters")} aria-expanded={filterSheetOpen} onClick={dockFilters || toolbarOptions?.filterSidebar ? () => setFilterSheetOpen(value => !value) : undefined} className="relative size-9 shrink-0 rounded-field border-input bg-muted p-0"><ListFilter className="size-4" />{activeFilterCount + (queryParams?.eq?.length ?? 0) > 0 && <span className="absolute right-1 top-1 size-2 rounded-full bg-primary" />}</Button>;
+  const filterTrigger = <Button variant="subtle" tooltip={t("list.filters")} aria-label={t("list.filters")} aria-expanded={filterSheetOpen} onClick={dockFilters || toolbarOptions?.filterSidebar ? () => setFilterSheetOpen(value => !value) : undefined} className="relative size-9 shrink-0 rounded-field border-input bg-muted p-0"><ListFilter className="size-4" />{activeFilterCount + (queryParams?.eq?.length ?? 0) > 0 && <span className="absolute right-1 top-1 size-2 rounded-full bg-primary" />}</Button>;
   const filterContents = <div data-compact-filter-sheet="" className="onno-compact-controls w-full min-w-0">{listToolbar}</div>;
   const toolbarPresentation = mobileControls ? <div data-compact-list-toolbar="" className="onno-compact-controls min-w-0 w-full">
     <div className="flex items-center gap-2">
-      {dockFilters && <Button variant="subtle" aria-label={t(sidebarCollapsed ? "list.showSidebar" : "list.hideSidebar")} title={t(sidebarCollapsed ? "list.showSidebar" : "list.hideSidebar")} aria-expanded={!sidebarCollapsed} aria-controls={sidebarId} onClick={() => setSidebarCollapsed(value => !value)} className="relative size-9 shrink-0 rounded-field border-input bg-muted p-0">
+      {dockFilters && <Button variant="subtle" aria-label={t(sidebarCollapsed ? "list.showSidebar" : "list.hideSidebar")} tooltip={t(sidebarCollapsed ? "list.showSidebar" : "list.hideSidebar")} aria-expanded={!sidebarCollapsed} aria-controls={sidebarId} onClick={() => setSidebarCollapsed(value => !value)} className="relative size-9 shrink-0 rounded-field border-input bg-muted p-0">
         {sidebarCollapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
         {sidebarCollapsed && activeFilterCount + (queryParams?.eq?.length ?? 0) > 0 && <span className="absolute right-1 top-1 size-2 rounded-full bg-primary" />}
       </Button>}
@@ -3437,7 +3547,7 @@ export function EntityListView({
           <div className="p-4">{filterContents}{toolbarFooter && <div className="mt-4 border-t pt-3">{toolbarFooter}</div>}</div>
         </FacetSheet>
       </> : <ResponsiveActionPanel label={t("list.filters")} open={filterSheetOpen} onOpenChange={setFilterSheetOpen} trigger={filterTrigger}>
-        <div className="w-80 max-w-full max-h-[65vh] overflow-y-auto"><div className="px-2.5 pb-2 text-sm font-semibold">{t("list.filters")}</div>{filterContents}{toolbarFooter && <div className="mt-3 border-t pt-2">{toolbarFooter}</div>}</div>
+        <div className="w-80 max-w-full max-h-[65vh] overflow-y-auto"><div className="px-2.5 pb-2 text-sm font-medium">{t("list.filters")}</div>{filterContents}{toolbarFooter && <div className="mt-3 border-t pt-2">{toolbarFooter}</div>}</div>
       </ResponsiveActionPanel>}
     </div>
   </div> : listToolbar;
@@ -3489,7 +3599,7 @@ export function EntityListView({
           {dockFilters && <div id={sidebarId} data-sidebar-collapsed={sidebarCollapsed} className="onno-filter-sidebar-resize" inert={sidebarCollapsed} aria-hidden={sidebarCollapsed}>
           <nav aria-label={list.title} data-filter-sidebar="" className="flex h-full w-52 shrink-0 flex-col overflow-hidden rounded-panel border border-border/60 bg-card">
             <div className="flex shrink-0 items-center border-b border-border/50 p-3">
-              <h2 className="text-sm font-semibold">{list.title}</h2>
+              <h2 className="text-sm font-medium">{list.title}</h2>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-2">{filterContents}</div>
             {toolbarFooter && <div className="shrink-0 border-t border-border/50 p-2">{toolbarFooter}</div>}

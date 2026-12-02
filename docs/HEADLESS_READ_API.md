@@ -74,8 +74,9 @@ Use `from` / `to` as optional inclusive ISO local date-times (for example
 `2024-03-31T23:59:59`); the API reads stored periods without changing bucket granularity.
 Narrow with `where`, the structured JSON predicate, for example
 `?where={"customer":"<uuid>","region":"North"}`; its keys are the dimension, resource and
-attribute field names plus `id` and `period`. Reference and enumeration values use their stored
-UUIDs. Secret attributes are never filterable; an unknown field, and any other query parameter, is
+attribute field names plus `id` and `period`. Reference values use their stored UUIDs; enumeration
+values their stored UUID or constant name.
+Secret attributes are never filterable; an unknown field, and any other query parameter, is
 rejected with `400` instead of being ignored.
 
 `slice-last` returns the slice of last values as a plain list: for every dimension tuple, the record
@@ -92,7 +93,7 @@ registers order by ID descending and reject `from` / `to` with `400`.
 Invalid dates and reversed ranges also return `400`.
 
 The response uses logical names: `id`, `period` (periodic registers only), dimension/resource/
-attribute field names, and reference `*Display` / `*Ref` sidecars. `@AccessControl` gates the route
+attribute field names, and reference `*Display` / `*Ref` sidecars. The `RoleGrants` read grant gates the route
 (`403` without a read grant); record policies filter rows before pagination, and restricted references
 are masked by the common resolver. Secret attributes carry the common redacted sentinel.
 Unknown register names return `404`. This is a read-only route; it does not expose SQL or writes.
@@ -118,10 +119,10 @@ Business actions are host-authored as ordinary `Commands<Conversation>` commands
 Process actors are always derived from the authenticated principal; usernames and roles are never
 accepted from the request body. Starting is authorized by the definition's typed
 `startAssignment(payload)`. `GET /api/tasks` returns open candidate work plus work already
-claimed by the caller. `ADMIN` is the process superuser. Completion outcome names are checked
+claimed by the caller; a process administrator (an explicit `processes.administer` grant) sees and may operate every task. Completion outcome names are checked
 against the active `HumanTask`'s declared enum before the persisted graph advances. Process
 mutations use the same CSRF requirements as other session-authenticated `/api/**` writes.
-Only a claimed task's current assignee (or `ADMIN`) may delegate it; a nonblank reason is required
+Only a claimed task's current assignee (or a process administrator) may delegate it; a nonblank reason is required
 and the transfer is durable. `GET /api/task-assignees?q=` searches the `IdentityLink` identity
 catalog and returns `{actorId, username, display, avatarUrl}`. `actorId` is the stable catalog record
 UUID; username/display/avatar are live presentation data. `avatarUrl` is present when the identity
@@ -136,7 +137,7 @@ completion/cancellation timestamps, and the required cancellation reason. Execut
 the durable token, parent branch token, node type/status, due time, and child instance.
 
 Cancellation is authorized by the definition's typed `cancellationAssignment(payload)` (plus the
-starter and `ADMIN`); it cancels descendants and all live work. Migration is explicit: the
+starter and process administrators); it cancels descendants and all live work. Migration is explicit: the
 application must keep the stored and target definition versions registered and supply a
 `ProcessDefinitionMigration` that maps every active token. Missing versions, migration edges, or
 token mappings fail atomically.
@@ -190,6 +191,43 @@ the inputs to fix; a client with the input form open shows it there and keeps th
   "formErrors": ["A justification cannot override a hard conflict"]
 }
 ```
+
+### List export
+
+`POST /api/list/export/{kind}/{name}` downloads all matching rows as CSV or XLSX, rather than just
+the current window. Supported kinds are `catalogs`, `documents`, `registers` and
+`information-registers`. The request uses the list feed's storage-column vocabulary for columns
+and facet filters; structured `where` keeps its logical field names:
+
+```json
+{
+  "format": "xlsx",
+  "columns": [{ "key": "_code", "label": "Code" }, { "key": "_description", "label": "Name" }],
+  "query": { "q": ["book"], "sort": ["_code"], "dir": ["asc"], "where": ["{\"active\":true}"] }
+}
+```
+
+`query` maps each parameter to a list of values, preserving repeated facet filters. Cursor and
+window size do not restrict export. Catalog/document requests may specify `groupBy` (storage
+column) and `granularity` (`day`, `month`, `year`); a label row precedes each group. Registers
+require `view: "movements"` or `"balance"` and accept the corresponding feed filters and `asOf`.
+Information registers use the standard UI feed's `sort`, `dir`, `where` and
+`eq/in/like/prefix/ge/le` filters. For periodic registers, `at` exports the latest value per
+dimension tuple at that time, with resource filters applied to those selected values. Omitting
+`at` exports history; nonperiodic registers reject `at`. Inclusive `from`/`to` date-time bounds
+remain supported for periodic registers. Both logical names and snake_case route names are accepted.
+
+The caller needs a session/bearer identity, CSRF token for session-authenticated POSTs, the entity
+read grant and a configured export role (`onno.web.list.export-roles`, default `ADMIN`). Record
+policies and administrator-inclusive CRM restrictions apply before pagination. Known secret columns
+are omitted while the remaining columns retain their order. Unknown columns or a selection with no
+exportable columns return 400. Refs/enums use display labels and restricted references remain masked. A successful
+response is an attachment with `Cache-Control: no-store`; invalid requests return 400, denied
+access 403, unknown entities 404, row-limit overflow 413, overlong XLSX text 422 (choose CSV).
+The default cap is 10000 data rows, configurable with `onno.web.list.export-row-limit`. Group label
+rows do not count against it. Export reads one repeatable-read snapshot and finishes the temporary
+file before sending headers, so a late error cannot produce a partial attachment. Successfully
+prepared files are audited in `onno_list_export_journal`, independently of client delivery.
 
 ### Collection pagination
 
@@ -342,6 +380,7 @@ Catalog/document responses use **logical API names by default**. Attributes use 
 | `<fieldName>Code` | catalog-`Ref<>` attrs only | the target's code |
 | `<fieldName>Avatar` | catalog-`Ref<>` attrs only | the target's `avatar_url` |
 | `<fieldName>Color` | enum & catalog-`Ref<>` attrs | `@EnumLabel(color)` hex, or the ref target's `color` column — a status pill |
+| `<fieldName>Name` | enum attrs | the Java enum constant name (e.g. `NEW`), so clients can check values without loading metadata |
 | `<fieldName>Restricted` | `Ref<>`/`PolyRef` attrs | `true` when the viewer may not read the target; see [Restricted references](#restricted-references) |
 | `parentRestricted` | hierarchical catalogs | `true` when the parent is outside the viewer's record scope (`parent` is then `null`) |
 
@@ -356,7 +395,7 @@ to its server-side query descriptors.
 Writes accept both vocabularies during the compatibility period. For example, `taxId` and `tax_id`
 are aliases, as are `description` and `_description`; the logical spelling is canonical. Supplying
 both with equal values is allowed. Supplying both with different values returns `400` instead of
-choosing one silently. Read-only keys and display/ref/color companions remain ignored by partial
+choosing one silently. Read-only keys and display/name/ref/color companions remain ignored by partial
 writes, so a default logical GET payload can be submitted to PUT without renaming writable keys.
 
 ### Temporal values
@@ -468,13 +507,15 @@ two sibling keys so the client need not make a second call:
   a `color` attribute (column-name convention, like `avatar_url`) holding a non-blank value — this
   is what lets a user-editable status *catalog* keep the colored pills a status enum had. Absent
   when there is no colour.
+- `{fieldName}Name` — enum attributes only: the Java enum constant name (e.g. `NEW`), emitted alongside
+  `Display` and `Color` so headless clients can inspect the semantic value without loading metadata.
 
 The raw `{fieldName}` value remains the UUID for `Ref<>`, or `fully.qualified.JavaType|UUID` for a
 `PolyRef`, so writers can round-trip it unchanged. A polymorphic `Ref` companion also includes `kind`
 (`catalog`/`document`) and `javaType`; its `type` is the selected target's logical name.
 
 With `?representation=storage`, these companions retain their former `{column}_display`,
-`{column}_ref`, `{column}_code`, `{column}_avatar`, `{column}_color` and `{column}_restricted` names.
+`{column}_name`, `{column}_ref`, `{column}_code`, `{column}_avatar`, `{column}_color` and `{column}_restricted` names.
 
 ### Restricted references
 
@@ -572,7 +613,11 @@ Writes mirror the default logical reads:
 - **Request bodies canonically use camelCase `fieldName`.** System fields are catalog `code` /
   `description` / `folder` / `parent` / `version` and document `number` / `date` / `version`.
   Storage aliases (`tax_id`, `_description`, `_version`, and tabular-row storage columns) are also
-  accepted; conflicting duplicate spellings are `400`. A `Ref<>`/enum is written as its bare UUID string.
+  accepted; conflicting duplicate spellings are `400`. A `Ref<>` is written as its bare UUID string.
+  An enum is written as its constant name (`"status": "NEW"`) or its stored UUID string; a name that
+  is no constant of the enum (unknown, removed, a different case, or the `@EnumLabel` label) is a
+  field-specific `400` listing the accepted names. Tabular-section rows, CSV import and MCP writes
+  take the same values; a row's error is keyed by its position, e.g. `items[1].status`.
   A `PolyRef` accepts its raw `JavaType|UUID` string or `{ "type": "<logical-name-or-Java-type>",
   "id": "<uuid>" }`; the declared `@RefTargets` allowlist is enforced.
 - **Updates are partial.** `PUT /api/{catalogs|documents}/{name}/{id}` only touches the fields present
@@ -622,9 +667,11 @@ is `422`. Policy defaults (e.g. `owner`) are filled on create and cannot be over
 
 `list` returns only live rows (`deletionMark = false`; `_deletion_mark` in storage representation).
 Deletes are soft (the mark is set), so a
-deleted row disappears from `list` but is still reachable by `get` until purged. Spring Data
-`CatalogRepository`/`DocumentRepository` delete methods use the same tombstone contract; posted
-documents must be unposted before repository deletion.
+deleted row disappears from `list` but is still reachable by `get` until purged. The generic
+`DELETE` and Spring Data `CatalogRepository`/`DocumentRepository` delete methods run the same
+command: `BeforeDeleteHandler`, then the mark (version bumped, delete events), without `beforeWrite`
+or validation. Deleting a posted document answers `409`; unpost it first (`batch-delete` reports it
+as a failed id).
 
 ## Reacting to changes
 
@@ -647,7 +694,8 @@ must `addEventListener("updated", …)` (etc.) per event name you care about.
 For authenticated MCP clients, `register_movements` and `register_balance` return the same
 `{rows,nextCursor,hasMore}` page in MCP's `result` wrapper, in the logical vocabulary above. Both
 accept `cursor`, `limit` (default 100, maximum 500) and `where` (the structured predicate; reference
-and enumeration values use UUID strings). Movements additionally accept inclusive `from`/`to`,
+values use UUID strings, enumeration values a UUID string or the constant name). Movements
+additionally accept inclusive `from`/`to`,
 validated `sort`, and `descending` (default true); balance accepts `asOf`. The predicate and record
 scope are applied in SQL before seeking. Unknown `where` fields and invalid page bounds produce an
 MCP error. See [Collection pagination](#collection-pagination) for the contract.
@@ -673,7 +721,7 @@ There are no CRM contact edit, duplicate-search, merge-preview, merge, history o
 `GET /api/crm/statuses` returns configured `{id,description,color,closed}` choices (empty if disabled).
 `GET /api/crm/channels` returns `{channels,canManage}` for enabled connectors only, with no credentials.
 `POST /api/crm/channels/{key}` accepts `{action,credential?}` and enforces host `CrmChannelAccess`
-(ADMIN by default). Unknown connectors return 404; invalid commands return 422.
+(explicit `crm.administer` holders by default). Unknown connectors return 404; invalid commands return 422.
 `POST /api/crm/contacts/{id}/identities` accepts manual `{channel,address}` email/phone identities,
 requiring writable workspace membership and host customer write permission. Telegram's cached JPEG
 endpoint `/api/crm/telegram/avatars/{identityId}` requires customer/workspace access as well, and so does
@@ -709,6 +757,10 @@ connections ask for `gmail.readonly`, `gmail.send` and `gmail.modify`; only the 
 The delivery connection (`GET /api/crm/conversations/{id}/delivery`) adds `senders:[{id,label}]` and
 the default `sender` (the conversation's own mailbox address); the reply command accepts an optional
 `from` among those ids (else 400). Gmail offers shared mailboxes and the caller's own personal one.
+It also adds `cc`, the suggested Cc of a reply (reply-all: the latest received email's To and Cc without the
+deployment's mailboxes and the recipient). The reply command accepts an optional `cc` list (at most 20 single
+addresses; else 422), stored on the message as `copyTo`; messages and activity entries carry an email's `sentTo`
+and `copyTo` (comma-joined `Name <address>` entries, null when unknown).
 
 Mail search and restore, all requiring inbox workspace access (restore: write access) and limited to
 shared mailboxes and the caller's own personal ones (any other `account` is 404):
@@ -775,7 +827,7 @@ With `onno.crm.channels.whatsapp.enabled=true`, `GET /api/crm/whatsapp/webhook` 
 
 The CRM Inbox presents one row per contact and a chronological timeline across its channel conversations, internal comments and system events. Underlying conversations retain provider routing and email thread identifiers. The reply selector changes only the destination, and defaults to the latest incoming message's conversation; an unsent draft keeps its selected destination.
 
-`GET /api/crm/contacts/{customer}/activity?cursor=&limit=100` returns `{rows,nextCursor,hasMore}` (newest first, default 100, maximum 500). Only the `rows` key and cursor continuation are supported. No total is calculated. Messages and internal notes are combined by SQL UNION ALL, restricted to authorized conversation keys before seeking on `(time DESC, source DESC, UUID DESC)`. Files, HTML, author photos and account labels are resolved only for the selected page. Each entry includes `id`, `conversationId`, `subject`, `channel`, `kind`, `direction`, `authorName`, `body`, `at`, and `deliveryStatus`; message entries also retain `senderAccount`, the account used to send the reply, or null. Only readable conversations are included, with canonical contact resolution after merging. The UI loads older pages on demand and updates through existing CRM SSE invalidations.
+`GET /api/crm/contacts/{customer}/activity?cursor=&limit=100` returns `{rows,nextCursor,hasMore}` (newest first, default 100, maximum 500). Only the `rows` key and cursor continuation are supported. No total is calculated. Messages and internal notes are combined by SQL UNION ALL, restricted to authorized conversation keys before seeking on `(time DESC, source DESC, UUID DESC)`. Files, HTML, author photos and account labels are resolved only for the selected page. Each entry includes `id`, `conversationId`, `subject`, `channel`, `kind`, `direction`, `authorName`, `body`, `at`, and `deliveryStatus`; message entries also retain `senderAccount`, the account used to send the reply, or null, and an email's `sentTo`/`copyTo` recipient lists. Only readable conversations are included, with canonical contact resolution after merging. The UI loads older pages on demand and updates through existing CRM SSE invalidations.
 
 `POST /api/crm/contacts/{customer}/activity` accepts `conversationId`, `type` (`QUOTED`, `CALL_PLANNED`, `CALL_COMPLETED`, `MEETING_PLANNED`, `OTHER`), nonblank `details` up to 7000 characters, and optional local `scheduledFor`. It requires write access to the matching contact's conversation. It stores an internal `SYSTEM_EVENT` without sending a channel message or changing the sales stage. Planned dates are descriptive event text, not reminders or calendar invitations. Domain workflows can also append system events through the existing conversation-message repository.
 
@@ -788,7 +840,7 @@ with `Content-Disposition: attachment`. Both apply the same entity read access a
 (`403`). The response is a binary file, not JSON. `?format=pdf` (or the template format) picks the
 output when a PDF converter is configured; `formats` in the listing says which values are accepted.
 `POST /api/print/batch/{kind}/{name}/{form}` with `{"ids":[…]}` (CSRF) returns a zip, skipping ids
-outside the caller's scope. Template management (`/api/print/templates/**`) is admin-only; see
+outside the caller's scope. Template management (`/api/print/templates/**`) needs the `print.templates.manage` permission; see
 `onno-print-starter/README.md`.
 
 ### Record tag API
@@ -903,8 +955,7 @@ rechecks ownership on its one-use callback. Each mailbox has separate credential
 
 Personal inbox ownership restricts scoped conversation reads/writes and contact projections.
 Generic CRM catalogs/exports/events are unavailable to all roles once personal accounts exist,
-preventing ADMIN from bypassing per-account privacy. Host contacts retain host catalog permissions.
-`EntityAccessPolicy.includesAdministrators()` defaults false; privacy policies explicitly opt in.
+so no role, `crm.administer` holders included, bypasses per-account privacy. Host contacts retain host catalog permissions.
 See `onno-crm-starter/README.md` and `onno-crm-channels-starter/README.md` for response fields,
 component props, lifecycle behavior and remaining shared-only provider limits.
 
@@ -923,3 +974,18 @@ Catalog header and section replacements share one transaction, including the ver
 
 `POST /api/catalogs/{name}/{id}/duplicate` also copies tabular-section rows in their original order.
 The copy receives fresh record and row IDs; secret attributes are omitted, as for documents.
+
+### Standard information-register UI feed
+
+`GET /api/ui/view/information-registers/{name}` returns `{informationRegister: {periodic, list}}`.
+`GET /api/list/information-registers/{name}` supplies `{rows, nextCursor, hasMore, total?}` in the
+same logical vocabulary as the information-register REST API. It accepts `cursor`, `limit`,
+`sort` (a non-secret storage column), `dir`, `where`, the standard list `eq/in/like/prefix/ge/le`
+filters and `count=exact`. Optional `at` selects the latest record per dimension tuple on a periodic
+register; value filters apply after slicing. The slice is paged and does not use the legacy
+5000-row slice cap. Defaults are period then ID descending (periodic) or ID descending.
+Read roles and dimension record policies apply to both the surface and every feed window;
+cursors are bound to filters, date, sort and caller. No write or record-detail surface is provided.
+The canonical `/api/information-registers/{name}/records` and `/slice-last` contracts are unchanged.
+
+Information-register reference columns retain the standard storage-ID sort order.

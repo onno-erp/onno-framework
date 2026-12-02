@@ -7,7 +7,8 @@ bug, not a variation. If a primitive is missing a feature, extend it in place.
 
 Paths below are relative to `src/`.
 
-> **Keep this current.** New reusable component, token, or convention → add it here in the same PR.
+> **Keep this current.** New reusable component, token, or convention → add it here in the same PR,
+> with a story in `stories/` (`npm run storybook`) showing its states in light and dark.
 
 ## Component organization
 
@@ -47,6 +48,23 @@ The exports in `src/index.ts` remain the stable entry point for applications.
 - **Colors** — semantic vars (light + dark) plus `--chart-1..8`. Overridable at runtime through
   `onno.ui.theme.*` → `/api/theme` → CSS vars (`providers/theme-provider.tsx`). Never hardcode a
   hex; widgets use `hsl(var(--primary))` etc.
+- **Light/dark mode** — read it from `useTheme().resolvedTheme` (`providers/theme-provider.tsx`),
+  which follows an OS change while the theme is `system`. Never query `prefers-color-scheme`
+  yourself: a private read misses the change.
+- **Breakpoints** — one device class for the whole UI: `useViewport()` (`lib/viewport.ts`) is
+  `mobile` below 768px, `tablet` from 768px, `desktop` from 1024px — Tailwind's `md` and `lg`.
+  The shell layout, page `Row`s, the calendar, facet overlays and windows all switch on it; never
+  classify the screen with your own width media query or a fixed screen-width comparison
+  (`innerWidth < 600`; measuring geometry against the screen edge is fine). CSS that changes with
+  the device class uses `md:`/`lg:` (or `max-md:`/`max-lg:`; a hand-written `@media` uses the same
+  `not all and (min-width: 768px)` form), which switch at the same widths. `sm:` (640px) is not a
+  device-class boundary: keep it to fitting content to the available width (padding, columns,
+  dialog widths), never to switching between phone and tablet behaviour.
+  hex; widgets use `hsl(var(--primary))` etc. Status colours are tokens too: `success`,
+  `warning`, `destructive` for tints (`bg-warning/10`, `border-success/30`), their `-text` shade for
+  readable text on the page (`text-warning-text`, `text-success-text`, `text-destructive-text`,
+  `text-info-text`) and `-solid` for filled buttons (`bg-success-solid`). Never a Tailwind palette
+  class (`text-amber-700`) or `font-semibold`/`font-bold`: `onno/design-tokens` rejects both.
 
 ## Islands
 
@@ -131,7 +149,8 @@ of the row keeps the full context menu. Flat table view only.
 | `NotificationBadgeMotion` | `components/ui/notification-badge-motion.tsx` | Unread dots/count pills that slide and pop when the unread count increases. |
 | `Toaster` / `toast` | `components/ui/toast.tsx` | The single shadcn-style Base UI toast host and global manager: large themed surfaces, typed title/message/detail hierarchy, semantic icon wells, actions, swipe dismissal, and an animated stack. |
 | `Drawer` | `components/ui/drawer.tsx` | The canonical shadcn-style Base UI drawer composition (portal, backdrop, viewport, popup, content); use it for notification and edge panels instead of hand-rolled fixed overlays. |
-| `FacetSheet` / `useFacetOverlay` | `components/ui/facet-sheet.tsx` | Responsive overlay: bottom sheet (phone) / modal (tablet) / popover (desktop). |
+| `useViewport` | `lib/viewport.ts` | The shared device class (`mobile` / `tablet` / `desktop`): the shell layout, page `Row`s, the calendar, facet overlays and windows switch on it. |
+| `FacetSheet` / `useFacetOverlay` | `components/ui/facet-sheet.tsx` | Responsive overlay: bottom sheet (phone) / modal (tablet) / popover (desktop), from `useViewport`. |
 | `Popover`, `Tooltip`, `HintIcon` | `components/ui/*` | Anchored overlays; `HintIcon` is the authored "?" help glyph. |
 | `Button`, `Input`, `Textarea`, `Checkbox`, `Switch`, `Label`, `Badge` | `components/ui/*` | Form controls & pills. |
 | `ColorPicker` | `components/fields/color-picker.tsx` | Hex color fields: canonical text input plus `react-colorful` popover, or a compact swatch (`compact`) with `onCommit` for dense rows; exported to applications. |
@@ -153,7 +172,8 @@ of the row keeps the full context menu. Flat table view only.
 Utilities to reach for instead of reinventing: `lib/time-range.ts`, `lib/aggregate-data.ts` (bucket
 shaping/labels), `lib/chart-colors.ts`, `lib/format.ts` + `lib/cell-format.ts`, `lib/utils.ts`
 (`cn`), `lib/messages.ts` (chrome strings — mirror of `UiMessages.DEFAULTS`, change both in one PR),
-`lib/notify-error.ts` (`notifyError`: report a caught request failure exactly once).
+`lib/notify-error.ts` (`notifyError`: report a caught request failure exactly once),
+`lib/feedback-toast.tsx` (`toastFeedback`: typed feedback as a toast; `claimFeedback`: show it once).
 
 List selection actions appear inline in the scrolling facet rail, using shared `Button`
 `size="toolbar"` (32px, compact text) and `variant="subtle"`: a solid neutral pill shared with filter triggers.
@@ -162,7 +182,17 @@ visible; selection must not change toolbar height. Batch delete retains two-step
 
 Checkboxes follow the shadcn/Radix primitive: 16px square, 4px corners, a neutral input border
 and subtle dark fill while unchecked, and primary fill for checked or mixed states. Use the shared
-`Checkbox` for forms and list selection; do not add accent borders to unchecked instances.
+`Checkbox` for forms and list selection; do not add accent borders to unchecked instances. The box
+eases between its colours, the mark draws itself in and fades out, and a press dips the box
+(`index.css`, off under `prefers-reduced-motion`); do not add a second animation on top.
+
+**Every `Button` says what it does.** Pass `tooltip` with the effect, not the label again
+("Post the order and write its stock movements", not "Post"). It opens on hover and keyboard focus
+with the same bubble as `HintIcon`, also on a disabled button, where it should say why the action is
+unavailable. An icon-only button uses a text tooltip as its accessible name, so it needs no
+separate `aria-label` or `title`. Where the label already says everything (Cancel, Close, OK, a
+choice in a list) write `tooltip={false}`: the opt-out is explicit, and `onno/button-tooltip` warns
+on a Button with neither. Tooltip text is chrome, so it goes through `useMessages()`.
 
 ### Radius mapping
 
@@ -252,10 +282,19 @@ exceptions. Keep component tests for every custom picker trigger.
   `CommandResult` with `.title(...)`/`.detail(...)` over a bare message when an outcome benefits from a
   title, explanation, or details.
 - One failed request, one toast (#505). `fetchJson` toasts a failure by default and marks the
-  `ApiError` `notified`. A caller with its own wording passes `{ silent: true }`; a catch block that
-  ends a user action reports through `notifyError` instead of calling `toast.error`, so it adds a
-  toast only where none was shown — including what the api layer leaves to its caller (network
-  errors, field errors without an inline form, typed feedback, 401).
+  `ApiError` `notified`; the decision is each call's own, so callers sharing one in-flight GET get
+  a toast if any of them is not silent, and only one. A caller with its own wording passes
+  `{ silent: true }`; a catch block that ends a user action reports through `notifyError` instead
+  of calling `toast.error`, so it adds a toast only where none was shown — including what the api
+  layer leaves to its caller (network errors, field errors without an inline form, typed feedback).
+  Typed feedback becomes a toast of its kind under its own title (input errors and details listed
+  below it), not a bare message. Command surfaces (record actions, list commands and batch actions,
+  the shell's `onno://` actions) report through `useCommandFeedback().notifyError` instead, so typed
+  feedback keeps its dialog. The same feedback object is shown once, wherever it is presented
+  (`claimFeedback` in `lib/feedback-toast.tsx`).
+- A lapsed session (401) is never toasted in this package: the api layer hands it to the auth
+  recovery, every catch skips it with `isSessionLapse`, and a raw `fetch` passes its 401 to
+  `handleUnauthorized()` (both in `lib/api.ts`).
 - The shell logo's empty `onno://` action is a semantic home intent. Resolve it through
   `shell.home`; only apps that declare a `/` page land on `/`.
 - Esc closes the topmost layer only (overlay before page).

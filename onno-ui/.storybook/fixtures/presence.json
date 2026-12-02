@@ -1,0 +1,19 @@
+{
+  "": {
+    "you": "cbfbf641-f4db-4605-aca4-8b1d3ede600f",
+    "records": [
+      {
+        "kind": "documents",
+        "name": "orders",
+        "id": "/documents/orders",
+        "viewers": [
+          {
+            "userId": "cbfbf641-f4db-4605-aca4-8b1d3ede600f",
+            "displayName": "Ada Sinclair",
+            "avatarUrl": "https://api.dicebear.com/10.x/glass/svg?seed=Ada+Sinclair"
+          }
+        ]
+      }
+    ]
+  }
+}

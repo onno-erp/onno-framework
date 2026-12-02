@@ -58,7 +58,7 @@ defineApp({
   pages: [
     { path: "/", component: HomePage },                                           // home
     { path: "/ops", component: SalesOpsPage, label: "Sales Ops", icon: Activity },
-    { path: "/settings", component: SettingsPage, label: "Settings", icon: Settings, roles: ["ADMIN"] },
+    { path: "/settings", component: SettingsPage, label: "Settings", icon: Settings, permission: "settings.edit" },
     { path: "/support", component: SupportPage, label: "Inbox", icon: Inbox, when: crmInboxAvailable },
     { list: "Suppliers", component: SuppliersPage },                    // replaces a default screen
     { path: "/registers/book_sales", component: SalesReportPage, view: false },
@@ -72,7 +72,8 @@ defineApp({
 | `path` | The route without the `/ui` prefix. `"/"` is home. An entity route (`/catalogs/<route>`, `/documents/<route>`, `/registers/<route>`, lowercase snake case of the logical name) replaces that entity's default screen. `:param` and `*` capture. |
 | `component` | Receives `RouteProps`: `path`, `params`, `query`, `view` (the server's default view for the route, if fetched) and `renderDefault()`. |
 | `label`, `icon` | How navigation shows the page. |
-| `roles` | Only these roles see the page and its link (`ADMIN` always does). Presentation only — data stays guarded by `@AccessControl`. |
+| `roles` | Only these roles see the page and its link (compared normalized; no role passes implicitly). Presentation only — data stays guarded by `RoleGrants`. |
+| `permission` | Only holders of this permission (`"settings.edit"`, typed from `model.gen.ts`) see the page and its link; the server checks it again. |
 | `when` | `(model) => boolean \| Promise<boolean>` — e.g. an optional module being present. |
 | `view` | Fetch the server's default view for the route (default: only on entity routes). `false` for a purely client-side page at an entity route. |
 
@@ -183,6 +184,7 @@ measure aggregates movements (receipts add, expenses subtract); its `where` may 
 | `Sparkline`, `Gauge` | `measure`, `by` / `target` (number or measure) |
 | `Chart` | `measure` + `by` (`"status"`, `{ date: "week" }`), `type` (`bar`, `line`, `area`, `pie`, …), `splitBy`, `stacked`; or `series=[{ measure, type, label, color, axis }]` with `axes`, `thresholds`, `legend`, `curve`, `bucketMode` |
 | `TimeRange` | `presets={["7d","30d","all"]}`, `default`, `id` — every stat and chart on the page follows it |
+| Data the page already has | `Chart` takes `data={rows}` with `x` (a category, or an ISO date / `Date`, bucketed by `bucket` or by span) and `value`, or `series=[{ value, type, axis }]`; `splitBy` names a row key; `headline="total" \| "last" \| "none"`. `Stat` takes `value`, `previous`, `points`; `Sparkline` takes `points` (and `value`). No entity, no request. A dated `data` chart follows the page's `TimeRange` (rows outside it are left out, the bucket follows its granularity, a drag zooms it); `timeRange={false}` plots every row. A page loading its own rows reads the range with `useTimeRange()` and `rangeDays(range)` (yyyy-MM-dd from/to) |
 | `Calendar` | `entity`, `start`, `end` or `duration`, `allDay`, `itemTitle`/`subtitle`/`color` (record → value), `where`, `fill`; drag reschedules |
 | `Kanban` | `entity`, `by` (an enum or reference field, or `posted`), `where`, `caption`/`primary`/`secondary`/`amount`; drag sets the field (or posts/unposts) |
 | `RecentRecords` | `entity`, `where`, `limit`, `dateField`, `primary`/`secondary`/`amount`, `currency` |

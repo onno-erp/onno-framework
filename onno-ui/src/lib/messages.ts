@@ -161,6 +161,14 @@ export const DEFAULT_MESSAGES: Record<string, string> = {
   "crm.chat.subject": "Subject",
   "crm.chat.from": "From",
   "crm.chat.to": "To",
+  "crm.chat.cc": "Cc",
+  "crm.chat.addCc": "Add Cc",
+  "crm.chat.removeCc": "Remove {name} from Cc",
+  "crm.chat.ccInvalid": "{address} is not an email address.",
+  "crm.chat.ccLimit": "At most {count} people can be copied.",
+  "crm.chat.recipientsTo": "to",
+  "crm.chat.recipientsCc": "cc",
+  "crm.chat.me": "me",
   "crm.chat.newRecipientThread": "Changing the recipient starts a new email thread.",
   "crm.chat.newSubjectThread": "Changing the subject starts a new email thread.",
   "crm.chat.teamMember": "Team member",
@@ -299,6 +307,7 @@ export const DEFAULT_MESSAGES: Record<string, string> = {
   "login.submit": "Sign in",
   "login.submitting": "Signing in...",
   "login.invalid": "The username or password is not correct.",
+  "login.loadError": "Couldn't load the sign-in screen. Try refreshing.",
   // Sign-in error banner, keyed by the ?error=<code> the server redirects back with (e.g. a failed
   // SSO/Telegram round-trip lands on /login?error=telegram). An unknown code falls back to generic.
   // Keep in sync with UiMessages.DEFAULTS.
@@ -367,6 +376,22 @@ export const DEFAULT_MESSAGES: Record<string, string> = {
   "history.field.date": "Date",
   "history.value.yes": "Yes",
   "history.value.no": "No",
+  "value.yes": "Yes",
+  "value.no": "No",
+  "tooltip.calendar.today": "Jump to today",
+  "tooltip.calendar.openItem": "Open this record in a tab",
+  "tooltip.batch.open": "Open each selected record in its own tab",
+  "tooltip.batch.delete": "Mark the selected records for deletion",
+  "tooltip.batch.deleteConfirm": "Click again to confirm the deletion",
+  "tooltip.command.submitBlocked": "Fill in the required fields first",
+  "tooltip.error.signIn": "Sign out and open the sign-in page",
+  "tooltip.error.retry": "Load this screen again",
+  "tooltip.ref.pick": "Use the highlighted record",
+  "tooltip.ref.pickBlocked": "Highlight a record first",
+  "tooltip.form.addRow": "Append an empty row to this table",
+  "tooltip.form.undoRemoveRow": "Put the removed row back",
+  "tooltip.tags.add": "Attach a tag to this record",
+  "tooltip.login.demo": "Sign in as {user}",
   "history.value.empty": "empty",
 
   "action.close": "Close",
@@ -485,6 +510,9 @@ export const DEFAULT_MESSAGES: Record<string, string> = {
   "shell.expandNavigation": "Expand navigation",
 
   // Register surface (the virtualized movements/balance lists).
+  "register.records": "History",
+  "register.latest": "Latest values",
+  "register.date": "Date",
   "register.period": "Period",
   "register.type": "Type",
   "register.balanceTab": "Balance",
@@ -496,6 +524,10 @@ export const DEFAULT_MESSAGES: Record<string, string> = {
   "list.count": "Rows: {count}",
   "list.focusMissing": "This record isn't in the list with the current filters",
   "list.search": "Search…",
+  "list.export": "Export",
+  "list.export.failed": "Could not export the list",
+  "list.export.tooManyRows": "Too many rows to export. Narrow the results and try again.",
+  "list.export.textTooLong": "A value is too long for an XLSX cell. Export as CSV.",
   "list.searchLabel": "Search",
   "list.all": "All",
   "list.sortBy": "Sort by {column}",
@@ -651,6 +683,7 @@ export const DEFAULT_MESSAGES: Record<string, string> = {
   // Dashboard widgets. The stat tile's period-over-period caption; a widget can still override it
   // per tile with .config("comparisonLabel", ...).
   "widget.stat.comparison": "vs previous period",
+  "widget.records.truncated": "Showing the first {count} records. More records match this query.",
 
   // Client-side validation messages (mirror the server's AttributeValidator).
   "validation.required": "{field} is required",

@@ -44,7 +44,16 @@ import { TeamPage } from "./pages/TeamPage";
 
 defineApp({
   login: LoginPage,
-  entities,
+  entities: { ...entities, "Book Prices": {
+    fields: { price: { format: { money: "USD" } } },
+    list: {
+      columns: ["book", "period", "price"], sort: "-period",
+      filters: [
+        { field: "book", label: "Book", optionsFrom: "Books" },
+        { field: "period", label: "Date", type: "dateRange" },
+      ],
+    },
+  } },
   // Contributions to the CRM chat's outlets (quote a message, open the contact's page).
   extensions: supportExtensions,
   pages: [
@@ -70,9 +79,9 @@ defineApp({
       component: SettingsPage,
       label: "Settings",
       icon: Settings,
-      roles: ["ADMIN"],
+      permission: "settings.edit",
     },
-    { path: "/period-close", component: PeriodClosePage, label: "Period close", icon: Lock, roles: ["ADMIN"], when: (model) => model.features.periodClose === true },
+    { path: "/period-close", component: PeriodClosePage, label: "Period close", icon: Lock, permission: "periodClose.manage", when: (model) => model.features.periodClose === true },
     // Optional modules: the page and its link exist only when the module does.
     {
       path: "/support",
@@ -86,7 +95,7 @@ defineApp({
       component: ConnectionsPage,
       label: "Connections",
       icon: Plug,
-      roles: ["ADMIN"],
+      permission: "crm.administer",
       when: crmInboxAvailable,
     },
     {
@@ -131,7 +140,7 @@ defineApp({
         },
       ],
     },
-    { title: "Catalog", icon: Book, items: ["Books", "Categories"] },
+    { title: "Catalog", icon: Book, items: ["Books", "Categories", "Book Prices"] },
     {
       title: "Inventory",
       icon: Package,

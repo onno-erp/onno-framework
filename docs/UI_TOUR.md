@@ -46,7 +46,8 @@ Both in `onno-web-starter/src/main/java/su/onno/web/`.
 
 - `GET /api/ui/model` — every entity the user can read (`kind`, `logicalName`, `title`, `context`,
   `route`, `canWrite`; no icon — the client picks one), the readable information registers, the `@Constant` settings (for
-  administrators), the user and roles. Navigation is built from this. Branding is not in it: it is
+  holders of `settings.edit`), the user (roles, granted `permissions`, `unrestricted`) and the
+  declared roles. Navigation is built from this. Branding is not in it: it is
   served once, by the public `GET /api/branding` (`UiConfigController.java`), which the login screen
   and the shell both read; `GET /api/config` carries read-only mode, locale and chrome strings.
 - `GET /api/ui/view/{catalogs|documents|registers}/{name}[/{id}]` — the default screen for a route,
@@ -69,7 +70,7 @@ Both in `onno-web-starter/src/main/java/su/onno/web/`.
   `GenericCatalogController`, `GenericDocumentController`, `GenericRegisterController`; the SQL is
   in `CatalogQueryService`, `DocumentQueryService`, `RegisterQueryService`.
 - Writes: `CatalogCommandService`, `DocumentCommandService` (hooks, rules, posting).
-- Access: `AccessService` (roles) and `RecordAccess` (row-level policies) guard both.
+- Access: `AccessService` (the app's `RoleGrants`) and `RecordAccess` (row-level policies) guard both.
 - Live updates: `EventPublisher` → `GET /api/events` (SSE).
 
 **Serving the UI** — `SpaIndexHtml`, `UiAutoConfiguration`: the app's own build if its jar has one
@@ -94,6 +95,12 @@ Both in `onno-web-starter/src/main/java/su/onno/web/`.
 | `src/components/pages/page-blocks.tsx` | `Page`, `Row`, `DefaultView`, `EntityList` — what pages are composed from; the data components (`Stat`, `Chart`, …) live under `src/components/widgets/`. |
 | `src/lib/query.ts` | Data hooks on TanStack Query (`useRecords`, `useCreateRecord`, `useBalance`…) and SSE-driven invalidation. |
 | `src/lib/api.ts` | The REST client. |
+| `src/lib/record-presentation.ts` | Shared widget record labels and reference photos, selected from entity metadata; widget callbacks customize them. |
+
+Row-shaped widgets read bounded list windows and retain `hasMore`. A visible notice reports a
+partial result, including a board/list/map's own display limit. `api.listCatalogPage`,
+`listDocumentsPage` and `listCatalogWindowPage` keep the continuation envelope; array-only
+convenience reads such as `useRecords` are bounded and do not imply that every record was read.
 
 **How state flows.** The app's declaration goes *down the tree* in context, never into module
 state, so a component's behaviour depends only on its props and the providers above it:
@@ -219,6 +226,7 @@ Opening `/ui/ops` instead stops at step 3: the app's pages (in context) have `Sa
 | add a command, a live check or picker options | a `Commands` / `Checks` / `PickerOptions` bean in the app |
 | place or icon a command (or a built-in like `delete`, or `print-invoice`) | the entity's `commands` customization: `{ advance: { placement: "row", icon: ArrowRight } }` |
 | change how command feedback shows (toast vs dialog) | `feedbackNeedsDialog` in `lib/command-feedback.tsx` |
+| change how typed feedback looks as a toast, or the show-once rule | `lib/feedback-toast.tsx` |
 | change the calendar/timeline list views | `components/lists/list-schedule-view.tsx`, `lib/schedule.ts` |
 | change the record history panel | `components/collaboration/record-history.tsx` |
 | change the period-close admin screen | `components/widgets/period-close.tsx` |
@@ -278,7 +286,7 @@ List selection: the header checkbox and ⌘A/Ctrl+A select every record matching
 
 
 Navigation sections and nested groups accept React `actions` and recursive `items`; `roles`
-filters branches and empty groups disappear. Desktop active routes reveal ancestor groups; the
+and `permission` filter branches and empty groups disappear. Desktop active routes reveal ancestor groups; the
 mobile More menu uses the same tree, while bottom tabs derive from its leaf destinations.
 Register `navigationComponent: AppNavigation` for a custom desktop/menu layout. Compose
 `Navigation`, `NavigationSection`, `NavigationGroup`, `NavigationLink`, and `DefaultNavigation`;
@@ -295,3 +303,23 @@ The public SDK exposes the same `useRecordForm` controller used by the default r
 select-all callbacks in addition to the existing feed/pagination props. See [UI_SDK.md](UI_SDK.md)
 for the supported replacement boundaries. New extension work should share controllers between
 standard and custom views rather than duplicate business or lifecycle behavior.
+
+### Record numbers
+
+Default UI lists and record labels omit leading zeros in codes and document numbers
+(`CON-00000001` → `CON-1`). This is presentation only: persisted values, API payloads,
+server sorting, filters and pagination cursors retain the original identifiers. Authored cell
+renderers and explicit value formats keep control of their own presentation.
+
+Custom React labels can use the same formatter: `import { formatRecordNumber } from "@onno/ui";`
+and `formatRecordNumber(order.number)` (also accepts catalog codes). Format only the identifier,
+not the whole label or a business description.
+
+### Information-register lists
+
+Open `/information-registers/{name}` to inspect an information register without writing a custom
+page. The model supplies its route in `informationRegisters`; default navigation includes readable
+registers, and authored navigation resolves them by logical name. Entity list customizations
+(columns, formats, filters and initial sort) apply to the read-only table. Periodic registers offer
+a History view and a Latest values view at the end of a selected local calendar date.
+The latter selects the last stored value per dimension tuple before applying value filters.

@@ -146,6 +146,14 @@ public final class UiMessages {
         d.put("crm.chat.subject", "Subject");
         d.put("crm.chat.from", "From");
         d.put("crm.chat.to", "To");
+        d.put("crm.chat.cc", "Cc");
+        d.put("crm.chat.addCc", "Add Cc");
+        d.put("crm.chat.removeCc", "Remove {name} from Cc");
+        d.put("crm.chat.ccInvalid", "{address} is not an email address.");
+        d.put("crm.chat.ccLimit", "At most {count} people can be copied.");
+        d.put("crm.chat.recipientsTo", "to");
+        d.put("crm.chat.recipientsCc", "cc");
+        d.put("crm.chat.me", "me");
         d.put("crm.chat.newRecipientThread", "Changing the recipient starts a new email thread.");
         d.put("crm.chat.newSubjectThread", "Changing the subject starts a new email thread.");
         d.put("crm.chat.uploadTooLarge", "{name} is too large. Maximum file size: {limit}.");
@@ -324,6 +332,7 @@ public final class UiMessages {
         d.put("login.submit", "Sign in");
         d.put("login.submitting", "Signing in...");
         d.put("login.invalid", "The username or password is not correct.");
+        d.put("login.loadError", "Couldn't load the sign-in screen. Try refreshing.");
         // Sign-in error banner, keyed by the ?error=<code> the server redirects back with (e.g. a
         // failed SSO/Telegram round-trip lands on /login?error=telegram). Keep in sync with the
         // frontend DEFAULT_MESSAGES.
@@ -392,6 +401,23 @@ public final class UiMessages {
         d.put("history.field.date", "Date");
         d.put("history.value.yes", "Yes");
         d.put("history.value.no", "No");
+        d.put("value.yes", "Yes");
+        d.put("value.no", "No");
+        // Button tooltips: what the action does (Button's `tooltip`).
+        d.put("tooltip.calendar.today", "Jump to today");
+        d.put("tooltip.calendar.openItem", "Open this record in a tab");
+        d.put("tooltip.batch.open", "Open each selected record in its own tab");
+        d.put("tooltip.batch.delete", "Mark the selected records for deletion");
+        d.put("tooltip.batch.deleteConfirm", "Click again to confirm the deletion");
+        d.put("tooltip.command.submitBlocked", "Fill in the required fields first");
+        d.put("tooltip.error.signIn", "Sign out and open the sign-in page");
+        d.put("tooltip.error.retry", "Load this screen again");
+        d.put("tooltip.ref.pick", "Use the highlighted record");
+        d.put("tooltip.ref.pickBlocked", "Highlight a record first");
+        d.put("tooltip.form.addRow", "Append an empty row to this table");
+        d.put("tooltip.form.undoRemoveRow", "Put the removed row back");
+        d.put("tooltip.tags.add", "Attach a tag to this record");
+        d.put("tooltip.login.demo", "Sign in as {user}");
         d.put("history.value.empty", "empty");
 
         d.put("action.close", "Close");
@@ -511,6 +537,9 @@ public final class UiMessages {
         d.put("shell.expandNavigation", "Expand navigation");
 
         // Register surface (the virtualized movements/balance lists).
+        d.put("register.records", "History");
+        d.put("register.latest", "Latest values");
+        d.put("register.date", "Date");
         d.put("register.period", "Period");
         d.put("register.type", "Type");
         d.put("register.balanceTab", "Balance");
@@ -522,6 +551,10 @@ public final class UiMessages {
         d.put("list.count", "Rows: {count}");
         d.put("list.focusMissing", "This record isn't in the list with the current filters");
         d.put("list.search", "Search…");
+        d.put("list.export", "Export");
+        d.put("list.export.failed", "Could not export the list");
+        d.put("list.export.tooManyRows", "Too many rows to export. Narrow the results and try again.");
+        d.put("list.export.textTooLong", "A value is too long for an XLSX cell. Export as CSV.");
         d.put("list.searchLabel", "Search");
         d.put("list.all", "All");
         d.put("list.sortBy", "Sort by {column}");
@@ -682,6 +715,7 @@ public final class UiMessages {
         // period-over-period caption; a widget can override it per tile with
         // .config("comparisonLabel", ...).
         d.put("widget.stat.comparison", "vs previous period");
+        d.put("widget.records.truncated", "Showing the first {count} records. More records match this query.");
 
         d.put("validation.required", "{field} is required");
         d.put("validation.maxLength", "{field} must be at most {n} characters");

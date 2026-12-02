@@ -57,18 +57,46 @@ property the starter exposes. Everything else is derived from your annotated met
   - information-register, constant and enumeration persistence/managers
   - the `CommandRegistry`, `CheckRegistry` and `PickerOptionsService` over your `Commands`,
     `Checks` and `PickerOptions` beans
-  - `BackgroundJobs` and `ScheduledJobRegistrar` — only when a JobRunr `JobScheduler` bean is present
+  - `BackgroundJobs` — only when a JobRunr `JobScheduler` bean is present
     (`@ConditionalOnBean(JobScheduler.class)`)
+  - `ScheduledJobRegistrar` — always validates scheduled task declarations
 - **`OnnoRepositoriesAutoConfiguration`** — replaces Spring Boot's stock
   `JdbcRepositoriesAutoConfiguration` with one that excludes `RegisterRepository` subtypes, and
   scans register repositories separately. Register repositories are register-shaped (append-only
   movement records) rather than aggregate-shaped, so they need their own factory.
 
+### Access: `RoleGrants`
+
+`OnnoServicesAutoConfiguration` builds `AccessService` from the application's `RoleGrants` bean —
+roles as an enum implementing `RoleKey`, each granted entity rights (`read`/`write`/`post`/`unpost`)
+and capability `Permission`s; there is no superuser. Declare it to switch the app to deny by default:
+
+```java
+enum AppRole implements RoleKey { MANAGER, IT }
+
+@Bean
+RoleGrants roleGrants() {
+    return RoleGrants.of(AppRole.class)
+            .role(AppRole.MANAGER, r -> r.read(Customer.class).post(Order.class))
+            .role(AppRole.IT, r -> r.permit(AuthPermissions.MANAGE_USERS).fromIdp("erp-admins"));
+}
+```
+
+Without one, a `RoleGrants.open()` bean is registered and startup logs a warning: every signed-in
+user may do everything, except the explicit-only `periodClose.override`, `processes.administer` and
+`crm.administer`. Startup fails on a grant for a class that is not a registered entity, on a
+role string (a static command's `.roles(...)`, a record policy's `appliesTo`/`exemptRoles`) that
+names no declared role or `fromIdp` name, or on
+post/unpost granted on a non-document. Record-level `RecordAccessPolicy` beans narrow the grants
+further; see [docs/RECORD_ACCESS_POLICIES.md](../docs/RECORD_ACCESS_POLICIES.md).
+
 ### TypeScript model for the UI
 
 `su.onno.spring.codegen.TypeScriptModelGenerator` writes `model.gen.ts` — the entities, their
 fields and record types, enumerations (values and `@EnumLabel` labels), information registers,
-constants and `@AccessControl` roles — for an app's React UI. The `su.onno.ui` Gradle plugin
+constants, the roles of the app's `RoleKey` enums (`OnnoRoles`) and the `public static final`
+`Permission` constants of the framework modules on the classpath and of the scanned packages
+(`OnnoPermissions`) — for an app's React UI. The `su.onno.ui` Gradle plugin
 ([onno-ui-gradle-plugin](../onno-ui-gradle-plugin/README.md)) runs it as `generateUiModel` before
 every UI build.
 
@@ -100,7 +128,9 @@ path binds the stable UUID into movement and totals tables, converts enum filter
 and restores the enum constant on typed reads.
 
 The converters also read enums (and `Ref<T>`) back from a **`varchar` column that holds the UUID as
-text**, not just a native `uuid` column. Enum constant names are not a persisted format.
+text**, not just a native `uuid` column. Enum constant names are not a persisted format, but the
+generic write and filter APIs accept them from clients and store the constant's UUID
+(`EnumerationPersistence.fromNameOrId`).
 
 ## Usage
 
@@ -273,9 +303,26 @@ management:
 
 ## Background jobs
 
-If your app puts a JobRunr `JobScheduler` on the context, the starter contributes `BackgroundJobs`
-(a `JobrunrBackgroundJobs` adapter) and a `ScheduledJobRegistrar` that registers your annotated
-scheduled jobs. Without a `JobScheduler` bean these are simply absent — jobs are opt-in.
+The starter always validates `@ScheduledJob` declarations in `onno.scan-packages` (by default,
+Spring Boot's application packages). Each active concrete task must implement `BackgroundTask`
+and be a Spring bean, registered with `@Component` or `@Bean`. Missing beans fail startup with
+the job name, class and registration instructions. Declarations disabled by Spring conditions
+or profiles are excluded from scanning.
+
+Declared task beans require a JobRunr `JobScheduler`; without one, startup fails with a clear
+configuration error. Applications with no scheduled tasks still start without JobRunr.
+When a scheduler is present, the starter also contributes the `BackgroundJobs` adapter.
+
+```java
+@Component
+@ScheduledJob(name = "DailySalesReport", cron = "0 0 2 * * *")
+public class DailySalesReportJob implements BackgroundTask {
+    @Override
+    public void execute() {
+        // Generate the report.
+    }
+}
+```
 
 ## Multi-node live UI (cluster bus)
 

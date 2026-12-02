@@ -4,7 +4,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
-import su.onno.annotations.AccessControl;
 import su.onno.annotations.Attribute;
 import su.onno.annotations.Catalog;
 import su.onno.model.CatalogObject;
@@ -13,7 +12,6 @@ import su.onno.rules.Validated;
 import su.onno.types.Ref;
 
 @Catalog(name = "CrmConversationMessages", title = "Conversation message", codePrefix = "MSG-", context = "CRM")
-@AccessControl(readRoles = {"ADMIN"}, writeRoles = {"ADMIN"})
 @Getter
 @Setter
 public class ConversationMessage extends CatalogObject implements Validated {
@@ -62,6 +60,21 @@ public class ConversationMessage extends CatalogObject implements Validated {
      */
     @Attribute(displayName = "Sent from", length = 320)
     private String senderAccount;
+
+    /**
+     * An email's To list as RFC 5322 addresses ({@code "Name <address>"}, or a bare address), joined
+     * by {@code ", "}: from the headers of received mail and mail imported from Gmail's Sent label,
+     * and the recipient a reply was sent to. Null for other channels and older messages.
+     */
+    @Attribute(displayName = "To", length = 4000)
+    private String sentTo;
+
+    /**
+     * An email's Cc list in the {@link #sentTo} format. On an outbound reply it is the Cc chosen
+     * when it was queued, so delivery and retries copy the same people. Null when nobody was copied.
+     */
+    @Attribute(displayName = "Cc", length = 4000)
+    private String copyTo;
 
     @Attribute(displayName = "Body", length = 8000)
     private String body;

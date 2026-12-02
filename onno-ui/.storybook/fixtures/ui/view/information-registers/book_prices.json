@@ -1,0 +1,51 @@
+{
+  "": {
+    "informationRegister": {
+      "list": {
+        "kind": "registers",
+        "name": "book_prices",
+        "title": "Book prices",
+        "columns": [
+          {
+            "label": "Date",
+            "fieldName": "period",
+            "columnName": "_period",
+            "type": "date"
+          },
+          {
+            "columnName": "book",
+            "fieldName": "book",
+            "label": "Book",
+            "type": "ref"
+          },
+          {
+            "columnName": "price",
+            "fieldName": "price",
+            "label": "Price",
+            "type": "number"
+          }
+        ],
+        "searchable": false,
+        "sort": {
+          "column": "_period",
+          "descending": true
+        },
+        "filters": [
+          {
+            "options": [],
+            "column": "_period",
+            "key": "period",
+            "type": "dateRange",
+            "label": "Date"
+          }
+        ],
+        "newUrl": null,
+        "canWrite": false,
+        "commands": [],
+        "pageSize": 50,
+        "feed": "/api/list/information-registers/book_prices"
+      },
+      "periodic": true
+    }
+  }
+}

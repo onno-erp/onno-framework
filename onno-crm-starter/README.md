@@ -104,7 +104,9 @@ facets. Write roles default to the read roles; configuration and facets are opti
 ```
 
 Workspace roles are application roles; there is no required `CRM_AGENT` or `CRM_MANAGER`
-role. `ADMIN` is the framework superuser. Customer read permissions still apply. A persisted `Inbox`
+role; workspace role names compare normalized and, with `RoleGrants` declared, must be declared roles or
+`fromIdp` names (startup fails otherwise). Only an explicit `crm.administer` grant
+(`CrmPermissions.ADMINISTER`) opens every workspace; no role name does. Customer read permissions still apply. A persisted `Inbox`
 represents a channel account; workspace predicates never change delivery destinations.
 
 A workspace's `Config` is behaviour: the conversation actions it enables (`CrmWorkspaceService.ACTIONS`:
@@ -128,7 +130,7 @@ membership. Internal repositories remain trusted application APIs.
 - **Personal chat groups:** register `CrmFeatures.defaults().withChatGroups(true)`. Disabled by default, with no group
   tables created and no group controls shown. Group membership never grants conversation access.
 - **Connections:** render `<CrmConnections setups={[channelSetups]} />` wherever wanted. Only enabled connectors appear.
-  `CrmChannelAccess` controls credential management and defaults to administrators only.
+  `CrmChannelAccess` controls credential management and defaults to explicit `crm.administer` holders.
 - **Sales:** model opportunities, stages and metrics in the host application with ordinary
   catalogs, enumerations and React pages. They are not part of the CRM artifact.
 
@@ -190,6 +192,18 @@ outgoing message as `senderAccount`, so delivery and retries use the same accoun
 conversation's own mailbox (the default), the shared mailboxes and the replying user's own personal
 mailbox, never another person's. Transports opt into recipient selection with `Connection.withRecipients(defaultAddress, allowedAddresses)`. Gmail offers the contact’s linked email identities and defaults to the current thread’s reply address. The optional `recipient` command field is validated against those choices and saved on the outgoing message, including the default, so retries retain the destination. Choosing a different address starts a new email thread within the same CRM conversation. A single address is shown without a dropdown. Email replies expose an editable Subject row separately from the sender account picker. The optional `subject` command field is saved on the outgoing message for delivery and retries; omit it to keep the existing reply subject. Gmail sends a changed subject as a new email thread and associates it with the same CRM conversation. Subjects must be a single line of at most 998 characters. Non-email channels reject subject overrides.
 
+Email replies also have a **Cc** row. Transports suggest who to copy with `Connection.withCc(List<String>)` (`cc` on the
+delivery response, `Name <address>` entries); Gmail suggests reply-all: everyone else on the conversation's latest
+received email (its To and Cc), without the deployment's own mailboxes and the reply's recipient, each address once.
+The composer prefills the row with it; the planner removes people (×) or adds addresses, and the edited list is kept in
+the conversation's draft. The optional `cc` command field (at most 20 entries, each exactly one valid address, no line
+breaks; `422` otherwise or on other channels) is saved on the outgoing message as `copyTo`, so delivery and retries copy
+the same people, on the existing thread or a new one. Omitting it copies nobody: the suggestion is never applied
+server-side. Messages keep an email's recipients (`ConversationMessage.sentTo`/`copyTo`, comma-joined RFC 5322 entries):
+Gmail fills both from received mail and from replies imported from the Sent label; a reply sent from the CRM stores
+its recipient and Cc. The chat shows them under the author ("to Sarah, me · cc Marco, Giulia", long lists ending in
+"+N", the full lists as the tooltip) only when the email had a Cc or several To.
+
 Files can be selected with the paperclip or dropped anywhere in the active conversation pane. The drop target respects reply permissions, channel attachment support, file count and upload size limits. Drops add files to the draft tray; they never send the reply automatically. Internal-note mode does not accept attachment drops.
 
 An outbound reply may carry files. They are stored as references, never as bytes on the message:
@@ -243,12 +257,12 @@ authorization precedes it. `canAccess` remains for single-conversation checks.
 | `GET /inbox-workspaces/{key}` | `{key,label,canWrite,config,list,channelAccounts,rows,total,hasMore,nextCursor}`: authorized rows (filters, `sort`/`dir`, cursor/limit) and the conversation list's default descriptor |
 | `GET /inbox-workspaces/{key}/conversation/{id}` | Authorized conversations for the same customer |
 | `GET/POST /inbox-workspaces/{key}/conversations/{id}/comments` | Internal notes. POST validates `body` against the shared `onno.comments.max-length` (4000 characters by default) and the CRM request cap of 8000 characters. Invalid text returns `422`. |
-| `GET/POST /conversations/{id}/messages` | History / enqueue `{body,attachments,subject?,recipient?,from?,html?}` (`html`: an email's formatted version of `body`, sanitized to formatting tags into the message's `bodyHtml` and sent as its HTML part; `400` on other channels); each message returns `attachments:[{url,filename,contentType,size,image}]` and the stored `subject`/`recipient`/`senderAccount` (null when not set), so history shows overrides. A `from` the delivery connection does not offer is `400` |
-| `GET /conversations/{id}/delivery` | `{connected,label,maxTextLength,replyCapability,replyReason,maxAttachments,attachmentReason,recipient,recipients,senders,sender}`; `recipient` is the default address and `recipients` the choices (null/empty when the transport offers no selection); `senders` (`[{id,label}]`) are the accounts the reply may come from and `sender` the default id (empty/null when there is no choice), as offered to the caller. Addresses known only through another user's personal account are left out |
+| `GET/POST /conversations/{id}/messages` | History / enqueue `{body,attachments,subject?,recipient?,from?,html?,cc?}` (`cc`: who an email reply copies, see above) (`html`: an email's formatted version of `body`, sanitized to formatting tags into the message's `bodyHtml` and sent as its HTML part; `400` on other channels); each message returns `attachments:[{url,filename,contentType,size,image}]` and the stored `subject`/`recipient`/`senderAccount` and the email's `sentTo`/`copyTo` (null when not set), so history shows overrides. A `from` the delivery connection does not offer is `400` |
+| `GET /conversations/{id}/delivery` | `{connected,label,maxTextLength,replyCapability,replyReason,maxAttachments,attachmentReason,recipient,recipients,senders,sender}`; `recipient` is the default address and `recipients` the choices (null/empty when the transport offers no selection); `senders` (`[{id,label}]`) are the accounts the reply may come from and `sender` the default id (empty/null when there is no choice), as offered to the caller; `cc` the suggested Cc (reply-all; empty when none). Addresses known only through another user's personal account are left out of `recipients`; `cc` comes from mail the conversation already shows |
 | `POST /conversations/{id}/status` | `{status}` (a configured status id) → the updated conversation state; a missing body or `status` is `400` |
 | `POST /conversations/{id}/messages/{messageId}/retry` | Retry a failed reply |
 | `POST /conversations/{id}/read` | Acknowledge unread messages |
-| `GET/POST /contacts/{id}/activity` | Scoped timeline / record an internal activity; message entries carry the same `attachments` shape and `senderAccount` |
+| `GET/POST /contacts/{id}/activity` | Scoped timeline / record an internal activity; message entries carry the same `attachments` shape, `senderAccount`, `sentTo` and `copyTo` |
 | `GET/POST /chat-groups?workspace=...` | Personal grouping, only when enabled |
 | `GET /channels`, `POST /channels/{key}` | Credential-free status / authorized connector command |
 
@@ -300,9 +314,10 @@ Two more hooks reshape the composer without redrawing it. `renderAttach` replace
 composer draws it (the toolbar, the mobile actions panel, the larger window) with the app's own control, a menu of
 files and templates say; it gets `CrmAttachProps` (`composer`, `chooseFiles` to open the composer's file picker,
 `surface`, `labelled`). `renderFields` arranges the fields above the reply: it gets `CrmComposerFieldParts`, onno's
-own `header` (sender row with the larger-window button), `sender`, `recipient`, `recipientNotice` and `subject`
-(null where the channel has none), `expand` to open the larger window, a `summary` of what the rows hold and whether
-the planner `changed` them, so an app can fold them behind one line as Gmail does and still let them out.
+own `header` (sender row with the larger-window button), `sender`, `recipient`, `recipientNotice`, `cc` (the Cc row,
+`CcField`) and `subject` (null where the channel has none), `expand` to open the larger window, a `summary` of what the
+rows hold (`summary.cc` lists the people copied, for a "+2 in Cc") and whether the planner `changed` the recipient, Cc
+or subject, so an app can fold them behind one line as Gmail does and still let them out.
 `insertDraft(text, files, html)` takes the text's formatting too (a letter template): an email reply keeps it, joined
 to the draft's own HTML, and sends it; other channels send the text.
 `CrmInbox`'s `components` swaps a part in place. Every replacement gets the same props the built-in
@@ -510,7 +525,7 @@ Mobile list-to-chat navigation uses the same 300ms horizontal slide as folders, 
 ### Composer drafts, large window and sending mailbox
 
 Drafts belong to the conversation (`src/main/ui/composerDrafts.ts`): the reply, an edited subject, the
-pinned recipient, the chosen sending mailbox and reply-or-note mode survive switching chats,
+pinned recipient, the edited Cc (`cc`, null while it follows the suggestion), the chosen sending mailbox and reply-or-note mode survive switching chats,
 contacts, inbox modes and tabs. The text parts are kept in `localStorage` under
 `onno.crm.draft.v1|<workspace>|<conversation>`, best effort (guarded access, 64 000 characters per
 entry, at most 100 entries, dropped after 30 days); files already uploaded for the next reply stay
@@ -524,7 +539,7 @@ same draft in a non-modal `@onno/ui` window (`FloatingWindow`), docked in the bo
 like a mail compose box. The inbox behind it stays usable: switch chats, open the contact, scroll the
 history, copy dates and numbers. The window can be minimized to its title bar, dragged out into a
 freely floating and resizable window, or maximized. Its state, position and size are remembered in
-the browser (`persist="crm.composer"`). On phones (under 640px) it always fills the screen. Closing it
+the browser (`persist="crm.composer"`). On phones (under 768px) it always fills the screen. Closing it
 returns focus to the inline field.
 
 In the inbox the window belongs to its conversation, like a mail draft (`src/main/ui/composerWindows.ts`):
@@ -646,7 +661,8 @@ state tables it is internal module state created on startup, not a catalog.
 
 Who may do what:
 
-- **Shared accounts** are managed through `CrmChannelAccess.canManage` (ADMIN by default).
+- **Shared accounts** are managed through `CrmChannelAccess.canManage` (explicit `crm.administer` holders by default; never implied
+by an application without `RoleGrants`).
 - **Adding a personal account** needs the feature, `CrmChannelAccess.canManagePersonal` (any signed-in
   user by default; override the bean to restrict) and write access to an inbox workspace.
 - **An existing personal account** is managed only by its owner, never by administrators. The owner
@@ -676,11 +692,12 @@ inbox UUID (`account.inboxId().toString()`) as `IncomingContact.connectionKey`. 
 `visibleIdentities` recognises identities seen only in someone else's personal inbox.
 
 Generic CRM catalogs (`CrmConversations`, `CrmConversationMessages`, `CrmContactIdentities`,
-`CrmInboxes`), exports, and generic entity events are never open to non-administrators. With
-personal accounts enabled they are closed to ADMIN as well, because their contracts have no
+`CrmInboxes`), exports, and generic entity events are open only to explicit `crm.administer`
+holders that also hold an entity grant on them. With personal accounts enabled they are closed to
+those as well, because their contracts have no
 per-record principal filter; use the scoped CRM APIs. This is configuration, not data, so it does
-not change at runtime when someone connects an account. `EntityAccessPolicy.includesAdministrators()`
-is the opt-in for such privacy boundaries; other policies keep the ordinary ADMIN bypass.
+not change at runtime when someone connects an account. Every `EntityAccessPolicy` constrains
+every role, so such privacy boundaries need no opt-in.
 
 Contacts are not private. A correspondent who writes to a personal inbox is resolved into the host's
 shared contact catalog under the host's own permissions, so colleagues may see that the contact
