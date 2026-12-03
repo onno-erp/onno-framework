@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "343dda66-280d-476c-879d-0344c1b276b4",
+    "code": "B-000000012",
+    "description": "The Gruffalo",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Julia Donaldson",
+    "isbn": "9780001000011",
+    "category": "24d04bf6-81d3-4de4-a735-7279975d7594",
+    "supplier": "2360164f-e884-49c4-967b-e00fc5859021",
+    "price": 7,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1763832701i/1013383.jpg",
+    "categoryDisplay": "Children's",
+    "categoryCode": "CAT-000000004",
+    "categoryColor": "#DB2777",
+    "categoryRef": {
+      "id": "24d04bf6-81d3-4de4-a735-7279975d7594",
+      "type": "Categories",
+      "display": "Children's",
+      "code": "CAT-000000004",
+      "color": "#DB2777"
+    },
+    "supplierDisplay": "Simon & Schuster",
+    "supplierCode": "SUP-000000004",
+    "supplierRef": {
+      "id": "2360164f-e884-49c4-967b-e00fc5859021",
+      "type": "Suppliers",
+      "display": "Simon & Schuster",
+      "code": "SUP-000000004"
+    }
+  }
+}

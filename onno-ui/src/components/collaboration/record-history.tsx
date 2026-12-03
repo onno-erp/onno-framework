@@ -88,7 +88,7 @@ function Entry({ entry, t }: { entry: HistoryEntryView; t: Translate }) {
     <li className="relative border-l border-border pb-4 pl-4 last:pb-0">
       <span className="absolute -left-[5px] top-1.5 size-2.5 rounded-full border border-border bg-card" aria-hidden="true" />
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <span className="text-sm font-semibold text-foreground">{eventLabel === eventKey ? entry.event : eventLabel}</span>
+        <span className="text-sm font-medium text-foreground">{eventLabel === eventKey ? entry.event : eventLabel}</span>
         <span className="text-sm text-foreground">{actor}</span>
         <time className="text-xs tabular-nums text-muted-foreground" dateTime={entry.at}>
           {formatTimestampDefault(entry.at) ?? entry.at}
@@ -175,7 +175,7 @@ export function RecordHistory({ target }: RecordHistoryProps) {
         className="flex w-full items-center gap-2 rounded-card px-4 py-3 text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-5"
       >
         <History className="size-4 text-muted-foreground" aria-hidden="true" />
-        <h2 className="flex-1 text-sm font-semibold text-foreground">{t("history.title")}</h2>
+        <h2 className="flex-1 text-sm font-medium text-foreground">{t("history.title")}</h2>
         <ChevronDown
           className={`size-4 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`}
           aria-hidden="true"

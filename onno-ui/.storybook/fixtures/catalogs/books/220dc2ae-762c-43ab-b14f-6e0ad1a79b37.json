@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "220dc2ae-762c-43ab-b14f-6e0ad1a79b37",
+    "code": "B-000000028",
+    "description": "1776",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "David McCullough",
+    "isbn": "9780001000027",
+    "category": "22904f27-de09-43b7-badc-cb4d4bc2a2bf",
+    "supplier": "2360164f-e884-49c4-967b-e00fc5859021",
+    "price": 12,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1306787560i/1067.jpg",
+    "categoryDisplay": "History",
+    "categoryCode": "CAT-000000006",
+    "categoryColor": "#A16207",
+    "categoryRef": {
+      "id": "22904f27-de09-43b7-badc-cb4d4bc2a2bf",
+      "type": "Categories",
+      "display": "History",
+      "code": "CAT-000000006",
+      "color": "#A16207"
+    },
+    "supplierDisplay": "Simon & Schuster",
+    "supplierCode": "SUP-000000004",
+    "supplierRef": {
+      "id": "2360164f-e884-49c4-967b-e00fc5859021",
+      "type": "Suppliers",
+      "display": "Simon & Schuster",
+      "code": "SUP-000000004"
+    }
+  }
+}

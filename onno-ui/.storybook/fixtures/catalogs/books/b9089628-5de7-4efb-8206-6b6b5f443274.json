@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "b9089628-5de7-4efb-8206-6b6b5f443274",
+    "code": "B-000000030",
+    "description": "Long Walk to Freedom",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Nelson Mandela",
+    "isbn": "9780001000029",
+    "category": "fc6f9175-c39c-40da-b2e8-4f784d8e04ae",
+    "supplier": "6a4741ce-f681-4e08-a48e-0967a1e6341d",
+    "price": 14,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1327997342i/318431.jpg",
+    "categoryDisplay": "Biography",
+    "categoryCode": "CAT-000000007",
+    "categoryColor": "#7C3AED",
+    "categoryRef": {
+      "id": "fc6f9175-c39c-40da-b2e8-4f784d8e04ae",
+      "type": "Categories",
+      "display": "Biography",
+      "code": "CAT-000000007",
+      "color": "#7C3AED"
+    },
+    "supplierDisplay": "O'Reilly Media",
+    "supplierCode": "SUP-000000006",
+    "supplierRef": {
+      "id": "6a4741ce-f681-4e08-a48e-0967a1e6341d",
+      "type": "Suppliers",
+      "display": "O'Reilly Media",
+      "code": "SUP-000000006"
+    }
+  }
+}

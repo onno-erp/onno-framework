@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "bb2fd216-2bf9-4ad0-be7c-4697e400d249",
+    "code": "B-000000027",
+    "description": "The Wright Brothers",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "David McCullough",
+    "isbn": "9780001000026",
+    "category": "22904f27-de09-43b7-badc-cb4d4bc2a2bf",
+    "supplier": "e9a967c5-7e19-4c1c-845d-8d7c7cf59569",
+    "price": 12,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1430942575i/22609391.jpg",
+    "categoryDisplay": "History",
+    "categoryCode": "CAT-000000006",
+    "categoryColor": "#A16207",
+    "categoryRef": {
+      "id": "22904f27-de09-43b7-badc-cb4d4bc2a2bf",
+      "type": "Categories",
+      "display": "History",
+      "code": "CAT-000000006",
+      "color": "#A16207"
+    },
+    "supplierDisplay": "Hachette Book Group",
+    "supplierCode": "SUP-000000003",
+    "supplierRef": {
+      "id": "e9a967c5-7e19-4c1c-845d-8d7c7cf59569",
+      "type": "Suppliers",
+      "display": "Hachette Book Group",
+      "code": "SUP-000000003"
+    }
+  }
+}

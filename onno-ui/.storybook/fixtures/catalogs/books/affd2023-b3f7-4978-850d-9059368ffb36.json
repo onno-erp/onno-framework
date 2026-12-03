@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "affd2023-b3f7-4978-850d-9059368ffb36",
+    "code": "B-000000046",
+    "description": "The Left Hand of Darkness",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Ursula K. Le Guin",
+    "isbn": "9780001000045",
+    "category": "777ff54d-04ab-4e87-b894-da74e4996cdd",
+    "supplier": "6a4741ce-f681-4e08-a48e-0967a1e6341d",
+    "price": 11.5,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1488213612i/18423.jpg",
+    "categoryDisplay": "Science Fiction",
+    "categoryCode": "CAT-000000009",
+    "categoryColor": "#2563EB",
+    "categoryRef": {
+      "id": "777ff54d-04ab-4e87-b894-da74e4996cdd",
+      "type": "Categories",
+      "display": "Science Fiction",
+      "code": "CAT-000000009",
+      "color": "#2563EB"
+    },
+    "supplierDisplay": "O'Reilly Media",
+    "supplierCode": "SUP-000000006",
+    "supplierRef": {
+      "id": "6a4741ce-f681-4e08-a48e-0967a1e6341d",
+      "type": "Suppliers",
+      "display": "O'Reilly Media",
+      "code": "SUP-000000006"
+    }
+  }
+}

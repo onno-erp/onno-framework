@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "0ee6a22d-aeeb-438d-b0b2-4c3b752e7848",
+    "code": "B-000000078",
+    "description": "Milk and Honey",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Rupi Kaur",
+    "isbn": "9780001000077",
+    "category": "0ebde662-dcb4-4068-9b7a-ef71c7ae1d57",
+    "supplier": "6a4741ce-f681-4e08-a48e-0967a1e6341d",
+    "price": 9,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1491595510i/23513349.jpg",
+    "categoryDisplay": "Poetry",
+    "categoryCode": "CAT-000000014",
+    "categoryColor": "#BE123C",
+    "categoryRef": {
+      "id": "0ebde662-dcb4-4068-9b7a-ef71c7ae1d57",
+      "type": "Categories",
+      "display": "Poetry",
+      "code": "CAT-000000014",
+      "color": "#BE123C"
+    },
+    "supplierDisplay": "O'Reilly Media",
+    "supplierCode": "SUP-000000006",
+    "supplierRef": {
+      "id": "6a4741ce-f681-4e08-a48e-0967a1e6341d",
+      "type": "Suppliers",
+      "display": "O'Reilly Media",
+      "code": "SUP-000000006"
+    }
+  }
+}

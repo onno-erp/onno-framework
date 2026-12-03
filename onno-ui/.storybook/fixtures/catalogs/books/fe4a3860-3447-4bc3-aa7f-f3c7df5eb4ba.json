@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "fe4a3860-3447-4bc3-aa7f-f3c7df5eb4ba",
+    "code": "B-000000024",
+    "description": "SPQR",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Mary Beard",
+    "isbn": "9780001000023",
+    "category": "22904f27-de09-43b7-badc-cb4d4bc2a2bf",
+    "supplier": "d06490fc-899e-46a3-a4b4-6132ddae8e6b",
+    "price": 14.5,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1470421195i/28789711.jpg",
+    "categoryDisplay": "History",
+    "categoryCode": "CAT-000000006",
+    "categoryColor": "#A16207",
+    "categoryRef": {
+      "id": "22904f27-de09-43b7-badc-cb4d4bc2a2bf",
+      "type": "Categories",
+      "display": "History",
+      "code": "CAT-000000006",
+      "color": "#A16207"
+    },
+    "supplierDisplay": "Oxford University Press",
+    "supplierCode": "SUP-000000008",
+    "supplierRef": {
+      "id": "d06490fc-899e-46a3-a4b4-6132ddae8e6b",
+      "type": "Suppliers",
+      "display": "Oxford University Press",
+      "code": "SUP-000000008"
+    }
+  }
+}

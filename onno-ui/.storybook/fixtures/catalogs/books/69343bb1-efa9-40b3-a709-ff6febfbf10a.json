@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "69343bb1-efa9-40b3-a709-ff6febfbf10a",
+    "code": "B-000000014",
+    "description": "The Cat in the Hat",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Dr. Seuss",
+    "isbn": "9780001000013",
+    "category": "24d04bf6-81d3-4de4-a735-7279975d7594",
+    "supplier": "6a4741ce-f681-4e08-a48e-0967a1e6341d",
+    "price": 6.5,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1468890477i/233093.jpg",
+    "categoryDisplay": "Children's",
+    "categoryCode": "CAT-000000004",
+    "categoryColor": "#DB2777",
+    "categoryRef": {
+      "id": "24d04bf6-81d3-4de4-a735-7279975d7594",
+      "type": "Categories",
+      "display": "Children's",
+      "code": "CAT-000000004",
+      "color": "#DB2777"
+    },
+    "supplierDisplay": "O'Reilly Media",
+    "supplierCode": "SUP-000000006",
+    "supplierRef": {
+      "id": "6a4741ce-f681-4e08-a48e-0967a1e6341d",
+      "type": "Suppliers",
+      "display": "O'Reilly Media",
+      "code": "SUP-000000006"
+    }
+  }
+}

@@ -20,7 +20,7 @@ import { Calendar, RangeCalendar } from "./calendar";
 import { useMessages } from "../../providers/messages-provider";
 
 const inputCls =
-  "flex h-10 w-full items-center gap-1 rounded-field border border-input bg-muted px-3 py-1 text-sm shadow-sm transition-all hover:border-ring/40 data-[focus-within=true]:border-ring data-[focus-within=true]:ring-2 data-[focus-within=true]:ring-ring/40 data-[disabled=true]:opacity-50";
+  "flex h-10 w-full items-center gap-1 rounded-field border border-input bg-muted px-3 py-1 text-sm shadow-sm transition-all hover:border-ring/40 data-[focus-within=true]:border-ring data-[focus-within=true]:ring-2 data-[focus-within=true]:ring-ring/40 data-[disabled=true]:opacity-50 data-[invalid=true]:border-destructive data-[invalid=true]:data-[focus-within=true]:ring-destructive/40";
 const segmentCls =
   "shrink-0 whitespace-nowrap rounded-field px-0.5 py-0 tabular-nums caret-transparent outline-none data-[focused=true]:bg-accent data-[focused=true]:text-accent-foreground data-[type=literal]:px-0 data-[placeholder=true]:text-muted-foreground data-[disabled=true]:opacity-50";
 const calendarBtnCls =

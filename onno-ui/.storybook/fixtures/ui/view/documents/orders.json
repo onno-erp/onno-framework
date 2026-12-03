@@ -1,0 +1,285 @@
+{
+  "": {
+    "list": {
+      "kind": "documents",
+      "name": "orders",
+      "title": "Orders",
+      "columns": [
+        {
+          "columnName": "_number",
+          "fieldName": "number",
+          "label": "Number",
+          "type": "text"
+        },
+        {
+          "columnName": "_date",
+          "fieldName": "date",
+          "label": "Date",
+          "type": "date"
+        },
+        {
+          "columnName": "_posted",
+          "fieldName": "posted",
+          "label": "Status",
+          "type": "boolean"
+        },
+        {
+          "columnName": "customer",
+          "fieldName": "customer",
+          "label": "Customer",
+          "type": "ref"
+        },
+        {
+          "columnName": "status",
+          "fieldName": "status",
+          "label": "Status",
+          "type": "enum"
+        },
+        {
+          "columnName": "assigned_to",
+          "fieldName": "assignedTo",
+          "label": "Assigned to",
+          "type": "ref"
+        },
+        {
+          "columnName": "total",
+          "fieldName": "total",
+          "label": "Total",
+          "type": "number"
+        },
+        {
+          "columnName": "note",
+          "fieldName": "note",
+          "label": "Note",
+          "type": "text"
+        },
+        {
+          "columnName": "open",
+          "fieldName": "open",
+          "label": "Open",
+          "type": "boolean"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "column": null,
+        "descending": false
+      },
+      "filters": [
+        {
+          "key": "date",
+          "label": "Date",
+          "column": "_date",
+          "type": "dateRange",
+          "options": []
+        },
+        {
+          "key": "status",
+          "label": "Status",
+          "column": "status",
+          "type": "multiOptions",
+          "options": [
+            {
+              "value": "6d4529eb-8a54-349a-8306-ef0faae0c1d0",
+              "label": "New",
+              "color": "#6B7280"
+            },
+            {
+              "value": "1752583e-512b-31f2-8ed2-60aa6d5e0271",
+              "label": "Confirmed",
+              "color": "#D97706"
+            },
+            {
+              "value": "41087631-826b-3d36-8d20-9dc324379d65",
+              "label": "Shipped",
+              "color": "#4F46E5"
+            },
+            {
+              "value": "8716f47e-afcd-3f53-959a-9cea71f9f060",
+              "label": "Completed",
+              "color": "#059669"
+            },
+            {
+              "value": "4f1fcff6-a420-35bb-ad6d-bc6f8c9c9436",
+              "label": "Cancelled",
+              "color": "#DC2626"
+            }
+          ]
+        }
+      ],
+      "newUrl": "onno://documents/orders/new",
+      "canWrite": true,
+      "commands": [
+        {
+          "key": "requestApproval",
+          "title": "Request approval",
+          "description": "Starts the order approval process; a manager gets an approval task.",
+          "target": "record"
+        },
+        {
+          "key": "advance",
+          "title": "Advance",
+          "description": "Moves the order to its next lifecycle status (New → Confirmed → Shipped → Completed).",
+          "target": "record"
+        },
+        {
+          "key": "cancel",
+          "title": "Cancel order",
+          "description": "Cancels the order and records the reason in its note.",
+          "target": "record",
+          "form": [
+            {
+              "key": "reason",
+              "label": "Reason",
+              "type": "longText",
+              "options": [],
+              "value": "",
+              "required": true,
+              "kind": "field"
+            }
+          ]
+        },
+        {
+          "key": "status-new",
+          "title": "New",
+          "description": "Sets the order's status to New.",
+          "target": "record",
+          "group": "Change status"
+        },
+        {
+          "key": "status-confirmed",
+          "title": "Confirmed",
+          "description": "Sets the order's status to Confirmed.",
+          "target": "record",
+          "group": "Change status"
+        },
+        {
+          "key": "status-shipped",
+          "title": "Shipped",
+          "description": "Sets the order's status to Shipped.",
+          "target": "record",
+          "group": "Change status"
+        },
+        {
+          "key": "status-completed",
+          "title": "Completed",
+          "description": "Sets the order's status to Completed.",
+          "target": "record",
+          "group": "Change status"
+        },
+        {
+          "key": "status-cancelled",
+          "title": "Cancelled",
+          "description": "Sets the order's status to Cancelled.",
+          "target": "record",
+          "group": "Change status"
+        },
+        {
+          "key": "bulkReceive",
+          "title": "Quick receive",
+          "description": "Demo: collects received lines and summarizes them; no data is changed.",
+          "target": "collection",
+          "form": [
+            {
+              "key": "supplier",
+              "label": "Supplier",
+              "type": "reference",
+              "options": [],
+              "value": "",
+              "required": false,
+              "reference": "Suppliers",
+              "refKind": "catalog",
+              "kind": "field"
+            },
+            {
+              "key": "note",
+              "label": "Note",
+              "type": "text",
+              "options": [],
+              "value": "",
+              "required": false,
+              "kind": "field"
+            },
+            {
+              "kind": "group",
+              "key": "lines",
+              "label": "Lines",
+              "required": true,
+              "columns": [
+                {
+                  "key": "book",
+                  "label": "Book",
+                  "type": "reference",
+                  "options": [],
+                  "value": "",
+                  "required": true,
+                  "reference": "Books",
+                  "refKind": "catalog"
+                },
+                {
+                  "key": "qty",
+                  "label": "Qty",
+                  "type": "number",
+                  "options": [],
+                  "value": "",
+                  "required": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "feedbackDemo",
+          "title": "Feedback demo",
+          "description": "Demo: returns the chosen kind of feedback; no data is changed.",
+          "target": "collection",
+          "form": [
+            {
+              "key": "outcome",
+              "label": "Outcome",
+              "type": "select",
+              "options": [
+                "Success with details",
+                "Rejection",
+                "Error",
+                "Warning"
+              ],
+              "value": "Success with details",
+              "required": true,
+              "kind": "field"
+            },
+            {
+              "key": "note",
+              "label": "Test note",
+              "type": "text",
+              "options": [],
+              "value": "",
+              "required": false,
+              "kind": "field"
+            }
+          ]
+        },
+        {
+          "key": "toastDemo",
+          "title": "Severity demo",
+          "description": "Demo: reports an outcome, cycling through the severities.",
+          "target": "collection"
+        }
+      ],
+      "dynamicCommands": true,
+      "pageSize": 50,
+      "selectionDownloads": [
+        {
+          "key": "print-invoice",
+          "title": "Invoice (Word)",
+          "url": "/api/print/batch/documents/orders/invoice"
+        },
+        {
+          "key": "print-pick-list",
+          "title": "Pick list (Excel)",
+          "url": "/api/print/batch/documents/orders/pick-list"
+        }
+      ]
+    }
+  }
+}

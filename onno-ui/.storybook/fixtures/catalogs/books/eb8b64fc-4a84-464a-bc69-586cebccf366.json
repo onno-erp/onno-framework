@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "eb8b64fc-4a84-464a-bc69-586cebccf366",
+    "code": "B-000000025",
+    "description": "The Silk Roads",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Peter Frankopan",
+    "isbn": "9780001000024",
+    "category": "22904f27-de09-43b7-badc-cb4d4bc2a2bf",
+    "supplier": "f9b76990-0a5b-4bd0-afe9-3d50c5fae40a",
+    "price": 15,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1472636067i/25812847.jpg",
+    "categoryDisplay": "History",
+    "categoryCode": "CAT-000000006",
+    "categoryColor": "#A16207",
+    "categoryRef": {
+      "id": "22904f27-de09-43b7-badc-cb4d4bc2a2bf",
+      "type": "Categories",
+      "display": "History",
+      "code": "CAT-000000006",
+      "color": "#A16207"
+    },
+    "supplierDisplay": "Penguin Random House",
+    "supplierCode": "SUP-000000001",
+    "supplierRef": {
+      "id": "f9b76990-0a5b-4bd0-afe9-3d50c5fae40a",
+      "type": "Suppliers",
+      "display": "Penguin Random House",
+      "code": "SUP-000000001"
+    }
+  }
+}

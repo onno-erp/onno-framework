@@ -1,0 +1,15 @@
+{
+  "": {
+    "id": "2360164f-e884-49c4-967b-e00fc5859021",
+    "code": "SUP-000000004",
+    "description": "Simon & Schuster",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "email": "trade@simonschuster.example",
+    "phone": null,
+    "note": null,
+    "contacts": []
+  }
+}

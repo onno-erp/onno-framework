@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "815fe2b9-4c96-4c24-8905-2caef49e7dda",
+    "code": "B-000000016",
+    "description": "The Selfish Gene",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Richard Dawkins",
+    "isbn": "9780001000015",
+    "category": "c997ed9c-3efb-49ca-8c45-5f8aa7680957",
+    "supplier": "d06490fc-899e-46a3-a4b4-6132ddae8e6b",
+    "price": 13.25,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1366758096i/61535.jpg",
+    "categoryDisplay": "Science",
+    "categoryCode": "CAT-000000005",
+    "categoryColor": "#0891B2",
+    "categoryRef": {
+      "id": "c997ed9c-3efb-49ca-8c45-5f8aa7680957",
+      "type": "Categories",
+      "display": "Science",
+      "code": "CAT-000000005",
+      "color": "#0891B2"
+    },
+    "supplierDisplay": "Oxford University Press",
+    "supplierCode": "SUP-000000008",
+    "supplierRef": {
+      "id": "d06490fc-899e-46a3-a4b4-6132ddae8e6b",
+      "type": "Suppliers",
+      "display": "Oxford University Press",
+      "code": "SUP-000000008"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "1cb44a49-efde-4d3a-9d62-c8272bf586cf",
+    "code": "B-000000056",
+    "description": "The Lion, the Witch and the Wardrobe",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "C.S. Lewis",
+    "isbn": "9780001000055",
+    "category": "7e521856-aa8e-4a56-91cc-d2fc85277b4b",
+    "supplier": "d06490fc-899e-46a3-a4b4-6132ddae8e6b",
+    "price": 8,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1697079942i/132080146.jpg",
+    "categoryDisplay": "Fantasy",
+    "categoryCode": "CAT-000000010",
+    "categoryColor": "#9333EA",
+    "categoryRef": {
+      "id": "7e521856-aa8e-4a56-91cc-d2fc85277b4b",
+      "type": "Categories",
+      "display": "Fantasy",
+      "code": "CAT-000000010",
+      "color": "#9333EA"
+    },
+    "supplierDisplay": "Oxford University Press",
+    "supplierCode": "SUP-000000008",
+    "supplierRef": {
+      "id": "d06490fc-899e-46a3-a4b4-6132ddae8e6b",
+      "type": "Suppliers",
+      "display": "Oxford University Press",
+      "code": "SUP-000000008"
+    }
+  }
+}

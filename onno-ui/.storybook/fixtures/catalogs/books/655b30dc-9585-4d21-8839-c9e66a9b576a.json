@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "655b30dc-9585-4d21-8839-c9e66a9b576a",
+    "code": "B-000000055",
+    "description": "American Gods",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Neil Gaiman",
+    "isbn": "9780001000054",
+    "category": "7e521856-aa8e-4a56-91cc-d2fc85277b4b",
+    "supplier": "b6d950de-112f-4a95-bebd-b9f5ff5253dc",
+    "price": 13.5,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1462924585i/30165203.jpg",
+    "categoryDisplay": "Fantasy",
+    "categoryCode": "CAT-000000010",
+    "categoryColor": "#9333EA",
+    "categoryRef": {
+      "id": "7e521856-aa8e-4a56-91cc-d2fc85277b4b",
+      "type": "Categories",
+      "display": "Fantasy",
+      "code": "CAT-000000010",
+      "color": "#9333EA"
+    },
+    "supplierDisplay": "Bloomsbury",
+    "supplierCode": "SUP-000000007",
+    "supplierRef": {
+      "id": "b6d950de-112f-4a95-bebd-b9f5ff5253dc",
+      "type": "Suppliers",
+      "display": "Bloomsbury",
+      "code": "SUP-000000007"
+    }
+  }
+}

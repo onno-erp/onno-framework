@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "e7b2ac0f-4ed0-4b8d-a6f5-9781a1165aa0",
+    "code": "B-000000063",
+    "description": "Man's Search for Meaning",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Viktor Frankl",
+    "isbn": "9780001000062",
+    "category": "ee923785-d1e8-42cc-af34-393863c68d9c",
+    "supplier": "b6d950de-112f-4a95-bebd-b9f5ff5253dc",
+    "price": 10,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1535419394i/4069.jpg",
+    "categoryDisplay": "Self-Help",
+    "categoryCode": "CAT-000000011",
+    "categoryColor": "#16A34A",
+    "categoryRef": {
+      "id": "ee923785-d1e8-42cc-af34-393863c68d9c",
+      "type": "Categories",
+      "display": "Self-Help",
+      "code": "CAT-000000011",
+      "color": "#16A34A"
+    },
+    "supplierDisplay": "Bloomsbury",
+    "supplierCode": "SUP-000000007",
+    "supplierRef": {
+      "id": "b6d950de-112f-4a95-bebd-b9f5ff5253dc",
+      "type": "Suppliers",
+      "display": "Bloomsbury",
+      "code": "SUP-000000007"
+    }
+  }
+}

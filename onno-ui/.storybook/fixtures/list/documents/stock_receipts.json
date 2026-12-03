@@ -1,0 +1,28 @@
+{
+  "limit=1": {
+    "rows": [
+      {
+        "id": "0c8639f6-9e7c-4a75-a970-1647aba314ef",
+        "number": "SR-00000000001",
+        "date": "2026-08-27T19:02:11.977102",
+        "posted": true,
+        "deletionMark": false,
+        "version": 0,
+        "supplier": "f9b76990-0a5b-4bd0-afe9-3d50c5fae40a",
+        "note": "Opening stock",
+        "supplierDisplay": "Penguin Random House",
+        "supplierCode": "SUP-000000001",
+        "supplierRef": {
+          "id": "f9b76990-0a5b-4bd0-afe9-3d50c5fae40a",
+          "type": "Suppliers",
+          "display": "Penguin Random House",
+          "code": "SUP-000000001"
+        }
+      }
+    ],
+    "nextCursor": null,
+    "hasMore": false,
+    "prevCursor": null,
+    "hasPrevious": false
+  }
+}

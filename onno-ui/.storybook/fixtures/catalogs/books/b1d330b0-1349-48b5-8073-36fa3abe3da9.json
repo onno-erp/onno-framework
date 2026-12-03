@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "b1d330b0-1349-48b5-8073-36fa3abe3da9",
+    "code": "B-000000021",
+    "description": "Astrophysics for People in a Hurry",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Neil deGrasse Tyson",
+    "isbn": "9780001000020",
+    "category": "c997ed9c-3efb-49ca-8c45-5f8aa7680957",
+    "supplier": "0f19ff78-bcaf-430d-9da1-1ba3b5bd8a77",
+    "price": 10.5,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1562761669i/32191710.jpg",
+    "categoryDisplay": "Science",
+    "categoryCode": "CAT-000000005",
+    "categoryColor": "#0891B2",
+    "categoryRef": {
+      "id": "c997ed9c-3efb-49ca-8c45-5f8aa7680957",
+      "type": "Categories",
+      "display": "Science",
+      "code": "CAT-000000005",
+      "color": "#0891B2"
+    },
+    "supplierDisplay": "Macmillan",
+    "supplierCode": "SUP-000000005",
+    "supplierRef": {
+      "id": "0f19ff78-bcaf-430d-9da1-1ba3b5bd8a77",
+      "type": "Suppliers",
+      "display": "Macmillan",
+      "code": "SUP-000000005"
+    }
+  }
+}

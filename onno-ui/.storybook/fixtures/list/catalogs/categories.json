@@ -1,0 +1,41 @@
+{
+  "count=exact&limit=50&where=%7B%22parent%22%3Anull%7D": {
+    "rows": [
+      {
+        "id": "24d04bf6-81d3-4de4-a735-7279975d7594",
+        "code": "CAT-000000004",
+        "description": "Children's",
+        "deletionMark": false,
+        "folder": false,
+        "parent": null,
+        "version": 0,
+        "color": "#DB2777"
+      },
+      {
+        "id": "09672b4a-878a-41a1-b893-cd26a87f9929",
+        "code": "CAT-000000002",
+        "description": "Non-fiction",
+        "deletionMark": false,
+        "folder": true,
+        "parent": null,
+        "version": 0,
+        "color": null
+      },
+      {
+        "id": "5edff564-5d9f-47d9-ae9d-07f469a2050b",
+        "code": "CAT-000000001",
+        "description": "Fiction & Fantasy",
+        "deletionMark": false,
+        "folder": true,
+        "parent": null,
+        "version": 0,
+        "color": null
+      }
+    ],
+    "nextCursor": null,
+    "hasMore": false,
+    "prevCursor": null,
+    "hasPrevious": false,
+    "total": 3
+  }
+}

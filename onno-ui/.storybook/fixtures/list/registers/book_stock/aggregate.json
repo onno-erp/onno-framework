@@ -1,0 +1,14 @@
+{
+  "dateField=period&field=quantity&from=%40-720h&metric=sum&to=%400h": {
+    "buckets": [
+      {
+        "value": -106
+      }
+    ],
+    "truncated": false,
+    "span": {
+      "min": "2026-11-02T19:02:12.084408",
+      "max": "2026-11-28T19:02:12.278361"
+    }
+  }
+}

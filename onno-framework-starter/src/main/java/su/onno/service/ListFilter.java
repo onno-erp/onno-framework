@@ -2,6 +2,9 @@ package su.onno.service;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import su.onno.metadata.AttributeDescriptor;
+import su.onno.metadata.InformationRegisterDescriptor;
+import su.onno.model.Periodicity;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -10,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Compiles the {@code onno-list} grid's declarative filter values (sent by the React island as
@@ -48,6 +53,20 @@ public final class ListFilter {
         public boolean isEmpty() {
             return sql == null || sql.isBlank();
         }
+    }
+
+    /** The shared grid/export allowlist for information registers, excluding secret fields. */
+    public static Result parse(InformationRegisterDescriptor desc, List<String> eq,
+            List<String> in, List<String> like, List<String> prefix, List<String> ge, List<String> le) {
+        var fields = Stream.of(desc.dimensions(), desc.resources(), desc.attributes())
+                .flatMap(List::stream).filter(field -> !field.secret()).toList();
+        var columns = fields.stream().map(AttributeDescriptor::columnName).collect(Collectors.toSet());
+        columns.add("_id");
+        if (desc.periodicity() != Periodicity.NONE) columns.add("_period");
+        var numeric = fields.stream().filter(field -> Number.class.isAssignableFrom(field.javaType())
+                        || field.javaType().isPrimitive() && field.javaType() != boolean.class && field.javaType() != char.class)
+                .map(AttributeDescriptor::columnName).collect(Collectors.toSet());
+        return parse(eq, in, like, prefix, ge, le, columns, numeric);
     }
 
     /** Back-compat overload for callers that only use the equality + date-range channels. */

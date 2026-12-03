@@ -1,0 +1,121 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
+import { Button, DialogShell, Input, Label, Textarea } from "@onno/ui";
+
+/**
+ * The canonical accessible modal for action forms, confirmations and action feedback (React Aria:
+ * focus trap and restore, Escape, backdrop). `tone` picks the header glyph; `role="alertdialog"`
+ * for destructive confirmations.
+ */
+const meta = {
+  title: "Controls/DialogShell",
+  component: DialogShell,
+  parameters: { onno: { model: false }, layout: "fullscreen" },
+  args: {
+    title: "Cancel order O-00000000071?",
+    description: "The order's reservations are released and the customer is notified.",
+    tone: "warning",
+    size: "md",
+    open: true,
+    onOpenChange: () => {},
+  },
+  argTypes: {
+    tone: { control: "inline-radio", options: ["info", "success", "warning", "error"] },
+    size: { control: "inline-radio", options: ["sm", "md", "lg"] },
+  },
+} satisfies Meta<typeof DialogShell>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Playground: Story = {
+  render: function DialogStory(args) {
+    const [open, setOpen] = useState(true);
+    return (
+      <div className="p-6">
+        <Button onClick={() => setOpen(true)}>Open dialog</Button>
+        <DialogShell
+          {...args}
+          open={open}
+          onOpenChange={setOpen}
+          footer={
+            <>
+              <Button variant="outline" onClick={() => setOpen(false)}>Keep order</Button>
+              <Button variant="destructive" onClick={() => setOpen(false)}>Cancel order</Button>
+            </>
+          }
+        />
+      </div>
+    );
+  },
+};
+
+/** An action form: inputs in the body, the action in the footer. */
+export const Form: Story = {
+  args: { title: "Return books", description: "Record a customer return against this order.", tone: "info", size: "md" },
+  render: function FormStory(args) {
+    const [open, setOpen] = useState(true);
+    return (
+      <div className="p-6">
+        <Button onClick={() => setOpen(true)}>Open form</Button>
+        <DialogShell
+          {...args}
+          open={open}
+          onOpenChange={setOpen}
+          footer={<Button onClick={() => setOpen(false)}>Record return</Button>}
+        >
+          <div className="grid gap-4">
+            <div className="grid gap-2"><Label htmlFor="qty">Quantity</Label><Input id="qty" type="number" defaultValue={1} /></div>
+            <div className="grid gap-2"><Label htmlFor="reason">Reason</Label><Textarea id="reason" placeholder="Damaged in transit" /></div>
+          </div>
+        </DialogShell>
+      </div>
+    );
+  },
+};
+
+/** Every tone's header, as command feedback dialogs show them. */
+export const Tones: Story = {
+  render: function TonesStory() {
+    const [tone, setTone] = useState<"info" | "success" | "warning" | "error" | null>(null);
+    const text = {
+      info: "Nothing to post: the document has no lines.",
+      success: "Posted. 3 stock movements written.",
+      warning: "Posted with warnings: 1 book is below its reorder point.",
+      error: "Posting failed: Book Stock would go negative for Dune at Main.",
+    };
+    return (
+      <div className="flex gap-2 p-6">
+        {(["info", "success", "warning", "error"] as const).map((t) => (
+          <Button key={t} variant="outline" onClick={() => setTone(t)}>{t}</Button>
+        ))}
+        {tone ? (
+          <DialogShell open title={tone[0].toUpperCase() + tone.slice(1)} description={text[tone]} tone={tone} size="sm" onOpenChange={() => setTone(null)} />
+        ) : null}
+      </div>
+    );
+  },
+};
+
+export const Large: Story = {
+  args: { size: "lg", title: "Import preview", description: "42 rows will be created, 3 updated.", tone: "info" },
+  render: function LargeStory(args) {
+    const [open, setOpen] = useState(true);
+    return (
+      <div className="p-6">
+        <Button onClick={() => setOpen(true)}>Open</Button>
+        <DialogShell {...args} open={open} onOpenChange={setOpen}>
+          <div className="grid gap-2 text-sm">
+            {Array.from({ length: 30 }, (_, i) => (
+              <div key={i} className="flex justify-between border-b py-1"><span>Row {i + 1}</span><span className="text-muted-foreground">create</span></div>
+            ))}
+          </div>
+        </DialogShell>
+      </div>
+    );
+  },
+};
+
+export const NotDismissable: Story = {
+  args: { dismissable: false, role: "alertdialog", tone: "error", title: "Session expired", description: "Sign in again to continue." },
+};

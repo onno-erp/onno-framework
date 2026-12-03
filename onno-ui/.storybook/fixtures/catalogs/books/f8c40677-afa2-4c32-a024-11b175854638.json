@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "f8c40677-afa2-4c32-a024-11b175854638",
+    "code": "B-000000007",
+    "description": "Normal People",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Sally Rooney",
+    "isbn": "9780001000006",
+    "category": "d5deccbf-51e5-469c-9082-8fb30b33a096",
+    "supplier": "b6d950de-112f-4a95-bebd-b9f5ff5253dc",
+    "price": 11,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1571423190i/41057294.jpg",
+    "categoryDisplay": "Fiction",
+    "categoryCode": "CAT-000000003",
+    "categoryColor": "#C2410C",
+    "categoryRef": {
+      "id": "d5deccbf-51e5-469c-9082-8fb30b33a096",
+      "type": "Categories",
+      "display": "Fiction",
+      "code": "CAT-000000003",
+      "color": "#C2410C"
+    },
+    "supplierDisplay": "Bloomsbury",
+    "supplierCode": "SUP-000000007",
+    "supplierRef": {
+      "id": "b6d950de-112f-4a95-bebd-b9f5ff5253dc",
+      "type": "Suppliers",
+      "display": "Bloomsbury",
+      "code": "SUP-000000007"
+    }
+  }
+}

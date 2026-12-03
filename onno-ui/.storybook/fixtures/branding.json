@@ -1,0 +1,23 @@
+{
+  "": {
+    "appName": "Onno Books",
+    "logoUrl": "/ui/branding/logo.svg",
+    "logoUrlDark": "/ui/branding/logo-dark.svg",
+    "logoWidth": null,
+    "logoHeight": null,
+    "markUrl": "/ui/branding/mark-light.svg",
+    "markUrlDark": "/ui/branding/mark-dark.svg",
+    "markFramed": false,
+    "faviconUrl": "/ui/branding/favicon.svg",
+    "palette": {
+      "light": {
+        "primary": "#4F46E5",
+        "primarySoft": "#EEF2FF"
+      },
+      "dark": {
+        "primary": "#6366F1",
+        "primarySoft": "#1E1B4B"
+      }
+    }
+  }
+}

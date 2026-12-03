@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "f6e39a87-f5a0-4fab-9fb0-67b3a36a23b6",
+    "code": "B-000000044",
+    "description": "Neuromancer",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "William Gibson",
+    "isbn": "9780001000043",
+    "category": "777ff54d-04ab-4e87-b894-da74e4996cdd",
+    "supplier": "2360164f-e884-49c4-967b-e00fc5859021",
+    "price": 11,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1752514552i/6088007.jpg",
+    "categoryDisplay": "Science Fiction",
+    "categoryCode": "CAT-000000009",
+    "categoryColor": "#2563EB",
+    "categoryRef": {
+      "id": "777ff54d-04ab-4e87-b894-da74e4996cdd",
+      "type": "Categories",
+      "display": "Science Fiction",
+      "code": "CAT-000000009",
+      "color": "#2563EB"
+    },
+    "supplierDisplay": "Simon & Schuster",
+    "supplierCode": "SUP-000000004",
+    "supplierRef": {
+      "id": "2360164f-e884-49c4-967b-e00fc5859021",
+      "type": "Suppliers",
+      "display": "Simon & Schuster",
+      "code": "SUP-000000004"
+    }
+  }
+}

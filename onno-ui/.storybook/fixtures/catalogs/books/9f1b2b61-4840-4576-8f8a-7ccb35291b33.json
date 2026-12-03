@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "9f1b2b61-4840-4576-8f8a-7ccb35291b33",
+    "code": "B-000000032",
+    "description": "Becoming",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Michelle Obama",
+    "isbn": "9780001000031",
+    "category": "fc6f9175-c39c-40da-b2e8-4f784d8e04ae",
+    "supplier": "d06490fc-899e-46a3-a4b4-6132ddae8e6b",
+    "price": 17,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1528206996i/38746485.jpg",
+    "categoryDisplay": "Biography",
+    "categoryCode": "CAT-000000007",
+    "categoryColor": "#7C3AED",
+    "categoryRef": {
+      "id": "fc6f9175-c39c-40da-b2e8-4f784d8e04ae",
+      "type": "Categories",
+      "display": "Biography",
+      "code": "CAT-000000007",
+      "color": "#7C3AED"
+    },
+    "supplierDisplay": "Oxford University Press",
+    "supplierCode": "SUP-000000008",
+    "supplierRef": {
+      "id": "d06490fc-899e-46a3-a4b4-6132ddae8e6b",
+      "type": "Suppliers",
+      "display": "Oxford University Press",
+      "code": "SUP-000000008"
+    }
+  }
+}

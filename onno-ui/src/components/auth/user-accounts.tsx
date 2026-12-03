@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { Copy, KeyRound, LogOut, Plus, UserRoundCheck, UserRoundX } from "lucide-react";
 import { api, ApiError } from "../../lib/api";
 import { notifyError } from "../../lib/notify-error";
+import { normalizeRole } from "../../lib/app-model";
+import { useModel } from "../../lib/model-store";
 import type { UserAccountView } from "../../lib/types";
 import { Boundary } from "../pages/boundary";
 import { toast } from "../ui/toast";
@@ -22,9 +24,10 @@ const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString() : "�
 
 /**
  * Account administration for onno.auth.mode=database — `<UserAccounts />`. Lists
- * accounts and lets an ADMIN create one (with a generated one-time password), change roles,
- * disable/enable, reset the password and sign an account out everywhere. Every command goes
- * through /api/auth/users, which enforces ADMIN and the last-administrator guard server-side.
+ * accounts and lets a holder of `users.manage` create one (with a generated one-time password),
+ * change roles (offering the roles the app declares), disable/enable, reset the password and sign
+ * an account out everywhere. Every command goes through /api/auth/users, which enforces
+ * `users.manage` and the last-manager guard server-side.
  */
 export function UserAccounts({ title, hint }: UserAccountsProps) {
   return (
@@ -60,7 +63,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
           status === 404
             ? "Account management needs onno.auth.mode=database."
             : status === 403
-              ? "Only administrators can manage accounts."
+              ? "Managing accounts needs the users.manage permission."
               : e instanceof Error
                 ? e.message
                 : String(e)
@@ -70,9 +73,13 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
 
   useEffect(load, [load]);
 
+  // The roles the app declares (its RoleKey enum), plus any an account already holds — normalized,
+  // so an account stored before roles were upper-cased ("manager") does not offer MANAGER twice.
+  const declaredRoles = useModel()?.roles;
   const knownRoles = useMemo(
-    () => Array.from(new Set(["ADMIN", ...(accounts ?? []).flatMap((a) => a.roles)])).sort(),
-    [accounts]
+    () => Array.from(new Set([...(declaredRoles ?? []), ...(accounts ?? []).flatMap((a) => a.roles)]
+      .map(normalizeRole).filter(Boolean))).sort(),
+    [accounts, declaredRoles]
   );
 
   const run = async (label: string, action: () => Promise<unknown>) => {
@@ -104,7 +111,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
             {hint ? <HintIcon text={hint} /> : null}
           </div>
           {accounts ? (
-            <Button size="toolbar" variant="outline" onClick={() => setCreating(true)}>
+            <Button size="toolbar" variant="outline" tooltip="Create an account with a one-time password to hand over" onClick={() => setCreating(true)}>
               <Plus /> New user
             </Button>
           ) : null}
@@ -155,7 +162,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
                       {!a.enabled ? (
                         <span className="text-muted-foreground">Disabled</span>
                       ) : a.passwordChangeRequired ? (
-                        <span className="text-amber-700 dark:text-amber-300">Must set password</span>
+                        <span className="text-warning-text">Must set password</span>
                       ) : (
                         <span>Active</span>
                       )}
@@ -167,7 +174,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
                           size="icon"
                           variant="ghost"
                           className="h-8 w-8"
-                          title="Reset password"
+                          tooltip="Issue a new one-time password; the current one stops working"
                           aria-label={`Reset password for ${a.username}`}
                           onClick={() => void reset(a)}
                         >
@@ -177,7 +184,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
                           size="icon"
                           variant="ghost"
                           className="h-8 w-8"
-                          title="Sign out everywhere"
+                          tooltip="End every session of this user, on all devices"
                           aria-label={`Sign out ${a.username} everywhere`}
                           onClick={() => void run(t("account.signedOut"), () => api.signOutUserAccount(a.id))}
                         >
@@ -187,7 +194,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
                           size="icon"
                           variant="ghost"
                           className="h-8 w-8"
-                          title={a.enabled ? "Disable" : "Enable"}
+                          tooltip={a.enabled ? "Block sign-in for this account (its data stays)" : "Allow this account to sign in again"}
                           aria-label={`${a.enabled ? "Disable" : "Enable"} ${a.username}`}
                           onClick={() =>
                             void run(t(a.enabled ? "account.disabled" : "account.enabled"), () =>
@@ -239,7 +246,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
           description={`Give this to ${secret.username}. It is shown only now and must be changed at first sign-in.`}
           onOpenChange={(open) => !open && setSecret(null)}
           size="sm"
-          footer={<Button onClick={() => setSecret(null)}>Done</Button>}
+          footer={<Button tooltip="Close: the password is not shown again" onClick={() => setSecret(null)}>Done</Button>}
         >
           <div className="flex items-center gap-2">
             <code className="flex-1 select-all rounded-field border border-input bg-muted px-3 py-2 font-mono text-sm">
@@ -248,6 +255,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
             <Button
               size="icon"
               variant="outline"
+              tooltip="Copy the password to the clipboard"
               aria-label="Copy password"
               onClick={() =>
                 navigator.clipboard?.writeText(secret.password).then(() => toast.success(t("clipboard.secretCopied")), () => {})
@@ -313,10 +321,11 @@ function CreateUserDialog({
       size="sm"
       footer={
         <>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" tooltip={false} onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={saving || !username.trim()} onClick={() => void submit()}>
+          <Button tooltip={username.trim() ? "Create the account and show its one-time password" : "Enter a username first"}
+            disabled={saving || !username.trim()} onClick={() => void submit()}>
             Create
           </Button>
         </>
@@ -382,10 +391,10 @@ function RolesDialog({
       size="sm"
       footer={
         <>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" tooltip={false} onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={() => void save()}>Save</Button>
+          <Button tooltip="Replace this user's roles; it applies from their next request" onClick={() => void save()}>Save</Button>
         </>
       }
     >

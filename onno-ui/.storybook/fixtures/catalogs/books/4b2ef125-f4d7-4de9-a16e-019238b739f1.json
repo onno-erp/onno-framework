@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "4b2ef125-f4d7-4de9-a16e-019238b739f1",
+    "code": "B-000000047",
+    "description": "Snow Crash",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Neal Stephenson",
+    "isbn": "9780001000046",
+    "category": "777ff54d-04ab-4e87-b894-da74e4996cdd",
+    "supplier": "b6d950de-112f-4a95-bebd-b9f5ff5253dc",
+    "price": 12,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1656932283i/61240297.jpg",
+    "categoryDisplay": "Science Fiction",
+    "categoryCode": "CAT-000000009",
+    "categoryColor": "#2563EB",
+    "categoryRef": {
+      "id": "777ff54d-04ab-4e87-b894-da74e4996cdd",
+      "type": "Categories",
+      "display": "Science Fiction",
+      "code": "CAT-000000009",
+      "color": "#2563EB"
+    },
+    "supplierDisplay": "Bloomsbury",
+    "supplierCode": "SUP-000000007",
+    "supplierRef": {
+      "id": "b6d950de-112f-4a95-bebd-b9f5ff5253dc",
+      "type": "Suppliers",
+      "display": "Bloomsbury",
+      "code": "SUP-000000007"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "f4611ef2-4bef-45e7-9ec1-fa085d98697e",
+    "code": "B-000000040",
+    "description": "The Silence of the Lambs",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Thomas Harris",
+    "isbn": "9780001000039",
+    "category": "ac1337b7-93d8-4107-8908-9dc305d28b7d",
+    "supplier": "d06490fc-899e-46a3-a4b4-6132ddae8e6b",
+    "price": 10,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1647930822i/23807.jpg",
+    "categoryDisplay": "Mystery & Thriller",
+    "categoryCode": "CAT-000000008",
+    "categoryColor": "#334155",
+    "categoryRef": {
+      "id": "ac1337b7-93d8-4107-8908-9dc305d28b7d",
+      "type": "Categories",
+      "display": "Mystery & Thriller",
+      "code": "CAT-000000008",
+      "color": "#334155"
+    },
+    "supplierDisplay": "Oxford University Press",
+    "supplierCode": "SUP-000000008",
+    "supplierRef": {
+      "id": "d06490fc-899e-46a3-a4b4-6132ddae8e6b",
+      "type": "Suppliers",
+      "display": "Oxford University Press",
+      "code": "SUP-000000008"
+    }
+  }
+}

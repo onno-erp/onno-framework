@@ -1,0 +1,15 @@
+{
+  "": {
+    "id": "f9b76990-0a5b-4bd0-afe9-3d50c5fae40a",
+    "code": "SUP-000000001",
+    "description": "Penguin Random House",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "email": "orders@penguin.example",
+    "phone": null,
+    "note": null,
+    "contacts": []
+  }
+}

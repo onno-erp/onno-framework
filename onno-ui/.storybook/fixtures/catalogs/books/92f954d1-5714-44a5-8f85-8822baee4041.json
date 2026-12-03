@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "92f954d1-5714-44a5-8f85-8822baee4041",
+    "code": "B-000000017",
+    "description": "Cosmos",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Carl Sagan",
+    "isbn": "9780001000016",
+    "category": "c997ed9c-3efb-49ca-8c45-5f8aa7680957",
+    "supplier": "f9b76990-0a5b-4bd0-afe9-3d50c5fae40a",
+    "price": 15,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1388620656i/55030.jpg",
+    "categoryDisplay": "Science",
+    "categoryCode": "CAT-000000005",
+    "categoryColor": "#0891B2",
+    "categoryRef": {
+      "id": "c997ed9c-3efb-49ca-8c45-5f8aa7680957",
+      "type": "Categories",
+      "display": "Science",
+      "code": "CAT-000000005",
+      "color": "#0891B2"
+    },
+    "supplierDisplay": "Penguin Random House",
+    "supplierCode": "SUP-000000001",
+    "supplierRef": {
+      "id": "f9b76990-0a5b-4bd0-afe9-3d50c5fae40a",
+      "type": "Suppliers",
+      "display": "Penguin Random House",
+      "code": "SUP-000000001"
+    }
+  }
+}

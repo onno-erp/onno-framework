@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "c9fd65db-affe-41df-8441-f1a9ded05c73",
+    "code": "B-000000013",
+    "description": "Green Eggs and Ham",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Dr. Seuss",
+    "isbn": "9780001000012",
+    "category": "24d04bf6-81d3-4de4-a735-7279975d7594",
+    "supplier": "0f19ff78-bcaf-430d-9da1-1ba3b5bd8a77",
+    "price": 6.5,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1673212751i/23772.jpg",
+    "categoryDisplay": "Children's",
+    "categoryCode": "CAT-000000004",
+    "categoryColor": "#DB2777",
+    "categoryRef": {
+      "id": "24d04bf6-81d3-4de4-a735-7279975d7594",
+      "type": "Categories",
+      "display": "Children's",
+      "code": "CAT-000000004",
+      "color": "#DB2777"
+    },
+    "supplierDisplay": "Macmillan",
+    "supplierCode": "SUP-000000005",
+    "supplierRef": {
+      "id": "0f19ff78-bcaf-430d-9da1-1ba3b5bd8a77",
+      "type": "Suppliers",
+      "display": "Macmillan",
+      "code": "SUP-000000005"
+    }
+  }
+}

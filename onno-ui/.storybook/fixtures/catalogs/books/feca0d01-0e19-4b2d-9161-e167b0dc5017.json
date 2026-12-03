@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "feca0d01-0e19-4b2d-9161-e167b0dc5017",
+    "code": "B-000000076",
+    "description": "The Food Lab",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "J. Kenji López-Alt",
+    "isbn": "9780001000075",
+    "category": "e85953de-b07c-40f8-8949-08ea9441dde3",
+    "supplier": "2360164f-e884-49c4-967b-e00fc5859021",
+    "price": 30,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1430990153i/24861842.jpg",
+    "categoryDisplay": "Cooking",
+    "categoryCode": "CAT-000000013",
+    "categoryColor": "#EA580C",
+    "categoryRef": {
+      "id": "e85953de-b07c-40f8-8949-08ea9441dde3",
+      "type": "Categories",
+      "display": "Cooking",
+      "code": "CAT-000000013",
+      "color": "#EA580C"
+    },
+    "supplierDisplay": "Simon & Schuster",
+    "supplierCode": "SUP-000000004",
+    "supplierRef": {
+      "id": "2360164f-e884-49c4-967b-e00fc5859021",
+      "type": "Suppliers",
+      "display": "Simon & Schuster",
+      "code": "SUP-000000004"
+    }
+  }
+}

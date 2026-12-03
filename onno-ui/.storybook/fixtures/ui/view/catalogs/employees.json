@@ -1,0 +1,72 @@
+{
+  "": {
+    "list": {
+      "kind": "catalogs",
+      "name": "employees",
+      "title": "Employees",
+      "columns": [
+        {
+          "columnName": "_code",
+          "fieldName": "code",
+          "label": "Code",
+          "type": "text"
+        },
+        {
+          "columnName": "_description",
+          "fieldName": "description",
+          "label": "Description",
+          "type": "text"
+        },
+        {
+          "columnName": "email",
+          "fieldName": "email",
+          "label": "Email",
+          "type": "text"
+        },
+        {
+          "columnName": "position",
+          "fieldName": "position",
+          "label": "Position",
+          "type": "enum"
+        },
+        {
+          "columnName": "avatar_url",
+          "fieldName": "avatarUrl",
+          "label": "Photo",
+          "type": "text"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "column": null,
+        "descending": false
+      },
+      "filters": [
+        {
+          "key": "position",
+          "label": "Position",
+          "column": "position",
+          "type": "multiOptions",
+          "options": [
+            {
+              "value": "0d740d1a-5c89-3f92-9686-4da9043168bf",
+              "label": "Store manager"
+            },
+            {
+              "value": "2dcd3b0d-77fa-3aba-9fd1-f99a6fa5c216",
+              "label": "Bookseller"
+            },
+            {
+              "value": "63e0ebc7-ae0f-3d9a-970f-4bc26161d0aa",
+              "label": "Fulfilment"
+            }
+          ]
+        }
+      ],
+      "newUrl": "onno://catalogs/employees/new",
+      "canWrite": true,
+      "commands": [],
+      "pageSize": 50
+    }
+  }
+}

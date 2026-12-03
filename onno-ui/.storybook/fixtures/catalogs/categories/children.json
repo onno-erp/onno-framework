@@ -1,0 +1,30 @@
+{
+  "folders=true": {
+    "rows": [
+      {
+        "id": "5edff564-5d9f-47d9-ae9d-07f469a2050b",
+        "code": "CAT-000000001",
+        "description": "Fiction & Fantasy",
+        "deletionMark": false,
+        "folder": true,
+        "parent": null,
+        "version": 0,
+        "color": null,
+        "hasChildFolders": false
+      },
+      {
+        "id": "09672b4a-878a-41a1-b893-cd26a87f9929",
+        "code": "CAT-000000002",
+        "description": "Non-fiction",
+        "deletionMark": false,
+        "folder": true,
+        "parent": null,
+        "version": 0,
+        "color": null,
+        "hasChildFolders": false
+      }
+    ],
+    "nextCursor": null,
+    "hasMore": false
+  }
+}

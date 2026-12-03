@@ -63,14 +63,14 @@ export function EntityTags({ kind, name, id, readOnly = false }: EntityTagsProps
       </Badge>)}
       {!assigned.length && readOnly && <span className="text-xs text-muted-foreground">{t("tags.none")}</span>}
       {!readOnly && <Popover open={open} onOpenChange={value => { setOpen(value); if (value) void load().catch(e => setError(e.message || t("tags.updateError"))); }}>
-        <PopoverTrigger asChild><Button variant="ghost" size="toolbar" className="h-7 px-2 font-normal text-muted-foreground hover:text-foreground" disabled={busy}><Plus size={14} />{t("tags.add")}</Button></PopoverTrigger>
+        <PopoverTrigger asChild><Button variant="ghost" size="toolbar" className="h-7 px-2 font-normal text-muted-foreground hover:text-foreground" tooltip={t("tooltip.tags.add")} disabled={busy}><Plus size={14} />{t("tags.add")}</Button></PopoverTrigger>
         <PopoverContent className="w-60 space-y-2 rounded-card p-2" align="start">
           <Input className="h-8 rounded-field text-center shadow-none" autoFocus aria-label={t("tags.searchLabel")} placeholder={t("tags.searchPlaceholder")} value={query} maxLength={80}
             onChange={event => setQuery(event.target.value)}
             onKeyDown={event => { if (event.key === "Enter" && typed && !busy) { event.preventDefault(); if (matching.length === 1) void mutate(() => request(`${base}/${id}/${matching[0].id}`, "POST")); else if (!exists) createAndAssign(); } }} />
           <div className="max-h-48 overflow-y-auto">
-            {matching.map(tag => <Button key={tag.id} variant="ghost" size="toolbar" className="h-8 w-full justify-center gap-2.5 rounded-field px-3 font-normal hover:bg-muted hover:text-foreground" disabled={busy} onClick={() => void mutate(() => request(`${base}/${id}/${tag.id}`, "POST"))}><span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} />{tag.name}</Button>)}
-            {typed && !exists && <Button variant="ghost" size="toolbar" className="h-8 w-full justify-center gap-2 rounded-field px-3 font-normal hover:bg-muted hover:text-foreground" disabled={busy} onClick={createAndAssign}><Plus size={14} />{t("tags.create", { name: typed })}</Button>}
+            {matching.map(tag => <Button key={tag.id} variant="ghost" size="toolbar" className="h-8 w-full justify-center gap-2.5 rounded-field px-3 font-normal hover:bg-muted hover:text-foreground" tooltip={false} disabled={busy} onClick={() => void mutate(() => request(`${base}/${id}/${tag.id}`, "POST"))}><span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} />{tag.name}</Button>)}
+            {typed && !exists && <Button variant="ghost" size="toolbar" className="h-8 w-full justify-center gap-2 rounded-field px-3 font-normal hover:bg-muted hover:text-foreground" tooltip={false} disabled={busy} onClick={createAndAssign}><Plus size={14} />{t("tags.create", { name: typed })}</Button>}
             {!matching.length && !typed && <p className="text-xs text-muted-foreground">{t("tags.empty")}</p>}
           </div>
           {error && <p role="alert" className="text-xs text-destructive">{error}</p>}

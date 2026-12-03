@@ -117,7 +117,7 @@ export function CommandFeedbackProvider({ children }: { children: ReactNode }) {
             if (!open) setFeedback(null);
           }}
           footer={
-            <Button type="button" autoFocus onClick={() => setFeedback(null)}>
+            <Button type="button" autoFocus tooltip={false} onClick={() => setFeedback(null)}>
               {t("action.ok")}
             </Button>
           }

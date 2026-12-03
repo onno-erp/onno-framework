@@ -73,7 +73,7 @@ Do not guess route/entity names from Java classes. Use metadata.
 
 - `onno.mcp.writes-enabled=false` removes create/update/delete tools.
 - `onno.mcp.posting-enabled=false` removes post/unpost/preview tools.
-- Entity `@AccessControl` still gates every operation.
+- The app's `RoleGrants` entity grants (and `post`/`unpost` grants) still gate every operation.
 - `onno.web.read-only=true` independently blocks mutation services even if MCP write tools exist.
 - The HTTP chain rejects anonymous requests. Direct/internal anonymous metadata calls hide
   RBAC-controlled entities; enum metadata is not a substitute for authenticated entity access.
@@ -86,7 +86,7 @@ Do not guess route/entity names from Java classes. Use metadata.
 | `list_catalog` | `name` | `query`, opaque `cursor`, `limit`; returns `{rows,nextCursor,hasMore}` |
 | `list_documents` | `name` | `query`, opaque `cursor`, `limit`, ISO `from`/`to`; same envelope |
 | `get_catalog`, `get_document` | `name`, UUID `id` | one read-shaped row |
-| create tools | `name`, `values` | write fields use model names; Ref/enum values are UUID strings |
+| create tools | `name`, `values` | write fields use model names; Ref values are UUID strings, enum values constant names (or UUID strings) |
 | update tools | `name`, UUID `id`, `values` | partial update |
 | delete/post/unpost/preview | `name`, UUID `id` | command result/preview |
 | `register_balance` | `name` | `where` over balance rows, `asOf`; errors above 5,000 matching rows |
@@ -112,7 +112,7 @@ when `onno.mcp.writes-enabled=false`. Use an `McpToolProvider` bean for direct S
 
 ## Debugging
 
-- If `describe_metadata` is empty, check user roles and `@AccessControl`.
+- If `describe_metadata` is empty, check the user's roles and their read grants in `RoleGrants`.
 - If writes are missing, check `onno.mcp.writes-enabled`.
 - If posting tools are missing, check `onno.mcp.posting-enabled`.
 - If tools exist but writes return `403`, check `onno.web.read-only` and entity write roles.

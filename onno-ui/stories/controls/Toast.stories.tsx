@@ -1,0 +1,63 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { Button, toast } from "@onno/ui";
+
+/**
+ * Transient notifications, rendered by the shell's Toaster. Use `toast.success/info/warning/error`
+ * for command results; errors from the API layer are toasted for you (don't double-report them).
+ */
+const meta = {
+  title: "Controls/Toast",
+  parameters: { onno: { model: false } },
+} satisfies Meta;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Kinds: Story = {
+  render: () => (
+    <div className="flex flex-wrap gap-2">
+      <Button variant="outline" onClick={() => toast("Order saved")}>Default</Button>
+      <Button variant="outline" onClick={() => toast.success("Posted", { description: "3 stock movements written." })}>Success</Button>
+      <Button variant="outline" onClick={() => toast.info("Nothing to post")}>Info</Button>
+      <Button variant="outline" onClick={() => toast.warning("Low stock", { description: "Dune is below its reorder point." })}>Warning</Button>
+      <Button variant="outline" onClick={() => toast.error("Posting failed", { description: "Book Stock would go negative." })}>Error</Button>
+      <Button variant="outline" onClick={() => {
+        const id = toast.loading("Importing 42 rows…");
+        setTimeout(() => toast.success("Imported 42 rows", { id }), 1500);
+      }}>Loading → success</Button>
+      <Button variant="ghost" onClick={() => toast.dismiss()}>Dismiss all</Button>
+    </div>
+  ),
+};
+
+export const WithActions: Story = {
+  render: () => (
+    <Button
+      onClick={() =>
+        toast("Order deleted", {
+          duration: Number.POSITIVE_INFINITY,
+          action: { label: "Undo", onClick: () => toast.success("Restored") },
+          cancel: { label: "Dismiss" },
+        })
+      }
+    >
+      Delete with undo
+    </Button>
+  ),
+};
+
+export const LongText: Story = {
+  render: () => (
+    <Button
+      onClick={() =>
+        toast.error("Could not post SR-00000000012", {
+          description:
+            "Book Stock would go negative for 4 books at the Main warehouse: Dune (−2), Neuromancer (−1), Hyperion (−5), " +
+            "The Left Hand of Darkness (−1). Post the pending supplier receipts first or reduce the quantities.",
+        })
+      }
+    >
+      Long error
+    </Button>
+  ),
+};

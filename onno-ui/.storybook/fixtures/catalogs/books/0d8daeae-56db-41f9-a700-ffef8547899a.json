@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "0d8daeae-56db-41f9-a700-ffef8547899a",
+    "code": "B-000000080",
+    "description": "Leaves of Grass",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Walt Whitman",
+    "isbn": "9780001000079",
+    "category": "0ebde662-dcb4-4068-9b7a-ef71c7ae1d57",
+    "supplier": "d06490fc-899e-46a3-a4b4-6132ddae8e6b",
+    "price": 8.5,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1418012204i/27494.jpg",
+    "categoryDisplay": "Poetry",
+    "categoryCode": "CAT-000000014",
+    "categoryColor": "#BE123C",
+    "categoryRef": {
+      "id": "0ebde662-dcb4-4068-9b7a-ef71c7ae1d57",
+      "type": "Categories",
+      "display": "Poetry",
+      "code": "CAT-000000014",
+      "color": "#BE123C"
+    },
+    "supplierDisplay": "Oxford University Press",
+    "supplierCode": "SUP-000000008",
+    "supplierRef": {
+      "id": "d06490fc-899e-46a3-a4b4-6132ddae8e6b",
+      "type": "Suppliers",
+      "display": "Oxford University Press",
+      "code": "SUP-000000008"
+    }
+  }
+}

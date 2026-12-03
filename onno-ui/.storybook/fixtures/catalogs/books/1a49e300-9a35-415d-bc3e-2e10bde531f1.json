@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "1a49e300-9a35-415d-bc3e-2e10bde531f1",
+    "code": "B-000000073",
+    "description": "Mastering the Art of French Cooking",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Julia Child",
+    "isbn": "9780001000072",
+    "category": "e85953de-b07c-40f8-8949-08ea9441dde3",
+    "supplier": "f9b76990-0a5b-4bd0-afe9-3d50c5fae40a",
+    "price": 25,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1333577773i/129650.jpg",
+    "categoryDisplay": "Cooking",
+    "categoryCode": "CAT-000000013",
+    "categoryColor": "#EA580C",
+    "categoryRef": {
+      "id": "e85953de-b07c-40f8-8949-08ea9441dde3",
+      "type": "Categories",
+      "display": "Cooking",
+      "code": "CAT-000000013",
+      "color": "#EA580C"
+    },
+    "supplierDisplay": "Penguin Random House",
+    "supplierCode": "SUP-000000001",
+    "supplierRef": {
+      "id": "f9b76990-0a5b-4bd0-afe9-3d50c5fae40a",
+      "type": "Suppliers",
+      "display": "Penguin Random House",
+      "code": "SUP-000000001"
+    }
+  }
+}

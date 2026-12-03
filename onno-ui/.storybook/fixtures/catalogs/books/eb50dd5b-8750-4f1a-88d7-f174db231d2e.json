@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "eb50dd5b-8750-4f1a-88d7-f174db231d2e",
+    "code": "B-000000057",
+    "description": "Atomic Habits",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "James Clear",
+    "isbn": "9780001000056",
+    "category": "ee923785-d1e8-42cc-af34-393863c68d9c",
+    "supplier": "f9b76990-0a5b-4bd0-afe9-3d50c5fae40a",
+    "price": 14,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1655988385i/40121378.jpg",
+    "categoryDisplay": "Self-Help",
+    "categoryCode": "CAT-000000011",
+    "categoryColor": "#16A34A",
+    "categoryRef": {
+      "id": "ee923785-d1e8-42cc-af34-393863c68d9c",
+      "type": "Categories",
+      "display": "Self-Help",
+      "code": "CAT-000000011",
+      "color": "#16A34A"
+    },
+    "supplierDisplay": "Penguin Random House",
+    "supplierCode": "SUP-000000001",
+    "supplierRef": {
+      "id": "f9b76990-0a5b-4bd0-afe9-3d50c5fae40a",
+      "type": "Suppliers",
+      "display": "Penguin Random House",
+      "code": "SUP-000000001"
+    }
+  }
+}

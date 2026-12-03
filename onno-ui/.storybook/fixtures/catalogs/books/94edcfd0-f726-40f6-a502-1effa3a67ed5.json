@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "94edcfd0-f726-40f6-a502-1effa3a67ed5",
+    "code": "B-000000067",
+    "description": "Clean Code",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Robert C. Martin",
+    "isbn": "9780001000066",
+    "category": "89937a85-8041-477d-9a7a-db0bf6d4efdc",
+    "supplier": "e9a967c5-7e19-4c1c-845d-8d7c7cf59569",
+    "price": 32,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1436202607i/3735293.jpg",
+    "categoryDisplay": "Business",
+    "categoryCode": "CAT-000000012",
+    "categoryColor": "#0F766E",
+    "categoryRef": {
+      "id": "89937a85-8041-477d-9a7a-db0bf6d4efdc",
+      "type": "Categories",
+      "display": "Business",
+      "code": "CAT-000000012",
+      "color": "#0F766E"
+    },
+    "supplierDisplay": "Hachette Book Group",
+    "supplierCode": "SUP-000000003",
+    "supplierRef": {
+      "id": "e9a967c5-7e19-4c1c-845d-8d7c7cf59569",
+      "type": "Suppliers",
+      "display": "Hachette Book Group",
+      "code": "SUP-000000003"
+    }
+  }
+}

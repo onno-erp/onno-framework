@@ -143,13 +143,6 @@ export function useSignIn(): SignIn {
   return useMemo(() => ({ from, password, method, challenge, redirect }), [from, password, method, challenge, redirect]);
 }
 
-/** The resolved light/dark theme (for the logo variant). */
-function useResolvedTheme(): "light" | "dark" {
-  const { theme } = useTheme();
-  if (theme === "dark" || theme === "light") return theme;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
-
 /**
  * The login screen's frame: the branded hero on the left (logo, headline, footer) and the sign-in
  * card on the right, holding `children`. Compose a custom login page inside it to keep the app's
@@ -168,7 +161,7 @@ export function LoginLayout({ children, title, subtitle, footer, error }: {
 }) {
   const branding = useBranding();
   const t = useMessages();
-  const resolved = useResolvedTheme();
+  const { resolvedTheme: resolved } = useTheme();
   // The login mark: a configured logo (dark variant in dark mode), else the app name, else "onno".
   const logo = (resolved === "dark" && branding.logoUrlDark) || branding.logoUrl;
   return (
@@ -188,10 +181,10 @@ export function LoginLayout({ children, title, subtitle, footer, error }: {
             }}
           />
         ) : (
-          <div className="text-sm font-semibold">{branding.appName ?? "onno"}</div>
+          <div className="text-sm font-medium">{branding.appName ?? "onno"}</div>
         )}
         <div className="max-w-md">
-          <p className="text-3xl font-semibold tracking-tight">{title ?? t("login.hero.title")}</p>
+          <p className="text-3xl font-medium tracking-tight">{title ?? t("login.hero.title")}</p>
           <p className="mt-4 text-sm leading-6 text-muted-foreground">{subtitle ?? t("login.hero.subtitle")}</p>
         </div>
         <p className="text-xs text-muted-foreground">{footer ?? t("login.footer")}</p>
@@ -206,7 +199,7 @@ export function LoginLayout({ children, title, subtitle, footer, error }: {
             {error ? (
               <div
                 role="alert"
-                className="mb-4 rounded-field border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+                className="mb-4 rounded-field border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive-text"
               >
                 {error}
               </div>
@@ -305,12 +298,13 @@ export function SignInMethods({ methods }: { methods: LoginMethods }) {
 
 /** The framework's whole login page — wrap or reuse it from a custom one. */
 export function DefaultLogin({ methods, error }: LoginPageProps) {
+  const t = useMessages();
   const { isError } = useLoginMethods();
   return (
     <LoginLayout error={error}>
       {methods ? <SignInMethods methods={methods} />
-        : isError ? <p className="text-sm text-destructive">Couldn't load the sign-in screen. Try refreshing.</p>
-        : <p className="text-sm text-muted-foreground">Loading…</p>}
+        : isError ? <p role="alert" className="text-sm text-destructive-text">{t("login.loadError")}</p>
+        : <p className="text-sm text-muted-foreground">{t("loading.generic")}</p>}
     </LoginLayout>
   );
 }

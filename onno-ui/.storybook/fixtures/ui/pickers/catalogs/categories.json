@@ -1,0 +1,38 @@
+{
+  "": {
+    "kind": "catalogs",
+    "name": "Categories",
+    "title": "Categories",
+    "columns": [
+      {
+        "columnName": "_code",
+        "fieldName": "code",
+        "label": "Code",
+        "type": "text"
+      },
+      {
+        "columnName": "_description",
+        "fieldName": "description",
+        "label": "Description",
+        "type": "text"
+      },
+      {
+        "columnName": "color",
+        "fieldName": "color",
+        "label": "Color",
+        "type": "text"
+      }
+    ],
+    "searchable": true,
+    "sort": {
+      "column": null,
+      "descending": false
+    },
+    "filters": [],
+    "newUrl": null,
+    "canWrite": false,
+    "commands": [],
+    "pageSize": 50,
+    "hierarchical": true
+  }
+}

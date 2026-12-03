@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "b621f107-7292-459c-8705-6038dca5c3ef",
+    "code": "B-000000065",
+    "description": "Good to Great",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Jim Collins",
+    "isbn": "9780001000064",
+    "category": "89937a85-8041-477d-9a7a-db0bf6d4efdc",
+    "supplier": "f9b76990-0a5b-4bd0-afe9-3d50c5fae40a",
+    "price": 14,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1546097703i/76865.jpg",
+    "categoryDisplay": "Business",
+    "categoryCode": "CAT-000000012",
+    "categoryColor": "#0F766E",
+    "categoryRef": {
+      "id": "89937a85-8041-477d-9a7a-db0bf6d4efdc",
+      "type": "Categories",
+      "display": "Business",
+      "code": "CAT-000000012",
+      "color": "#0F766E"
+    },
+    "supplierDisplay": "Penguin Random House",
+    "supplierCode": "SUP-000000001",
+    "supplierRef": {
+      "id": "f9b76990-0a5b-4bd0-afe9-3d50c5fae40a",
+      "type": "Suppliers",
+      "display": "Penguin Random House",
+      "code": "SUP-000000001"
+    }
+  }
+}

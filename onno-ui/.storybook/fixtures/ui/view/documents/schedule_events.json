@@ -1,0 +1,77 @@
+{
+  "": {
+    "list": {
+      "kind": "documents",
+      "name": "schedule_events",
+      "title": "Team events",
+      "columns": [
+        {
+          "columnName": "_number",
+          "fieldName": "number",
+          "label": "Number",
+          "type": "text"
+        },
+        {
+          "columnName": "_date",
+          "fieldName": "date",
+          "label": "Date",
+          "type": "date"
+        },
+        {
+          "columnName": "_posted",
+          "fieldName": "posted",
+          "label": "Status",
+          "type": "boolean"
+        },
+        {
+          "columnName": "subject",
+          "fieldName": "subject",
+          "label": "Subject",
+          "type": "text"
+        },
+        {
+          "columnName": "starts_at",
+          "fieldName": "startsAt",
+          "label": "Starts at",
+          "type": "date"
+        },
+        {
+          "columnName": "ends_at",
+          "fieldName": "endsAt",
+          "label": "Ends at",
+          "type": "date"
+        },
+        {
+          "columnName": "organizer",
+          "fieldName": "organizer",
+          "label": "Organizer",
+          "type": "ref"
+        },
+        {
+          "columnName": "show_unavailable",
+          "fieldName": "showUnavailable",
+          "label": "Show unavailable employees",
+          "type": "boolean"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "column": null,
+        "descending": false
+      },
+      "filters": [
+        {
+          "key": "date",
+          "label": "Date",
+          "column": "_date",
+          "type": "dateRange",
+          "options": []
+        }
+      ],
+      "newUrl": "onno://documents/schedule_events/new",
+      "canWrite": true,
+      "commands": [],
+      "pageSize": 50
+    }
+  }
+}

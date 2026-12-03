@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "c3cf4fd2-d803-4a50-9c97-f177a8d22b2c",
+    "code": "B-000000036",
+    "description": "The Girl with the Dragon Tattoo",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Stieg Larsson",
+    "isbn": "9780001000035",
+    "category": "ac1337b7-93d8-4107-8908-9dc305d28b7d",
+    "supplier": "2360164f-e884-49c4-967b-e00fc5859021",
+    "price": 11,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1684638853i/2429135.jpg",
+    "categoryDisplay": "Mystery & Thriller",
+    "categoryCode": "CAT-000000008",
+    "categoryColor": "#334155",
+    "categoryRef": {
+      "id": "ac1337b7-93d8-4107-8908-9dc305d28b7d",
+      "type": "Categories",
+      "display": "Mystery & Thriller",
+      "code": "CAT-000000008",
+      "color": "#334155"
+    },
+    "supplierDisplay": "Simon & Schuster",
+    "supplierCode": "SUP-000000004",
+    "supplierRef": {
+      "id": "2360164f-e884-49c4-967b-e00fc5859021",
+      "type": "Suppliers",
+      "display": "Simon & Schuster",
+      "code": "SUP-000000004"
+    }
+  }
+}

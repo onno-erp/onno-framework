@@ -1,0 +1,64 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="Introduction" />
+
+# @onno/ui workshop
+
+Every public export of `@onno/ui` (`src/index.ts`), rendered the way an app renders it: inside the
+authenticated shell's providers, over the bookstore example's business model.
+
+Stories import from `@onno/ui` and `@onno/ui/icons` exactly as application code does, so each one is
+also a usage example you can copy into an app's `src/main/ui`.
+
+## Sections
+
+| Section | What it shows |
+| --- | --- |
+| **Controls** | The shell's design system: buttons, badges, inputs, overlays, toolbars, toasts. |
+| **Fields** | Business field editors: date/time pickers, colour, reference pickers. |
+| **Widgets** | Data components a page composes: `Stat`, `Chart`, `Gauge`, `Calendar`, `Kanban`, `EntityMap`, `Setting`, `TaskInbox`, … |
+| **Lists** | `EntityList` and `EntityListView`: columns, filters, grouping, selection, calendar and timeline views. |
+| **Records** | `RecordPage`, `RecordFields`, `RecordLines`, `RecordField`, `useRecordForm`. |
+| **Collaboration** | Record history, comments, tags. |
+| **Auth** | The login page parts and user administration. |
+| **Shell** | The whole default shell, navigation blocks, a custom navigation layout. |
+| **Recipes** | Whole pages (dashboard, sales ops, team) composed from public exports only. |
+
+Use the toolbar's **Theme** switch to check light and dark, and the **Accessibility** panel for
+a11y findings on any story.
+
+## Where the data comes from
+
+Data-bound components read the onno REST API. Storybook answers those reads with responses
+recorded from the bookstore example (`.storybook/fixtures/`), replayed by Mock Service Worker — no
+backend needed. Writes (Save, Post, commands) succeed without persisting.
+
+To refresh the recording after an API or model change, run the example backend
+(`npm run dev:backend` at the repository root) and `npm run storybook:record` in `onno-ui`, then
+open the stories you changed. See `.storybook/README.md`.
+
+## Writing a story
+
+```tsx
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { http, HttpResponse } from "msw";
+import { Stat, count } from "@onno/ui";
+import { mockApi } from "../../.storybook/msw";
+
+const meta = { title: "Widgets/Stat", component: Stat } satisfies Meta<typeof Stat>;
+export default meta;
+
+export const OpenOrders: StoryObj<typeof meta> = {
+  args: { title: "Open orders", measure: count("Orders", { posted: false }) },
+};
+
+// A state the recording lacks: answer the read yourself, for this story only.
+export const Empty: StoryObj<typeof meta> = {
+  ...OpenOrders,
+  beforeEach: mockApi(http.get("/api/list/*/*/aggregate", () => HttpResponse.json({ buckets: [], truncated: false }))),
+};
+```
+
+`parameters.onno` sets the story's environment: `app` (an `AppDefinition` — entity
+customizations, pages, navigation), `route` (the router's starting path) and `model: false` for a
+primitive that does not need the business model.

@@ -1,0 +1,103 @@
+{
+  "": {
+    "list": {
+      "kind": "catalogs",
+      "name": "customers",
+      "title": "Customers",
+      "columns": [
+        {
+          "columnName": "_code",
+          "fieldName": "code",
+          "label": "Code",
+          "type": "text"
+        },
+        {
+          "columnName": "_description",
+          "fieldName": "description",
+          "label": "Description",
+          "type": "text"
+        },
+        {
+          "columnName": "status",
+          "fieldName": "status",
+          "label": "Client status",
+          "type": "enum"
+        },
+        {
+          "columnName": "email",
+          "fieldName": "email",
+          "label": "Email",
+          "type": "text"
+        },
+        {
+          "columnName": "phone",
+          "fieldName": "phone",
+          "label": "Phone",
+          "type": "text"
+        },
+        {
+          "columnName": "city",
+          "fieldName": "city",
+          "label": "City",
+          "type": "text"
+        },
+        {
+          "columnName": "latitude",
+          "fieldName": "latitude",
+          "label": "Latitude",
+          "type": "number"
+        },
+        {
+          "columnName": "longitude",
+          "fieldName": "longitude",
+          "label": "Longitude",
+          "type": "number"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "column": null,
+        "descending": false
+      },
+      "filters": [
+        {
+          "key": "status",
+          "label": "Client status",
+          "column": "status",
+          "type": "multiOptions",
+          "options": [
+            {
+              "value": "923ce316-766c-377a-b075-0dbbfda2baef",
+              "label": "Lead",
+              "color": "#2563EB"
+            },
+            {
+              "value": "ecdf5200-89a7-3b45-929e-6951e4996afb",
+              "label": "Active",
+              "color": "#059669"
+            },
+            {
+              "value": "f06a18bc-7095-36a5-b718-e9703c29e986",
+              "label": "VIP",
+              "color": "#7C3AED"
+            },
+            {
+              "value": "ebe93f82-1f02-3d64-8470-f06ae42ea5dc",
+              "label": "At risk",
+              "color": "#D97706"
+            },
+            {
+              "value": "bac1bc02-2245-3478-961a-bdfbb6d6e689",
+              "label": "Inactive",
+              "color": "#6B7280"
+            }
+          ]
+        }
+      ],
+      "newUrl": "onno://catalogs/customers/new",
+      "canWrite": true,
+      "commands": [],
+      "pageSize": 50
+    }
+  }
+}

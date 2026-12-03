@@ -1,0 +1,188 @@
+{
+  "": {
+    "form": {
+      "kind": "catalogs",
+      "name": "books",
+      "id": "1df1000b-8dab-48e4-9196-6000a83ef5bb",
+      "duplicate": false,
+      "readOnly": false,
+      "refreshable": true,
+      "actions": [
+        {
+          "key": "openInList",
+          "url": "onno://catalogs/books?focus=1df1000b-8dab-48e4-9196-6000a83ef5bb"
+        },
+        {
+          "key": "duplicate",
+          "url": "onno://catalogs/books/1df1000b-8dab-48e4-9196-6000a83ef5bb/duplicate"
+        },
+        {
+          "key": "delete",
+          "url": "onno://delete/catalogs/books/1df1000b-8dab-48e4-9196-6000a83ef5bb",
+          "danger": true
+        }
+      ],
+      "meta": {
+        "name": "Books",
+        "title": "Books",
+        "tableName": "catalog_books",
+        "codeLength": 9,
+        "hierarchical": false,
+        "autoNumber": true,
+        "codePrefix": "B-",
+        "context": "Catalog",
+        "readRoles": [
+          "MANAGER"
+        ],
+        "writeRoles": [
+          "MANAGER"
+        ],
+        "attributes": [
+          {
+            "fieldName": "author",
+            "displayName": "Author",
+            "columnName": "author",
+            "javaType": "String",
+            "length": 200,
+            "required": false,
+            "isRef": false,
+            "refTarget": null,
+            "isPolymorphicRef": false,
+            "precision": 15,
+            "scale": 2,
+            "secret": false,
+            "isEnum": false
+          },
+          {
+            "fieldName": "isbn",
+            "displayName": "ISBN",
+            "columnName": "isbn",
+            "javaType": "String",
+            "length": 20,
+            "required": false,
+            "isRef": false,
+            "refTarget": null,
+            "isPolymorphicRef": false,
+            "precision": 15,
+            "scale": 2,
+            "secret": false,
+            "isEnum": false
+          },
+          {
+            "fieldName": "category",
+            "displayName": "Category",
+            "columnName": "category",
+            "javaType": "Ref",
+            "length": 255,
+            "required": false,
+            "isRef": true,
+            "refTarget": "Categories",
+            "isPolymorphicRef": false,
+            "refKind": "catalog",
+            "refOpenButton": true,
+            "refClearButton": true,
+            "precision": 15,
+            "scale": 2,
+            "secret": false,
+            "isEnum": false
+          },
+          {
+            "fieldName": "supplier",
+            "displayName": "Supplier",
+            "columnName": "supplier",
+            "javaType": "Ref",
+            "length": 255,
+            "required": false,
+            "isRef": true,
+            "refTarget": "Suppliers",
+            "isPolymorphicRef": false,
+            "refKind": "catalog",
+            "refOpenButton": true,
+            "refClearButton": true,
+            "precision": 15,
+            "scale": 2,
+            "secret": false,
+            "isEnum": false
+          },
+          {
+            "fieldName": "price",
+            "displayName": "Price",
+            "columnName": "price",
+            "javaType": "BigDecimal",
+            "length": 255,
+            "required": false,
+            "isRef": false,
+            "refTarget": null,
+            "isPolymorphicRef": false,
+            "precision": 12,
+            "scale": 2,
+            "secret": false,
+            "isEnum": false
+          },
+          {
+            "fieldName": "coverUrl",
+            "displayName": "Cover",
+            "columnName": "cover_url",
+            "javaType": "String",
+            "length": 500,
+            "required": false,
+            "isRef": false,
+            "refTarget": null,
+            "isPolymorphicRef": false,
+            "precision": 15,
+            "scale": 2,
+            "secret": false,
+            "isEnum": false
+          }
+        ],
+        "tabularSections": [],
+        "systemColumns": [
+          {
+            "fieldName": "code",
+            "displayName": "Code",
+            "columnName": "_code"
+          },
+          {
+            "fieldName": "description",
+            "displayName": "Description",
+            "columnName": "_description"
+          }
+        ],
+        "formValidations": []
+      },
+      "initial": {
+        "id": "1df1000b-8dab-48e4-9196-6000a83ef5bb",
+        "code": "B-000000084",
+        "description": "Citizen",
+        "deletionMark": false,
+        "folder": false,
+        "parent": null,
+        "version": 0,
+        "author": "Claudia Rankine",
+        "isbn": "9780001000083",
+        "category": "0ebde662-dcb4-4068-9b7a-ef71c7ae1d57",
+        "supplier": "2360164f-e884-49c4-967b-e00fc5859021",
+        "price": 10.5,
+        "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1420944502i/20613761.jpg",
+        "categoryDisplay": "Poetry",
+        "categoryCode": "CAT-000000014",
+        "categoryColor": "#BE123C",
+        "categoryRef": {
+          "id": "0ebde662-dcb4-4068-9b7a-ef71c7ae1d57",
+          "type": "Categories",
+          "display": "Poetry",
+          "code": "CAT-000000014",
+          "color": "#BE123C"
+        },
+        "supplierDisplay": "Simon & Schuster",
+        "supplierCode": "SUP-000000004",
+        "supplierRef": {
+          "id": "2360164f-e884-49c4-967b-e00fc5859021",
+          "type": "Suppliers",
+          "display": "Simon & Schuster",
+          "code": "SUP-000000004"
+        }
+      }
+    }
+  }
+}

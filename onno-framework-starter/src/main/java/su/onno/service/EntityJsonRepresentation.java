@@ -2,6 +2,7 @@ package su.onno.service;
 
 import su.onno.metadata.AccumulationRegisterDescriptor;
 import su.onno.metadata.AttributeDescriptor;
+import su.onno.metadata.AttributeSidecars;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.InformationRegisterDescriptor;
@@ -55,16 +56,6 @@ public final class EntityJsonRepresentation {
             "_id", "id",
             "_parent_id", "parentId",
             "_line_number", "lineNumber"
-    );
-
-    private static final Map<String, String> ATTRIBUTE_SIDECARS = Map.of(
-            "_display", "Display",
-            "_ref", "Ref",
-            "_code", "Code",
-            "_avatar", "Avatar",
-            "_color", "Color",
-            // a ref to a record the viewer may not read (see RefResolver#restrict)
-            "_restricted", "Restricted"
     );
 
     private EntityJsonRepresentation() {
@@ -209,12 +200,16 @@ public final class EntityJsonRepresentation {
         if (systemKey != null) {
             return systemKey;
         }
+        // Match real declared columns before sidecar suffixes so a scalar attribute like "user"
+        // cannot shadow another attribute whose column happens to be named "user_name".
         for (AttributeDescriptor attribute : attributes) {
-            String column = attribute.columnName().toLowerCase(Locale.ROOT);
-            if (lowerKey.equals(column)) {
+            if (lowerKey.equals(attribute.columnName().toLowerCase(Locale.ROOT))) {
                 return attribute.fieldName();
             }
-            for (Map.Entry<String, String> sidecar : ATTRIBUTE_SIDECARS.entrySet()) {
+        }
+        for (AttributeDescriptor attribute : attributes) {
+            String column = attribute.columnName().toLowerCase(Locale.ROOT);
+            for (Map.Entry<String, String> sidecar : AttributeSidecars.ALL.entrySet()) {
                 if (lowerKey.equals(column + sidecar.getKey())) {
                     return attribute.fieldName() + sidecar.getValue();
                 }

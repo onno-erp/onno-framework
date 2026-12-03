@@ -1,0 +1,157 @@
+{
+  "": {
+    "user": {
+      "username": "admin@onnobooks.local",
+      "displayName": "Ada Sinclair",
+      "avatarUrl": "https://api.dicebear.com/10.x/glass/svg?seed=Ada+Sinclair",
+      "roles": [
+        "ADMIN"
+      ]
+    },
+    "features": {
+      "comments": true,
+      "notifications": true,
+      "periodClose": true
+    },
+    "entities": [
+      {
+        "kind": "catalogs",
+        "name": "books",
+        "logicalName": "Books",
+        "title": "Books",
+        "context": "Catalog",
+        "route": "/catalogs/books",
+        "canWrite": true,
+        "hierarchical": false,
+        "history": false
+      },
+      {
+        "kind": "catalogs",
+        "name": "categories",
+        "logicalName": "Categories",
+        "title": "Categories",
+        "context": "Catalog",
+        "route": "/catalogs/categories",
+        "canWrite": true,
+        "hierarchical": true,
+        "history": false
+      },
+      {
+        "kind": "catalogs",
+        "name": "customers",
+        "logicalName": "Customers",
+        "title": "Customers",
+        "context": "Sales",
+        "route": "/catalogs/customers",
+        "canWrite": true,
+        "hierarchical": false,
+        "history": true
+      },
+      {
+        "kind": "catalogs",
+        "name": "employees",
+        "logicalName": "Employees",
+        "title": "Employees",
+        "context": "People",
+        "route": "/catalogs/employees",
+        "canWrite": true,
+        "hierarchical": false,
+        "history": false
+      },
+      {
+        "kind": "catalogs",
+        "name": "supplier_offers",
+        "logicalName": "Supplier Offers",
+        "title": "Supplier offers",
+        "context": "Catalog",
+        "route": "/catalogs/supplier_offers",
+        "canWrite": true,
+        "hierarchical": false,
+        "history": false
+      },
+      {
+        "kind": "catalogs",
+        "name": "suppliers",
+        "logicalName": "Suppliers",
+        "title": "Suppliers",
+        "context": "Catalog",
+        "route": "/catalogs/suppliers",
+        "canWrite": true,
+        "hierarchical": false,
+        "history": false
+      },
+      {
+        "kind": "documents",
+        "name": "orders",
+        "logicalName": "Orders",
+        "title": "Orders",
+        "context": "Sales",
+        "route": "/documents/orders",
+        "canWrite": true,
+        "postable": true,
+        "canPost": true,
+        "history": true
+      },
+      {
+        "kind": "documents",
+        "name": "schedule_events",
+        "logicalName": "Schedule Events",
+        "title": "Team events",
+        "context": "People",
+        "route": "/documents/schedule_events",
+        "canWrite": true,
+        "postable": false,
+        "canPost": true,
+        "history": false
+      },
+      {
+        "kind": "documents",
+        "name": "stock_receipts",
+        "logicalName": "Stock Receipts",
+        "title": "Stock Receipts",
+        "context": "Inventory",
+        "route": "/documents/stock_receipts",
+        "canWrite": true,
+        "postable": true,
+        "canPost": true,
+        "history": false
+      },
+      {
+        "kind": "registers",
+        "name": "book_sales",
+        "logicalName": "Book Sales",
+        "title": "Book sales",
+        "context": "Sales",
+        "route": "/registers/book_sales",
+        "canWrite": false,
+        "balance": false
+      },
+      {
+        "kind": "registers",
+        "name": "book_stock",
+        "logicalName": "Book Stock",
+        "title": "Book stock",
+        "context": "Inventory",
+        "route": "/registers/book_stock",
+        "canWrite": false,
+        "balance": true
+      }
+    ],
+    "informationRegisters": [
+      {
+        "logicalName": "Book Prices",
+        "name": "book_prices",
+        "route": "/information-registers/book_prices",
+        "title": "Book prices",
+        "context": "Catalog",
+        "periodic": true
+      }
+    ],
+    "constants": [
+      {
+        "type": "String",
+        "name": "Store Name"
+      }
+    ]
+  }
+}

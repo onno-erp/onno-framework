@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "19334147-79ec-45df-9b6c-a33948e035ea",
+    "code": "B-000000060",
+    "description": "The Power of Now",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Eckhart Tolle",
+    "isbn": "9780001000059",
+    "category": "ee923785-d1e8-42cc-af34-393863c68d9c",
+    "supplier": "2360164f-e884-49c4-967b-e00fc5859021",
+    "price": 12,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1689947880i/6708.jpg",
+    "categoryDisplay": "Self-Help",
+    "categoryCode": "CAT-000000011",
+    "categoryColor": "#16A34A",
+    "categoryRef": {
+      "id": "ee923785-d1e8-42cc-af34-393863c68d9c",
+      "type": "Categories",
+      "display": "Self-Help",
+      "code": "CAT-000000011",
+      "color": "#16A34A"
+    },
+    "supplierDisplay": "Simon & Schuster",
+    "supplierCode": "SUP-000000004",
+    "supplierRef": {
+      "id": "2360164f-e884-49c4-967b-e00fc5859021",
+      "type": "Suppliers",
+      "display": "Simon & Schuster",
+      "code": "SUP-000000004"
+    }
+  }
+}

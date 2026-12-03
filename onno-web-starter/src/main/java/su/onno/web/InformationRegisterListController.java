@@ -24,8 +24,6 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 /** Read-only information-register surfaces and their scoped, paged grid feed. */
 @RestController
@@ -91,15 +89,8 @@ public class InformationRegisterListController {
             HttpServletRequest request, AccessSubject subject) {
         var desc = require(name);
         access.requireRead(subject, desc);
-        var fields = fields(desc);
-        Set<String> columns = fields.stream().map(AttributeDescriptor::columnName).collect(Collectors.toSet());
-        columns.add("_id");
-        if (desc.periodicity() != Periodicity.NONE) columns.add("_period");
-        Set<String> numeric = fields.stream().filter(f -> Number.class.isAssignableFrom(f.javaType())
-                || f.javaType().isPrimitive() && f.javaType() != boolean.class && f.javaType() != char.class)
-                .map(AttributeDescriptor::columnName).collect(Collectors.toSet());
-        var filters = ListFilter.parse(multi(request, "eq"), multi(request, "in"), multi(request, "like"),
-                multi(request, "prefix"), multi(request, "ge"), multi(request, "le"), columns, numeric);
+        var filters = ListFilter.parse(desc, multi(request, "eq"), multi(request, "in"), multi(request, "like"),
+                multi(request, "prefix"), multi(request, "ge"), multi(request, "le"));
         var page = query.listPage(subject, desc, filters, where, sort, !"asc".equalsIgnoreCase(dir), at,
                 request.getParameter("cursor"), limit);
         Map<String, Object> out = new LinkedHashMap<>();

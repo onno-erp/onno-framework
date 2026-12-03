@@ -94,7 +94,7 @@ function GaugeBody(props: GaugeProps) {
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
             <AnimatedNumber
               value={source ? fmtNum(value) : "—"}
-              className="text-[24px] font-semibold leading-none tabular-nums"
+              className="text-[24px] font-medium leading-none tabular-nums"
             />
             {source && hasTarget && (
               <span className="mt-1.5 text-[11px] text-muted-foreground">
