@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * The device class every responsive surface agrees on: the shell layout, page rows, the calendar,
- * facet overlays and application windows all switch at the same widths, so a 700px screen is never
- * a tablet to one part of the UI and a phone to another.
+ * The device class the content surfaces agree on: page rows, the calendar, facet overlays and
+ * application windows all switch at the same widths, so a 700px screen is never a tablet to one of
+ * them and a phone to another. The app shell picks its own layout with a pointer-aware rule
+ * (`viewportFor` in `views/app-shell.tsx`), so a scaled or zoomed laptop keeps the desktop shell.
  *
  * - `mobile` — phones (below Tailwind's `md`).
  * - `tablet` — tablets and wide landscape phones (`md` up to `lg`).
