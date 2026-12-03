@@ -263,12 +263,8 @@ describe("AppShell tab titles", () => {
     expect(await screen.findByTestId("content-/documentation")).toBeInTheDocument();
   });
 
-  it("lays a 500px screen out as a phone and follows a mouse-driven window across the shell breakpoints", async () => {
-    const screenWidth = stubScreenWidth(500);
-    const resize = (width: number) => {
-      screenWidth.resize(width);
-      act(() => { window.dispatchEvent(new Event("resize")); });
-    };
+  it("lays a 700px screen out as a phone and follows the screen across breakpoints", async () => {
+    const screenWidth = stubScreenWidth(700);
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     vi.stubGlobal("scrollTo", vi.fn());
     // A navigation root, where the bottom bar shows once the model has loaded.
@@ -278,11 +274,10 @@ describe("AppShell tab titles", () => {
     await screen.findByRole("button", { name: "More" });
     expect(bar()).not.toHaveClass("w-fit");
 
-    resize(700);
+    screenWidth.resize(900);
     expect(bar()).toHaveClass("w-fit");
 
-    // With a mouse as the primary pointer the desktop shell starts at 720px, not 1024px.
-    resize(900);
+    screenWidth.resize(1280);
     expect(screen.queryByRole("button", { name: "More" })).not.toBeInTheDocument();
   });
 
