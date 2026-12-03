@@ -98,7 +98,9 @@ Both in `onno-web-starter/src/main/java/su/onno/web/`.
 | `src/lib/record-presentation.ts` | Shared widget record labels and reference photos, selected from entity metadata; widget callbacks customize them. |
 
 Heavy public widgets enter through `components/widgets/lazy-widgets.ts` and the shared
-`lib/lazy-component.tsx` loading/error boundary. Maps and calendar list modes have the same
+`lib/lazy-component.tsx` loading/error boundary. Retry resets only the failed widget and creates
+a fresh lazy component so a rejected import is attempted again. Named icons defer the Lucide
+import registry, and rejected icon loaders are evicted so a parent retry can recover too. Maps and calendar list modes have the same
 on-demand boundary at their call sites; stat trends defer their Recharts renderer. The time picker
 lives separately in `components/widgets/time-range.tsx`. `views/authenticated-workspace.tsx`
 loads the workspace after authentication. The Vite preset's automatic splitting applies to the

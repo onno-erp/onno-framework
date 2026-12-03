@@ -8,7 +8,7 @@ import { build } from "vite";
 
 const ui = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const template = path.resolve(ui, "../onno-ui-gradle-plugin/src/main/resources/su/onno/ui/template");
-const heavy = /node_modules\/(?:recharts|@fullcalendar|@hello-pangea|maplibre-gl)\//;
+const heavy = /node_modules\/(?:recharts|@fullcalendar|@hello-pangea|maplibre-gl)\/|node_modules\/lucide-react\/dynamicIconImports\./;
 
 for (const [label, root] of [["Default shell", ui], ["Application template", template]]) {
   await build({
