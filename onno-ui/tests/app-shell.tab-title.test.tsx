@@ -281,6 +281,19 @@ describe("AppShell tab titles", () => {
     expect(screen.queryByRole("button", { name: "More" })).not.toBeInTheDocument();
   });
 
+  it("keeps the mobile shell at 700px and the desktop workspace at 911px with a fine pointer", async () => {
+    const screenWidth = stubScreenWidth(700, { finePointer: true });
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    vi.stubGlobal("scrollTo", vi.fn());
+    render(<MemoryRouter initialEntries={["/catalogs/customers"]}><AppShell /></MemoryRouter>);
+    const more = await screen.findByRole("button", { name: "More" });
+    expect(more.parentElement).not.toHaveClass("w-fit");
+
+    screenWidth.resize(911);
+    expect(screen.queryByRole("button", { name: "More" })).not.toBeInTheDocument();
+    expect(await screen.findByTitle("Клиенты")).toBeInTheDocument();
+  });
+
   it("opens the record a command result navigates to without discarding another tab's draft", async () => {
     const route = "/documents/invoices/created-invoice";
     let apply!: ReturnType<typeof useCommandFeedback>["applyResult"];

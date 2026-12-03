@@ -24,13 +24,15 @@ import su.onno.service.ServiceException;
 import su.onno.access.RecordAccessPolicy;
 import su.onno.access.RecordPolicies;
 import su.onno.access.RecordScope;
-import su.onno.annotations.AccessControl;
+import su.onno.access.RoleGrants;
+import su.onno.access.RoleKey;
 import su.onno.annotations.AccumulationRegister;
 import su.onno.annotations.Attribute;
 import su.onno.annotations.Catalog;
 import su.onno.annotations.Dimension;
 import su.onno.annotations.Resource;
 import su.onno.annotations.InformationRegister;
+import su.onno.metadata.AccumulationRegisterDescriptor;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.DefaultNamingStrategy;
 import su.onno.metadata.MetadataRegistry;
@@ -70,7 +72,6 @@ class EntityListExportTest {
     DataSource dataSource;
 
     @Catalog(name = "Export clients")
-    @AccessControl(readRoles = "READER")
     static class Client extends CatalogObject {
         @Attribute private String region;
         @Attribute private String tier;
@@ -86,7 +87,6 @@ class EntityListExportTest {
     }
 
     @InformationRegister(name = "ExportPrices", periodicity = Periodicity.SECOND)
-    @AccessControl(readRoles = "READER")
     static class Price extends InformationRecord {
         @Dimension private String site;
         @Dimension private String region;
@@ -95,14 +95,19 @@ class EntityListExportTest {
     }
 
     @InformationRegister(name = "ExportCurrent")
-    @AccessControl(readRoles = "READER")
     static class CurrentPrice extends InformationRecord {
         @Dimension private String site;
         @Resource private BigDecimal amount;
     }
 
+    private enum TestRole implements RoleKey { READER, ADMIN, GUEST }
+
+    private static final RoleGrants GRANTS = RoleGrants.of(TestRole.class)
+            .role(TestRole.READER, role -> role.read(Client.class, Price.class, CurrentPrice.class))
+            .role(TestRole.ADMIN, role -> role.read(Client.class, Stock.class));
     private static final List<String> NONE = List.of();
-    private static final AccessSubject.User READER = AccessSubject.user("reader", Set.of("READER"));
+    private static final AccessSubject.User READER = AccessSubject.user("reader", Set.of(TestRole.READER.name()));
+    private static final AccessSubject.User ADMIN = AccessSubject.user("admin", Set.of(TestRole.ADMIN.name()));
     private static final EntityListExport.Query TERMS = new EntityListExport.Query(
             "_code", true, "match", null, null, List.of("tier,gold"), NONE, NONE, NONE, NONE, NONE, null);
     private static final List<EntityListExport.Column> COLUMNS = List.of(
@@ -112,6 +117,7 @@ class EntityListExportTest {
     private static final LocalDate OPENED = LocalDate.of(2026, 11, 16);
 
     private CatalogDescriptor client;
+    private AccumulationRegisterDescriptor stock;
     private Jdbi jdbi;
     private AccessService access;
     private CatalogQueryService query;
@@ -122,18 +128,20 @@ class EntityListExportTest {
     void setUp() {
         jdbi = createJdbi();
         registry = new MetadataRegistry();
-        client = new MetadataScanner(new DefaultNamingStrategy()).scan(Client.class);
-        registry.registerCatalog(client);
         var scanner = new MetadataScanner(new DefaultNamingStrategy());
+        client = scanner.scan(Client.class);
+        stock = scanner.scanRegister(Stock.class);
+        registry.registerCatalog(client);
+        registry.registerAccumulation(stock);
         registry.registerInformationRegister(scanner.scanInformationRegister(Price.class));
         registry.registerInformationRegister(scanner.scanInformationRegister(CurrentPrice.class));
         new SchemaGenerator(registry).execute(jdbi);
         scopes = new RecordScopeCompiler(new RecordPolicies(registry, List.of(
-                RecordAccessPolicy.forCatalog(Client.class).appliesTo("READER")
+                RecordAccessPolicy.forCatalog(Client.class).appliesTo(TestRole.READER.name())
                         .read(RecordScope.eq("region", "eu")),
-                RecordAccessPolicy.forRegister(Price.class).appliesTo("READER")
-                        .read(RecordScope.eq("region", "eu")))));
-        access = new AccessService(registry);
+                RecordAccessPolicy.forRegister(Price.class).appliesTo(TestRole.READER.name())
+                        .read(RecordScope.eq("region", "eu"))), GRANTS));
+        access = new AccessService(registry, GRANTS);
         query = new CatalogQueryService(registry, jdbi, scopes, access);
     }
 
@@ -215,7 +223,7 @@ class EntityListExportTest {
     @Test
     void cannotSelectSecretFieldsEvenForAdministrators() {
         assertThatThrownBy(() -> EntityListExport.catalog(query, access,
-                AccessSubject.user("admin", Set.of("ADMIN")), client.logicalName(), TERMS,
+                ADMIN, client.logicalName(), TERMS,
                 List.of(new EntityListExport.Column("token", "Token")), 100))
                 .isInstanceOfSatisfying(ServiceException.class,
                         e -> assertThat(e.status()).isEqualTo(ServiceException.Status.BAD_REQUEST));
@@ -416,20 +424,19 @@ class EntityListExportTest {
     }
 
     @Test
-    void honorsBothTheEntityGrantAndAdministratorInclusivePolicies() {
+    void requiresAnEntityGrantAndAppliesDenyPoliciesToGrantedRoles() {
+        var guest = AccessSubject.user("guest", Set.of(TestRole.GUEST.name()));
         assertThatThrownBy(() -> EntityListExport.catalog(query, access,
-                AccessSubject.user("guest", Set.of("GUEST")), client.logicalName(), TERMS, COLUMNS, 100))
+                guest, client.logicalName(), TERMS, COLUMNS, 100))
                 .isInstanceOfSatisfying(ServiceException.class,
                         e -> assertThat(e.status()).isEqualTo(ServiceException.Status.FORBIDDEN));
 
-        var denyRead = new EntityAccessPolicy() {
-            @Override public boolean includesAdministrators() { return true; }
-            @Override public boolean allows(Set<String> roles, String type, String name, boolean write) { return false; }
-        };
-        var restrictedAccess = new AccessService(registry, () -> List.of(denyRead));
+        assertThat(access.canRead(ADMIN, client)).isTrue();
+        EntityAccessPolicy denyRead = (roles, type, name, write) -> false;
+        var restrictedAccess = new AccessService(registry, GRANTS, () -> List.of(denyRead));
         var restrictedQuery = new CatalogQueryService(registry, jdbi, scopes, restrictedAccess);
         assertThatThrownBy(() -> EntityListExport.catalog(restrictedQuery, restrictedAccess,
-                AccessSubject.user("admin", Set.of("ADMIN")), client.logicalName(), TERMS, COLUMNS, 100))
+                ADMIN, client.logicalName(), TERMS, COLUMNS, 100))
                 .isInstanceOfSatisfying(ServiceException.class,
                         e -> assertThat(e.status()).isEqualTo(ServiceException.Status.FORBIDDEN));
     }
@@ -553,9 +560,6 @@ class EntityListExportTest {
 
     @Test
     void exportsFilteredRegisterMovementsAndBalances() {
-        var stock = new MetadataScanner(new DefaultNamingStrategy()).scanRegister(Stock.class);
-        registry.registerAccumulation(stock);
-        new SchemaGenerator(registry).execute(jdbi);
         jdbi.useHandle(h -> {
             h.execute("INSERT INTO " + stock.tableName()
                     + " (_id,_period,_active,_movement_type,site,amount) VALUES "
@@ -564,19 +568,18 @@ class EntityListExportTest {
                     UUID.randomUUID(), UUID.randomUUID());
             h.execute("INSERT INTO " + stock.totalsTableName() + " (site,amount) VALUES ('A',8),('B',5)");
         });
-        var registers = new RegisterQueryService(registry, jdbi);
-        var admin = AccessSubject.user("admin", Set.of("ADMIN"));
+        var registers = new RegisterQueryService(registry, jdbi, scopes, access);
         var messages = new UiMessages(java.util.Map.of());
         var terms = new EntityListExport.Query("amount", false, null, null, null,
                 NONE, NONE, NONE, NONE, NONE, NONE, "{\"site\":\"A\"}");
         var movementColumns = List.of(new EntityListExport.Column("_period", "Period"),
                 new EntityListExport.Column("_movement_type", "Type"));
-        var movements = EntityListExport.register(registers, access, admin, java.util.Map.of("RECEIPT", messages.get("register.receipt"), "EXPENSE", messages.get("register.expense")),
+        var movements = EntityListExport.register(registers, access, ADMIN, java.util.Map.of("RECEIPT", messages.get("register.receipt"), "EXPENSE", messages.get("register.expense")),
                 stock.logicalName(), terms, movementColumns, 5, true, null);
         assertThat(movements.rows()).containsExactly(List.of(OPENED.atTime(1, 0), messages.get("register.receipt")));
         var balanceColumns = List.of(new EntityListExport.Column("site", "Site"),
                 new EntityListExport.Column("amount", "Amount"));
-        var balances = EntityListExport.register(registers, access, admin, java.util.Map.of("RECEIPT", messages.get("register.receipt"), "EXPENSE", messages.get("register.expense")),
+        var balances = EntityListExport.register(registers, access, ADMIN, java.util.Map.of("RECEIPT", messages.get("register.receipt"), "EXPENSE", messages.get("register.expense")),
                 stock.logicalName(), terms, balanceColumns, 5, false, null);
         assertThat(balances.rows()).singleElement().satisfies(row -> {
             assertThat(row.get(0)).isEqualTo("A");

@@ -74,8 +74,9 @@ Use `from` / `to` as optional inclusive ISO local date-times (for example
 `2024-03-31T23:59:59`); the API reads stored periods without changing bucket granularity.
 Narrow with `where`, the structured JSON predicate, for example
 `?where={"customer":"<uuid>","region":"North"}`; its keys are the dimension, resource and
-attribute field names plus `id` and `period`. Reference and enumeration values use their stored
-UUIDs. Secret attributes are never filterable; an unknown field, and any other query parameter, is
+attribute field names plus `id` and `period`. Reference values use their stored UUIDs; enumeration
+values their stored UUID or constant name.
+Secret attributes are never filterable; an unknown field, and any other query parameter, is
 rejected with `400` instead of being ignored.
 
 `slice-last` returns the slice of last values as a plain list: for every dimension tuple, the record
@@ -92,7 +93,7 @@ registers order by ID descending and reject `from` / `to` with `400`.
 Invalid dates and reversed ranges also return `400`.
 
 The response uses logical names: `id`, `period` (periodic registers only), dimension/resource/
-attribute field names, and reference `*Display` / `*Ref` sidecars. `@AccessControl` gates the route
+attribute field names, and reference `*Display` / `*Ref` sidecars. The `RoleGrants` read grant gates the route
 (`403` without a read grant); record policies filter rows before pagination, and restricted references
 are masked by the common resolver. Secret attributes carry the common redacted sentinel.
 Unknown register names return `404`. This is a read-only route; it does not expose SQL or writes.
@@ -118,10 +119,10 @@ Business actions are host-authored as ordinary `Commands<Conversation>` commands
 Process actors are always derived from the authenticated principal; usernames and roles are never
 accepted from the request body. Starting is authorized by the definition's typed
 `startAssignment(payload)`. `GET /api/tasks` returns open candidate work plus work already
-claimed by the caller. `ADMIN` is the process superuser. Completion outcome names are checked
+claimed by the caller; a process administrator (an explicit `processes.administer` grant) sees and may operate every task. Completion outcome names are checked
 against the active `HumanTask`'s declared enum before the persisted graph advances. Process
 mutations use the same CSRF requirements as other session-authenticated `/api/**` writes.
-Only a claimed task's current assignee (or `ADMIN`) may delegate it; a nonblank reason is required
+Only a claimed task's current assignee (or a process administrator) may delegate it; a nonblank reason is required
 and the transfer is durable. `GET /api/task-assignees?q=` searches the `IdentityLink` identity
 catalog and returns `{actorId, username, display, avatarUrl}`. `actorId` is the stable catalog record
 UUID; username/display/avatar are live presentation data. `avatarUrl` is present when the identity
@@ -136,7 +137,7 @@ completion/cancellation timestamps, and the required cancellation reason. Execut
 the durable token, parent branch token, node type/status, due time, and child instance.
 
 Cancellation is authorized by the definition's typed `cancellationAssignment(payload)` (plus the
-starter and `ADMIN`); it cancels descendants and all live work. Migration is explicit: the
+starter and process administrators); it cancels descendants and all live work. Migration is explicit: the
 application must keep the stored and target definition versions registered and supply a
 `ProcessDefinitionMigration` that maps every active token. Missing versions, migration edges, or
 token mappings fail atomically.
@@ -379,6 +380,7 @@ Catalog/document responses use **logical API names by default**. Attributes use 
 | `<fieldName>Code` | catalog-`Ref<>` attrs only | the target's code |
 | `<fieldName>Avatar` | catalog-`Ref<>` attrs only | the target's `avatar_url` |
 | `<fieldName>Color` | enum & catalog-`Ref<>` attrs | `@EnumLabel(color)` hex, or the ref target's `color` column — a status pill |
+| `<fieldName>Name` | enum attrs | the Java enum constant name (e.g. `NEW`), so clients can check values without loading metadata |
 | `<fieldName>Restricted` | `Ref<>`/`PolyRef` attrs | `true` when the viewer may not read the target; see [Restricted references](#restricted-references) |
 | `parentRestricted` | hierarchical catalogs | `true` when the parent is outside the viewer's record scope (`parent` is then `null`) |
 
@@ -393,7 +395,7 @@ to its server-side query descriptors.
 Writes accept both vocabularies during the compatibility period. For example, `taxId` and `tax_id`
 are aliases, as are `description` and `_description`; the logical spelling is canonical. Supplying
 both with equal values is allowed. Supplying both with different values returns `400` instead of
-choosing one silently. Read-only keys and display/ref/color companions remain ignored by partial
+choosing one silently. Read-only keys and display/name/ref/color companions remain ignored by partial
 writes, so a default logical GET payload can be submitted to PUT without renaming writable keys.
 
 ### Temporal values
@@ -492,13 +494,15 @@ two sibling keys so the client need not make a second call:
   a `color` attribute (column-name convention, like `avatar_url`) holding a non-blank value — this
   is what lets a user-editable status *catalog* keep the colored pills a status enum had. Absent
   when there is no colour.
+- `{fieldName}Name` — enum attributes only: the Java enum constant name (e.g. `NEW`), emitted alongside
+  `Display` and `Color` so headless clients can inspect the semantic value without loading metadata.
 
 The raw `{fieldName}` value remains the UUID for `Ref<>`, or `fully.qualified.JavaType|UUID` for a
 `PolyRef`, so writers can round-trip it unchanged. A polymorphic `Ref` companion also includes `kind`
 (`catalog`/`document`) and `javaType`; its `type` is the selected target's logical name.
 
 With `?representation=storage`, these companions retain their former `{column}_display`,
-`{column}_ref`, `{column}_code`, `{column}_avatar`, `{column}_color` and `{column}_restricted` names.
+`{column}_name`, `{column}_ref`, `{column}_code`, `{column}_avatar`, `{column}_color` and `{column}_restricted` names.
 
 ### Restricted references
 
@@ -596,7 +600,11 @@ Writes mirror the default logical reads:
 - **Request bodies canonically use camelCase `fieldName`.** System fields are catalog `code` /
   `description` / `folder` / `parent` / `version` and document `number` / `date` / `version`.
   Storage aliases (`tax_id`, `_description`, `_version`, and tabular-row storage columns) are also
-  accepted; conflicting duplicate spellings are `400`. A `Ref<>`/enum is written as its bare UUID string.
+  accepted; conflicting duplicate spellings are `400`. A `Ref<>` is written as its bare UUID string.
+  An enum is written as its constant name (`"status": "NEW"`) or its stored UUID string; a name that
+  is no constant of the enum (unknown, removed, a different case, or the `@EnumLabel` label) is a
+  field-specific `400` listing the accepted names. Tabular-section rows, CSV import and MCP writes
+  take the same values; a row's error is keyed by its position, e.g. `items[1].status`.
   A `PolyRef` accepts its raw `JavaType|UUID` string or `{ "type": "<logical-name-or-Java-type>",
   "id": "<uuid>" }`; the declared `@RefTargets` allowlist is enforced.
 - **Updates are partial.** `PUT /api/{catalogs|documents}/{name}/{id}` only touches the fields present
@@ -673,7 +681,8 @@ must `addEventListener("updated", …)` (etc.) per event name you care about.
 For authenticated MCP clients, `register_movements` and `register_balance` return the same
 `{rows,nextCursor,hasMore}` page in MCP's `result` wrapper, in the logical vocabulary above. Both
 accept `cursor`, `limit` (default 100, maximum 500) and `where` (the structured predicate; reference
-and enumeration values use UUID strings). Movements additionally accept inclusive `from`/`to`,
+values use UUID strings, enumeration values a UUID string or the constant name). Movements
+additionally accept inclusive `from`/`to`,
 validated `sort`, and `descending` (default true); balance accepts `asOf`. The predicate and record
 scope are applied in SQL before seeking. Unknown `where` fields and invalid page bounds produce an
 MCP error. See [Collection pagination](#collection-pagination) for the contract.
@@ -699,7 +708,7 @@ There are no CRM contact edit, duplicate-search, merge-preview, merge, history o
 `GET /api/crm/statuses` returns configured `{id,description,color,closed}` choices (empty if disabled).
 `GET /api/crm/channels` returns `{channels,canManage}` for enabled connectors only, with no credentials.
 `POST /api/crm/channels/{key}` accepts `{action,credential?}` and enforces host `CrmChannelAccess`
-(ADMIN by default). Unknown connectors return 404; invalid commands return 422.
+(explicit `crm.administer` holders by default). Unknown connectors return 404; invalid commands return 422.
 `POST /api/crm/contacts/{id}/identities` accepts manual `{channel,address}` email/phone identities,
 requiring writable workspace membership and host customer write permission. Telegram's cached JPEG
 endpoint `/api/crm/telegram/avatars/{identityId}` requires customer/workspace access as well, and so does
@@ -818,7 +827,7 @@ with `Content-Disposition: attachment`. Both apply the same entity read access a
 (`403`). The response is a binary file, not JSON. `?format=pdf` (or the template format) picks the
 output when a PDF converter is configured; `formats` in the listing says which values are accepted.
 `POST /api/print/batch/{kind}/{name}/{form}` with `{"ids":[…]}` (CSRF) returns a zip, skipping ids
-outside the caller's scope. Template management (`/api/print/templates/**`) is admin-only; see
+outside the caller's scope. Template management (`/api/print/templates/**`) needs the `print.templates.manage` permission; see
 `onno-print-starter/README.md`.
 
 ### Record tag API
@@ -933,8 +942,7 @@ rechecks ownership on its one-use callback. Each mailbox has separate credential
 
 Personal inbox ownership restricts scoped conversation reads/writes and contact projections.
 Generic CRM catalogs/exports/events are unavailable to all roles once personal accounts exist,
-preventing ADMIN from bypassing per-account privacy. Host contacts retain host catalog permissions.
-`EntityAccessPolicy.includesAdministrators()` defaults false; privacy policies explicitly opt in.
+so no role, `crm.administer` holders included, bypasses per-account privacy. Host contacts retain host catalog permissions.
 See `onno-crm-starter/README.md` and `onno-crm-channels-starter/README.md` for response fields,
 component props, lifecycle behavior and remaining shared-only provider limits.
 
