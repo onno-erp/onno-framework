@@ -6,21 +6,14 @@ import { ThemeProvider } from "./providers/theme-provider";
 import { BrandingProvider } from "./providers/branding-provider";
 import { MessagesProvider, useMessages } from "./providers/messages-provider";
 import { AuthProvider, useAuth } from "./providers/auth-provider";
-import { TimeRangeProvider } from "./providers/time-range-provider";
 import { LoginView } from "./views/login";
 import { ChangePasswordView } from "./views/change-password";
-import { AppShell } from "./views/app-shell";
-import { NotificationCenter } from "./components/collaboration/notification-center";
-import { NotificationsProvider } from "./lib/notification-store";
-import { PresenceProvider } from "./lib/presence-store";
-import { DirtyFormsProvider } from "./lib/dirty-forms";
-import { QuickCreateProvider } from "./lib/quick-create";
-import { UpdateNotice } from "./components/shell/update-notice";
 import { Toaster } from "./components/ui/toast";
-import { WindowLayer } from "./components/ui/window-manager";
 import { BASE_PATH } from "./lib/base-path";
-import { CommandFeedbackProvider } from "./lib/command-feedback";
 import { AppConfigProvider, type AppDefinition } from "./lib/app-config";
+import { lazyComponent } from "./lib/lazy-component";
+
+const AuthenticatedWorkspace = lazyComponent(async () => ({ default: (await import("./views/authenticated-workspace")).AuthenticatedWorkspace }), "Workspace");
 
 function ProtectedApp() {
   const { user, loading } = useAuth();
@@ -50,27 +43,7 @@ function ProtectedApp() {
     return <ChangePasswordView />;
   }
 
-  // The authenticated app: a React shell built from the business model, rendering the app's own
-  // pages or the model's default surfaces.
-  return (
-    <TimeRangeProvider>
-      <NotificationsProvider>
-        <PresenceProvider>
-          <UpdateNotice />
-          <NotificationCenter />
-          <CommandFeedbackProvider>
-            <DirtyFormsProvider>
-              <QuickCreateProvider>
-                <AppShell />
-                {/* Non-modal windows (docked composers, floating panels) stay open across pages. */}
-                <WindowLayer />
-              </QuickCreateProvider>
-            </DirtyFormsProvider>
-          </CommandFeedbackProvider>
-        </PresenceProvider>
-      </NotificationsProvider>
-    </TimeRangeProvider>
-  );
+  return <AuthenticatedWorkspace />;
 }
 
 function WorkspaceProviders({ children }: { children: ReactNode }) {

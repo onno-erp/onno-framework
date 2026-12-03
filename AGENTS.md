@@ -1223,6 +1223,16 @@ wants its own pages adds `id("su.onno.ui")` (the `onno-ui-gradle-plugin`) and an
 fields and enum values type-check. The reference app is `example/src/main/ui`; the code tour is
 [docs/UI_TOUR.md](docs/UI_TOUR.md); the package README is [onno-ui/README.md](onno-ui/README.md).
 
+Heavy widgets (`Chart`, `Calendar`, `Kanban`, `EntityMap`, `Gauge`), map editors, list map/schedule
+modes and stat trend renderers load through `React.lazy` with local loading/error boundaries.
+Retry must replace both a rejected lazy component and its error boundary without remounting
+neighbouring state. Defer the full named-icon import registry too; evict rejected icon loaders
+so a containing widget can recover. Keep `TimeRange` independent of Recharts. The workspace loads
+after authentication. The bundle
+regression check (`npm run test:bundle --workspace=@onno/ui`, also in Gradle `check`) follows static
+JS and CSS imports for the shell and app template and enforces less than 400 kB gzip; do not move
+heavy dependencies back into these initial loading graphs.
+
 `main.tsx` registers entities, pages and navigation with `defineApp`. **Entity presentation lives
 in one `EntityCustomization<E>` per entity**, its own file `entities/Orders.ts`
 (`export const orders = { … } satisfies EntityCustomization<"Orders">`), registered as
