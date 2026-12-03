@@ -10,13 +10,13 @@ import { Component, type ErrorInfo, type ReactNode } from "react";
  * component imports.
  */
 export class ErrorBoundary extends Component<
-  { label?: string; children: ReactNode },
+  { label?: string; children: ReactNode; renderError?: (error: Error) => ReactNode },
   { error: Error | null }
 > {
   state: { error: Error | null } = { error: null };
 
-  static getDerivedStateFromError(error: Error) {
-    return { error };
+  static getDerivedStateFromError(error: unknown) {
+    return { error: error instanceof Error ? error : new Error(String(error)) };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
@@ -30,6 +30,7 @@ export class ErrorBoundary extends Component<
   render() {
     const { error } = this.state;
     if (!error) return this.props.children;
+    if (this.props.renderError) return this.props.renderError(error);
     // The "something is off here, but the page lives on" placeholder.
     return (
       <div className="rounded-panel border border-dashed border-border p-4 text-xs text-muted-foreground">

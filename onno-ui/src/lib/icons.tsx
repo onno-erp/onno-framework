@@ -1,5 +1,4 @@
 import { Suspense, lazy, type ComponentType } from "react";
-import dynamicIconImports from "lucide-react/dynamicIconImports";
 import { Circle, type LucideIcon } from "lucide-react";
 
 /**
@@ -12,17 +11,26 @@ export type IconSource = string | IconComponent;
 type LucideProps = { color?: string; size?: number | string; strokeWidth?: number | string; className?: string };
 type IconLoader = () => Promise<{ default: ComponentType<LucideProps> }>;
 
-// dynamicIconImports maps every kebab-case lucide name to a lazy import of that icon, so a name
-// only loads its own icon.
-const IMPORTS = dynamicIconImports as unknown as Record<string, IconLoader>;
+// Defer the full name-to-import registry too: the initial bundle needs neither its thousands of
+// entries nor icon implementations. Directly supplied icon components skip this path entirely.
 const lazyCache = new Map<string, ComponentType<LucideProps>>();
 
-function lucideFor(name: string): ComponentType<LucideProps> | null {
-  const loader = IMPORTS[name];
-  if (!loader) return null;
+function lucideFor(name: string): ComponentType<LucideProps> {
   let Component = lazyCache.get(name);
   if (!Component) {
-    Component = lazy(loader);
+    Component = lazy(async () => {
+      try {
+        const { default: imports } = await import("lucide-react/dynamicIconImports");
+        const loader = Object.prototype.hasOwnProperty.call(imports, name)
+          ? (imports as unknown as Record<string, IconLoader>)[name]
+          : undefined;
+        return loader ? await loader() : { default: Circle };
+      } catch (error) {
+        // A parent widget's retry must not encounter this same rejected lazy icon again.
+        lazyCache.delete(name);
+        throw error;
+      }
+    });
     lazyCache.set(name, Component);
   }
   return Component;
