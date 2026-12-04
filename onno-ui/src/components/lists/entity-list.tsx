@@ -328,6 +328,13 @@ export type ListDescriptor = {
   aggregates?: ListAggregate[];
   /** Open every group band expanded instead of collapsed. */
   groupsExpanded?: boolean;
+  /**
+   * Every column the user may choose from in the "Columns" menu (the model's readable fields,
+   * relabelled and resized like `columns`); `columns` is the visible default. Absent means `columns`.
+   */
+  availableColumns?: ListColumn[];
+  /** False for a fixed layout: no column controls, and the user's saved column state is ignored. */
+  configurable?: boolean;
   selectionCheckboxes?: boolean;
   /** A component shown in the toolbar while rows are selected (the app's, passed directly). */
   selectionComponent?: ComponentType<{ ids: string[]; complete: () => void }>;
