@@ -85,7 +85,9 @@ public class CatalogCsvImportService {
                     if (existingId != null && !catalogCommands.isWritable(desc, existingId, subject)) {
                         throw new IllegalArgumentException("Code " + body.get("code") + " is already in use");
                     }
-                    if (!dryRun) {
+                    if (dryRun) {
+                        CsvImportSupport.requireValid(catalogCommands.validate(desc, existingId, body, subject));
+                    } else {
                         if (existingId == null) {
                             catalogCommands.create(desc, body, subject);
                         } else {
@@ -98,7 +100,7 @@ public class CatalogCsvImportService {
                         updated++;
                     }
                 } catch (Exception e) {
-                    errors.add(new ImportRowError(total, CsvImportSupport.message(e)));
+                    errors.add(CsvImportSupport.rowError(total, e));
                 }
             }
         } catch (ResponseStatusException e) {

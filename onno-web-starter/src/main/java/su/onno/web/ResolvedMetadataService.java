@@ -1,5 +1,8 @@
 package su.onno.web;
 
+import su.onno.access.AccessSubject;
+import su.onno.access.FieldWriteAccess;
+import su.onno.access.RoleGrants;
 import su.onno.validation.CheckRegistry;
 import su.onno.metadata.AccumulationRegisterDescriptor;
 import su.onno.metadata.AttributeDescriptor;
@@ -7,10 +10,12 @@ import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.EnumerationDescriptor;
 import su.onno.metadata.MetadataRegistry;
+import su.onno.metadata.TabularSectionDescriptor;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Resolves descriptor metadata into the JSON-shaped entity description the default surfaces carry
@@ -22,13 +27,28 @@ public class ResolvedMetadataService {
 
     private final MetadataRegistry registry;
     private final CheckRegistry checks;
+    private final FieldWriteAccess fieldWrites;
 
     public ResolvedMetadataService(MetadataRegistry registry, CheckRegistry checks) {
+        this(registry, checks, new FieldWriteAccess(registry, List.of(), RoleGrants.open()));
+    }
+
+    public ResolvedMetadataService(MetadataRegistry registry, CheckRegistry checks, FieldWriteAccess fieldWrites) {
         this.registry = registry;
         this.checks = checks;
+        this.fieldWrites = fieldWrites;
+    }
+
+    Set<String> lockedFields(Class<?> entity, List<AttributeDescriptor> attributes,
+                             List<TabularSectionDescriptor> sections, AccessSubject subject) {
+        return fieldWrites.lockedFields(entity, attributes, sections, subject);
     }
 
     public Map<String, Object> describeCatalog(CatalogDescriptor d) {
+        return describeCatalog(d, null);
+    }
+
+    public Map<String, Object> describeCatalog(CatalogDescriptor d, AccessSubject subject) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("name", d.logicalName());
         map.put("title", d.displayTitle());
@@ -38,8 +58,8 @@ public class ResolvedMetadataService {
         map.put("autoNumber", d.autoNumber());
         map.put("codePrefix", d.codePrefix());
         map.put("context", d.context());
-        map.put("attributes", describeAttributes(d.attributes()));
-        map.put("tabularSections", describeSections(d.tabularSections()));
+        map.put("attributes", describeAttributes(d.attributes(), d.javaClass(), "", subject));
+        map.put("tabularSections", describeSections(d.tabularSections(), d.javaClass(), subject));
         map.put("systemColumns", List.of(
                 systemColumn("code", "Code", "_code"),
                 systemColumn("description", "Description", "_description")));
@@ -48,6 +68,10 @@ public class ResolvedMetadataService {
     }
 
     public Map<String, Object> describeDocument(DocumentDescriptor d) {
+        return describeDocument(d, null);
+    }
+
+    public Map<String, Object> describeDocument(DocumentDescriptor d, AccessSubject subject) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("name", d.logicalName());
         map.put("title", d.displayTitle());
@@ -60,23 +84,23 @@ public class ResolvedMetadataService {
         // decide whether to offer Post / Re-post / Unpost actions; a non-postable document
         // only ever gets a plain Save.
         map.put("postable", su.onno.lifecycle.Postable.class.isAssignableFrom(d.javaClass()));
-        map.put("attributes", describeAttributes(d.attributes()));
+        map.put("attributes", describeAttributes(d.attributes(), d.javaClass(), "", subject));
         map.put("systemColumns", List.of(
                 systemColumn("number", "Number", "_number"),
                 systemColumn("date", "Date", "_date"),
                 systemColumn("posted", "Status", "_posted")));
-        map.put("tabularSections", describeSections(d.tabularSections()));
+        map.put("tabularSections", describeSections(d.tabularSections(), d.javaClass(), subject));
         map.put("formValidations", describeFormValidations(d.javaClass()));
         return map;
     }
 
     private List<Map<String, Object>> describeSections(
-            List<su.onno.metadata.TabularSectionDescriptor> sections) {
+            List<su.onno.metadata.TabularSectionDescriptor> sections, Class<?> entity, AccessSubject subject) {
         return sections.stream().map(ts -> {
             Map<String, Object> tsMap = new LinkedHashMap<>();
             tsMap.put("name", ts.name());
             tsMap.put("tableName", ts.tableName());
-            tsMap.put("attributes", describeAttributes(ts.attributes()));
+            tsMap.put("attributes", describeAttributes(ts.attributes(), entity, ts.name() + ".", subject));
             return tsMap;
         }).toList();
     }
@@ -118,6 +142,11 @@ public class ResolvedMetadataService {
     }
 
     public List<Map<String, Object>> describeAttributes(List<AttributeDescriptor> attrs) {
+        return describeAttributes(attrs, null, "", null);
+    }
+
+    private List<Map<String, Object>> describeAttributes(List<AttributeDescriptor> attrs, Class<?> entity,
+                                                           String prefix, AccessSubject subject) {
         return attrs.stream().map(a -> {
             Map<String, Object> map = new LinkedHashMap<>();
             map.put("fieldName", a.fieldName());
@@ -126,6 +155,9 @@ public class ResolvedMetadataService {
             map.put("javaType", a.javaType().getSimpleName());
             map.put("length", a.length());
             map.put("required", a.required());
+            if (entity != null && fieldWrites.isReadOnly(entity, prefix + a.fieldName(), a, subject)) {
+                map.put("readOnly", true);
+            }
             map.put("isRef", a.isRef());
             map.put("refTarget", a.refTarget());
             map.put("isPolymorphicRef", a.isPolymorphicRef());

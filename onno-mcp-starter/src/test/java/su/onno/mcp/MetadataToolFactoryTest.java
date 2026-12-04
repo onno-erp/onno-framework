@@ -38,6 +38,8 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 
 class MetadataToolFactoryTest {
 
@@ -169,6 +171,22 @@ class MetadataToolFactoryTest {
         assertThat(result.isError()).isNotEqualTo(Boolean.TRUE);
         String text = result.content().toString();
         assertThat(text).doesNotContain("Clients");
+    }
+
+    @Test
+    void updateToolReturnsStructuredFieldErrors() {
+        UUID id = UUID.randomUUID();
+        when(catalogQuery.require("Clients")).thenReturn(clients);
+        when(catalogCommands.update(eq(clients), eq(id), any(), any()))
+                .thenThrow(new su.onno.validation.ValidationException("Name is read-only", "name"));
+        var update = byName(factory(new OnnoMcpProperties()).build(), "update_catalog");
+
+        var result = update.callHandler().apply(exchange(), new CallToolRequest("update_catalog",
+                Map.of("name", "Clients", "id", id.toString(), "values", Map.of("name", "other"))));
+
+        assertThat(result.isError()).isTrue();
+        assertThat(((Map<?, ?>) result.structuredContent()).get("fieldErrors"))
+                .isEqualTo(Map.of("name", List.of("Name is read-only")));
     }
 
     @Test

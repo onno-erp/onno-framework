@@ -613,6 +613,13 @@ Writes mirror the default logical reads:
   the same rule: `@Attribute(required = true)` fields absent from an update body are not flagged
   (they're unchanged) — but a key explicitly present with `null`/blank still fails, because that
   write would clear the column. Entity-level `rules()` always run on the merged state.
+- **Protected fields** include `@Attribute(readOnly = true)` and the fields locked for the caller
+  by a `FieldWritePolicy`. Create ignores protected input. Update accepts equivalent or omitted
+  values and returns HTTP 400 with `fieldErrors` for a changed value. Form descriptors in
+  `/api/ui/view` carry `readOnly: true` on these attributes. For a section with protected columns,
+  include the stored row `id` to preserve its values across reordering, or pass `id: null` for a
+  new row. Rows without an id key match by position. Errors identify the input position with keys
+  such as `items[1].price`.
 
 ```text
 POST /api/catalogs/{name}                 create (body = camelCase fields)

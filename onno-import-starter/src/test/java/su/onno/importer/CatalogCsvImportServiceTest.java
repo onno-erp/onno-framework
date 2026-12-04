@@ -80,6 +80,8 @@ class CatalogCsvImportServiceTest {
                 C-001,Alice
                 """.getBytes(StandardCharsets.UTF_8);
 
+        when(commands.validate(eq(clients), org.mockito.ArgumentMatchers.isNull(), any(), any()))
+                .thenReturn(Map.of("valid", true));
         ImportResult result = service.importCatalog(clients, csv, null,
                 Map.of("code", "Code", "description", "Name"),
                 CatalogImportMode.CREATE_ONLY, true, null);
@@ -115,6 +117,20 @@ class CatalogCsvImportServiceTest {
         assertThat(result.created()).isZero();
         verify(commands).update(eq(clients), eq(existingId),
                 eq(Map.of("code", "C-001", "description", "Alice Updated")), any());
+
+        var fieldErrors = Map.of("description", List.of("Description is read-only"));
+        when(commands.update(eq(clients), eq(existingId), any(), any()))
+                .thenThrow(new su.onno.validation.ValidationException("Description is read-only", fieldErrors, List.of()));
+        when(commands.validate(eq(clients), eq(existingId), any(), any()))
+                .thenReturn(Map.of("valid", false, "fieldErrors", fieldErrors, "formErrors", List.of()));
+        for (boolean dryRun : List.of(false, true)) {
+            ImportResult refused = upsertService.importCatalog(clients, csv, null,
+                    Map.of("code", "Code", "description", "Name"),
+                    CatalogImportMode.UPSERT_BY_CODE, dryRun, null);
+            assertThat(refused.updated()).isZero();
+            assertThat(refused.errors()).singleElement().satisfies(error ->
+                    assertThat(error.fieldErrors()).isEqualTo(fieldErrors));
+        }
     }
 
     private static Jdbi jdbi() {

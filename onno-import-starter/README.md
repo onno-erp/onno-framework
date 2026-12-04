@@ -58,6 +58,10 @@ Example mapping:
 `UPSERT_BY_CODE` updates a live catalog row when the mapped `code` already exists; otherwise it
 creates a new row.
 
+Catalog and document dry runs use the command service's write validation and persist no records.
+An attempt to change a protected field appears in the failed row's `fieldErrors` in both dry runs
+and real imports. A create uses server-owned defaults for protected fields.
+
 ### Preview Document CSV
 
 ```text

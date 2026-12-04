@@ -20,8 +20,12 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -37,6 +41,7 @@ import java.util.UUID;
  */
 class EntityBodyMapper {
 
+    private static final Object KEEP_VALUE = new Object();
     private final MetadataRegistry registry;
     private final BusinessRuleValidator businessRuleValidator = new BusinessRuleValidator();
 
@@ -59,6 +64,11 @@ class EntityBodyMapper {
     /** Set each attribute present in {@code body} on {@code entity}, recording coercion failures. */
     void applyBody(Object entity, List<AttributeDescriptor> attributes, Map<String, Object> body,
                    ValidationErrors errors) {
+        applyBody(entity, attributes, body, errors, Set.of());
+    }
+
+    void applyBody(Object entity, List<AttributeDescriptor> attributes, Map<String, Object> body,
+                   ValidationErrors errors, Set<String> locked) {
         for (AttributeDescriptor attr : attributes) {
             if (!body.containsKey(attr.fieldName())) {
                 continue;
@@ -67,8 +77,16 @@ class EntityBodyMapper {
             if (attr.secret() && SecretRedactor.SET.equals(raw)) {
                 continue;
             }
+            if (locked.contains(attr.fieldName())) {
+                if (!unchanged(entity, attr, raw)) {
+                    errors.field(attr.fieldName(), attr.displayName() + " is read-only");
+                }
+                continue;
+            }
             try {
-                setField(entity, attr, raw);
+                Field field = requireField(entity.getClass(), attr.fieldName());
+                Object value = fieldValue(field, attr, raw);
+                if (value != KEEP_VALUE) set(field, entity, value);
             } catch (ServiceException refused) {
                 throw refused;
             } catch (InvalidValue invalid) {
@@ -83,18 +101,32 @@ class EntityBodyMapper {
     }
 
     /**
-     * Replace each tabular section present in {@code body} with rows built from it. Rows are new
-     * objects: the save replaces a section's lines, as the API always has. A row's coercion failure
+     * Replace each tabular section present in {@code body}. For protected columns, retain values
+     * from the matching stored row. A row's coercion failure
      * is keyed {@code section[index].field}, like the section's other row errors, so it never lands
      * on a header field of the same name.
      */
     @SuppressWarnings("unchecked")
     void applySections(Object entity, List<TabularSectionDescriptor> sections, Map<String, Object> body,
-                       ValidationErrors errors) {
+                       ValidationErrors errors, Set<String> locked, boolean isNew) {
         for (TabularSectionDescriptor ts : sections) {
             if (!(body.get(ts.name()) instanceof List<?> rows)) {
                 continue;
             }
+            Field sectionField = requireField(entity.getClass(), ts.fieldName());
+            List<AttributeDescriptor> protectedColumns = ts.attributes().stream()
+                    .filter(attr -> locked.contains(ts.name() + "." + attr.fieldName())).toList();
+            Set<String> names = new HashSet<>();
+            protectedColumns.forEach(attr -> names.add(attr.fieldName()));
+            List<AttributeDescriptor> writable = writable(ts.attributes(), "", names);
+            List<?> stored = !isNew && !protectedColumns.isEmpty() && get(sectionField, entity) instanceof List<?> list
+                    ? list : List.of();
+            Map<UUID, TabularSectionRow> byId = new HashMap<>();
+            for (Object value : stored) {
+                TabularSectionRow row = (TabularSectionRow) value;
+                byId.put(row.getId(), row);
+            }
+            Set<UUID> matched = new HashSet<>();
             List<TabularSectionRow> built = new ArrayList<>();
             for (int i = 0; i < rows.size(); i++) {
                 if (rows.get(i) instanceof Map<?, ?> rowBody) {
@@ -106,7 +138,18 @@ class EntityBodyMapper {
                                 "Cannot construct row for tabular section '" + ts.name() + "'", cannotBuild);
                     }
                     ValidationErrors rowErrors = new ValidationErrors();
-                    applyBody(row, ts.attributes(), (Map<String, Object>) rowBody, rowErrors);
+                    if (!isNew && !protectedColumns.isEmpty()) {
+                        TabularSectionRow baseline = storedRow(rowBody, i, stored, byId, matched, rowErrors);
+                        if (baseline != null) {
+                            row.setId(baseline.getId());
+                            for (AttributeDescriptor attr : protectedColumns) {
+                                Field field = requireField(ts.rowClass(), attr.fieldName());
+                                set(field, row, get(field, baseline));
+                            }
+                            applyBody(row, protectedColumns, (Map<String, Object>) rowBody, rowErrors, names);
+                        }
+                    }
+                    applyBody(row, writable, (Map<String, Object>) rowBody, rowErrors);
                     String path = ts.name() + "[" + i + "]";
                     rowErrors.fieldErrors().forEach((field, messages) ->
                             messages.forEach(message -> errors.field(path + "." + field, message)));
@@ -114,7 +157,54 @@ class EntityBodyMapper {
                     built.add(row);
                 }
             }
-            set(requireField(entity.getClass(), ts.fieldName()), entity, built);
+            set(sectionField, entity, built);
+        }
+    }
+
+    static List<AttributeDescriptor> writable(List<AttributeDescriptor> attributes, String prefix, Set<String> locked) {
+        if (locked.isEmpty()) return attributes;
+        return attributes.stream().filter(attr -> !locked.contains(prefix + attr.fieldName())).toList();
+    }
+
+    private static TabularSectionRow storedRow(Map<?, ?> body, int index, List<?> stored,
+                                                Map<UUID, TabularSectionRow> byId, Set<UUID> matched,
+                                                ValidationErrors errors) {
+        TabularSectionRow baseline;
+        if (body.containsKey("id") || body.containsKey("_id")) {
+            Object id = body.containsKey("id") ? body.get("id") : body.get("_id");
+            if (id == null) return null;
+            try {
+                baseline = byId.get(toUuid(id));
+            } catch (IllegalArgumentException invalid) {
+                baseline = null;
+            }
+            if (baseline == null) {
+                errors.field("id", "Unknown row id");
+                return null;
+            }
+        } else {
+            // Legacy payloads address rows by their position. Use an explicit null id for a new row.
+            baseline = index < stored.size() ? (TabularSectionRow) stored.get(index) : null;
+        }
+        if (baseline != null && !matched.add(baseline.getId())) {
+            errors.field("id", "Row id is used more than once");
+            return null;
+        }
+        return baseline;
+    }
+
+    private boolean unchanged(Object entity, AttributeDescriptor attr, Object raw) {
+        Field field = requireField(entity.getClass(), attr.fieldName());
+        Object stored = get(field, entity);
+        if (Objects.equals(stored, raw)) return true;
+        try {
+            Object value = fieldValue(field, attr, raw);
+            if (stored instanceof BigDecimal old && value instanceof BigDecimal submitted) {
+                return old.compareTo(submitted) == 0;
+            }
+            return Objects.deepEquals(stored, value);
+        } catch (RuntimeException invalid) {
+            return false;
         }
     }
 
@@ -138,24 +228,17 @@ class EntityBodyMapper {
     }
 
     @SuppressWarnings("unchecked")
-    private void setField(Object target, AttributeDescriptor attr, Object value) {
-        Field field = findField(target.getClass(), attr.fieldName());
-        if (field == null) {
-            return;
-        }
+    private Object fieldValue(Field field, AttributeDescriptor attr, Object value) {
         Class<?> type = field.getType();
         if (value == null || "".equals(value)) {
-            if (!type.isPrimitive()) {
-                set(field, target, null);
-            }
-            return;
+            return type.isPrimitive() ? KEEP_VALUE : null;
         }
         Object typed;
         if (PolyRef.class.isAssignableFrom(type)) {
             typed = polymorphicRef(attr, value);
         } else if (Ref.class.isAssignableFrom(type)) {
             if (!(field.getGenericType() instanceof ParameterizedType pt)) {
-                return;
+                return KEEP_VALUE;
             }
             typed = Ref.of((Class<?>) pt.getActualTypeArguments()[0], toUuid(value));
         } else if (type == BigDecimal.class) {
@@ -168,6 +251,8 @@ class EntityBodyMapper {
             typed = value instanceof Number n ? n.longValue() : Long.parseLong(value.toString());
         } else if (type == double.class || type == Double.class) {
             typed = value instanceof Number n ? n.doubleValue() : Double.parseDouble(value.toString());
+        } else if (type == float.class || type == Float.class) {
+            typed = value instanceof Number n ? n.floatValue() : Float.parseFloat(value.toString());
         } else if (type == boolean.class || type == Boolean.class) {
             typed = value instanceof Boolean b ? b : Boolean.parseBoolean(value.toString());
         } else if (type == LocalDate.class) {
@@ -185,7 +270,7 @@ class EntityBodyMapper {
         } else {
             typed = value;
         }
-        set(field, target, typed);
+        return typed;
     }
 
     /**
@@ -251,6 +336,15 @@ class EntityBodyMapper {
         try {
             field.setAccessible(true);
             field.set(target, value);
+        } catch (IllegalAccessException unreachable) {
+            throw new IllegalStateException(unreachable);
+        }
+    }
+
+    private static Object get(Field field, Object target) {
+        try {
+            field.setAccessible(true);
+            return field.get(target);
         } catch (IllegalAccessException unreachable) {
             throw new IllegalStateException(unreachable);
         }

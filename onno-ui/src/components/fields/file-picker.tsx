@@ -38,9 +38,11 @@ function leafOf(url: string): string {
 export function FilePicker({
   value,
   onChange,
+  disabled = false,
 }: {
   value?: string;
   onChange: (val: string) => void;
+  disabled?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -49,7 +51,7 @@ export function FilePicker({
   const hasFile = typeof value === "string" && value.length > 0;
 
   const accept = async (file: File | undefined | null) => {
-    if (!file || busy) return;
+    if (disabled || !file || busy) return;
     if (file.size > MAX_BYTES) {
       toast.error(`"${file.name}" is too large (max ${Math.round(MAX_BYTES / 1024 / 1024)} MB).`);
       return;
@@ -69,7 +71,7 @@ export function FilePicker({
   };
 
   const openPicker = () => {
-    if (!busy) inputRef.current?.click();
+    if (!disabled && !busy) inputRef.current?.click();
   };
 
   return (
@@ -77,6 +79,7 @@ export function FilePicker({
       <input
         ref={inputRef}
         type="file"
+        disabled={disabled}
         className="hidden"
         onChange={(e) => {
           void accept(e.target.files?.[0]);
@@ -89,9 +92,11 @@ export function FilePicker({
           "bg-muted/30",
           !hasFile && "min-h-20 border-dashed",
           dragging && "border-primary bg-primary/10",
-          busy && "opacity-80"
+          busy && "opacity-80",
+          disabled && "opacity-60"
         )}
         onDragOver={(e) => {
+          if (disabled) return;
           e.preventDefault();
           setDragging(true);
         }}
@@ -99,6 +104,7 @@ export function FilePicker({
           if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
         }}
         onDrop={(e) => {
+          if (disabled) return;
           e.preventDefault();
           setDragging(false);
           void accept(e.dataTransfer.files?.[0]);
@@ -140,7 +146,7 @@ export function FilePicker({
               <AttachmentAction
                 type="button"
                 onClick={openPicker}
-                disabled={busy}
+                disabled={disabled || busy}
                 aria-label="Replace file"
               >
                 {busy ? <Loader2 className="animate-spin" /> : <Upload />}
@@ -148,7 +154,7 @@ export function FilePicker({
               <AttachmentAction
                 type="button"
                 onClick={() => onChange("")}
-                disabled={busy}
+                disabled={disabled || busy}
                 aria-label="Remove file"
                 className="hover:text-destructive"
               >
@@ -160,7 +166,7 @@ export function FilePicker({
           <AttachmentTrigger
             type="button"
             onClick={openPicker}
-            disabled={busy}
+            disabled={disabled || busy}
             aria-label="Choose file"
           />
         )}

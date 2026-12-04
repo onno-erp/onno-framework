@@ -36,6 +36,9 @@ security filter chain scoped to that endpoint that reuses your existing
 | `post_document`, `unpost_document` | write | Post/unpost a document to registers. **Has ledger side-effects.** Honours the `post` / `unpost` grants of the app's `RoleGrants` like the REST API. *(gated by `onno.mcp.posting-enabled`)* |
 | `<entity>_<command>` | write | One tool per command of a `Commands<E>` bean (see below). *(gated by `onno.mcp.writes-enabled`)* |
 
+Generic writes honor `@Attribute(readOnly = true)` and `FieldWritePolicy` for the caller. An
+update that changes a protected field returns a tool error with structured `fieldErrors`.
+
 ## Usage
 
 Add the dependency (alongside a security provider such as `onno-auth-starter`). The query/command
