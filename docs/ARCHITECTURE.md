@@ -512,6 +512,36 @@ post-write scope check, all in one transaction). Validation previews run only th
 and never call `afterWrite()`; posting still runs its own lifecycle in `PostingEngine`.
 Tabular-section `lineNumber` in read payloads is the 1-based position in stored order.
 
+**Field write access.** Declare a system-owned attribute with `@Attribute(readOnly = true)` or
+register a `FieldWritePolicy` bean for a catalog or document. A bean can protect a getter or a
+tabular column using its logical `section.field` path.
+
+```java
+@Bean
+FieldWritePolicy<Order> orderFieldWrites() {
+    return FieldWritePolicy.of(Order.class, fields -> {
+        fields.field(Order::getTotal).readOnly();
+        fields.field(Order::getDiscount).editableBy(AppRole.MANAGER);
+        fields.field("items.price").editableBy(AppRole.MANAGER);
+    });
+}
+```
+
+`editableBy` takes `RoleKey` values and requires one listed role in addition to the write grant
+and record scope. `@Attribute(readOnly = true)` takes precedence over role rules. The mapper
+compares submitted values with the stored aggregate before lifecycle hooks run. A changed
+protected value yields HTTP 400 with `fieldErrors`. Omitted or equivalent values are accepted.
+Creation ignores protected input and uses server defaults, initializers and lifecycle hooks.
+Hooks and typed repositories can assign protected values. CSV import and its dry run report
+`fieldErrors` per failed row, and MCP reports them in the tool error. Command handlers using the
+generic command services with the caller's subject share the same checks.
+
+Record form descriptors at `/api/ui/view` expose `readOnly: true` on protected attributes and
+tabular columns for the current subject. The React form disables those controls. Replacing a
+section with protected columns preserves each matched row's protected values. Clients can send
+the stored row `id` to move it, or `id: null` for a new row. For legacy payloads that omit `id`,
+the mapper matches by position. New rows use server defaults for protected columns.
+
 The same pipeline backs **live form validation**: `POST /api/{catalogs,documents}/{name}[/{id}]/validate`
 dry-runs it — constraints, hooks, `Validated` rules (a Java conflict check included) — against the
 submitted values without persisting or consuming a number, and returns

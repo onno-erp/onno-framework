@@ -1,19 +1,13 @@
 package su.onno.service;
 
-import org.jdbi.v3.core.Handle;
 import su.onno.access.AccessSubject;
 import su.onno.metadata.TabularSectionDescriptor;
-import su.onno.model.TabularSectionRow;
-import su.onno.security.SecretCipher;
 import su.onno.validation.AttributeValidator;
 import su.onno.validation.ValidationErrors;
 
-import java.lang.reflect.Field;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
+import java.util.Set;
 
 /** Request-body checks for the tabular sections of a generic catalog/document write. */
 final class TabularSectionWriteSupport {
@@ -21,7 +15,7 @@ final class TabularSectionWriteSupport {
 
     @SuppressWarnings("unchecked")
     static void validate(List<TabularSectionDescriptor> sections, Map<String, Object> body,
-                         ValidationErrors errors) {
+                         ValidationErrors errors, Set<String> locked) {
         AttributeValidator validator = new AttributeValidator();
         for (var section : sections) {
             if (!body.containsKey(section.name())) continue;
@@ -29,6 +23,7 @@ final class TabularSectionWriteSupport {
                 errors.field(section.name(), "Expected a list of rows");
                 continue;
             }
+            var writable = EntityBodyMapper.writable(section.attributes(), section.name() + ".", locked);
             for (int i = 0; i < rows.size(); i++) {
                 String path = section.name() + "[" + i + "]";
                 if (!(rows.get(i) instanceof Map<?, ?> row)) {
@@ -36,7 +31,7 @@ final class TabularSectionWriteSupport {
                     continue;
                 }
                 ValidationErrors rowErrors = new ValidationErrors();
-                validator.validate((Map<String, Object>) row, section.attributes(), rowErrors);
+                validator.validate((Map<String, Object>) row, writable, rowErrors);
                 rowErrors.fieldErrors().forEach((field, messages) ->
                         messages.forEach(message -> errors.field(path + "." + field, message)));
             }
@@ -45,12 +40,13 @@ final class TabularSectionWriteSupport {
 
     @SuppressWarnings("unchecked")
     static void requireReadableRefs(List<TabularSectionDescriptor> sections, Map<String, Object> body,
-                                    RecordWriteGuard guard, AccessSubject subject) {
+                                    RecordWriteGuard guard, AccessSubject subject, Set<String> locked) {
         for (var section : sections) {
             if (!(body.get(section.name()) instanceof List<?> rows)) continue;
+            var writable = EntityBodyMapper.writable(section.attributes(), section.name() + ".", locked);
             for (Object row : rows) {
                 if (row instanceof Map<?, ?> values) {
-                    guard.requireReadableRefs(section.attributes(), (Map<String, Object>) values, subject);
+                    guard.requireReadableRefs(writable, (Map<String, Object>) values, subject);
                 }
             }
         }

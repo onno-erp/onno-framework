@@ -309,6 +309,10 @@ select-all callbacks in addition to the existing feed/pagination props. See [UI_
 for the supported replacement boundaries. New extension work should share controllers between
 standard and custom views rather than duplicate business or lifecycle behavior.
 
+The form descriptor marks protected columns and header attributes with `readOnly: true` for the
+viewer. Built-in editors disable these inputs. Custom controls can bind to the field's `disabled`
+property, which includes both field and record write access.
+
 ### Record numbers
 
 Default UI lists and record labels omit leading zeros in codes and document numbers

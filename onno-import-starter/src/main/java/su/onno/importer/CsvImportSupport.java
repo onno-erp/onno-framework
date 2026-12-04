@@ -173,7 +173,25 @@ final class CsvImportSupport {
                 .orElse(requested);
     }
 
-    static String message(Exception e) {
+    static ImportRowError rowError(int row, Exception e) {
+        if (e instanceof su.onno.validation.ValidationException invalid) {
+            return new ImportRowError(row, invalid.getMessage(), invalid.fieldErrors());
+        }
+        return new ImportRowError(row, message(e));
+    }
+
+    @SuppressWarnings("unchecked")
+    static void requireValid(Map<String, Object> report) {
+        if (Boolean.FALSE.equals(report.get("valid"))) {
+            var errors = new su.onno.validation.ValidationErrors();
+            var fields = (Map<String, List<String>>) report.get("fieldErrors");
+            fields.forEach((field, messages) -> messages.forEach(message -> errors.field(field, message)));
+            ((List<String>) report.get("formErrors")).forEach(errors::form);
+            errors.throwIfAny();
+        }
+    }
+
+    private static String message(Exception e) {
         if (e instanceof ResponseStatusException rse && rse.getReason() != null) {
             return rse.getReason();
         }
