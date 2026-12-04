@@ -1,5 +1,6 @@
 import { PolarAngleAxis, RadialBar, RadialBarChart, ResponsiveContainer } from "recharts";
 import { formatCompact } from "../../lib/format";
+import { cn } from "../../lib/utils";
 import { resolveColor } from "../../lib/chart-colors";
 import type { MeasureSpec } from "../../lib/measure";
 import { Boundary } from "../pages/boundary";
@@ -7,6 +8,7 @@ import { Card, CardContent } from "../ui/card";
 import { HintIcon } from "../ui/hint-icon";
 import { AnimatedNumber } from "../ui/animated-number";
 import { useMeasureSeries } from "./stat";
+import { WidgetError, WidgetSkeleton } from "./widget-state";
 
 /**
  * A radial progress gauge: a `measure` rendered as a ring filled toward a `target` — a fixed number
@@ -48,9 +50,12 @@ export interface GaugeProps {
 function GaugeBody(props: GaugeProps) {
   const { title, hint, measure } = props;
   // One grand-total bucket each (no grouping), aggregated server-side.
-  const { source, series } = useMeasureSeries(measure);
+  const { source, series, status: valueStatus, retry: retryValue } = useMeasureSeries(measure);
   const targetMeasure = typeof props.target === "object" && props.target ? props.target : null;
   const targetSeries = useMeasureSeries(targetMeasure);
+  const status = valueStatus === "error" || targetSeries.status === "error" ? "error"
+    : valueStatus === "loading" || targetSeries.status === "loading" ? "loading" : "ready";
+  const retry = () => { retryValue?.(); targetSeries.retry?.(); };
   const value = series.total;
   const color = resolveColor(props.colors?.join(","));
   const metric = measure.aggregation;
@@ -59,7 +64,8 @@ function GaugeBody(props: GaugeProps) {
     : typeof props.target === "number" ? props.target : null;
   const target = rawTarget != null && Number.isFinite(rawTarget) ? rawTarget : null;
   const hasTarget = target != null && target > 0;
-  const pct = hasTarget ? Math.max(0, Math.min(100, (value / target) * 100)) : 100;
+  // No ring fill until there is a figure: a full ring would read as "100% reached".
+  const pct = status !== "ready" ? 0 : hasTarget ? Math.max(0, Math.min(100, (value / target) * 100)) : 100;
 
   const fmtNum = (n: number) =>
     formatCompact(n, {
@@ -91,12 +97,16 @@ function GaugeBody(props: GaugeProps) {
             </RadialBarChart>
           </ResponsiveContainer>
           {/* recharts has no built-in centerpiece, so overlay the readout in the ring's hole. */}
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-            <AnimatedNumber
-              value={source ? fmtNum(value) : "—"}
-              className="text-[24px] font-medium leading-none tabular-nums"
-            />
-            {source && hasTarget && (
+          <div className={cn("absolute inset-0 flex flex-col items-center justify-center", status !== "error" && "pointer-events-none")}>
+            {status === "loading" ? <WidgetSkeleton className="h-6 w-16" />
+              : status === "error" ? <WidgetError onRetry={retry} />
+              : (
+                <AnimatedNumber
+                  value={source ? fmtNum(value) : "—"}
+                  className="text-[24px] font-medium leading-none tabular-nums"
+                />
+              )}
+            {status === "ready" && source && hasTarget && (
               <span className="mt-1.5 text-[11px] text-muted-foreground">
                 {Math.round(pct)}% of {fmtNum(target!)}
               </span>

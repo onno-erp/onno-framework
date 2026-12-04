@@ -7,6 +7,7 @@ import {
   seriesFromBuckets,
   useAggregateBuckets,
   type GroupByDate,
+  type LoadStatus,
   type Metric,
   type SeriesData,
 } from "../../lib/aggregate-data";
@@ -18,6 +19,7 @@ import { Boundary } from "../pages/boundary";
 import { Card, CardContent } from "../ui/card";
 import { HintIcon } from "../ui/hint-icon";
 import { TrendLine } from "./trend-line";
+import { WidgetError, WidgetSkeleton } from "./widget-state";
 import { cn } from "../../lib/utils";
 import { AnimatedNumber } from "../ui/animated-number";
 import { useMessages } from "../../providers/messages-provider";
@@ -71,7 +73,7 @@ export function granularityForSpan(spanDays: number): DateBucket {
 export function useMeasureSeries(
   measure: MeasureSpec | null | undefined,
   options: { by?: GroupSpec; dateBucket?: DateBucket; window?: MeasureWindow | null } = {}
-): { source: EntitySource | null; series: SeriesData } {
+): { source: EntitySource | null; series: SeriesData; status: LoadStatus; retry?: () => void } {
   const source = useEntitySource(measure?.entity, { dateField: measure?.dateField, where: measure?.where });
   const isRegister = source?.entityType === "register";
   // Catalogs have no date system field: without an explicit dateField they neither window nor
@@ -108,7 +110,9 @@ export function useMeasureSeries(
       metricField,
     });
   }, [resp, byKey, metric, metricField]);
-  return { source, series };
+  // `null` buckets are a read still on its way (see useAggregateBuckets); no params is no read.
+  const status: LoadStatus = params == null ? "idle" : resp == null ? "loading" : resp.failed ? "error" : "ready";
+  return { source, series, status, retry: resp?.retry };
 }
 
 /** Props of {@link Stat}. */
@@ -228,9 +232,16 @@ function StatBody(props: StatProps & { measure: MeasureSpec }) {
   const delta = previous && headlineValue != null && previousValue != null && previousValue !== 0
     ? (headlineValue - previousValue) / previousValue : null;
 
+  // The tile is as loaded as its slowest read, and failed if any of them failed.
+  const reads = [current, before, ratio, ratioBefore];
+  const failed = reads.find((r) => r.status === "error");
+  const status: LoadStatus = failed ? "error" : reads.some((r) => r.status === "loading") ? "loading" : "ready";
+
   return (
     <StatCard
       props={props}
+      status={status}
+      retry={() => reads.forEach((r) => r.status === "error" && r.retry?.())}
       headline={current.source ? headlineValue : null}
       percent={!!ratioTo}
       delta={previous ? delta : null}
@@ -243,8 +254,11 @@ function StatBody(props: StatProps & { measure: MeasureSpec }) {
 }
 
 /** The stat tile itself, for both a measured and a given figure. */
-function StatCard({ props, headline, delta, points, showTrend, showComparison, integer, percent = false }: {
+function StatCard({ props, headline, delta, points, showTrend, showComparison, integer, percent = false, status = "ready", retry }: {
   props: StatProps;
+  /** The state of the tile's reads: a skeleton while loading, the error with retry on failure. */
+  status?: LoadStatus;
+  retry?: () => void;
   headline: number | null;
   /** The headline is a percentage (a `ratioTo` tile): shown as "92.3%" unless a unit/format is authored. */
   percent?: boolean;
@@ -291,18 +305,24 @@ function StatCard({ props, headline, delta, points, showTrend, showComparison, i
         </div>
         <div className={cn("mt-1 flex items-baseline gap-2", !showTrend && "mt-0 flex-col items-center justify-center gap-2 text-center")}>
           <div className="flex items-baseline gap-2">
-            <AnimatedNumber
-              value={headline != null ? fmtNum(headline) : "—"}
-              className={cn("font-medium leading-none tabular-nums", showTrend ? "text-[28px]" : "text-[46px] tracking-normal")}
-            />
-            {showTrend && delta != null && (
+            {status === "loading" ? (
+              <WidgetSkeleton className={showTrend ? "h-7 w-24" : "h-[46px] w-32"} />
+            ) : status === "error" ? (
+              <WidgetError onRetry={retry} />
+            ) : (
+              <AnimatedNumber
+                value={headline != null ? fmtNum(headline) : "—"}
+                className={cn("font-medium leading-none tabular-nums", showTrend ? "text-[28px]" : "text-[46px] tracking-normal")}
+              />
+            )}
+            {status === "ready" && showTrend && delta != null && (
               <span className={`flex items-center gap-0.5 text-xs font-medium ${deltaClass}`}>
                 <Arrow size={13} />
                 {Math.abs(delta * 100).toFixed(1)}%
               </span>
             )}
           </div>
-          {!showTrend && showComparison && delta != null && (
+          {status === "ready" && !showTrend && showComparison && delta != null && (
             <span className={`flex items-center gap-1 rounded-control border border-border/70 bg-muted/30 px-2 py-0.5 text-[11px] font-medium tabular-nums ${deltaClass}`}>
               <Arrow size={12} />
               {delta > 0 ? "+" : delta < 0 ? "−" : ""}{Math.abs(delta * 100).toFixed(1)}%
@@ -312,10 +332,13 @@ function StatCard({ props, headline, delta, points, showTrend, showComparison, i
         </div>
         {showTrend ? (
           <div className="mt-2.5">
-            <TrendLine data={points} color={color} kind={props.type === "line" ? "line" : "area"} height={44} />
+            {status === "loading"
+              ? <WidgetSkeleton className="h-11 w-full" />
+              : status === "error" ? <div className="h-11" />
+              : <TrendLine data={points} color={color} kind={props.type === "line" ? "line" : "area"} height={44} />}
           </div>
         ) : null}
-        {showTrend && delta != null && (
+        {status === "ready" && showTrend && delta != null && (
           <div className="mt-1 text-[11px] text-muted-foreground">
             {compareLabel ?? t("widget.stat.comparison")}
           </div>

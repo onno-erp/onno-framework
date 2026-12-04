@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { EntityListView, type ListDescriptor, type ListStateProps, type ListView } from "../lists/entity-list";
 import { findEntity, useModel } from "../../lib/model-store";
 import { viewEndpoint } from "../../views/content-pane";
@@ -75,7 +75,7 @@ export function Row({ children, widths, className }: { children: ReactNode; widt
     .map((child: ReactNode, i: number) => ({ child, i }))
     .filter(({ child }) => child != null && typeof child !== "boolean");
   if (vp === "mobile") {
-    return <div className={cn("flex w-full flex-col gap-2", className)}>{items.map(({ child, i }) => <div key={i} className="contents">{child}</div>)}</div>;
+    return <div className={cn("flex w-full flex-col gap-2", className)}>{items.map(({ child, i }) => <Fragment key={i}>{child}</Fragment>)}</div>;
   }
   return (
     <div className={cn("flex w-full gap-3", className)}>

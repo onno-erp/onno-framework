@@ -7,6 +7,8 @@ import { HintIcon } from "../ui/hint-icon";
 import { TrendLine } from "./trend-line";
 import { AnimatedNumber } from "../ui/animated-number";
 import { useMeasureSeries } from "./stat";
+import { WidgetError, WidgetSkeleton } from "./widget-state";
+import type { LoadStatus } from "../../lib/aggregate-data";
 
 /**
  * The minimal trend tile: a title, the measure's figure, and an inline sparkline — no delta badge
@@ -59,12 +61,15 @@ export interface SparklineProps {
 
 function SparklineBody(props: SparklineProps & { measure: MeasureSpec }) {
   const { measure, by } = props;
-  const { source, series } = useMeasureSeries(measure, { by, dateBucket: by ? undefined : "day" });
-  return <SparklineCard props={props} value={source ? series.total : null} integer={measure.aggregation === "count"}
+  const { source, series, status, retry } = useMeasureSeries(measure, { by, dateBucket: by ? undefined : "day" });
+  return <SparklineCard props={props} status={status} retry={retry} value={source ? series.total : null} integer={measure.aggregation === "count"}
     points={series.rows.map((r) => ({ value: Number(r.value) || 0 }))} />;
 }
 
-function SparklineCard({ props, value, points, integer }: { props: SparklineProps; value: number | null; points: Array<{ value: number }>; integer: boolean }) {
+function SparklineCard({ props, value, points, integer, status = "ready", retry }: {
+  props: SparklineProps; value: number | null; points: Array<{ value: number }>; integer: boolean;
+  status?: LoadStatus; retry?: () => void;
+}) {
   const { title, hint } = props;
   const color = resolveColor(props.colors?.join(","));
   const fmtNum = (n: number) =>
@@ -84,12 +89,16 @@ function SparklineCard({ props, value, points, integer }: { props: SparklineProp
             <span className="text-[13px] font-medium text-muted-foreground">{title}</span>
             <HintIcon text={hint} size={13} />
           </div>
-          <AnimatedNumber
-            value={value != null ? fmtNum(value) : "—"}
-            className="text-[15px] font-medium tabular-nums"
-          />
+          {status === "loading" ? <WidgetSkeleton className="h-5 w-14" /> : status === "error" ? null : (
+            <AnimatedNumber
+              value={value != null ? fmtNum(value) : "—"}
+              className="text-[15px] font-medium tabular-nums"
+            />
+          )}
         </div>
-        <TrendLine data={points} color={color} kind={props.type === "line" ? "line" : "area"} height={40} />
+        {status === "loading" ? <WidgetSkeleton className="h-10 w-full" />
+          : status === "error" ? <WidgetError onRetry={retry} className="h-10" />
+          : <TrendLine data={points} color={color} kind={props.type === "line" ? "line" : "area"} height={40} />}
       </CardContent>
     </Card>
   );
