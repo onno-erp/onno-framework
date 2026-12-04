@@ -50,7 +50,7 @@ class CatalogHierarchyWriteTest {
     @Catalog(name = "HierarchyFlat")
     public static class Flat extends CatalogObject { }
 
-    private TestEntityStore.Stack stack;
+    protected TestEntityStore.Stack stack;
     private CatalogDescriptor descriptor;
     private CatalogCommandService commands;
     private OnnoSimpleJdbcRepository<Node, UUID> repository;
@@ -186,6 +186,18 @@ class CatalogHierarchyWriteTest {
                 .isInstanceOfSatisfying(ValidationException.class,
                         error -> assertThat(error.getField()).isEqualTo("parent"));
         assertThat(repository.findById(folder.getId()).orElseThrow().isDeletionMark()).isFalse();
+    }
+
+    @Test void rejectedDeleteRestoresTheMarkAndTheSameInstanceCanBeDeletedLater() {
+        Node folder = save(node(true, null));
+        Node child = save(node(false, folder.getId()));
+        assertThatThrownBy(() -> stack.store().inTransaction(() -> repository.delete(folder)))
+                .isInstanceOf(ValidationException.class);
+        assertThat(folder.isDeletionMark()).isFalse();
+        stack.store().inTransaction(() -> repository.delete(child));
+        stack.store().inTransaction(() -> repository.delete(folder));
+        assertThat(folder.isDeletionMark()).isTrue();
+        assertThat(repository.findById(folder.getId()).orElseThrow().isDeletionMark()).isTrue();
     }
 
     @Test void flatCatalogsKeepTheirExistingWriteBehavior() {
