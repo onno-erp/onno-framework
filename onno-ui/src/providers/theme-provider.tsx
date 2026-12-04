@@ -42,9 +42,9 @@ function systemTheme(): ResolvedTheme {
 
 const serverSystemTheme = (): ResolvedTheme => "light";
 
-/** The saved choice; anything unknown (an edited or older value) falls back to the default, dark. */
+/** The saved choice; anything unknown (an edited or older value) falls back to the default, light. */
 function storedTheme(value: string | null): Theme {
-  return value === "light" || value === "dark" || value === "system" ? value : "dark";
+  return value === "light" || value === "dark" || value === "system" ? value : "light";
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {

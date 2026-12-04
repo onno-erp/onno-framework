@@ -139,7 +139,7 @@ OIDC and resource-server modes also read the standard `spring.security.oauth2.cl
 | Property | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `onno.import.enabled` | `Boolean` | `true` | Master switch for import endpoints and services. |
-| `onno.import.max-file-bytes` | `Long` | `0` | Maximum accepted CSV file size in bytes. Defaults to 5 MiB. |
+| `onno.import.max-file-bytes` | `Long` | — | Maximum accepted CSV file size in bytes. Defaults to 5 MiB. |
 | `onno.import.max-rows` | `Integer` | `10000` | Maximum data rows processed by one import request. |
 | `onno.import.preview-rows` | `Integer` | `20` | Maximum data rows returned from preview. |
 

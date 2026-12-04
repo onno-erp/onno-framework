@@ -406,6 +406,13 @@ JDBI handle as the posting mutation, so both commit or roll back together. Repos
 outbox rows likewise join the active Spring JDBC transaction. Unposting a draft or deleted
 document is rejected.
 
+Posting, re-posting, posting previews and chronological restoration never call `beforeWrite` or
+save document attributes/tabular sections. Save derived fields through the ordinary write pipeline
+and let it commit first. Compute movement inputs in local variables inside `handlePosting` (or
+non-persisted helper fields) instead of mutating `@Attribute`/`@TabularSection` fields: posting
+never writes them back — including during chronological restoration — while `AfterPostHandler`
+and `DocumentPostedEvent` still receive that same in-memory instance.
+
 Catalog/document deletes are soft and run one command, `EntityDeleteService`, for typed repository
 deletes (`delete(...)`, `deleteById(...)`, bulk) and the generic REST/UI/import/MCP delete alike: it
 runs `BeforeDeleteHandler`, saves `deletionMark = true` (bumping the version) and publishes delete
