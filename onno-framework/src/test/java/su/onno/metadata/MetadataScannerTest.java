@@ -23,6 +23,29 @@ class MetadataScannerTest {
         private String value;
     }
 
+    @su.onno.annotations.Catalog(name = "FlatWithParent")
+    static class FlatWithParent extends su.onno.model.CatalogObject {
+        @su.onno.annotations.Attribute private String parent;
+    }
+
+    @su.onno.annotations.Catalog(name = "FlatWithFolder")
+    static class FlatWithFolder extends su.onno.model.CatalogObject {
+        @su.onno.annotations.Attribute(name = "business_folder") private String folder;
+    }
+
+    @su.onno.annotations.Catalog(name = "FlatWithHierarchyColumn")
+    static class FlatWithHierarchyColumn extends su.onno.model.CatalogObject {
+        @su.onno.annotations.Attribute(name = "_parent") private String relation;
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(classes = {
+            FlatWithParent.class, FlatWithFolder.class, FlatWithHierarchyColumn.class})
+    void flatCatalogsRejectReservedHierarchyAttributeNames(Class<?> type) {
+        assertThatThrownBy(() -> scanner.scan(type)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("reserved").hasMessageContaining(type.getName());
+    }
+
     private MetadataScanner scanner;
 
     @BeforeEach
