@@ -20,6 +20,7 @@ import { MobileNavigationFrame } from "../components/shell/mobile-navigation-fra
 import { ContentPane, type ContentAction } from "./content-pane";
 import {
   activeTab,
+  changeTabRoute,
   closeOtherTabs,
   decodeSegment,
   followBrowserHistory,
@@ -296,6 +297,13 @@ function Shell() {
     setWorkspace(next);
     return next;
   }, []);
+  const changeListRoute = useCallback((from: string, path: string, replace: boolean) => {
+    const current = wsRef.current;
+    const focused = current.panes.find(pane => pane.id === current.focused) ?? current.panes[0];
+    const visible = focused?.activePath === from;
+    updateWorkspace(ws => changeTabRoute(ws, from, path, replace));
+    if (visible) navigate(path, { replace });
+  }, [navigate, updateWorkspace]);
   // A single, always-mounted presence driver for the focused pane's route. Feeding it by prop (not a
   // per-pane mounted component) means closing/opening/Esc-ing panes only changes its `path` — the hook
   // never remounts, so the "this tab's own route" marker moves old→new without flashing through null
@@ -1774,7 +1782,7 @@ function Shell() {
             const activeText = commandTarget ? activeTabText : undefined;
             return (
               <div
-                key={tab.path}
+                key={tab.renderKey ?? tab.path}
                 data-tab={tab.path}
                 data-active={active ? "true" : "false"}
                 data-command-target={commandTarget ? "true" : "false"}
@@ -1862,7 +1870,7 @@ function Shell() {
           ) : (
             pane.tabs.map((tab) => (
               <div
-                key={tab.path}
+                key={tab.renderKey ?? tab.path}
                 // Inactive tabs stay laid out (visibility, not display:none) so widgets
                 // that measure on mount — e.g. @hello-pangea/dnd boards — keep working,
                 // and each tab holds its own scroll position.
@@ -1871,6 +1879,7 @@ function Shell() {
               >
                 <ContentPane
                   path={tab.path}
+                  onRouteChange={changeListRoute}
                   onAction={onCustomAction}
                   skeletonBg={skeletonBg}
                 />
@@ -1998,6 +2007,7 @@ function Shell() {
     <div className="h-[100dvh] w-full overflow-hidden" style={{ background: pageBg }}>
       <MobileNavigationFrame
         path={focusedPane?.activePath || location.pathname}
+        pageKey={activeTab(focusedPane)?.renderKey}
         roots={(shell?.navigation ?? []).flatMap(section => navigationLinks(section.items).map(item => item.path))}
         backLabel={t("action.back")}
         back={path => {
@@ -2006,7 +2016,7 @@ function Shell() {
             confirmLabel:t("action.discard"), danger:true, onConfirm:() => {dirtyForms.clear(current); openPath(path);}});
           else openPath(path);
         }}
-        render={path => <ContentPane path={path}
+        render={path => <ContentPane path={path} onRouteChange={changeListRoute}
           onAction={onCustomAction} skeletonBg={skeletonBg} onNotFound={handleContentNotFound} />}
         navigation={<nav className="pointer-events-none bg-transparent">
           <div className={shellLayout === "tablet" ? "pointer-events-auto ml-auto w-fit" : "pointer-events-auto mx-auto max-w-md"}>
