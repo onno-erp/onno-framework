@@ -87,6 +87,13 @@ public final class CatalogHierarchyValidator {
     }
 
     private static Node read(Handle handle, String table, UUID id, boolean lock) {
+        if (lock) {
+            // A lock alone leaves older REPEATABLE READ snapshots unaware of a newly committed
+            // child. Touch the ancestor's MVCC row so a concurrent delete/demotion or move with
+            // such a snapshot fails with a serialization conflict. Keep its public version intact.
+            handle.createUpdate("UPDATE " + table + " SET _version = _version WHERE _id = :id")
+                    .bind("id", id).execute();
+        }
         return handle.createQuery("SELECT _parent, _is_folder, _deletion_mark FROM " + table
                         + " WHERE _id = :id" + (lock ? " FOR UPDATE" : ""))
                 .bind("id", id)

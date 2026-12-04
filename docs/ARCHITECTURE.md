@@ -247,7 +247,11 @@ MCP). It runs `BeforeDeleteHandler.beforeDelete()` (throw to veto), sets the mar
 Spring Data JDBC, so the optimistic version, period close, record history, the `AFTER_DELETE` outbox
 row and the change event all happen in the delete's transaction. `beforeWrite`, attribute
 validation, business rules and `afterWrite` do not run: a record that no longer passes today's rules
-can still be deleted. Only the structural hierarchy rule remains: a folder with active children
+can still be deleted. A rejected delete restores the aggregate's in-memory deletion mark, allowing
+another delete on that instance after the obstruction is removed. Hierarchy writes touch ancestor
+rows without changing their public versions, making stale repeatable-read deletes/demotions fail
+with a serialization conflict after a concurrent child commits.
+Only the structural hierarchy rule remains: a folder with active children
 cannot be deleted. A posted document is rejected (`PostedDocumentDeletionException`; the generic
 path answers `409`) — unpost it explicitly first; the stored `_posted` flag is re-checked under a
 row lock during the save. Repositories for ordinary, non-onno aggregates keep Spring Data JDBC's
@@ -345,10 +349,14 @@ vetoes the unpost and leaves the document posted. It does not run on a re-post o
 reverse/replay of later documents during chronological restoration.
 
 `PostingEngine` (`onno-framework/src/main/java/su/onno/posting/PostingEngine.java`) runs
-`beforeWrite` → `beforePost` → business-rule validation, then **inside its own JDBI transaction**
+`beforePost` → business-rule validation, then **inside its own JDBI transaction**
 atomically claims an existing unposted document, inserts movements, updates register totals, rejects
 negative `BALANCE` results on dimension tuples touched by that post unless the register declares
-`allowNegative = true`, and writes back computed fields. Posting a missing or already-posted document
+`allowNegative = true`. It does not call `beforeWrite` or write document attributes or tabular-section
+rows: save derived fields through the ordinary write pipeline and commit before posting. Keep
+posting calculations in local variables (or non-persisted helper fields) rather than mutating
+persistent attributes or rows, because posting hooks may replay (including during chronological
+restoration) and the same instance is passed to `afterPost` / `DocumentPostedEvent`. Posting a missing or already-posted document
 is rejected before any movement is persisted, so retries cannot double-count registers. Inside that
 same transaction it appends `@DomainEvent` outbox rows; after commit it calls `afterPost` and
 publishes a Spring
@@ -383,7 +391,8 @@ Two semantics that bite every integration:
   inside `handlePosting`. The domain `AfterPostHandler.afterPost()` hook has no Spring access.
 
 `GET /api/documents/{name}/{id}/posting-preview` (and the MCP `posting_preview` tool) dry-run the
-movements without writing them.
+movements without writing them. It runs `beforePost`, business rules and `handlePosting`, but never
+`beforeWrite`; these posting hooks must be safe to replay and free of external side effects.
 
 ### Period close
 
