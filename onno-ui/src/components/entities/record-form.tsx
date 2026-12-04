@@ -856,7 +856,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   const isHalf = (f: Field) => f.kind === "attr" && f.attr.width === "half";
 
   // The form's entity, naming the reference fields' owner so the server applies their PickerOptions.
-  const owner: PickerOwner = { ownerKind: kind === "documents" ? "document" : "catalog", ownerName: meta.name };
+  const owner: PickerOwner = { ownerKind: kind === "documents" ? "document" : "catalog", ownerName: meta.name, ownerId: isEdit ? id ?? undefined : undefined };
   const extensionContext: ExtensionContext = {surface:"entity-form",kind,name,recordId:isEdit ? id : undefined,record:record ?? undefined,permissions:{canWrite:!readOnly},openRecord:(kind,name,id)=>openRoute(`onno://${kind}/${name}/${id}`)};
   const renderFieldRow = (field: Field) => <FormFieldRow
     field={field}
@@ -1514,17 +1514,19 @@ function AttrControl({
   // Media inputs stream the chosen file to POST /api/media and store only the returned reference
   // URL — so a plain String attribute holds it (no base64-sized TEXT). "avatar" is a small round
   // image variant; "images" stores several URLs newline-joined; "file" takes any type.
+  const mediaInput = ["images", "image", "avatar", "file"].includes(attr.input ?? "");
+  const mediaOwner = optionContext?.ownerId && optionContext.ownerKind && optionContext.ownerName
+    ? { kind: optionContext.ownerKind === "document" ? "documents" as const : "catalogs" as const,
+        name: optionContext.ownerName, id: optionContext.ownerId } : undefined;
+  if (mediaInput && !mediaOwner) return <p className="text-sm text-muted-foreground">Save the record before uploading files.</p>;
   if (attr.input === "images") {
-    return <GalleryPicker value={value as string | undefined} onChange={onChange} />;
+    return <GalleryPicker owner={mediaOwner!} value={value as string | undefined} onChange={onChange} />;
   }
-  if (attr.input === "image") {
-    return <ImagePicker value={value as string | undefined} onChange={onChange} />;
-  }
-  if (attr.input === "avatar") {
-    return <ImagePicker variant="avatar" value={value as string | undefined} onChange={onChange} />;
+  if (attr.input === "image" || attr.input === "avatar") {
+    return <ImagePicker owner={mediaOwner!} variant={attr.input === "avatar" ? "avatar" : "image"} value={value as string | undefined} onChange={onChange} />;
   }
   if (attr.input === "file") {
-    return <FilePicker value={value as string | undefined} onChange={onChange} />;
+    return <FilePicker owner={mediaOwner!} value={value as string | undefined} onChange={onChange} />;
   }
   if (attr.input === "color") {
     return (
@@ -1752,7 +1754,7 @@ function PolymorphicRefInput({
  * buttons, the rest (`menu`, `row`) in the overflow menu. A per-record icon reads the saved record.
  */
 /** The entity whose form holds a reference field (see RefOptionSearch). */
-type PickerOwner = { ownerKind: "catalog" | "document"; ownerName: string };
+type PickerOwner = { ownerKind: "catalog" | "document"; ownerName: string; ownerId?: string };
 
 function commandItems(
   kind: string,

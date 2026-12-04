@@ -24,14 +24,14 @@ public class MediaProperties {
 
     /**
      * Content types the endpoint accepts. Entries may be exact ({@code image/png}) or a wildcard
-     * subtype ({@code image/*}). Empty means accept any type — fine for an authenticated admin
-     * endpoint; set it to lock uploads down to, say, images only.
+     * subtype ({@code image/*}). Empty means accept any type. Uploads require write access to their
+     * persisted owner; set an allow-list to restrict accepted formats, for example to images only.
      */
     private List<String> allowedContentTypes = new ArrayList<>();
 
     /**
-     * URL prefix the filesystem backend builds stored-media URLs from, and the path
-     * {@code GET /api/media/{key}} serves from. Other backends (e.g. S3) ignore it.
+     * URL prefix for references returned by HTTP uploads. It must route to the protected
+     * {@code GET /api/media/{key}} endpoint, including when a custom storage backend is used.
      */
     private String publicBasePath = "/api/media";
 

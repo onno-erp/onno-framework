@@ -462,3 +462,7 @@ CRM status table or mirrored records. Channel keys and status UUIDs are breaking
 CRM Connections supports host-configured shared/personal sections, provider availability and
 account lifecycle controls. Gmail supports multiple mailboxes with owner-scoped personal inboxes;
 other bundled adapters currently remain shared-only. See [scoped connections](onno-crm-starter/README.md#scoped-connection-accounts).
+
+Media uploads are bound to persisted records. Custom upload controls supply an owner; private storage
+implements `MediaStorage.load`. Dedicated record APIs may contribute `MediaOwnerPolicy`. See
+[media ownership and migration](docs/MEDIA_UPLOADS.md#record-ownership-and-migration).
