@@ -170,8 +170,9 @@ Deletion is soft, but delete hooks still matter for business invariants.
 - `AfterPostHandler` exists but has no Spring DI; prefer `DocumentPostedEvent`.
 - `onFilling()` must be idempotent.
 - `BeforeWriteHandler` runs in the save/write-validation pipeline only. Save and commit derived
-  document fields before posting; posting hooks may calculate temporary movement values but never
-  write document attributes or tabular sections back.
+  document fields before posting; keep posting-only calculations in local variables (or
+  non-persisted fields) rather than mutating document attributes or tabular sections, as posting
+  never writes them back and passes the same instance to `DocumentPostedEvent`.
 - An event listener is after-the-fact and cannot veto a write. Cross-record pre-write validation
   belongs in an application command/service, a command-integrated validator, or a deliberate
   application-context bridge from the hook. Use events only for side effects after success.

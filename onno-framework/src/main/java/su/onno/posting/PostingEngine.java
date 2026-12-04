@@ -48,8 +48,10 @@ import java.util.UUID;
  * totals, enforces non-negative balances, then flips {@code _posted}.
  * Posting, re-posting, preview and chronological restoration do not call
  * {@code BeforeWriteHandler.beforeWrite()} or save document attributes or tabular-section rows.
- * Save derived document fields through the ordinary write pipeline before posting; values
- * computed by {@code beforePost()} or {@code handlePosting()} are for movement calculation only.
+ * Save derived document fields through the ordinary write pipeline before posting; keep
+ * movement calculations in local variables (or non-persisted helper fields) inside
+ * {@code handlePosting()} rather than mutating persistent document fields, as posting hooks may
+ * be replayed and the same instance flows to {@code AfterPostHandler}/{@code DocumentPostedEvent}.
  *
  * <h2>Transaction boundary — important</h2>
  * Posting runs inside its <em>own</em> JDBI transaction ({@link Jdbi#useTransaction}) on a connection

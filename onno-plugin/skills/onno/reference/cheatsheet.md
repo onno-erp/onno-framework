@@ -222,8 +222,9 @@ validation exception/payload.
   unposted document, inserts movements, updates totals, rejects negative BALANCE results unless the
   register declares `allowNegative=true`, and sets `_posted=true`. Post, repost, preview and
   chronological restoration never invoke `beforeWrite` or save document attributes/tabular
-  sections. Save and commit derived fields first; temporary values computed by posting hooks
-  belong to movement calculation and are not written back to the document.
+  sections. Save and commit derived fields first; keep posting calculations in local variables
+  (or non-persisted fields) rather than mutating `@Attribute`/`@TabularSection` fields, as
+  posting never writes them back and passes the same instance to `DocumentPostedEvent`.
   Core `post` rejects an already-posted document; `repost` reverses old movements and writes the
   recalculated set in one transaction, preserving the old posting if recalculation fails. Unpost
   rejects drafts and deleted documents.

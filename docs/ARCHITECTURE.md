@@ -341,9 +341,10 @@ reverse/replay of later documents during chronological restoration.
 atomically claims an existing unposted document, inserts movements, updates register totals, rejects
 negative `BALANCE` results on dimension tuples touched by that post unless the register declares
 `allowNegative = true`. It does not call `beforeWrite` or write document attributes or tabular-section
-rows: save derived fields through the ordinary write pipeline and commit before posting. Temporary
-values computed by `beforePost` / `handlePosting` are used for movements only, including during
-re-posting and chronological restoration. Posting a missing or already-posted document
+rows: save derived fields through the ordinary write pipeline and commit before posting. Keep
+posting calculations in local variables (or non-persisted helper fields) rather than mutating
+persistent attributes or rows, because posting hooks may replay (including during chronological
+restoration) and the same instance is passed to `afterPost` / `DocumentPostedEvent`. Posting a missing or already-posted document
 is rejected before any movement is persisted, so retries cannot double-count registers. Inside that
 same transaction it appends `@DomainEvent` outbox rows; after commit it calls `afterPost` and
 publishes a Spring

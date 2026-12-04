@@ -18,7 +18,9 @@ Posting is typed Java. There is no string-mapped posting rule or validation expr
   `@Transactional` method.
 - Post, repost, preview and chronological restoration do not invoke `beforeWrite` or save
   document attributes/tabular sections. Compute persisted derived fields in the ordinary save
-  pipeline. Values changed by `beforePost`/`handlePosting` are temporary movement inputs only.
+  pipeline, and keep posting-only calculations in local variables (or non-persisted fields)
+  rather than mutating persistent document fields, since `AfterPostHandler`/`DocumentPostedEvent`
+  receive the same instance and hooks may replay.
 - Posting atomically claims an existing live, unposted document. A repeated core `post(...)` is
   rejected before movements are persisted; use atomic `repost(...)` for an intentional recalculation.
 - Who may post is its own right: `@AccessControl(postRoles = …, unpostRoles = …)` narrows posting /

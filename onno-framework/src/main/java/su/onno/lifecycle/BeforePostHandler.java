@@ -1,9 +1,11 @@
 package su.onno.lifecycle;
 
 /**
- * Prepares or vetoes posting, re-posting, posting previews and chronological restoration.
- * Changes to the object are available to posting rules and movement calculation, but are not
- * saved to its document attributes or tabular sections. Keep this hook safe to replay.
+ * Validates or vetoes posting, re-posting, posting previews and chronological restoration.
+ * Keep this hook idempotent and free of external side effects, and avoid mutating persistent
+ * {@code @Attribute} or {@code @TabularSection} fields (posting never saves them, and the same
+ * instance is passed to {@code AfterPostHandler}/{@code DocumentPostedEvent}; use non-persisted
+ * fields if state must be shared with rules or {@code handlePosting}).
  */
 public interface BeforePostHandler {
 

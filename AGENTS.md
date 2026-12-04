@@ -398,8 +398,10 @@ document is rejected.
 
 Posting, re-posting, posting previews and chronological restoration never call `beforeWrite` or
 save document attributes/tabular sections. Save derived fields through the ordinary write pipeline
-and let it commit first. `beforePost` and `handlePosting` may compute temporary movement values;
-those values are not written back to the document, including documents restored chronologically.
+and let it commit first. Compute movement inputs in local variables inside `handlePosting` (or
+non-persisted helper fields) instead of mutating `@Attribute`/`@TabularSection` fields: posting
+never writes them back — including during chronological restoration — while `AfterPostHandler`
+and `DocumentPostedEvent` still receive that same in-memory instance.
 
 Catalog/document deletes are soft and run one command, `EntityDeleteService`, for typed repository
 deletes (`delete(...)`, `deleteById(...)`, bulk) and the generic REST/UI/import/MCP delete alike: it
