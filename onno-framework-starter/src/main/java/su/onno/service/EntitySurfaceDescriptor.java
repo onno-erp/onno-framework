@@ -74,7 +74,9 @@ record EntitySurfaceDescriptor(
     }
 
     Set<String> filterableColumns() {
-        return columnNames();
+        Set<String> columns = columnNames();
+        if (hierarchical) columns.add("_is_folder");
+        return columns;
     }
 
     /** Columns whose SQL type is numeric, so a range filter bound binds as a number (PG-strict). */

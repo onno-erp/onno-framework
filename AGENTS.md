@@ -280,6 +280,9 @@ public class ProductGroup extends HierarchicalCatalogObject<ProductGroup> {
 Use the concrete entity itself as `E`, e.g. `group.setParent(Ref.of(ProductGroup.class, parentId))`.
 Metadata scanning rejects a missing hierarchy base, a mismatched `hierarchical` flag, or a wrong self type.
 Flat `CatalogObject` has neither property, and fresh flat tables have neither `_is_folder` nor `_parent`.
+The logical attribute names `parent`/`folder` and storage hierarchy column names remain reserved on
+flat catalogs; metadata scanning rejects such declarations. Other business fields, including
+`parentRestricted` and `hasChildFolders`, retain their declared logical names.
 The UUID storage format is unchanged, so existing hierarchy links need no data conversion.
 The reconciler treats removal of old flat hierarchy columns as destructive: the default skips it and
 preserves data. Back up or migrate any meaningful legacy values before explicitly enabling destructive

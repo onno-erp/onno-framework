@@ -82,6 +82,8 @@ In brief:
   `autoNumber`, `hierarchical`, `previousNames`, `context`. Base class `CatalogObject`
   (`id`, `code`, `description`, `deletionMark`, `@Version version`, `isNew`). A hierarchical catalog
   extends `HierarchicalCatalogObject<Self>` instead, adding `boolean folder` and `Ref<Self> parent`.
+  Flat catalog attributes cannot use the reserved logical names `parent`/`folder` or the hierarchy's
+  system column names. Ordinary `parentRestricted`/`hasChildFolders` attributes remain business fields.
   The scanner checks the hierarchy flag and concrete self type. Only hierarchical desired tables
   contain `_is_folder` and `_parent`; parent storage remains UUID, preserving existing links.
   On upgrade, old flat hierarchy columns are destructive drops and are skipped by default; preserve

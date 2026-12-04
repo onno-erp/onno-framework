@@ -58,8 +58,9 @@ class CatalogHierarchyHttpTest {
         var query = new CatalogQueryService(registry, stack.jdbi());
         var access = new AccessService(registry);
         var commands = new CatalogCommandService(registry, stack.jdbi(), new WebProperties(), query, access, stack.store());
+        var listCommands = new su.onno.command.CommandRegistry(java.util.List.of());
         mvc = MockMvcBuilders.standaloneSetup(new GenericCatalogController(query, access, commands,
-                        new UiMessages(Map.of()), null))
+                        new UiMessages(Map.of()), null), new ListDataController(query, null, access, listCommands))
                 .setControllerAdvice(new OnnoValidationExceptionHandler(), new ServiceExceptionHandler())
                 .setCustomArgumentResolvers(AccessSubjectArgumentResolver.fixed(AccessSubject.system()))
                 .build();
@@ -167,6 +168,30 @@ class CatalogHierarchyHttpTest {
 
     private static JsonNode json(MvcResult result) throws Exception {
         return new ObjectMapper().readTree(result.getResponse().getContentAsString());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"eq", "in", "like", "prefix", "ge", "le"})
+    void flatListIgnoresHierarchyFiltersIncludingExactCount(String channel) throws Exception {
+        Flat flat = stack.store().inTransaction(() -> stack.store().save(new Flat()));
+        JsonNode response = json(mvc.perform(get("/api/list/catalogs/HttpFlat")
+                        .param(channel, "_is_folder,true").param("count", "exact"))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(response.path("rows").size()).isEqualTo(1);
+        assertThat(response.path("rows").path(0).path("id").asText()).isEqualTo(flat.getId().toString());
+        assertThat(response.path("total").asLong()).isEqualTo(1);
+    }
+
+    @Test void hierarchicalListsStillFilterFolders() throws Exception {
+        Node folder = save(true, null);
+        save(false, null);
+        // H2 casts booleans to uppercase text; LIKE is case-insensitive on both supported engines.
+        JsonNode response = json(mvc.perform(get("/api/list/catalogs/HttpHierarchy")
+                        .param("like", "_is_folder,tr").param("count", "exact"))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(response.path("rows").size()).isEqualTo(1);
+        assertThat(response.path("rows").path(0).path("id").asText()).isEqualTo(folder.getId().toString());
+        assertThat(response.path("total").asLong()).isEqualTo(1);
     }
 
     private Node save(boolean folder, UUID parent) {

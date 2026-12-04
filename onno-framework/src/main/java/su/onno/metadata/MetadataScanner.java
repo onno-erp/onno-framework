@@ -24,9 +24,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 public class MetadataScanner {
+
+    private static final Set<String> HIERARCHY_ATTRIBUTE_NAMES = Set.of("parent", "folder");
+    private static final Set<String> HIERARCHY_COLUMN_NAMES = Set.of(
+            "_parent", "_is_folder", "_parent_restricted", "_has_child_folders");
 
     private final DefaultNamingStrategy naming;
 
@@ -76,6 +81,15 @@ public class MetadataScanner {
         int codeLength = catalog.codeLength();
 
         List<AttributeDescriptor> attributes = scanAttributes(clazz, CatalogObject.class);
+        if (!hierarchyBase) {
+            for (AttributeDescriptor attribute : attributes) {
+                if (HIERARCHY_ATTRIBUTE_NAMES.contains(attribute.fieldName())
+                        || HIERARCHY_COLUMN_NAMES.contains(attribute.columnName().toLowerCase(Locale.ROOT))) {
+                    throw new IllegalArgumentException(clazz.getName() + "." + attribute.fieldName()
+                            + " uses a reserved catalog hierarchy name; choose a different business attribute name");
+                }
+            }
+        }
         List<TabularSectionDescriptor> tabularSections = scanTabularSections(clazz, storageKey);
         validateSidecarConflicts(clazz, attributes, tabularSections);
 

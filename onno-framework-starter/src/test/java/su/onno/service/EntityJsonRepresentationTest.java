@@ -83,6 +83,26 @@ class EntityJsonRepresentationTest {
                 .doesNotContainKeys("_description", "tax_id"));
     }
 
+    @Test void flatBusinessAttributesWithHierarchySidecarNamesSurviveLogicalMapping() {
+        var descriptor = scanner.scan(FlatWithHierarchyNames.class);
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("_PARENT", UUID.randomUUID());
+        row.put("_IS_FOLDER", true);
+        row.put("_PARENT_RESTRICTED", false);
+        row.put("_HAS_CHILD_FOLDERS", false);
+        row.put("parent_restricted", "business parent restriction");
+        row.put("has_child_folders", "business folder information");
+        assertThat(EntityJsonRepresentation.catalog(descriptor, row, EntityJsonRepresentation.Mode.LOGICAL))
+                .containsOnly(Map.entry("parentRestricted", "business parent restriction"),
+                        Map.entry("hasChildFolders", "business folder information"));
+    }
+
+    @Catalog(name = "FlatWithHierarchyNames")
+    static class FlatWithHierarchyNames extends CatalogObject {
+        @Attribute private String parentRestricted;
+        @Attribute private String hasChildFolders;
+    }
+
     @Test
     void documentLogicalRepresentationMapsHeaderAndTabularRows() {
         UUID id = UUID.randomUUID();

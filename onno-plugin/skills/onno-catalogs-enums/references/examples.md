@@ -71,7 +71,10 @@ public class ProductGroup extends HierarchicalCatalogObject<ProductGroup> {
 
 `HierarchicalCatalogObject<ProductGroup>` provides `boolean folder` and `Ref<ProductGroup> parent`.
 Set a parent with `group.setParent(Ref.of(ProductGroup.class, parentId))`, or `null` for a root.
-The hierarchy flag and this base must be used together. Flat catalogs extend `CatalogObject`
+The hierarchy flag and this base must be used together. The logical names `parent` and `folder`,
+and hierarchy system column names (`_parent`, `_is_folder`, `_parent_restricted`,
+`_has_child_folders`), are reserved even on flat catalogs; choose distinct business attribute names.
+Flat catalogs extend `CatalogObject`
 and have no folder/parent columns. Existing parent UUID values need no conversion; legacy flat
 columns are retained by safe schema reconciliation until destructive changes are explicitly allowed.
 
