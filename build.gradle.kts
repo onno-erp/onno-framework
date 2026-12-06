@@ -1,6 +1,6 @@
 plugins {
     java
-    id("org.springframework.boot") version "3.4.4" apply false
+    id("org.springframework.boot") version "3.5.16" apply false
     id("io.spring.dependency-management") version "1.1.7" apply false
     // Publishes the open-source modules to Maven Central (Central Portal). Applied only to the
     // published subprojects below; the host (CENTRAL_PORTAL) and signing are driven by the

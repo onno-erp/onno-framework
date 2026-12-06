@@ -213,6 +213,11 @@ Opening `/ui/ops` instead stops at step 3: the app's pages (in context) have `Sa
 
 ## 7. Where to change things
 
+The shared `useViewport()` hook in `src/lib/viewport.ts` uses mobile below 768 CSS px, tablet
+from 768 px to below 1024 px, and desktop from 1024 px. AppShell follows those widths and uses
+the desktop workspace at tablet widths when the primary pointer is a mouse or trackpad. Other
+responsive surfaces keep the shared device class.
+
 | To… | Edit |
 | --- | --- |
 | add a page or nav entry in an app | `src/main/ui/main.tsx` |

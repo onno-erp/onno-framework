@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, renderHook, screen } from "@testing-library/react";
+import { cleanup, render, renderHook } from "@testing-library/react";
 import { BELOW_DESKTOP_QUERY, currentViewport, MOBILE_QUERY, useViewport } from "@/lib/viewport";
 import { useFacetOverlay, useTouchLayout } from "@/components/ui/facet-sheet";
 import { Row } from "@/components/pages/page-blocks";
@@ -67,8 +67,8 @@ describe("one device class across the UI at 700px", () => {
 
   it("stacks page rows as on a phone", () => {
     stubScreenWidth(700);
-    render(<Row><div>Left</div><div>Right</div></Row>);
-    expect(screen.getByText("Left").parentElement).toHaveClass("flex-col");
+    const { container } = render(<Row><div>Left</div><div>Right</div></Row>);
+    expect(container.firstElementChild).toHaveClass("flex-col");
   });
 
   it("keeps tablets on the centered modal and desktops on popovers", () => {
