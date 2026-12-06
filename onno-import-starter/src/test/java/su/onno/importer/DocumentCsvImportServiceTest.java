@@ -180,8 +180,8 @@ class DocumentCsvImportServiceTest {
         when(commands.isWritable(any(), any(), any())).thenReturn(true);
         when(commands.update(eq(invoice), eq(existingId), any(), any()))
                 .thenThrow(new su.onno.validation.ValidationException("Date is read-only", fieldErrors, List.of()));
-        when(commands.validate(eq(invoice), eq(existingId), any(), any()))
-                .thenReturn(Map.of("valid", false, "fieldErrors", fieldErrors, "formErrors", List.of()));
+        when(commands.validateForImport(eq(invoice), eq(existingId), any(), any()))
+                .thenThrow(new su.onno.validation.ValidationException("Date is read-only", fieldErrors, List.of()));
 
         for (boolean dryRun : List.of(false, true)) {
             ImportResult refused = upsertService.importDocuments(invoice, csv, null,

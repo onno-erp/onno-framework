@@ -18,18 +18,11 @@ final class TabularSectionWriteSupport {
                          ValidationErrors errors, Set<String> locked) {
         AttributeValidator validator = new AttributeValidator();
         for (var section : sections) {
-            if (!body.containsKey(section.name())) continue;
-            if (!(body.get(section.name()) instanceof List<?> rows)) {
-                errors.field(section.name(), "Expected a list of rows");
-                continue;
-            }
+            if (!(body.get(section.name()) instanceof List<?> rows)) continue;
             var writable = EntityBodyMapper.writable(section.attributes(), section.name() + ".", locked);
             for (int i = 0; i < rows.size(); i++) {
+                if (!(rows.get(i) instanceof Map<?, ?> row)) continue;
                 String path = section.name() + "[" + i + "]";
-                if (!(rows.get(i) instanceof Map<?, ?> row)) {
-                    errors.field(path, "Expected a row object");
-                    continue;
-                }
                 ValidationErrors rowErrors = new ValidationErrors();
                 validator.validate((Map<String, Object>) row, writable, rowErrors);
                 rowErrors.fieldErrors().forEach((field, messages) ->

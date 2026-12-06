@@ -38,6 +38,10 @@ security filter chain scoped to that endpoint that reuses your existing
 
 Generic writes honor `@Attribute(readOnly = true)` and `FieldWritePolicy` for the caller. An
 update that changes a protected field returns a tool error with structured `fieldErrors`.
+When updating a stored section that already contains rows and has columns protected for the
+caller, include the `id` of each retained row and pass `id: null` for a new row. A supplied
+section must be an array of row objects. Pass an empty array to clear the section or omit the
+section to keep it.
 
 ## Usage
 

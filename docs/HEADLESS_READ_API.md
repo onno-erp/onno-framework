@@ -616,10 +616,15 @@ Writes mirror the default logical reads:
 - **Protected fields** include `@Attribute(readOnly = true)` and the fields locked for the caller
   by a `FieldWritePolicy`. Create ignores protected input. Update accepts equivalent or omitted
   values and returns HTTP 400 with `fieldErrors` for a changed value. Form descriptors in
-  `/api/ui/view` carry `readOnly: true` on these attributes. For a section with protected columns,
-  include the stored row `id` to preserve its values across reordering, or pass `id: null` for a
-  new row. Rows without an id key match by position. Errors identify the input position with keys
-  such as `items[1].price`.
+  `/api/ui/view` carry `readOnly: true` on these attributes.
+- **Tabular sections.** An update preserves omitted sections and replaces each supplied section.
+  Supply an array of row objects, using `[]` to request a clear. A malformed section or row
+  returns HTTP 400. If the stored section already contains rows and has columns protected for
+  the caller, use the stored row `id` for each retained row and an explicit `id: null` for a new
+  row. Protected values follow their UUIDs across reordering. On a matched row, sending
+  `__SECRET_SET__` for a secret field keeps its stored value. Missing, unknown and duplicate
+  row IDs yield errors such as `items[1].id`. The required-field check after write hooks uses
+  the final section order when reporting null values, for example `items[1].price`.
 
 ```text
 POST /api/catalogs/{name}                 create (body = camelCase fields)

@@ -63,6 +63,7 @@ public class CatalogCsvImportService {
         int created = 0;
         int updated = 0;
         List<ImportRowError> errors = new ArrayList<>();
+        List<Integer> deferredRows = new ArrayList<>();
 
         try (CSVParser parser = CsvImportSupport.parse(csv, charsetName)) {
             List<String> headers = CsvImportSupport.displayHeaders(parser.getHeaderNames());
@@ -86,7 +87,10 @@ public class CatalogCsvImportService {
                         throw new IllegalArgumentException("Code " + body.get("code") + " is already in use");
                     }
                     if (dryRun) {
-                        CsvImportSupport.requireValid(catalogCommands.validate(desc, existingId, body, subject));
+                        if (!catalogCommands.validateForImport(desc, existingId, body, subject)) {
+                            deferredRows.add(total);
+                            continue;
+                        }
                     } else {
                         if (existingId == null) {
                             catalogCommands.create(desc, body, subject);
@@ -111,7 +115,7 @@ public class CatalogCsvImportService {
         }
 
         return new ImportResult("catalog", desc.logicalName(), mode.name(), dryRun, total,
-                created, updated, 0, errors.size(), errors);
+                created, updated, 0, errors.size(), errors, deferredRows);
     }
 
     private UUID existingIdByCode(CatalogDescriptor desc, Object code) {

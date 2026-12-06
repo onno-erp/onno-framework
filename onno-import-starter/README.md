@@ -58,7 +58,14 @@ Example mapping:
 `UPSERT_BY_CODE` updates a live catalog row when the mapped `code` already exists; otherwise it
 creates a new row.
 
-Catalog and document dry runs use the command service's write validation and persist no records.
+Catalog and document dry runs validate mapped inputs without saving records or allocating
+codes or numbers. Failures from hooks that run are reported as row errors. If a new record still
+needs a generated code or number after `onFilling`, any `beforeWrite` hook or business rules
+wait for the real write. `deferredRows` lists the affected 1-based CSV data-row numbers, using
+the first row of each document group. Each deferred entry contributes only to `totalRows`,
+which counts data rows for catalogs and groups for documents. The response includes
+`deferredRows` when the list is nonempty.
+
 An attempt to change a protected field appears in the failed row's `fieldErrors` in both dry runs
 and real imports. A create uses server-owned defaults for protected fields.
 
@@ -129,6 +136,27 @@ With `groupBy=Number`, that file imports as **two** documents: `SO-001` with two
 line under a parent does not create an empty row. Without `groupBy`, each CSV row becomes its own
 document with a single line per mapped section. Imports still flow through `DocumentCommandService`,
 so the same validation, number generation, posting, and change events apply.
+
+To update a populated section with columns protected for the caller, map `section.id` to a CSV
+column containing the stored row UUIDs. Missing or blank IDs are field errors for these
+replacement rows. Include the full set of replacement lines and the editable values you want to
+keep. Each line with a row ID needs a populated field that the caller may edit. Use
+`__SECRET_SET__` in a secret column to keep its stored value on a matched row. The marker does
+not count toward the editable-field requirement. Sections with no populated CSV lines are
+omitted from the update.
+
+For a numbered upsert group that supplies section data, put the document number on its first
+row. Subsequent rows may repeat that number or leave it blank. A different number in the group
+is an error. When all number cells are blank, the group is processed as a create. For each
+populated section line, the importer checks both the first row's document number and any
+number on that line for overlap with other groups. For sections with protected columns it also
+checks the document that owns each supplied row UUID, even if the line's number is blank. If another
+group supplies the same section for that document, the overlapping groups fail before either
+writes. Other groups can still be imported.
+
+When the required-field check runs after write hooks, it reports null tabular values with indexed
+errors such as `lines[0].price`. Validation gives rows with missing IDs temporary UUIDs before
+`beforeWrite`. Matched rows in sections with protected columns keep their stored UUIDs.
 
 ## Configuration
 

@@ -118,6 +118,8 @@ final class CsvImportSupport {
             }
             String value = record.get(rawHeader(rawHeaders, header));
             Object coerced = value == null || value.isBlank() ? null : value;
+            // A blank CSV cell never requests an explicit new row (JSON id: null).
+            if ("id".equals(field) && coerced == null) continue;
             if (coerced != null) {
                 anyValue = true;
             }
@@ -128,7 +130,7 @@ final class CsvImportSupport {
 
     /**
      * Validates a document mapping, including dotted tabular keys: every CSV column must exist, and
-     * every {@code section.field} key must name a real tabular section and attribute on the document.
+     * every {@code section.field} key must name a real tabular section and an attribute or its row id.
      */
     static void validateDocumentMapping(List<String> headers, Map<String, String> mapping,
                                         DocumentDescriptor desc) {
@@ -141,7 +143,7 @@ final class CsvImportSupport {
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
                             "Unknown tabular section: " + section.getKey()));
             for (String field : section.getValue().keySet()) {
-                boolean known = ts.attributes().stream().anyMatch(a -> a.fieldName().equals(field));
+                boolean known = "id".equals(field) || ts.attributes().stream().anyMatch(a -> a.fieldName().equals(field));
                 if (!known) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                             "Unknown field '" + field + "' in tabular section '" + section.getKey() + "'");
@@ -178,17 +180,6 @@ final class CsvImportSupport {
             return new ImportRowError(row, invalid.getMessage(), invalid.fieldErrors());
         }
         return new ImportRowError(row, message(e));
-    }
-
-    @SuppressWarnings("unchecked")
-    static void requireValid(Map<String, Object> report) {
-        if (Boolean.FALSE.equals(report.get("valid"))) {
-            var errors = new su.onno.validation.ValidationErrors();
-            var fields = (Map<String, List<String>>) report.get("fieldErrors");
-            fields.forEach((field, messages) -> messages.forEach(message -> errors.field(field, message)));
-            ((List<String>) report.get("formErrors")).forEach(errors::form);
-            errors.throwIfAny();
-        }
     }
 
     private static String message(Exception e) {

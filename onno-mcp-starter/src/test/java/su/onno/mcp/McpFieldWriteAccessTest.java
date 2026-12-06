@@ -235,6 +235,22 @@ class McpFieldWriteAccessTest {
         assertThat((BigDecimal) updatedLines.getFirst().get("amount")).isEqualByComparingTo("75");
     }
 
+    @Test
+    void updateDocumentRejectsMalformedRowsWithoutReplacingTheSection() {
+        var created = call(clerk, "create_document", Map.of(
+                "name", "McpOrders", "values", Map.of("items", List.of(Map.of("quantity", 2)))));
+        assertThat(created.isError()).isFalse();
+        UUID id = idOf(created);
+        Object stored = documentQuery.get(clerk, orderDesc, id).get("items");
+
+        var result = call(clerk, "update_document", Map.of("name", "McpOrders", "id", id.toString(),
+                "values", Map.of("items", java.util.Collections.singletonList(null))));
+        assertThat(result.isError()).isTrue();
+        assertThat(((Map<?, ?>) result.structuredContent()).get("fieldErrors"))
+                .isEqualTo(Map.of("items[0]", List.of("Expected a row object")));
+        assertThat(documentQuery.get(clerk, orderDesc, id).get("items")).isEqualTo(stored);
+    }
+
     private CallToolResult call(AccessSubject subject, String tool, Map<String, Object> args) {
         SyncToolSpecification spec = tools.build().stream()
                 .filter(t -> t.tool().name().equals(tool)).findFirst().orElseThrow();

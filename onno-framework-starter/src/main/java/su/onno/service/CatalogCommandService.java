@@ -94,9 +94,7 @@ public class CatalogCommandService {
         TabularSectionWriteSupport.validate(desc.tabularSections(), body, errors, locked);
         CatalogObject entity = (CatalogObject) EntityBodyMapper.instantiate(desc.javaClass());
         entity.setId(UUID.randomUUID());
-        Object code = body.get("code");
-        // Blank leaves an auto-numbered catalog to the numbering callback; otherwise "" is stored.
-        entity.setCode(code == null || code.toString().isBlank() ? (desc.autoNumber() ? null : "") : code.toString());
+        entity.setCode(EntityWriteSupport.initialIdentifier(body.get("code"), desc.autoNumber()));
         entity.setDescription(asString(body.getOrDefault("description", "")));
         entity.setFolder(Boolean.TRUE.equals(body.get("folder")));
         entity.setParent(parseUuid(body.get("parent")));
@@ -155,6 +153,20 @@ public class CatalogCommandService {
      */
     public Map<String, Object> validate(CatalogDescriptor desc, UUID id, Map<String, Object> requestBody,
                                         AccessSubject subject) {
+        ValidationErrors errors = new ValidationErrors();
+        validateBody(desc, id, requestBody, subject, errors, false);
+        return EntityWriteSupport.validationReport(errors);
+    }
+
+    /** CSV validation. Throws on failure and returns false if hooks need a code generated on save. */
+    public boolean validateForImport(CatalogDescriptor desc, UUID id, Map<String, Object> requestBody,
+                                     AccessSubject subject) {
+        EntityWriteSupport.requireWritable(properties);
+        return validateBody(desc, id, requestBody, subject, new ValidationErrors(), true);
+    }
+
+    private boolean validateBody(CatalogDescriptor desc, UUID id, Map<String, Object> requestBody,
+                                 AccessSubject subject, ValidationErrors errors, boolean strict) {
         access.requireWrite(subject, desc);
         if (id != null) guard.requireInScope(desc.javaClass(), desc.tableName(), id, subject, AccessMode.WRITE);
         Map<String, Object> body = EntityWriteAliases.catalog(desc, requestBody);
@@ -165,7 +177,6 @@ public class CatalogCommandService {
             guard.applyDefaults(desc.javaClass(), body, subject);
         }
 
-        ValidationErrors errors = new ValidationErrors();
         boolean isNew = id == null;
         if (isNew) {
             attributeValidator.validate(body, writable, errors);
@@ -175,7 +186,8 @@ public class CatalogCommandService {
         CatalogObject entity = isNew ? (CatalogObject) EntityBodyMapper.instantiate(desc.javaClass()) : load(desc, id);
         if (isNew) {
             entity.setId(UUID.randomUUID());
-            entity.setCode(asString(body.getOrDefault("code", "")));
+            entity.setCode(strict ? EntityWriteSupport.initialIdentifier(body.get("code"), desc.autoNumber())
+                    : asString(body.getOrDefault("code", "")));
             entity.setDescription(asString(body.getOrDefault("description", "")));
             entity.setFolder(Boolean.TRUE.equals(body.get("folder")));
             entity.setParent(parseUuid(body.get("parent")));
@@ -185,11 +197,16 @@ public class CatalogCommandService {
             if (body.containsKey("folder")) entity.setFolder(Boolean.TRUE.equals(body.get("folder")));
             if (body.containsKey("parent")) entity.setParent(parseUuid(body.get("parent")));
         }
+        TabularSectionWriteSupport.validate(desc.tabularSections(), body, errors, locked);
         mapper.applyBody(entity, desc.attributes(), body, errors, isNew ? Set.of() : locked);
         mapper.applySections(entity, desc.tabularSections(), body, errors, locked, isNew);
-        mapper.dryRun(entity, isNew, errors);
-        TabularSectionWriteSupport.validate(desc.tabularSections(), body, errors, locked);
-        return EntityWriteSupport.validationReport(errors);
+        if (strict) {
+            return mapper.validateForImport(entity, desc.attributes(), desc.tabularSections(), isNew, errors,
+                    () -> EntityWriteSupport.numberingPending(isNew, desc.autoNumber(), entity.getCode()));
+        }
+        mapper.dryRun(entity, desc.tabularSections(), isNew, errors,
+                () -> EntityWriteSupport.numberingPending(isNew, desc.autoNumber(), entity.getCode()));
+        return errors.isEmpty();
     }
 
     /**
@@ -220,7 +237,8 @@ public class CatalogCommandService {
         mapper.applyBody(entity, desc.attributes(), body, errors, isNew ? Set.of() : locked);
         mapper.applySections(entity, desc.tabularSections(), body, errors, locked, isNew);
         if (!errors.isEmpty()) {
-            mapper.dryRun(entity, isNew, errors);
+            mapper.dryRun(entity, desc.tabularSections(), isNew, errors,
+                    () -> EntityWriteSupport.numberingPending(isNew, desc.autoNumber(), entity.getCode()));
             errors.throwIfAny();
         }
     }

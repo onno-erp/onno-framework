@@ -340,6 +340,37 @@ class WriteLifecycleCommandServiceTest {
     }
 
     @Test
+    void malformedDocumentSectionsReturn400AndKeepStoredRows() throws Exception {
+        var saved = documentCommands.create(orderDesc, Map.of("items", List.of(Map.of("quantity", 2))), clerk);
+        UUID id = (UUID) saved.get("_id");
+        var mvc = MockMvcBuilders.standaloneSetup(new GenericDocumentController(documentQuery, null, documentCommands, null))
+                .setCustomArgumentResolvers(AccessSubjectArgumentResolver.fixed(clerk))
+                .setControllerAdvice(new OnnoValidationExceptionHandler()).build();
+        var principal = UsernamePasswordAuthenticationToken.authenticated("clerk", "n/a",
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+
+        var malformed = Map.of("null", "items", "{}", "items", "[null]", "items[0]", "[1]", "items[0]",
+                "[{\"id\":null,\"quantity\":1},null]", "items[1]");
+        for (var input : malformed.entrySet()) {
+            var response = mvc.perform(put("/api/documents/LifecycleOrders/{id}", id).principal(principal)
+                            .contentType("application/json").content("{\"items\":" + input.getKey() + "}"))
+                    .andExpect(status().isBadRequest()).andReturn().getResponse();
+            assertThat(JSON.readTree(response.getContentAsByteArray()).path("fieldErrors").has(input.getValue()))
+                    .isTrue();
+            assertThat(documentQuery.get(clerk, orderDesc, id).get("items")).isEqualTo(saved.get("items"));
+        }
+
+        var report = documentCommands.validate(orderDesc, id,
+                Map.of("items", java.util.Collections.singletonList(null)), clerk);
+        assertThat(report).containsEntry("valid", false);
+        assertThat(((Map<?, ?>) report.get("fieldErrors")).get("items[0]")).isEqualTo(List.of("Expected a row object"));
+        mvc.perform(put("/api/documents/LifecycleOrders/{id}", id).principal(principal)
+                        .contentType("application/json").content("{\"items\":[]}"))
+                .andExpect(status().isOk());
+        assertThat(documentQuery.get(clerk, orderDesc, id).get("items")).isEqualTo(List.of());
+    }
+
+    @Test
     void fieldDescriptorsResolveRoleRestrictionsForEveryFormField() throws Exception {
         var mvc = MockMvcBuilders.standaloneSetup(views).build();
         var staff = UsernamePasswordAuthenticationToken.authenticated("clerk", "n/a",
@@ -414,8 +445,11 @@ class WriteLifecycleCommandServiceTest {
             var c = new CatalogCommandService(localRegistry, localStack.jdbi(), new WebProperties(),
                     q, access, localStack.store(), fieldWrites);
 
-            var hiddenOwner = UUID.fromString(c.create(ownerDesc, Map.of("codeTag", "someone-else"), admin).get("_id").toString());
-            var itemId = UUID.fromString(c.create(itemDesc, Map.of("title", "Before", "owner", hiddenOwner.toString()), admin).get("_id").toString());
+            var manager = AccessSubject.user("manager", java.util.Set.of("MANAGER"));
+            var hiddenOwner = UUID.fromString(c.create(ownerDesc, Map.of("codeTag", "someone-else"), manager)
+                    .get("_id").toString());
+            var itemId = UUID.fromString(c.create(itemDesc, Map.of("title", "Before", "owner", hiddenOwner.toString()), manager)
+                    .get("_id").toString());
 
             // Read as clerk echoes owner = null because hiddenOwner is outside clerk's read scope.
             var readAsClerk = EntityJsonRepresentation.catalog(itemDesc, q.get(clerk, itemDesc, itemId), EntityJsonRepresentation.Mode.LOGICAL);
@@ -620,7 +654,8 @@ class WriteLifecycleCommandServiceTest {
                 assertThat((BigDecimal) row.get("amount")).isEqualByComparingTo("15.00"));
 
         documentCommands.update(orderDesc, id,
-                Map.of("items", List.of(Map.of("quantity", 3, "price", 4))), admin);
+                Map.of("items", List.of(Map.of("id", createdItems.getFirst().get("_id"),
+                        "quantity", 3, "price", 4))), admin);
 
         List<Map<String, Object>> updatedItems = (List<Map<String, Object>>)
                 documentQuery.get(AccessSubject.system(), orderDesc, id).get("items");

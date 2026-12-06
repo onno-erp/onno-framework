@@ -127,10 +127,7 @@ public class DocumentCommandService {
         attributeValidator.validate(body, EntityBodyMapper.writable(desc.attributes(), "", locked), errors);
         DocumentObject doc = (DocumentObject) EntityBodyMapper.instantiate(desc.javaClass());
         doc.setId(UUID.randomUUID());
-        Object number = body.get("number");
-        // Blank leaves an auto-numbered document to the numbering callback; otherwise "" is stored.
-        doc.setNumber(number == null || number.toString().isBlank()
-                ? (desc.autoNumber() ? null : "") : number.toString());
+        doc.setNumber(EntityWriteSupport.initialIdentifier(body.get("number"), desc.autoNumber()));
         if (parsedDate != null) doc.setDate(parsedDate);
         mapBody(desc, doc, body, true, errors, locked);
 
@@ -185,6 +182,20 @@ public class DocumentCommandService {
      */
     public Map<String, Object> validate(DocumentDescriptor desc, UUID id, Map<String, Object> requestBody,
                                         AccessSubject subject) {
+        ValidationErrors errors = new ValidationErrors();
+        validateBody(desc, id, requestBody, subject, errors, false);
+        return EntityWriteSupport.validationReport(errors);
+    }
+
+    /** CSV validation. Throws on failure and returns false if hooks need a number generated on save. */
+    public boolean validateForImport(DocumentDescriptor desc, UUID id, Map<String, Object> requestBody,
+                                     AccessSubject subject) {
+        EntityWriteSupport.requireWritable(properties);
+        return validateBody(desc, id, requestBody, subject, new ValidationErrors(), true);
+    }
+
+    private boolean validateBody(DocumentDescriptor desc, UUID id, Map<String, Object> requestBody,
+                                 AccessSubject subject, ValidationErrors errors, boolean strict) {
         access.requireWrite(subject, desc);
         if (id != null) guard.requireInScope(desc.javaClass(), desc.tableName(), id, subject, AccessMode.WRITE);
         Map<String, Object> body = EntityWriteAliases.document(desc, requestBody);
@@ -195,7 +206,6 @@ public class DocumentCommandService {
             guard.applyDefaults(desc.javaClass(), body, subject);
         }
 
-        ValidationErrors errors = new ValidationErrors();
         boolean isNew = id == null;
         if (isNew) {
             attributeValidator.validate(body, writable, errors);
@@ -203,23 +213,30 @@ public class DocumentCommandService {
             attributeValidator.validatePartial(body, writable, errors);
         }
         DocumentObject doc = isNew ? (DocumentObject) EntityBodyMapper.instantiate(desc.javaClass()) : load(desc, id);
-        // A half-edited form can carry a blank date; keep the stored (or current) one rather than fail.
         Object date = body.get("date");
-        if (date != null && !"".equals(date)) {
+        // A half-edited form can carry a blank date. Import validates the same dates as a real write.
+        boolean validateDate = strict ? (isNew ? date != null : body.containsKey("date")) : date != null && !"".equals(date);
+        if (validateDate) {
             LocalDateTime parsedDate = parseWriteDate(date, errors);
             if (parsedDate != null) doc.setDate(parsedDate);
         }
         if (isNew) {
             doc.setId(UUID.randomUUID());
-            doc.setNumber(asString(body.getOrDefault("number", "")));
+            doc.setNumber(strict ? EntityWriteSupport.initialIdentifier(body.get("number"), desc.autoNumber())
+                    : asString(body.getOrDefault("number", "")));
             if (doc.getDate() == null) doc.setDate(LocalDateTime.now());
         } else if (body.containsKey("number")) {
             doc.setNumber(asString(body.get("number")));
         }
         mapper.applyBody(doc, desc.attributes(), body, errors, isNew ? Set.of() : locked);
         mapper.applySections(doc, desc.tabularSections(), body, errors, locked, isNew);
-        mapper.dryRun(doc, isNew, errors);
-        return EntityWriteSupport.validationReport(errors);
+        if (strict) {
+            return mapper.validateForImport(doc, desc.attributes(), desc.tabularSections(), isNew, errors,
+                    () -> EntityWriteSupport.numberingPending(isNew, desc.autoNumber(), doc.getNumber()));
+        }
+        mapper.dryRun(doc, desc.tabularSections(), isNew, errors,
+                () -> EntityWriteSupport.numberingPending(isNew, desc.autoNumber(), doc.getNumber()));
+        return errors.isEmpty();
     }
 
     private Map<String, Object> postRecord(DocumentDescriptor desc, UUID id, AccessSubject subject) {
@@ -293,7 +310,8 @@ public class DocumentCommandService {
         mapper.applyBody(doc, desc.attributes(), body, errors, isNew ? Set.of() : locked);
         mapper.applySections(doc, desc.tabularSections(), body, errors, locked, isNew);
         if (!errors.isEmpty()) {
-            mapper.dryRun(doc, isNew, errors);
+            mapper.dryRun(doc, desc.tabularSections(), isNew, errors,
+                    () -> EntityWriteSupport.numberingPending(isNew, desc.autoNumber(), doc.getNumber()));
             errors.throwIfAny();
         }
     }
@@ -337,7 +355,8 @@ public class DocumentCommandService {
         TabularSectionWriteSupport.requireReadableRefs(desc.tabularSections(), body, guard, subject, locked);
     }
 
-    private Set<String> lockedFields(DocumentDescriptor desc, AccessSubject subject) {
+    /** Fields protected from this caller, including qualified paths for tabular columns. */
+    public Set<String> lockedFields(DocumentDescriptor desc, AccessSubject subject) {
         return fieldWrites.lockedFields(desc.javaClass(), desc.attributes(), desc.tabularSections(), subject);
     }
 

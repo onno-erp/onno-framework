@@ -537,17 +537,23 @@ Hooks and typed repositories can assign protected values. CSV import and its dry
 generic command services with the caller's subject share the same checks.
 
 Record form descriptors at `/api/ui/view` expose `readOnly: true` on protected attributes and
-tabular columns for the current subject. The React form disables those controls. Replacing a
-section with protected columns preserves each matched row's protected values. Clients can send
-the stored row `id` to move it, or `id: null` for a new row. For legacy payloads that omit `id`,
-the mapper matches by position. New rows use server defaults for protected columns.
+tabular columns for the current subject. The React form disables those controls. When updating a
+stored section that already has rows and columns protected for the caller, include each retained
+row's `id` and use an explicit `id: null` for a new row. The mapper preserves protected values by
+UUID across reordering. New rows use server defaults for protected columns. A submitted section
+must be an array of row objects, and an empty array requests that the section be cleared.
 
-The same pipeline backs **live form validation**: `POST /api/{catalogs,documents}/{name}[/{id}]/validate`
-dry-runs it — constraints, hooks, `Validated` rules (a Java conflict check included) — against the
-submitted values without persisting or consuming a number, and returns
-`{valid, fieldErrors, formErrors}` with 200 either way. The generated form calls it debounced while
-the user edits, painting a field-scoped rule (`BusinessRule.onField`) inline on its input and
-cross-field messages as a form-level notice, before Save is ever pressed.
+Persistence checks required tabular fields for null values after the write hooks. Previews assign
+temporary IDs to rows that still need them before `beforeWrite`, at the same stage as persistence.
+CSV dry runs report failures from the hooks they execute. When a new record still needs a
+generated code or number after `onFilling`, the dry run defers `beforeWrite` and business rules
+when present and lists the affected CSV row numbers in `deferredRows`.
+
+**Live form validation** at `POST /api/{catalogs,documents}/{name}[/{id}]/validate` evaluates
+constraints, hooks and rules against in-progress input. It leaves persistence and number
+allocation to Save. A validation report returns HTTP 200 with `{valid, fieldErrors, formErrors}`.
+The generated form calls it as the user edits, displaying errors inline for touched header
+fields and showing form-level messages separately.
 
 ## UI layer
 

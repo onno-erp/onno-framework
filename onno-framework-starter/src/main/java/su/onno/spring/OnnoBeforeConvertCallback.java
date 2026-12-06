@@ -6,7 +6,6 @@ import su.onno.metadata.*;
 import su.onno.model.AccumulationRecord;
 import su.onno.model.CatalogObject;
 import su.onno.model.DocumentObject;
-import su.onno.model.TabularSectionRow;
 import su.onno.numbering.NumberGenerator;
 import su.onno.performance.OnnoPerformance;
 import su.onno.period.PeriodCloseService;
@@ -20,7 +19,6 @@ import su.onno.validation.ValidationErrors;
 import org.jdbi.v3.core.Jdbi;
 import org.springframework.data.relational.core.mapping.event.BeforeConvertCallback;
 
-import java.lang.reflect.Field;
 import java.util.List;
 import java.util.UUID;
 
@@ -68,22 +66,24 @@ public class OnnoBeforeConvertCallback implements BeforeConvertCallback<Object> 
     }
 
     private Object beforeConvert(Object aggregate) {
+        List<TabularSectionDescriptor> sections;
         // Generate UUID for new entities
         if (aggregate instanceof CatalogObject catalog) {
             if (catalog.getId() == null) {
                 catalog.setId(UUID.randomUUID());
             }
+            CatalogDescriptor desc = registry.getCatalogDescriptor(catalog.getClass());
             if (catalog.isNew()) {
                 if (aggregate instanceof OnFillingHandler handler) {
                     handler.onFilling();
                 }
-                CatalogDescriptor desc = registry.getCatalogDescriptor(catalog.getClass());
                 if (desc.autoNumber() && (catalog.getCode() == null || catalog.getCode().isEmpty())) {
                     catalog.setCode(numberGenerator.nextCode(
                             desc.tableName(), desc.codePrefix(), desc.codeLength()));
                 }
             }
-            assignTabularRowIds(catalog, registry.getCatalogDescriptor(catalog.getClass()).tabularSections());
+            sections = desc.tabularSections();
+            TabularRowIds.assignMissing(catalog, sections);
         } else if (aggregate instanceof DocumentObject document) {
             if (document.getId() == null) {
                 document.setId(UUID.randomUUID());
@@ -100,7 +100,8 @@ public class OnnoBeforeConvertCallback implements BeforeConvertCallback<Object> 
             }
             // Tabular-section rows are aggregate children with a non-generated UUID @Id; Spring
             // Data JDBC won't assign one, so populate any missing ids before the insert.
-            assignTabularRowIds(document, desc.tabularSections());
+            sections = desc.tabularSections();
+            TabularRowIds.assignMissing(document, sections);
             if (periodClose != null) {
                 // The stored date and the date being written must both be outside closed periods.
                 periodClose.requireDocumentOpen(desc, document.getId(), document.getDate(),
@@ -108,8 +109,9 @@ public class OnnoBeforeConvertCallback implements BeforeConvertCallback<Object> 
                         document.isNew() ? PeriodOperation.CREATE
                                 : document.isDeletionMark() ? PeriodOperation.DELETE : PeriodOperation.UPDATE);
             }
-        } else if (aggregate instanceof AccumulationRecord record) {
-            if (record.getId() == null) {
+        } else {
+            sections = List.of();
+            if (aggregate instanceof AccumulationRecord record && record.getId() == null) {
                 record.setId(UUID.randomUUID());
             }
         }
@@ -134,6 +136,7 @@ public class OnnoBeforeConvertCallback implements BeforeConvertCallback<Object> 
                 if (attributes != null) {
                     attributeValidator.validate(aggregate, attributes, errors);
                 }
+                attributeValidator.validateRequiredTabularFields(aggregate, sections, errors);
                 businessRuleValidator.collect(aggregate, errors);
                 errors.throwIfAny();
             });
@@ -165,28 +168,6 @@ public class OnnoBeforeConvertCallback implements BeforeConvertCallback<Object> 
         if (posted) throw EntityDeleteService.postedDocument(document);
     }
 
-    @SuppressWarnings("unchecked")
-    private void assignTabularRowIds(Object document, List<TabularSectionDescriptor> sections) {
-        for (TabularSectionDescriptor ts : sections) {
-            try {
-                Field field = findField(document.getClass(), ts.fieldName());
-                field.setAccessible(true);
-                Object value = field.get(document);
-                if (!(value instanceof List<?> rows)) {
-                    continue;
-                }
-                for (TabularSectionRow row : (List<TabularSectionRow>) rows) {
-                    if (row != null && row.getId() == null) {
-                        row.setId(UUID.randomUUID());
-                    }
-                }
-            } catch (NoSuchFieldException | IllegalAccessException e) {
-                throw new RuntimeException(
-                        "Failed to assign ids for tabular section '" + ts.name() + "'", e);
-            }
-        }
-    }
-
     /** The validatable attributes for a catalog/document aggregate, or null for anything else. */
     private List<AttributeDescriptor> attributesOf(Object aggregate) {
         if (aggregate instanceof CatalogObject) {
@@ -196,18 +177,6 @@ public class OnnoBeforeConvertCallback implements BeforeConvertCallback<Object> 
             return registry.getDocumentDescriptor(aggregate.getClass()).attributes();
         }
         return null;
-    }
-
-    private static Field findField(Class<?> clazz, String fieldName) throws NoSuchFieldException {
-        Class<?> current = clazz;
-        while (current != null && current != Object.class) {
-            try {
-                return current.getDeclaredField(fieldName);
-            } catch (NoSuchFieldException e) {
-                current = current.getSuperclass();
-            }
-        }
-        throw new NoSuchFieldException(fieldName);
     }
 
     private static String operationName(String phase, Object aggregate) {

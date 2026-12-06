@@ -80,8 +80,8 @@ class CatalogCsvImportServiceTest {
                 C-001,Alice
                 """.getBytes(StandardCharsets.UTF_8);
 
-        when(commands.validate(eq(clients), org.mockito.ArgumentMatchers.isNull(), any(), any()))
-                .thenReturn(Map.of("valid", true));
+        when(commands.validateForImport(eq(clients), org.mockito.ArgumentMatchers.isNull(), any(), any()))
+                .thenReturn(true);
         ImportResult result = service.importCatalog(clients, csv, null,
                 Map.of("code", "Code", "description", "Name"),
                 CatalogImportMode.CREATE_ONLY, true, null);
@@ -121,8 +121,8 @@ class CatalogCsvImportServiceTest {
         var fieldErrors = Map.of("description", List.of("Description is read-only"));
         when(commands.update(eq(clients), eq(existingId), any(), any()))
                 .thenThrow(new su.onno.validation.ValidationException("Description is read-only", fieldErrors, List.of()));
-        when(commands.validate(eq(clients), eq(existingId), any(), any()))
-                .thenReturn(Map.of("valid", false, "fieldErrors", fieldErrors, "formErrors", List.of()));
+        when(commands.validateForImport(eq(clients), eq(existingId), any(), any()))
+                .thenThrow(new su.onno.validation.ValidationException("Description is read-only", fieldErrors, List.of()));
         for (boolean dryRun : List.of(false, true)) {
             ImportResult refused = upsertService.importCatalog(clients, csv, null,
                     Map.of("code", "Code", "description", "Name"),
