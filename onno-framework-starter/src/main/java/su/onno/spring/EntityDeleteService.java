@@ -6,6 +6,8 @@ import su.onno.model.DocumentObject;
 
 import org.springframework.data.jdbc.core.JdbcAggregateOperations;
 
+import java.util.function.Consumer;
+
 /**
  * The one soft-delete command for catalogs and documents, shared by typed repository deletes and the
  * generic command path (REST, UI, import, MCP).
@@ -40,12 +42,12 @@ public class EntityDeleteService {
     public <T> T delete(T aggregate) {
         if (aggregate instanceof CatalogObject catalog) {
             if (catalog.isDeletionMark() || catalog.isNew()) return aggregate;
-            return markAndSave(aggregate, () -> catalog.setDeletionMark(true));
+            return markAndSave(aggregate, catalog::setDeletionMark);
         }
         if (aggregate instanceof DocumentObject document) {
             if (document.isDeletionMark() || document.isNew()) return aggregate;
             if (document.isPosted()) throw postedDocument(document);
-            return markAndSave(aggregate, () -> document.setDeletionMark(true));
+            return markAndSave(aggregate, document::setDeletionMark);
         }
         throw new IllegalArgumentException("Only catalog and document aggregates are soft-deleted: "
                 + (aggregate == null ? "null" : aggregate.getClass().getName()));
@@ -55,11 +57,16 @@ public class EntityDeleteService {
         return new PostedDocumentDeletionException(document.getId());
     }
 
-    private <T> T markAndSave(T aggregate, Runnable mark) {
+    private <T> T markAndSave(T aggregate, Consumer<Boolean> mark) {
         if (aggregate instanceof BeforeDeleteHandler handler) handler.beforeDelete();
-        mark.run();
+        mark.accept(true);
         try (DeleteWriteContext ignored = DeleteWriteContext.enter(aggregate)) {
             return operations.save(aggregate);
+        } catch (RuntimeException | Error failure) {
+            // Transaction rollback restores storage, but not the caller's mutable instance.
+            // This method only receives unmarked aggregates; leave a rejected delete retryable.
+            mark.accept(false);
+            throw failure;
         }
     }
 }
