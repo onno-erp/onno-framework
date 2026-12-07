@@ -223,9 +223,11 @@ public class OnnoAuthAutoConfiguration {
 
         @Bean
         @ConditionalOnMissingBean
-        UserAccounts onnoUserAccounts(UserStore store, PasswordEncoder passwordEncoder, OnnoAuthProperties properties) {
+        UserAccounts onnoUserAccounts(UserStore store, PasswordEncoder passwordEncoder, OnnoAuthProperties properties,
+                                      org.springframework.beans.factory.ObjectProvider<su.onno.access.RoleGrants> grants) {
             return new UserAccounts(store, passwordEncoder,
-                    new PasswordPolicy(properties.getDatabase().getPasswordMinLength()));
+                    new PasswordPolicy(properties.getDatabase().getPasswordMinLength()),
+                    grants.getIfAvailable(su.onno.access.RoleGrants::open));
         }
 
         @Bean

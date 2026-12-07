@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "d1558e6c-0cd1-48e3-a6cd-bba78370bf46",
+    "code": "B-000000074",
+    "description": "Plenty",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Yotam Ottolenghi",
+    "isbn": "9780001000073",
+    "category": "e85953de-b07c-40f8-8949-08ea9441dde3",
+    "supplier": "12e03688-2865-4176-b840-dd42e2b5f53e",
+    "price": 24,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1327921381i/8086216.jpg",
+    "categoryDisplay": "Cooking",
+    "categoryCode": "CAT-000000013",
+    "categoryColor": "#EA580C",
+    "categoryRef": {
+      "id": "e85953de-b07c-40f8-8949-08ea9441dde3",
+      "type": "Categories",
+      "display": "Cooking",
+      "code": "CAT-000000013",
+      "color": "#EA580C"
+    },
+    "supplierDisplay": "HarperCollins",
+    "supplierCode": "SUP-000000002",
+    "supplierRef": {
+      "id": "12e03688-2865-4176-b840-dd42e2b5f53e",
+      "type": "Suppliers",
+      "display": "HarperCollins",
+      "code": "SUP-000000002"
+    }
+  }
+}

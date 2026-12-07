@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "a2d1b4f8-9910-4cf4-bd34-06cfd2e18847",
+    "code": "B-000000043",
+    "description": "Dune",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Frank Herbert",
+    "isbn": "9780001000042",
+    "category": "777ff54d-04ab-4e87-b894-da74e4996cdd",
+    "supplier": "e9a967c5-7e19-4c1c-845d-8d7c7cf59569",
+    "price": 12.99,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1555447414i/44767458.jpg",
+    "categoryDisplay": "Science Fiction",
+    "categoryCode": "CAT-000000009",
+    "categoryColor": "#2563EB",
+    "categoryRef": {
+      "id": "777ff54d-04ab-4e87-b894-da74e4996cdd",
+      "type": "Categories",
+      "display": "Science Fiction",
+      "code": "CAT-000000009",
+      "color": "#2563EB"
+    },
+    "supplierDisplay": "Hachette Book Group",
+    "supplierCode": "SUP-000000003",
+    "supplierRef": {
+      "id": "e9a967c5-7e19-4c1c-845d-8d7c7cf59569",
+      "type": "Suppliers",
+      "display": "Hachette Book Group",
+      "code": "SUP-000000003"
+    }
+  }
+}

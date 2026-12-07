@@ -310,6 +310,23 @@ class OnnoAuthAutoConfigurationTest {
         }
     }
 
+    @Test
+    void inMemoryUsersNormalizePrefixedAndDuplicateRolesWithAStableRememberMeKey() {
+        runner.withPropertyValues(
+                        "onno.auth.users[0].username=alice",
+                        "onno.auth.users[0].password=test-password",
+                        "onno.auth.users[0].roles[0]=ROLE_manager",
+                        "onno.auth.users[0].roles[1]=MANAGER",
+                        "onno.auth.session.remember-me.key=stable-test-key")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getBean(UserDetailsService.class).loadUserByUsername("alice")
+                            .getAuthorities())
+                            .extracting(Object::toString)
+                            .containsExactly("ROLE_MANAGER");
+                });
+    }
+
     private static MockHttpServletRequest rememberedRequest(Cookie cookie) {
         var request = new MockHttpServletRequest();
         request.setCookies(cookie);

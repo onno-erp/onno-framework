@@ -107,9 +107,42 @@ describe("@onno/ui/eslint", () => {
     expect(onno.rules).toBe(rules);
     expect(configs.app.plugins?.onno).toBe(onno);
     expect(Object.keys(configs.app.rules ?? {}).sort()).toEqual([
+      "onno/button-tooltip",
       "onno/icon-component",
       "onno/no-private-imports",
       "onno/no-raw-api-fetch",
     ]);
   });
+});
+
+tester.run("design-tokens", rules["design-tokens"], {
+  valid: [
+    `const a = "text-success-text bg-success/15 font-medium";`,
+    `const b = <div className="bg-warning/10 text-warning-text hover:bg-primary" />;`,
+    `const c = cn("text-muted-foreground", ok && "text-destructive");`,
+    "const d = `border-border ${x} text-info-text`;",
+    `const e = "amber-500 is a colour name in prose";`,
+  ],
+  invalid: [
+    { code: `const a = "bg-amber-500/10 px-2";`, errors: [{ messageId: "color", data: { cls: "bg-amber-500" } }] },
+    { code: `<p className="text-sm dark:text-emerald-400" />;`, errors: [{ messageId: "color", data: { cls: "text-emerald-400" } }] },
+    { code: "const t = `hover:bg-blue-500 ${x}`;", errors: [{ messageId: "color" }] },
+    { code: `<h1 className="text-sm font-semibold" />;`, errors: [{ messageId: "weight", data: { cls: "font-semibold" } }] },
+    { code: `const b = "md:font-bold";`, errors: [{ messageId: "weight", data: { cls: "font-bold" } }] },
+  ],
+});
+
+tester.run("button-tooltip", rules["button-tooltip"], {
+  valid: [
+    `import { Button } from "@onno/ui"; const a = <Button tooltip="Post the order">Post</Button>;`,
+    `import { Button } from "@onno/ui"; const a = <Button tooltip={false}>Cancel</Button>;`,
+    `import { Button } from "@onno/ui"; const a = <Button {...props}>Save</Button>;`,
+    `import { Button as B } from "../ui/button"; const a = <B tooltip={t("x")}>Save</B>;`,
+    // An app's own Button is not the @onno/ui one.
+    `import { Button } from "./my-button"; const a = <Button>Save</Button>;`,
+  ],
+  invalid: [
+    { code: `import { Button } from "@onno/ui"; const a = <Button onClick={go}>Post</Button>;`, errors: [{ messageId: "missing" }] },
+    { code: `import { Button as B } from "../ui/button"; const a = <B size="icon"><X /></B>;`, errors: [{ messageId: "missing" }] },
+  ],
 });

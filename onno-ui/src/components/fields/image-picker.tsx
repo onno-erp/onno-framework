@@ -176,6 +176,10 @@ export function GalleryPicker({
     .split(GALLERY_SEP)
     .map((s) => s.trim())
     .filter((url) => !!url && looksLikeImageUrl(url));
+  // The gallery as it is now, not as it was when an upload started: a second drop or a removal
+  // during an upload must survive the first batch's append.
+  const latest = useRef(urls);
+  latest.current = urls;
 
   const addFiles = async (files: FileList | File[] | null | undefined) => {
     if (!files) return;
@@ -191,7 +195,11 @@ export function GalleryPicker({
     } finally {
       setUploading((n) => Math.max(0, n - list.length));
     }
-    if (accepted.length) onChange([...urls, ...accepted].join(GALLERY_SEP));
+    if (accepted.length) {
+      const next = [...latest.current, ...accepted];
+      latest.current = next;
+      onChange(next.join(GALLERY_SEP));
+    }
   };
 
   const removeAt = (idx: number) =>

@@ -22,8 +22,8 @@ const sizeClass: Record<DialogShellSize, string> = {
 
 const toneClass: Record<FeedbackSeverity, string> = {
   info: "border-primary/30 bg-primary/10 text-primary",
-  success: "border-[hsl(var(--success))]/30 bg-[hsl(var(--success))]/10 text-[hsl(var(--success))]",
-  warning: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  success: "border-success/30 bg-success/10 text-success-text",
+  warning: "border-warning/30 bg-warning/10 text-warning-text",
   error: "border-destructive/30 bg-destructive/10 text-destructive",
 };
 
@@ -110,7 +110,7 @@ export function DialogShell({
                   {icon ?? <ToneIcon className="size-5" aria-hidden="true" />}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <Heading id={titleId} slot="title" className="text-base font-semibold text-foreground">
+                  <Heading id={titleId} slot="title" className="text-base font-medium text-foreground">
                     {title}
                   </Heading>
                   {description ? (
@@ -125,6 +125,7 @@ export function DialogShell({
                     variant="ghost"
                     size="icon"
                     onClick={close}
+                    tooltip={t("action.close")}
                     aria-label={t("action.close")}
                     className="size-8 shrink-0 text-muted-foreground hover:text-foreground"
                   >

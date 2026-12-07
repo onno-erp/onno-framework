@@ -591,7 +591,7 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
       {!composerOnly && <>
       <div className="mb-4 flex items-center gap-2">
         <MessageSquare className="size-4 text-muted-foreground" aria-hidden="true" />
-        <h2 className="text-sm font-semibold text-foreground">Comments</h2>
+        <h2 className="text-sm font-medium text-foreground">Comments</h2>
         {count > 0 ? (
           <span className="grid min-w-5 place-items-center rounded-full bg-muted px-1.5 text-xs font-medium tabular-nums text-muted-foreground">
             {count}

@@ -1,0 +1,475 @@
+{
+  "": {
+    "form": {
+      "kind": "documents",
+      "name": "orders",
+      "id": "d42ca034-8256-4630-a250-9590630bfed4",
+      "duplicate": false,
+      "readOnly": false,
+      "canPost": true,
+      "refreshable": true,
+      "actions": [
+        {
+          "key": "unpost",
+          "url": "onno://unpost/orders/d42ca034-8256-4630-a250-9590630bfed4"
+        },
+        {
+          "key": "openInList",
+          "url": "onno://documents/orders?focus=d42ca034-8256-4630-a250-9590630bfed4"
+        },
+        {
+          "key": "print-invoice",
+          "url": "onno://download/api/print/documents/orders/d42ca034-8256-4630-a250-9590630bfed4/invoice",
+          "title": "Invoice (Word)"
+        },
+        {
+          "key": "print-pick-list",
+          "url": "onno://download/api/print/documents/orders/d42ca034-8256-4630-a250-9590630bfed4/pick-list",
+          "title": "Pick list (Excel)"
+        },
+        {
+          "key": "duplicate",
+          "url": "onno://documents/orders/d42ca034-8256-4630-a250-9590630bfed4/duplicate"
+        }
+      ],
+      "commands": [
+        {
+          "key": "requestApproval",
+          "title": "Request approval",
+          "description": "Starts the order approval process; a manager gets an approval task.",
+          "target": "record",
+          "enabled": true
+        },
+        {
+          "key": "status-new",
+          "title": "New",
+          "description": "Sets the order's status to New.",
+          "target": "record",
+          "group": "Change status",
+          "enabled": true
+        },
+        {
+          "key": "status-confirmed",
+          "title": "Confirmed",
+          "description": "Sets the order's status to Confirmed.",
+          "target": "record",
+          "group": "Change status",
+          "enabled": true
+        },
+        {
+          "key": "status-shipped",
+          "title": "Shipped",
+          "description": "Sets the order's status to Shipped.",
+          "target": "record",
+          "group": "Change status",
+          "enabled": true
+        },
+        {
+          "key": "status-cancelled",
+          "title": "Cancelled",
+          "description": "Sets the order's status to Cancelled.",
+          "target": "record",
+          "group": "Change status",
+          "enabled": true
+        },
+        {
+          "key": "assign-cbfbf641-f4db-4605-aca4-8b1d3ede600f",
+          "title": "Ada Sinclair",
+          "description": "Assigns the order to Ada Sinclair.",
+          "target": "record",
+          "group": "Assign",
+          "enabled": true
+        },
+        {
+          "key": "assign-d3ff4450-9a59-468a-af18-2dca99885cd4",
+          "title": "Mara Ellis",
+          "description": "Assigns the order to Mara Ellis.",
+          "target": "record",
+          "group": "Assign",
+          "enabled": true
+        },
+        {
+          "key": "assign-292bedd2-facb-45b9-82ee-f1058994c24c",
+          "title": "Owen Reid",
+          "description": "Assigns the order to Owen Reid.",
+          "target": "record",
+          "group": "Assign",
+          "enabled": true
+        },
+        {
+          "key": "assign-4e5c905e-87a3-4173-a4e9-ab51809c8584",
+          "title": "Theo Park",
+          "description": "Assigns the order to Theo Park.",
+          "target": "record",
+          "group": "Assign",
+          "enabled": true
+        },
+        {
+          "key": "assign-30ae1532-d83e-4a44-9a0d-fcce09273d4f",
+          "title": "Nadia Brooks",
+          "description": "Assigns the order to Nadia Brooks.",
+          "target": "record",
+          "group": "Assign",
+          "enabled": true
+        },
+        {
+          "key": "assign-59b4fb9a-e16f-4630-9494-de3261e5785c",
+          "title": "Priya Nair",
+          "description": "Assigns the order to Priya Nair.",
+          "target": "record",
+          "group": "Assign",
+          "enabled": true
+        },
+        {
+          "key": "assign-31ca25e2-79a5-4310-8fa4-3e389fdcfa47",
+          "title": "Hana Kim",
+          "description": "Assigns the order to Hana Kim.",
+          "target": "record",
+          "group": "Assign",
+          "enabled": true
+        },
+        {
+          "key": "assign-fe99291f-acf0-4d0d-b021-485a5c98945e",
+          "title": "Liam Walsh",
+          "description": "Assigns the order to Liam Walsh.",
+          "target": "record",
+          "group": "Assign",
+          "enabled": true
+        },
+        {
+          "key": "assign-ef4d901a-8f74-4aaf-87d2-d3f637dfc9e5",
+          "title": "Diego Santos",
+          "description": "Assigns the order to Diego Santos.",
+          "target": "record",
+          "group": "Assign",
+          "enabled": true
+        }
+      ],
+      "meta": {
+        "name": "Orders",
+        "title": "Orders",
+        "tableName": "document_orders",
+        "numberLength": 11,
+        "autoNumber": true,
+        "numberPrefix": "O-",
+        "context": "Sales",
+        "readRoles": [
+          "MANAGER"
+        ],
+        "writeRoles": [
+          "MANAGER"
+        ],
+        "postRoles": [],
+        "unpostRoles": [],
+        "postable": true,
+        "attributes": [
+          {
+            "fieldName": "customer",
+            "displayName": "Customer",
+            "columnName": "customer",
+            "javaType": "Ref",
+            "length": 255,
+            "required": true,
+            "isRef": true,
+            "refTarget": "Customers",
+            "isPolymorphicRef": false,
+            "refKind": "catalog",
+            "refOpenButton": true,
+            "refClearButton": false,
+            "precision": 15,
+            "scale": 2,
+            "secret": false,
+            "isEnum": false
+          },
+          {
+            "fieldName": "status",
+            "displayName": "Status",
+            "columnName": "status",
+            "javaType": "OrderStatus",
+            "length": 255,
+            "required": false,
+            "isRef": false,
+            "refTarget": null,
+            "isPolymorphicRef": false,
+            "precision": 15,
+            "scale": 2,
+            "secret": false,
+            "isEnum": true,
+            "enumTitle": "Order status",
+            "enumValues": [
+              {
+                "name": "NEW",
+                "label": "New",
+                "color": "#6B7280",
+                "id": "6d4529eb-8a54-349a-8306-ef0faae0c1d0"
+              },
+              {
+                "name": "CONFIRMED",
+                "label": "Confirmed",
+                "color": "#D97706",
+                "id": "1752583e-512b-31f2-8ed2-60aa6d5e0271"
+              },
+              {
+                "name": "SHIPPED",
+                "label": "Shipped",
+                "color": "#4F46E5",
+                "id": "41087631-826b-3d36-8d20-9dc324379d65"
+              },
+              {
+                "name": "COMPLETED",
+                "label": "Completed",
+                "color": "#059669",
+                "id": "8716f47e-afcd-3f53-959a-9cea71f9f060"
+              },
+              {
+                "name": "CANCELLED",
+                "label": "Cancelled",
+                "color": "#DC2626",
+                "id": "4f1fcff6-a420-35bb-ad6d-bc6f8c9c9436"
+              }
+            ]
+          },
+          {
+            "fieldName": "assignedTo",
+            "displayName": "Assigned to",
+            "columnName": "assigned_to",
+            "javaType": "Ref",
+            "length": 255,
+            "required": false,
+            "isRef": true,
+            "refTarget": "Employees",
+            "isPolymorphicRef": false,
+            "refKind": "catalog",
+            "refOpenButton": true,
+            "refClearButton": true,
+            "precision": 15,
+            "scale": 2,
+            "secret": false,
+            "isEnum": false
+          },
+          {
+            "fieldName": "total",
+            "displayName": "Total",
+            "columnName": "total",
+            "javaType": "BigDecimal",
+            "length": 255,
+            "required": false,
+            "isRef": false,
+            "refTarget": null,
+            "isPolymorphicRef": false,
+            "precision": 14,
+            "scale": 2,
+            "secret": false,
+            "isEnum": false
+          },
+          {
+            "fieldName": "note",
+            "displayName": "Note",
+            "columnName": "note",
+            "javaType": "String",
+            "length": 1000,
+            "required": false,
+            "isRef": false,
+            "refTarget": null,
+            "isPolymorphicRef": false,
+            "precision": 15,
+            "scale": 2,
+            "secret": false,
+            "isEnum": false
+          },
+          {
+            "fieldName": "open",
+            "displayName": "Open",
+            "columnName": "open",
+            "javaType": "Boolean",
+            "length": 255,
+            "required": false,
+            "isRef": false,
+            "refTarget": null,
+            "isPolymorphicRef": false,
+            "precision": 15,
+            "scale": 2,
+            "secret": false,
+            "isEnum": false
+          }
+        ],
+        "systemColumns": [
+          {
+            "fieldName": "number",
+            "displayName": "Number",
+            "columnName": "_number"
+          },
+          {
+            "fieldName": "date",
+            "displayName": "Date",
+            "columnName": "_date"
+          },
+          {
+            "fieldName": "posted",
+            "displayName": "Status",
+            "columnName": "_posted"
+          }
+        ],
+        "tabularSections": [
+          {
+            "name": "items",
+            "tableName": "document_orders_items",
+            "attributes": [
+              {
+                "fieldName": "book",
+                "displayName": "Book",
+                "columnName": "book",
+                "javaType": "Ref",
+                "length": 255,
+                "required": false,
+                "isRef": true,
+                "refTarget": "Books",
+                "isPolymorphicRef": false,
+                "refKind": "catalog",
+                "refOpenButton": true,
+                "refClearButton": true,
+                "precision": 15,
+                "scale": 2,
+                "secret": false,
+                "isEnum": false
+              },
+              {
+                "fieldName": "quantity",
+                "displayName": "Quantity",
+                "columnName": "quantity",
+                "javaType": "BigDecimal",
+                "length": 255,
+                "required": false,
+                "isRef": false,
+                "refTarget": null,
+                "isPolymorphicRef": false,
+                "precision": 12,
+                "scale": 0,
+                "secret": false,
+                "isEnum": false
+              },
+              {
+                "fieldName": "unitPrice",
+                "displayName": "Unit price",
+                "columnName": "unit_price",
+                "javaType": "BigDecimal",
+                "length": 255,
+                "required": false,
+                "isRef": false,
+                "refTarget": null,
+                "isPolymorphicRef": false,
+                "precision": 12,
+                "scale": 2,
+                "secret": false,
+                "isEnum": false
+              },
+              {
+                "fieldName": "amount",
+                "displayName": "Amount",
+                "columnName": "amount",
+                "javaType": "BigDecimal",
+                "length": 255,
+                "required": false,
+                "isRef": false,
+                "refTarget": null,
+                "isPolymorphicRef": false,
+                "precision": 14,
+                "scale": 2,
+                "secret": false,
+                "isEnum": false
+              }
+            ]
+          }
+        ],
+        "formValidations": []
+      },
+      "initial": {
+        "id": "d42ca034-8256-4630-a250-9590630bfed4",
+        "number": "O-00000000071",
+        "date": "2026-11-28T19:02:12.278361",
+        "posted": true,
+        "deletionMark": false,
+        "version": 0,
+        "customer": "978750ab-3b13-4f25-a53f-817982e774f1",
+        "status": "8716f47e-afcd-3f53-959a-9cea71f9f060",
+        "assignedTo": "ef4d901a-8f74-4aaf-87d2-d3f637dfc9e5",
+        "total": 69,
+        "note": null,
+        "open": false,
+        "customerDisplay": "Chen Fischer",
+        "customerCode": "CU-000000003",
+        "customerRef": {
+          "id": "978750ab-3b13-4f25-a53f-817982e774f1",
+          "type": "Customers",
+          "display": "Chen Fischer",
+          "code": "CU-000000003"
+        },
+        "statusDisplay": "Completed",
+        "statusColor": "#059669",
+        "assignedToDisplay": "Diego Santos",
+        "assignedToCode": "E-000000009",
+        "assignedToAvatar": "https://api.dicebear.com/10.x/glass/svg?seed=Diego+Santos",
+        "assignedToRef": {
+          "id": "ef4d901a-8f74-4aaf-87d2-d3f637dfc9e5",
+          "type": "Employees",
+          "display": "Diego Santos",
+          "code": "E-000000009",
+          "avatarUrl": "https://api.dicebear.com/10.x/glass/svg?seed=Diego+Santos"
+        },
+        "items": [
+          {
+            "id": "7aaa15de-4e94-48e7-b7f8-645d7485a176",
+            "parentId": "d42ca034-8256-4630-a250-9590630bfed4",
+            "lineNumber": 1,
+            "book": "8ba497b7-2040-46c2-b43f-dacc59c153f3",
+            "quantity": 1,
+            "unitPrice": 11.5,
+            "amount": 11.5,
+            "bookDisplay": "Big Little Lies",
+            "bookCode": "B-000000041",
+            "bookRef": {
+              "id": "8ba497b7-2040-46c2-b43f-dacc59c153f3",
+              "type": "Books",
+              "display": "Big Little Lies",
+              "code": "B-000000041"
+            }
+          },
+          {
+            "id": "eba10cb1-ca46-4e92-9ae8-78db82ea3e2e",
+            "parentId": "d42ca034-8256-4630-a250-9590630bfed4",
+            "lineNumber": 2,
+            "book": "94edcfd0-f726-40f6-a502-1effa3a67ed5",
+            "quantity": 1,
+            "unitPrice": 32,
+            "amount": 32,
+            "bookDisplay": "Clean Code",
+            "bookCode": "B-000000067",
+            "bookRef": {
+              "id": "94edcfd0-f726-40f6-a502-1effa3a67ed5",
+              "type": "Books",
+              "display": "Clean Code",
+              "code": "B-000000067"
+            }
+          },
+          {
+            "id": "ce0ecb2f-9b1e-4c09-9fd4-e075f7f3da09",
+            "parentId": "d42ca034-8256-4630-a250-9590630bfed4",
+            "lineNumber": 3,
+            "book": "0d8daeae-56db-41f9-a700-ffef8547899a",
+            "quantity": 3,
+            "unitPrice": 8.5,
+            "amount": 25.5,
+            "bookDisplay": "Leaves of Grass",
+            "bookCode": "B-000000080",
+            "bookRef": {
+              "id": "0d8daeae-56db-41f9-a700-ffef8547899a",
+              "type": "Books",
+              "display": "Leaves of Grass",
+              "code": "B-000000080"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

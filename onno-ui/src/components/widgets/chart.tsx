@@ -912,7 +912,7 @@ function ChartBody({ props, config, resolved, rows }: { props: ChartProps; confi
           ) : headlineValue != null ? (
             <AnimatedNumber
               value={fmts[0].fmt(headlineValue)}
-              className="text-[13px] font-semibold tabular-nums text-foreground"
+              className="text-[13px] font-medium tabular-nums text-foreground"
             />
           ) : null}
         </div>

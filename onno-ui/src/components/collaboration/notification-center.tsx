@@ -105,7 +105,7 @@ function NotificationItem({ item, onOpen }: { item: NotificationView; onOpen: (n
       {item.actorName ? (
         <Avatar className="h-9 w-9 shrink-0 border border-border">
           <AvatarImage src={item.actorAvatar || glassAvatar(item.actorName)} alt={item.actorName} />
-          <AvatarFallback className="text-xs font-semibold text-white" style={{ backgroundColor: tint(item.actorName) }}>
+          <AvatarFallback className="text-xs font-medium text-white" style={{ backgroundColor: tint(item.actorName) }}>
             {initials(item.actorName)}
           </AvatarFallback>
         </Avatar>
@@ -116,7 +116,7 @@ function NotificationItem({ item, onOpen }: { item: NotificationView; onOpen: (n
       )}
       <span className="min-w-0 flex-1">
         <span className="flex items-start justify-between gap-2">
-          <span className={cn("text-sm leading-snug text-foreground", item.unread ? "font-semibold" : "font-medium")}>
+          <span className={cn("text-sm leading-snug text-foreground", item.unread ? "font-medium" : "font-medium")}>
             {item.title}
           </span>
           {/* Keep the timestamp and unread dot in the flow so they never overlap the title. */}
@@ -222,7 +222,7 @@ export function NotificationTrigger({
       {compact ? null : <span className="flex-1 text-left">{t("notifications.title")}</span>}
       <NotificationBadgeMotion count={unreadCount} className={compact ? "absolute -right-1 -top-1" : "!static"}>
         <span className={cn(
-          "flex items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground",
+          "flex items-center justify-center rounded-full bg-primary font-medium text-primary-foreground",
           compact ? "min-w-4 px-1 text-[9px] leading-4" : "min-w-5 px-1.5 text-[11px] leading-5"
         )}>
           {unreadCount > 99 ? "99+" : unreadCount}
@@ -273,7 +273,7 @@ export function NotificationCenter() {
         {/* Header */}
         <div className="flex items-center justify-between px-5 pb-4 pt-5">
           <div className="flex items-center gap-2.5">
-            <DrawerTitle className="text-base font-semibold text-foreground">
+            <DrawerTitle className="text-base font-medium text-foreground">
               {t("notifications.title")}
             </DrawerTitle>
           </div>
