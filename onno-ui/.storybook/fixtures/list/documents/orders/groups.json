@@ -1,0 +1,196 @@
+{
+  "agg=sum%2Ctotal&groupBy=status": {
+    "groups": [
+      {
+        "label": "Confirmed",
+        "color": "#D97706",
+        "count": 12,
+        "values": [
+          780.93
+        ],
+        "expand": [
+          {
+            "column": "status",
+            "value": "1752583e-512b-31f2-8ed2-60aa6d5e0271",
+            "op": "eq"
+          }
+        ]
+      },
+      {
+        "label": "Shipped",
+        "color": "#4F46E5",
+        "count": 20,
+        "values": [
+          1067.68
+        ],
+        "expand": [
+          {
+            "column": "status",
+            "value": "41087631-826b-3d36-8d20-9dc324379d65",
+            "op": "eq"
+          }
+        ]
+      },
+      {
+        "label": "Cancelled",
+        "color": "#DC2626",
+        "count": 4,
+        "values": [
+          254.92
+        ],
+        "expand": [
+          {
+            "column": "status",
+            "value": "4f1fcff6-a420-35bb-ad6d-bc6f8c9c9436",
+            "op": "eq"
+          }
+        ]
+      },
+      {
+        "label": "New",
+        "color": "#6B7280",
+        "count": 8,
+        "values": [
+          598.21
+        ],
+        "expand": [
+          {
+            "column": "status",
+            "value": "6d4529eb-8a54-349a-8306-ef0faae0c1d0",
+            "op": "eq"
+          }
+        ]
+      },
+      {
+        "label": "Completed",
+        "color": "#059669",
+        "count": 36,
+        "values": [
+          2316.37
+        ],
+        "expand": [
+          {
+            "column": "status",
+            "value": "8716f47e-afcd-3f53-959a-9cea71f9f060",
+            "op": "eq"
+          }
+        ]
+      }
+    ],
+    "capped": false
+  },
+  "groupBy=status": {
+    "groups": [
+      {
+        "label": "Confirmed",
+        "color": "#D97706",
+        "count": 12,
+        "values": [],
+        "expand": [
+          {
+            "column": "status",
+            "value": "1752583e-512b-31f2-8ed2-60aa6d5e0271",
+            "op": "eq"
+          }
+        ]
+      },
+      {
+        "label": "Shipped",
+        "color": "#4F46E5",
+        "count": 20,
+        "values": [],
+        "expand": [
+          {
+            "column": "status",
+            "value": "41087631-826b-3d36-8d20-9dc324379d65",
+            "op": "eq"
+          }
+        ]
+      },
+      {
+        "label": "Cancelled",
+        "color": "#DC2626",
+        "count": 4,
+        "values": [],
+        "expand": [
+          {
+            "column": "status",
+            "value": "4f1fcff6-a420-35bb-ad6d-bc6f8c9c9436",
+            "op": "eq"
+          }
+        ]
+      },
+      {
+        "label": "New",
+        "color": "#6B7280",
+        "count": 8,
+        "values": [],
+        "expand": [
+          {
+            "column": "status",
+            "value": "6d4529eb-8a54-349a-8306-ef0faae0c1d0",
+            "op": "eq"
+          }
+        ]
+      },
+      {
+        "label": "Completed",
+        "color": "#059669",
+        "count": 36,
+        "values": [],
+        "expand": [
+          {
+            "column": "status",
+            "value": "8716f47e-afcd-3f53-959a-9cea71f9f060",
+            "op": "eq"
+          }
+        ]
+      }
+    ],
+    "capped": false
+  },
+  "groupBy=status&where=%7B%22open%22%3Atrue%7D": {
+    "groups": [
+      {
+        "label": "Confirmed",
+        "color": "#D97706",
+        "count": 12,
+        "values": [],
+        "expand": [
+          {
+            "column": "status",
+            "value": "1752583e-512b-31f2-8ed2-60aa6d5e0271",
+            "op": "eq"
+          }
+        ]
+      },
+      {
+        "label": "Shipped",
+        "color": "#4F46E5",
+        "count": 20,
+        "values": [],
+        "expand": [
+          {
+            "column": "status",
+            "value": "41087631-826b-3d36-8d20-9dc324379d65",
+            "op": "eq"
+          }
+        ]
+      },
+      {
+        "label": "New",
+        "color": "#6B7280",
+        "count": 8,
+        "values": [],
+        "expand": [
+          {
+            "column": "status",
+            "value": "6d4529eb-8a54-349a-8306-ef0faae0c1d0",
+            "op": "eq"
+          }
+        ]
+      }
+    ],
+    "capped": false
+  }
+}

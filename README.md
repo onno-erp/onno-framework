@@ -123,7 +123,7 @@ onno 2.0 requires Java 21 and Spring Boot 3.4.x. Released artifacts are on Maven
 ```kotlin
 plugins {
     java
-    id("org.springframework.boot") version "3.4.4"
+    id("org.springframework.boot") version "3.5.16"
     id("io.spring.dependency-management") version "1.1.7"
 }
 

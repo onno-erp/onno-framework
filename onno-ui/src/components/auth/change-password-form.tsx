@@ -94,7 +94,7 @@ export function ChangePasswordForm({
           {error}
         </p>
       ) : null}
-      <Button type="submit" disabled={saving} className="mt-1">
+      <Button type="submit" tooltip={false} disabled={saving} className="mt-1">
         {saving ? "Saving…" : submitLabel}
       </Button>
     </form>

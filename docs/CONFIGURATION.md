@@ -30,8 +30,6 @@ Standard Spring keys (`spring.datasource.*`, `spring.mail.*`,
 | `onno.cluster.reconnect-backoff-max` | `Duration` | `30s` | Upper bound on the exponential backoff between reconnect attempts after the listener drops. |
 | `onno.history.enabled` | `Boolean` | `true` | Whether field-level change history is recorded for catalogs and documents that opt in with `@Catalog(history = true)` / `@Document(history = true)`. Entities that have not opted in are never recorded. Set to `false` to stop recording everywhere (the `onno_record_history` table is then not created and the history panel and `/api/history` endpoint disappear) without touching the model. |
 | `onno.period-close.enabled` | `Boolean` | `true` | Enables period close: documents dated on or before a closed date cannot be created, changed, deleted, posted, reposted or unposted. With no period closed nothing is rejected. Set to `false` to remove the service and every check. |
-| `onno.period-close.manage-roles` | `List<String>` | — | Roles allowed to close and reopen periods through the UI page and `/api/period-close`. `ADMIN` is always allowed. |
-| `onno.period-close.override-roles` | `List<String>` | — | Roles whose signed-in holders may change documents inside a closed period without reopening it. Each bypassed operation is written to the audit trail. Empty by default: nobody is exempt, not even `ADMIN` — list `ADMIN` here to exempt administrators. |
 | `onno.repository.deletion-check` | `String` | `warn` | Boot-time check that flags catalog/document repository finders which may return soft-deleted (`deletionMark = true`) rows into business logic: `warn` (default — log a warning), `strict` (fail startup), or `off`. A finder is exempt when it is deletion-scoped (a `...AndDeletionMarkFalse` derived query, a `@Query` filtering `deletion_mark`, or a delegate to `findAllActive()` / `findActiveBy*`) or annotated `@su.onno.repository.IncludesDeleted`. |
 | `onno.scan-packages` | `List<String>` | — | Packages scanned for `@Catalog`, `@Document`, `@AccumulationRegister`, `@InformationRegister`, `@Enumeration`, `@Constant`, and `@ScheduledJob` types. Scheduled jobs must also be registered as Spring beans. Leave unset to scan from your `@SpringBootApplication` package. This is the core scan property; there is no `onno.base-packages` alias. |
 | `onno.schema.allow-destructive` | `Boolean` | `false` | Allow `apply` to execute data-losing changes (dropped tables/columns, narrowing type changes). Off by default: such changes are logged and skipped. |
@@ -42,6 +40,8 @@ Standard Spring keys (`spring.datasource.*`, `spring.mail.*`,
 | `onno.web.dev-mode` | `Boolean` | — | Live-reload dev mode. When on, the `ready` ack of the `/api/events` SSE stream marks the server as a development instance, and the web client answers a server restart (a changed `bootId` across a stream reconnect) with a full page reload — so a devtools restart cycle ends with the browser refreshing itself: save a file, see the change. Unset (the default) auto-detects: dev mode turns on exactly when `spring-boot-devtools` is on the classpath — present under `bootRun`/exploded-classpath runs, absent from the production boot jar — so a plain deployment never reloads a user's page on redeploy. Set explicitly to force it either way (e.g. `true` for a hosted preview instance that rebuilds without devtools). |
 | `onno.web.dev-reload-trigger` | `String` | `.onno-reload` | The dev-mode reload trigger file, resolved against the working directory. While dev mode is on, touching this file (`touch .onno-reload`) broadcasts a `reload` event over the `/api/events` SSE stream and every connected browser does a full refresh — an explicit "refresh now" for scripts and agents, with no HTTP endpoint or CSRF dance. Ignored outside dev mode. |
 | `onno.web.enabled` | `Boolean` | `true` | Master switch for the web starter: the REST API, the event stream and the served UI. The service layer it calls (query/command services, access control) stays on, so MCP, import and application code keep working. Also gated on a `MetadataRegistry` bean being present. |
+| `onno.web.list.export-roles` | `List<String>` | `ADMIN` | Roles permitted to download lists, in addition to ordinary entity and record read access. |
+| `onno.web.list.export-row-limit` | `Integer` | `10000` | Maximum matching data rows in a CSV or XLSX export (1 to 500,000). Larger exports are rejected. |
 | `onno.web.list.page-size` | `Integer` | `50` | Default rows returned per keyset window. Clamped to the server ceiling (500). |
 | `onno.web.read-only` | `Boolean` | `false` | When true, the application accepts no writes: every create, update, delete, post/unpost and command — over REST, MCP and starter endpoints alike — is rejected with `403`, and the model reports no write rights so the UI renders read-only. |
 
@@ -139,7 +139,7 @@ OIDC and resource-server modes also read the standard `spring.security.oauth2.cl
 | Property | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `onno.import.enabled` | `Boolean` | `true` | Master switch for import endpoints and services. |
-| `onno.import.max-file-bytes` | `Long` | `0` | Maximum accepted CSV file size in bytes. Defaults to 5 MiB. |
+| `onno.import.max-file-bytes` | `Long` | — | Maximum accepted CSV file size in bytes. Defaults to 5 MiB. |
 | `onno.import.max-rows` | `Integer` | `10000` | Maximum data rows processed by one import request. |
 | `onno.import.preview-rows` | `Integer` | `20` | Maximum data rows returned from preview. |
 
@@ -153,8 +153,7 @@ OIDC and resource-server modes also read the standard `spring.security.oauth2.cl
 | `onno.print.pdf.gotenberg.url` | `URI` | — | Base URL of a Gotenberg service (for a local one, port 3000 on localhost). Setting it enables PDF output. |
 | `onno.print.pdf.libreoffice.command` | `String` | — | The soffice executable (a name on the PATH or an absolute path, e.g. /Applications/LibreOffice.app/Contents/MacOS/soffice). Setting it enables PDF output. |
 | `onno.print.pdf.libreoffice.timeout` | `Duration` | `120s` | Timeout of one LibreOffice conversion. |
-| `onno.print.templates.enabled` | `Boolean` | `true` | Whether admins may upload replacement templates (stored in the onno_print_templates table) that take precedence over the built-in ones. |
-| `onno.print.templates.manage-roles` | `List<String>` | — | Roles allowed to list, download, upload and reset print templates. ADMIN always passes. |
+| `onno.print.templates.enabled` | `Boolean` | `true` | Whether holders of `print.templates.manage` may upload replacement templates (stored in the onno_print_templates table) that take precedence over the built-in ones. |
 | `onno.print.templates.max-size` | `DataSize` | `10MB` | Largest accepted uploaded template. |
 
 ## onno-crm-channels-starter

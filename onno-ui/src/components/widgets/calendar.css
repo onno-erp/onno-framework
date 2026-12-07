@@ -44,7 +44,7 @@
 
 .onno-calendar-widget .fc .fc-daygrid-day.fc-day-today .fc-daygrid-day-number {
   color: hsl(var(--foreground));
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .onno-calendar-widget .fc .fc-daygrid-day-frame {
@@ -212,7 +212,7 @@
 .onno-agenda-dom {
   margin-top: 3px;
   font-size: 17px;
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: hsl(var(--foreground));
 }
@@ -319,7 +319,7 @@
 .onno-agenda-amount {
   flex-shrink: 0;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: hsl(var(--foreground));
 }
@@ -433,7 +433,7 @@
   background: none;
   color: hsl(var(--foreground));
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
   text-transform: capitalize;
 }
@@ -502,7 +502,7 @@
 .onno-year-day.is-today .onno-year-num {
   background: hsl(var(--primary));
   color: hsl(var(--primary-foreground));
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .onno-year-dots {
@@ -557,7 +557,7 @@
 
 .onno-period-month.is-current {
   color: hsl(var(--primary));
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .onno-period-month.is-selected {
@@ -588,7 +588,7 @@
   height: 24px;
   border-radius: 9999px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: hsl(var(--foreground));
 }

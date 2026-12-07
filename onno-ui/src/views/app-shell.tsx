@@ -2,7 +2,7 @@ import { navigationLinks } from "../lib/navigation-tree";
 import { NavigationHost } from "../components/shell/navigation";
 import type { IconSource } from "../lib/icons";
 import { isAppRoute, listenForNavigation } from "../lib/navigation";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router";
 import { ArrowLeft, ArrowRight, Copy, ExternalLink, Link2, SquarePlus, Trash2, X, type LucideIcon } from "lucide-react";
 import { toast } from "../components/ui/toast";
@@ -15,6 +15,7 @@ import { api } from "../lib/api";
 import { cn, copyToClipboard } from "../lib/utils";
 import { stripBasePath, withBasePath } from "../lib/base-path";
 import { useDirtyForms } from "../lib/dirty-forms";
+import { useViewport, type Viewport } from "../lib/viewport";
 import { MobileNavigationFrame } from "../components/shell/mobile-navigation-frame";
 import { ContentPane, type ContentAction } from "./content-pane";
 import {
@@ -82,30 +83,30 @@ import { DesktopAccountDock } from "../components/shell/desktop-account-dock";
  * between islands resize them. `onno://` action URLs become navigation, theme toggle and sign-out.
  * A live SSE channel (/api/events) refetches whichever islands show the changed surface.
  */
-// Phone-portrait gets the full-width bottom bar; large/landscape phones and tablets
-// share the "tablet" class (a compact bottom bar pinned bottom-right); desktop gets
-// the sidebar + islands.
-//
-// Width alone cannot tell a tablet from a laptop: display scaling (Windows at 150%) or browser zoom
-// leaves a 1366px laptop some 910 CSS px, and a narrowed desktop window is no tablet either. With a
-// mouse or trackpad as the primary pointer the desktop shell therefore stays down to DESKTOP_MIN;
-// only touch devices get the tablet shell below TABLET_MAX.
-const MOBILE_MAX = 600;
-const TABLET_MAX = 1024;
-const DESKTOP_MIN = 720;
 
-type Viewport = "mobile" | "tablet" | "desktop";
+const FINE_POINTER_QUERY = "(pointer: fine)";
 
-// The device class, which picks the shell layout (sidebar on desktop, bottom bar otherwise).
-export function viewportFor(width: number, touch: boolean): Viewport {
-  if (width < MOBILE_MAX) return "mobile";
-  if (width < (touch ? TABLET_MAX : DESKTOP_MIN)) return "tablet";
-  return "desktop";
+function matchFinePointer(): MediaQueryList | null {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return null;
+  return window.matchMedia(FINE_POINTER_QUERY) ?? null;
 }
 
-// Whether the primary pointer is a finger. Where the browser cannot say, assume touch: width decides alone, as before.
-function touchPointer(): boolean {
-  return typeof window.matchMedia !== "function" || window.matchMedia("(pointer: coarse)").matches;
+function subscribeFinePointer(onChange: () => void) {
+  const query = matchFinePointer();
+  if (!query) return () => {};
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+function hasFinePointer(): boolean {
+  return matchFinePointer()?.matches ?? false;
+}
+
+/** Keep the desktop shell on scaled laptops with a mouse or trackpad at tablet widths. */
+export function useShellLayout(): Viewport {
+  const viewport = useViewport();
+  const finePointer = useSyncExternalStore(subscribeFinePointer, hasFinePointer, () => false);
+  return viewport === "tablet" && finePointer ? "desktop" : viewport;
 }
 
 export type { Pane, Workspace, WorkspaceTab } from "./workspace-navigation";
@@ -277,12 +278,12 @@ function Shell() {
   const navigationType = useNavigationType();
   const navigate = useNavigate();
   const { logout } = useAuth();
-  const { theme, setTheme } = useTheme();
+  const { theme, resolvedTheme, setTheme } = useTheme();
   const branding = useBranding();
   const t = useMessages();
   const { openPanel: openNotificationPanel } = useNotifications();
   const dirtyForms = useDirtyForms();
-  const [viewport, setViewport] = useState<Viewport>(() => viewportFor(window.innerWidth, touchPointer()));
+  const shellLayout = useShellLayout();
   const [workspace, setWorkspace] = useState<Workspace>(initialWorkspace);
   const wsRef = useRef(workspace);
   wsRef.current = workspace;
@@ -315,18 +316,6 @@ function Shell() {
   const confirmOpenRef = useRef(false);
   confirmOpenRef.current = confirm !== null;
 
-
-  const resolvedTheme = useMemo<"light" | "dark">(() => {
-    if (theme === "dark" || theme === "light") return theme;
-    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  }, [theme]);
-
-  useEffect(() => {
-    const onResize = () => setViewport(viewportFor(window.innerWidth, touchPointer()));
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
-
   // The nav highlight follows the focused island's active tab (not the raw URL), so
   // it clears when that island is emptied and tracks focus between islands — all
   // without re-fetching the shell. The icon bridge gets the same value, so glyphs and
@@ -356,15 +345,15 @@ function Shell() {
   const model = useModelLoader();
 
   // The shell is derived on the client: navigation from the model (or the app's override), the
-  // nav style from the viewport. Re-derived when an app registers routes/navigation late.
+  // nav style from the shell layout. Re-derived when an app registers routes/navigation late.
   const { routes } = useAppConfig();
   const navigation = useNavigation(model);
   const shell = useMemo<ShellData | null>(() => {
     if (!model || !navigation) return null;
-    const navStyle: NavStyle = viewport === "desktop" ? "sidebar" : "bottom_bar";
+    const navStyle: NavStyle = shellLayout === "desktop" ? "sidebar" : "bottom_bar";
     return shellFromModel(model, shellBrand(branding, resolvedTheme), navStyle,
       matchRoute(routes, "/") != null, navigation);
-  }, [model, branding, resolvedTheme, viewport, routes, navigation]);
+  }, [model, branding, resolvedTheme, shellLayout, routes, navigation]);
 
   // Resolve a tab's localized display title from its path. Memoized on the shell's title map and
   // the translator so every open tab re-titles the moment the shell loads or the language changes.
@@ -975,14 +964,14 @@ function Shell() {
   const newTabKeybindings = useMemo(
     () => [{
       ...NEW_TAB_SHORTCUT,
-      enabled: viewport === "desktop",
+      enabled: shellLayout === "desktop",
       run: () => {
         if (isInteractiveLayerOpen()) return;
         const ws = wsRef.current;
         setNewTabPane((ws.panes.find((p) => p.id === ws.focused) ?? ws.panes[0])?.id ?? null);
       },
     }],
-    [viewport]
+    [shellLayout]
   );
   useGlobalKeybindings(newTabKeybindings);
 
@@ -1317,7 +1306,7 @@ function Shell() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
-      if (e.key !== "Escape" || viewport !== "desktop") return;
+      if (e.key !== "Escape" || shellLayout !== "desktop") return;
       if (dragRef.current || dragState) return;
       if (isInteractiveLayerOpen()) return;
       const ws = wsRef.current;
@@ -1326,13 +1315,13 @@ function Shell() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [closeTab, dragState, viewport]);
+  }, [closeTab, dragState, shellLayout]);
 
   // Alt+←/→ and the mouse's back/forward buttons step the focused tab's history instead of the
   // browser's, so they agree with the arrows on the tab strip. Alt+arrows inside a text field keep
   // their editing meaning (word navigation on macOS).
   useEffect(() => {
-    if (viewport !== "desktop") return;
+    if (shellLayout !== "desktop") return;
     const editable = (target: EventTarget | null) =>
       target instanceof HTMLElement
       && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
@@ -1358,7 +1347,7 @@ function Shell() {
       window.removeEventListener("mousedown", onMouse);
       window.removeEventListener("mouseup", onMouse);
     };
-  }, [stepHistory, viewport]);
+  }, [stepHistory, shellLayout]);
 
   // ----- resize between islands -----
 
@@ -1455,9 +1444,8 @@ function Shell() {
   const accent = brand.primary ?? (resolvedTheme === "dark" ? "#E5E5E5" : "#171717");
   const activeTabBg = brand.primarySoft ?? "hsl(var(--accent))";
   const activeTabText = brand.primary ?? "hsl(var(--accent-foreground))";
-  // The nav style is a function of the viewport alone, so pick the final layout before the model
-  // lands, so panes never remount (and refetch their view) once it does.
-  const navStyle: NavStyle = shell?.navStyle ?? (viewport === "desktop" ? "sidebar" : "bottom_bar");
+  // Pick the nav style before the model lands so panes do not remount once it does.
+  const navStyle: NavStyle = shell?.navStyle ?? (shellLayout === "desktop" ? "sidebar" : "bottom_bar");
 
   const desktopAccountEl = (compact: boolean) => shell?.accountInfo ? (
     <DesktopAccountDock
@@ -1625,6 +1613,7 @@ function Shell() {
           <Button
             type="button"
             variant="outline"
+            tooltip={false}
             onClick={() => setConfirm(null)}
           >
             {t("action.cancel")}
@@ -1632,6 +1621,7 @@ function Shell() {
           <Button
             type="button"
             autoFocus
+            tooltip={false}
             variant={confirm.danger ? "destructive" : "default"}
             onClick={() => {
               confirm.onConfirm();
@@ -1949,7 +1939,7 @@ function Shell() {
       <div className="flex h-screen w-full overflow-hidden" style={{ background: pageBg }}>
         {shell ? (
           <NavigationHost navigation={shell.navigation} activePath={commandPane?.activePath ?? ""} mobile={false} onNavigate={navigateFromMenu}
-            header={<button type="button" onClick={() => openPath(shell.home)} className="px-2 py-3 text-left text-lg font-semibold">{shell.brand || "onno"}</button>}
+            header={<button type="button" onClick={() => openPath(shell.home)} className="px-2 py-3 text-left text-lg font-medium">{shell.brand || "onno"}</button>}
             footer={<div className="mt-auto space-y-2"><NotificationTrigger />{desktopAccountEl(false)}</div>}>
           <DesktopNavigation
             brand={shell.brand}
@@ -1987,7 +1977,7 @@ function Shell() {
                   onPointerDown={(e) => startResize(i, e)}
                   className="group mx-0.5 flex w-2 shrink-0 cursor-col-resize items-center justify-center"
                 >
-                  <div className="h-10 w-1 rounded-control bg-border transition-colors group-hover:bg-blue-500" />
+                  <div className="h-10 w-1 rounded-control bg-border transition-colors group-hover:bg-primary" />
                 </div>
               ) : null}
             </div>
@@ -2019,8 +2009,8 @@ function Shell() {
         render={path => <ContentPane path={path}
           onAction={onCustomAction} skeletonBg={skeletonBg} onNotFound={handleContentNotFound} />}
         navigation={<nav className="pointer-events-none bg-transparent">
-          <div className={viewport === "tablet" ? "pointer-events-auto ml-auto w-fit" : "pointer-events-auto mx-auto max-w-md"}>
-            <BottomTabBar compact={viewport === "tablet"} />
+          <div className={shellLayout === "tablet" ? "pointer-events-auto ml-auto w-fit" : "pointer-events-auto mx-auto max-w-md"}>
+            <BottomTabBar compact={shellLayout === "tablet"} />
           </div>
         </nav>}
       />

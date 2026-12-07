@@ -316,6 +316,10 @@ export async function uploadMedia(file: File, owner: MediaOwner): Promise<Stored
  * {@code filename*} preferred), falling back to {@code fallbackName}.
  */
 export async function downloadSelection(url: string, ids: string[], fallbackName: string): Promise<void> {
+  return downloadJson(url, { ids }, fallbackName);
+}
+
+export async function downloadJson(url: string, body: object, fallbackName: string): Promise<void> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   const csrf = readCsrfToken();
   if (csrf) headers[CSRF_HEADER] = csrf;
@@ -323,7 +327,7 @@ export async function downloadSelection(url: string, ids: string[], fallbackName
     method: "POST",
     credentials: "same-origin",
     headers,
-    body: JSON.stringify({ ids }),
+    body: JSON.stringify(body),
   });
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`;
@@ -486,7 +490,7 @@ export interface CommentView {
   editedAt: string | null;
   /** True when the current user authored this comment. */
   mine: boolean;
-  /** True when the current user may delete it (author or ADMIN). */
+  /** True when the current user may delete it (author, or a holder of `comments.moderate`). */
   canDelete: boolean;
 }
 

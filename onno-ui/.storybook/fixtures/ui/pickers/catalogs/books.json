@@ -1,0 +1,68 @@
+{
+  "": {
+    "kind": "catalogs",
+    "name": "Books",
+    "title": "Books",
+    "columns": [
+      {
+        "columnName": "_code",
+        "fieldName": "code",
+        "label": "Code",
+        "type": "text"
+      },
+      {
+        "columnName": "_description",
+        "fieldName": "description",
+        "label": "Description",
+        "type": "text"
+      },
+      {
+        "columnName": "author",
+        "fieldName": "author",
+        "label": "Author",
+        "type": "text"
+      },
+      {
+        "columnName": "isbn",
+        "fieldName": "isbn",
+        "label": "ISBN",
+        "type": "text"
+      },
+      {
+        "columnName": "category",
+        "fieldName": "category",
+        "label": "Category",
+        "type": "ref"
+      },
+      {
+        "columnName": "supplier",
+        "fieldName": "supplier",
+        "label": "Supplier",
+        "type": "ref"
+      },
+      {
+        "columnName": "price",
+        "fieldName": "price",
+        "label": "Price",
+        "type": "number"
+      },
+      {
+        "columnName": "cover_url",
+        "fieldName": "coverUrl",
+        "label": "Cover",
+        "type": "text"
+      }
+    ],
+    "searchable": true,
+    "sort": {
+      "column": null,
+      "descending": false
+    },
+    "filters": [],
+    "newUrl": null,
+    "canWrite": false,
+    "commands": [],
+    "pageSize": 50,
+    "hierarchical": false
+  }
+}

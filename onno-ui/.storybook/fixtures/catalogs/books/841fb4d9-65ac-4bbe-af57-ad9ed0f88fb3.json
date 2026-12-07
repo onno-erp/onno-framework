@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "841fb4d9-65ac-4bbe-af57-ad9ed0f88fb3",
+    "code": "B-000000037",
+    "description": "Gone Girl",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Gillian Flynn",
+    "isbn": "9780001000036",
+    "category": "ac1337b7-93d8-4107-8908-9dc305d28b7d",
+    "supplier": "0f19ff78-bcaf-430d-9da1-1ba3b5bd8a77",
+    "price": 10.5,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1554086139i/19288043.jpg",
+    "categoryDisplay": "Mystery & Thriller",
+    "categoryCode": "CAT-000000008",
+    "categoryColor": "#334155",
+    "categoryRef": {
+      "id": "ac1337b7-93d8-4107-8908-9dc305d28b7d",
+      "type": "Categories",
+      "display": "Mystery & Thriller",
+      "code": "CAT-000000008",
+      "color": "#334155"
+    },
+    "supplierDisplay": "Macmillan",
+    "supplierCode": "SUP-000000005",
+    "supplierRef": {
+      "id": "0f19ff78-bcaf-430d-9da1-1ba3b5bd8a77",
+      "type": "Suppliers",
+      "display": "Macmillan",
+      "code": "SUP-000000005"
+    }
+  }
+}

@@ -325,8 +325,8 @@ function PickerBody({
       )}
     >
       <header className="flex shrink-0 items-center gap-3 border-b border-border px-5 py-3">
-        <Heading slot="title" className="min-w-0 flex-1 truncate text-base font-semibold text-foreground">{title}</Heading>
-        <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label={t("action.close")}
+        <Heading slot="title" className="min-w-0 flex-1 truncate text-base font-medium text-foreground">{title}</Heading>
+        <Button type="button" variant="ghost" size="icon" tooltip={t("action.close")} onClick={onClose} aria-label={t("action.close")}
           className="size-8 shrink-0 text-muted-foreground hover:text-foreground">
           <X className="size-4" aria-hidden="true" />
         </Button>
@@ -393,8 +393,8 @@ function PickerBody({
       </div>
 
       <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-border px-5 py-3">
-        <Button type="button" variant="outline" onClick={onClose}>{t("action.cancel")}</Button>
-        <Button type="button" disabled={!canPick} onClick={() => { if (highlighted) pick(highlighted); }}>
+        <Button type="button" variant="outline" tooltip={false} onClick={onClose}>{t("action.cancel")}</Button>
+        <Button type="button" tooltip={t(canPick ? "tooltip.ref.pick" : "tooltip.ref.pickBlocked")} disabled={!canPick} onClick={() => { if (highlighted) pick(highlighted); }}>
           {t("ref.pick")}
         </Button>
       </footer>

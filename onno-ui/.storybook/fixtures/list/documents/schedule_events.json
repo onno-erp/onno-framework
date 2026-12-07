@@ -1,0 +1,141 @@
+{
+  "count=exact&limit=50": {
+    "rows": [
+      {
+        "id": "1ae76eef-a086-4d7d-af9d-d1846add4193",
+        "number": "EV-00000000001",
+        "date": "2026-12-01T10:30",
+        "posted": false,
+        "deletionMark": false,
+        "version": 0,
+        "subject": "Store inventory count",
+        "startsAt": "2026-12-01T10:30",
+        "endsAt": "2026-12-01T11:30",
+        "organizer": "cbfbf641-f4db-4605-aca4-8b1d3ede600f",
+        "showUnavailable": true,
+        "organizerDisplay": "Ada Sinclair",
+        "organizerCode": "E-000000001",
+        "organizerAvatar": "https://api.dicebear.com/10.x/glass/svg?seed=Ada+Sinclair",
+        "organizerRef": {
+          "id": "cbfbf641-f4db-4605-aca4-8b1d3ede600f",
+          "type": "Employees",
+          "display": "Ada Sinclair",
+          "code": "E-000000001",
+          "avatarUrl": "https://api.dicebear.com/10.x/glass/svg?seed=Ada+Sinclair"
+        }
+      }
+    ],
+    "nextCursor": null,
+    "hasMore": false,
+    "prevCursor": null,
+    "hasPrevious": false,
+    "total": 1
+  },
+  "from=%40-2205h&limit=500&to=%402164h": {
+    "rows": [
+      {
+        "id": "1ae76eef-a086-4d7d-af9d-d1846add4193",
+        "number": "EV-00000000001",
+        "date": "2026-12-01T10:30",
+        "posted": false,
+        "deletionMark": false,
+        "version": 0,
+        "subject": "Store inventory count",
+        "startsAt": "2026-12-01T10:30",
+        "endsAt": "2026-12-01T11:30",
+        "organizer": "cbfbf641-f4db-4605-aca4-8b1d3ede600f",
+        "showUnavailable": true,
+        "organizerDisplay": "Ada Sinclair",
+        "organizerCode": "E-000000001",
+        "organizerAvatar": "https://api.dicebear.com/10.x/glass/svg?seed=Ada+Sinclair",
+        "organizerRef": {
+          "id": "cbfbf641-f4db-4605-aca4-8b1d3ede600f",
+          "type": "Employees",
+          "display": "Ada Sinclair",
+          "code": "E-000000001",
+          "avatarUrl": "https://api.dicebear.com/10.x/glass/svg?seed=Ada+Sinclair"
+        }
+      }
+    ],
+    "nextCursor": null,
+    "hasMore": false,
+    "prevCursor": null,
+    "hasPrevious": false
+  },
+  "ge=ends_at%2C2026-11-30&le=starts_at%2C2026-11-30&limit=500": {
+    "rows": [],
+    "nextCursor": null,
+    "hasMore": false,
+    "prevCursor": null,
+    "hasPrevious": false
+  },
+  "ge=ends_at%2C2026-11-30&le=starts_at%2C2026-12-06&limit=500": {
+    "rows": [
+      {
+        "id": "1ae76eef-a086-4d7d-af9d-d1846add4193",
+        "number": "EV-00000000001",
+        "date": "2026-12-01T10:30",
+        "posted": false,
+        "deletionMark": false,
+        "version": 0,
+        "subject": "Store inventory count",
+        "startsAt": "2026-12-01T10:30",
+        "endsAt": "2026-12-01T11:30",
+        "organizer": "cbfbf641-f4db-4605-aca4-8b1d3ede600f",
+        "showUnavailable": true,
+        "organizerDisplay": "Ada Sinclair",
+        "organizerCode": "E-000000001",
+        "organizerAvatar": "https://api.dicebear.com/10.x/glass/svg?seed=Ada+Sinclair",
+        "organizerRef": {
+          "id": "cbfbf641-f4db-4605-aca4-8b1d3ede600f",
+          "type": "Employees",
+          "display": "Ada Sinclair",
+          "code": "E-000000001",
+          "avatarUrl": "https://api.dicebear.com/10.x/glass/svg?seed=Ada+Sinclair"
+        }
+      }
+    ],
+    "nextCursor": null,
+    "hasMore": false,
+    "prevCursor": null,
+    "hasPrevious": false
+  },
+  "ge=starts_at%2C2026-11-30&le=starts_at%2C2026-11-30&limit=500": {
+    "rows": [],
+    "nextCursor": null,
+    "hasMore": false,
+    "prevCursor": null,
+    "hasPrevious": false
+  },
+  "ge=starts_at%2C2026-11-30&le=starts_at%2C2026-12-06&limit=500": {
+    "rows": [
+      {
+        "id": "1ae76eef-a086-4d7d-af9d-d1846add4193",
+        "number": "EV-00000000001",
+        "date": "2026-12-01T10:30",
+        "posted": false,
+        "deletionMark": false,
+        "version": 0,
+        "subject": "Store inventory count",
+        "startsAt": "2026-12-01T10:30",
+        "endsAt": "2026-12-01T11:30",
+        "organizer": "cbfbf641-f4db-4605-aca4-8b1d3ede600f",
+        "showUnavailable": true,
+        "organizerDisplay": "Ada Sinclair",
+        "organizerCode": "E-000000001",
+        "organizerAvatar": "https://api.dicebear.com/10.x/glass/svg?seed=Ada+Sinclair",
+        "organizerRef": {
+          "id": "cbfbf641-f4db-4605-aca4-8b1d3ede600f",
+          "type": "Employees",
+          "display": "Ada Sinclair",
+          "code": "E-000000001",
+          "avatarUrl": "https://api.dicebear.com/10.x/glass/svg?seed=Ada+Sinclair"
+        }
+      }
+    ],
+    "nextCursor": null,
+    "hasMore": false,
+    "prevCursor": null,
+    "hasPrevious": false
+  }
+}

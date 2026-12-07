@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "fdd902f8-3309-45e2-a6cc-8a01b072c8ef",
+    "code": "B-000000052",
+    "description": "The Name of the Wind",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Patrick Rothfuss",
+    "isbn": "9780001000051",
+    "category": "7e521856-aa8e-4a56-91cc-d2fc85277b4b",
+    "supplier": "2360164f-e884-49c4-967b-e00fc5859021",
+    "price": 13,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1704917687i/186074.jpg",
+    "categoryDisplay": "Fantasy",
+    "categoryCode": "CAT-000000010",
+    "categoryColor": "#9333EA",
+    "categoryRef": {
+      "id": "7e521856-aa8e-4a56-91cc-d2fc85277b4b",
+      "type": "Categories",
+      "display": "Fantasy",
+      "code": "CAT-000000010",
+      "color": "#9333EA"
+    },
+    "supplierDisplay": "Simon & Schuster",
+    "supplierCode": "SUP-000000004",
+    "supplierRef": {
+      "id": "2360164f-e884-49c4-967b-e00fc5859021",
+      "type": "Suppliers",
+      "display": "Simon & Schuster",
+      "code": "SUP-000000004"
+    }
+  }
+}
