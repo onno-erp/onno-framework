@@ -1,6 +1,8 @@
 package su.onno.auth;
 
 import org.junit.jupiter.api.Test;
+import jakarta.servlet.http.Cookie;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration;
 import org.springframework.boot.autoconfigure.web.servlet.WebMvcAutoConfiguration;
@@ -274,6 +276,61 @@ class OnnoAuthAutoConfigurationTest {
             assertThat(context).hasFailed();
             assertThat(context).getFailure().hasMessageContaining("remember-me.key");
         });
+    }
+
+    @Test
+    void inMemoryRememberMeSurvivesRestartUntilThePasswordOrSigningKeyChanges() {
+        var before = runner.withPropertyValues(
+                "onno.auth.users[0].username=alice",
+                "onno.auth.users[0].password=test-password",
+                "onno.auth.session.remember-me.key=stable-test-key");
+        var cookie = new java.util.concurrent.atomic.AtomicReference<Cookie>();
+        var originalHash = new java.util.concurrent.atomic.AtomicReference<String>();
+        before.run(context -> {
+            var user = context.getBean(UserDetailsService.class).loadUserByUsername("alice");
+            originalHash.set(user.getPassword());
+            var response = new MockHttpServletResponse();
+            context.getBean(TokenBasedRememberMeServices.class).loginSuccess(new MockHttpServletRequest(),
+                    response, UsernamePasswordAuthenticationToken.authenticated(user, null, user.getAuthorities()));
+            cookie.set(response.getCookie("remember-me"));
+            assertThat(cookie.get()).isNotNull();
+        });
+        before.run(context -> {
+            var user = context.getBean(UserDetailsService.class).loadUserByUsername("alice");
+            assertThat(user.getPassword()).isNotEqualTo(originalHash.get());
+            assertThat(context.getBean(TokenBasedRememberMeServices.class)
+                    .autoLogin(rememberedRequest(cookie.get()), new MockHttpServletResponse()))
+                    .isNotNull().extracting(authentication -> authentication.getName()).isEqualTo("alice");
+        });
+        for (String change : List.of("onno.auth.users[0].password=changed-password",
+                "onno.auth.session.remember-me.key=rotated-test-key")) {
+            before.withPropertyValues(change).run(context ->
+                    assertThat(context.getBean(TokenBasedRememberMeServices.class)
+                            .autoLogin(rememberedRequest(cookie.get()), new MockHttpServletResponse())).isNull());
+        }
+    }
+
+    @Test
+    void inMemoryUsersNormalizePrefixedAndDuplicateRolesWithAStableRememberMeKey() {
+        runner.withPropertyValues(
+                        "onno.auth.users[0].username=alice",
+                        "onno.auth.users[0].password=test-password",
+                        "onno.auth.users[0].roles[0]=ROLE_manager",
+                        "onno.auth.users[0].roles[1]=MANAGER",
+                        "onno.auth.session.remember-me.key=stable-test-key")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getBean(UserDetailsService.class).loadUserByUsername("alice")
+                            .getAuthorities())
+                            .extracting(Object::toString)
+                            .containsExactly("ROLE_MANAGER");
+                });
+    }
+
+    private static MockHttpServletRequest rememberedRequest(Cookie cookie) {
+        var request = new MockHttpServletRequest();
+        request.setCookies(cookie);
+        return request;
     }
 
     @Test

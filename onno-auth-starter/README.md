@@ -68,7 +68,18 @@ to contribute nothing and wire your own security.
 | `onno.auth.session.remember-me.enabled` | `true` | In-memory only: issue a persistent remember-me cookie on login and re-authenticate from it after the session lapses. |
 | `onno.auth.session.remember-me.validity` | `14d` | How long the remember-me cookie stays valid. |
 | `onno.auth.session.remember-me.key` | — | Secret signing the remember-me cookie. **Set a stable value** so cookies survive restarts and can't be forged. When blank, startup **fails fast** unless `allow-ephemeral-key=true`. |
-| `onno.auth.session.remember-me.allow-ephemeral-key` | `false` | Dev escape hatch: when `true`, a blank `key` uses a built-in fixed (non-secret) dev key instead of failing startup. It is deliberately constant — not random — so remember-me cookies still survive restarts in dev. Never enable in production (the key is public). |
+| `onno.auth.session.remember-me.allow-ephemeral-key` | `false` | Dev escape hatch: when `true`, a blank `key` uses a built-in fixed (non-secret) dev key instead of failing startup. In-memory cookies still depend on the startup password hash when you use this fallback. Never enable in production (the key is public). |
+
+For built-in in-memory users, set an explicit secret to keep remember-me cookies valid across restarts
+and across nodes configured with the same users and secret. Changing a user's password or the secret
+invalidates their existing cookies. Cookies issued by an earlier release use the previous signature
+and require a fresh sign-in after upgrade. Custom user-details services keep password-hash-based signatures.
+
+A restart therefore no longer signs these users out: a cookie stays valid for its full `validity`
+until the password or the secret changes, so rotate the secret to revoke every outstanding cookie.
+Treat the secret as password-equivalent and give it high entropy (32+ random bytes): the cookie
+signature covers a PBKDF2 derivation of the configured password, so a leaked secret plus a captured
+cookie allows offline (if slow) password guessing.
 
 Framework public paths (always public):
 
