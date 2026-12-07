@@ -568,9 +568,9 @@ function Shell() {
         sizes.splice(idx + 1, 0, share);
         return { panes, sizes: normalizeSizes(sizes), focused: id };
       });
-      if (path !== location.pathname) navigate(path);
+      if (path !== routePath) navigate(path);
     },
-    [location.pathname, navigate, updateWorkspace, dirtyForms]
+    [routePath, navigate, updateWorkspace, dirtyForms]
   );
 
   // "Open in list" (#410): behaves like a navigation click on the list — see workspaceWithFocusedList.
@@ -594,11 +594,11 @@ function Shell() {
       if (!ws.panes.some((p) => p.tabs.some((t) => t.path === path))) return;
       const next = updateWorkspace((current) => leaveSurface(current, path) ?? detachTab(current, path));
       const focused = next.panes.find((p) => p.id === next.focused) ?? next.panes[0];
-      if (focused?.activePath && focused.activePath !== location.pathname) {
+      if (focused?.activePath && focused.activePath !== routePath) {
         navigate(focused.activePath, { replace: true });
       }
     },
-    [location.pathname, navigate, updateWorkspace, dirtyForms]
+    [routePath, navigate, updateWorkspace, dirtyForms]
   );
 
   // Copy the shareable deep link for a route path to the clipboard, with a toast. Used by the
@@ -910,9 +910,9 @@ function Shell() {
   const activateTab = useCallback(
     (paneId: string, path: string) => {
       updateWorkspace((ws) => touchTab(ws, paneId, path));
-      if (path !== location.pathname) navigate(path);
+      if (path !== routePath) navigate(path);
     },
-    [location.pathname, navigate, updateWorkspace]
+    [routePath, navigate, updateWorkspace]
   );
 
   // Step an island's active tab through its own history (the strip's arrows, Alt+←/→, the mouse's
@@ -987,9 +987,9 @@ function Shell() {
   const closeOthers = useCallback(
     (paneId: string, keep: string) => {
       updateWorkspace((ws) => closeOtherTabs(ws, paneId, keep, dirtyForms.isDirty));
-      if (keep !== location.pathname) navigate(keep);
+      if (keep !== routePath) navigate(keep);
     },
-    [location.pathname, navigate, updateWorkspace, dirtyForms]
+    [routePath, navigate, updateWorkspace, dirtyForms]
   );
 
   // Self-reference so the discard-confirm can re-enter the (by then flag-cleared) close without
@@ -1022,7 +1022,7 @@ function Shell() {
       // the just-closed tab reappear instantly on dashboard-less apps).
       if (ws.panes.length === 1 && pane.tabs.length === 1) {
         setWorkspace({ panes: [{ ...pane, tabs: [], activePath: "" }], sizes: [1], focused: pane.id });
-        if (location.pathname !== "/") {
+        if (routePath !== "/") {
           suppressLandingRef.current = true;
           navigate("/", { replace: true });
         }
@@ -1031,14 +1031,14 @@ function Shell() {
       const next = detachTab(ws, path);
       setWorkspace(next);
       // If we closed the active tab of the focused island, follow it to the new active.
-      if (path === location.pathname) {
+      if (path === routePath) {
         const focused = next.panes.find((p) => p.id === next.focused) ?? next.panes[0];
-        if (focused.activePath && focused.activePath !== location.pathname) {
+        if (focused.activePath && focused.activePath !== routePath) {
           navigate(focused.activePath);
         }
       }
     },
-    [location.pathname, navigate, t]
+    [routePath, navigate, t]
   );
   closeTabRef.current = closeTab;
 
@@ -1082,9 +1082,9 @@ function Shell() {
         p.id === targetPaneId ? { ...p, tabs: [...p.tabs, tab], activePath: path } : p
       );
       setWorkspace({ panes, sizes: detached.sizes, focused: targetPaneId });
-      if (path !== location.pathname) navigate(path);
+      if (path !== routePath) navigate(path);
     },
-    [activateTab, location.pathname, navigate]
+    [activateTab, routePath, navigate]
   );
 
   // Split: drop the dragged tab to the right of an island as a brand-new island.
@@ -1116,9 +1116,9 @@ function Shell() {
       sizes[idx] = share;
       sizes.splice(idx + 1, 0, share);
       setWorkspace({ panes, sizes: normalizeSizes(sizes), focused: id });
-      if (path !== location.pathname) navigate(path);
+      if (path !== routePath) navigate(path);
     },
-    [activateTab, moveTabInto, location.pathname, navigate]
+    [activateTab, moveTabInto, routePath, navigate]
   );
 
   // Split: drop the dragged tab to the left of an island as a brand-new island inserted
@@ -1150,9 +1150,9 @@ function Shell() {
       sizes[idx] = share;
       sizes.splice(idx, 0, share);
       setWorkspace({ panes, sizes: normalizeSizes(sizes), focused: id });
-      if (path !== location.pathname) navigate(path);
+      if (path !== routePath) navigate(path);
     },
-    [activateTab, moveTabInto, location.pathname, navigate]
+    [activateTab, moveTabInto, routePath, navigate]
   );
 
   // Reorder within an island, or move a tab into one at a precise slot — the tab
@@ -1187,9 +1187,9 @@ function Shell() {
         return { ...p, tabs: [...p.tabs.slice(0, at), tab, ...p.tabs.slice(at)], activePath: path };
       });
       setWorkspace({ panes, sizes: detached.sizes, focused: targetPaneId });
-      if (path !== location.pathname) navigate(path);
+      if (path !== routePath) navigate(path);
     },
-    [location.pathname, navigate]
+    [routePath, navigate]
   );
 
   const onTabDragStart = useCallback((paneId: string, path: string, e: React.DragEvent) => {
@@ -2006,12 +2006,12 @@ function Shell() {
     <ShellContext.Provider value={shellContext}>
     <div className="h-[100dvh] w-full overflow-hidden" style={{ background: pageBg }}>
       <MobileNavigationFrame
-        path={focusedPane?.activePath || location.pathname}
+        path={focusedPane?.activePath || routePath}
         pageKey={activeTab(focusedPane)?.renderKey}
         roots={(shell?.navigation ?? []).flatMap(section => navigationLinks(section.items).map(item => item.path))}
         backLabel={t("action.back")}
         back={path => {
-          const current = focusedPane?.activePath || location.pathname;
+          const current = focusedPane?.activePath || routePath;
           if (dirtyForms.isDirty(current)) setConfirm({title:t("confirm.discard.title"), message:t("confirm.discard.message"),
             confirmLabel:t("action.discard"), danger:true, onConfirm:() => {dirtyForms.clear(current); openPath(path);}});
           else openPath(path);

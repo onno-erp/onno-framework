@@ -14,7 +14,7 @@
 /** One open surface of an island, with that tab's own Back / Forward history. */
 export type WorkspaceTab = {
   path: string;
-  /** Keep the mounted surface when only its list query is replaced. */
+  /** Keep the mounted surface when only its list query changes. */
   renderKey?: string;
   title: string;
   /** Surfaces this tab showed before, oldest first; the last one is where Back goes. */
@@ -276,9 +276,13 @@ export function changeTabRoute(ws: Workspace, from: string, path: string, replac
     ? activateExisting(ws, existing.pane.id, existing.tab, path) : ws;
   return replacePane(ws, pane.id, current => ({ ...current,
     activePath: current.activePath === from ? path : current.activePath,
-    tabs: current.tabs.map(tab => tab.path !== from ? tab : replace
-      ? { ...tab, path, renderKey: tab.renderKey ?? tab.path }
-      : { ...tabForPath(path), back: capBack([...(tab.back ?? []), from]), forward: [] }),
+    tabs: current.tabs.map(tab => {
+      if (tab.path !== from) return tab;
+      if (replace) return { ...tab, path, renderKey: tab.renderKey ?? tab.path };
+      const next = tabForPath(path);
+      if (stripQuery(from) === stripQuery(path)) next.renderKey = tab.renderKey ?? tab.path;
+      return { ...next, back: capBack([...(tab.back ?? []), from]), forward: [] };
+    }),
   }), false);
 }
 
@@ -358,6 +362,10 @@ export function followBrowserHistory(ws: Workspace, path: string, isDirty: IsDir
   if (current?.path === path) return ws;
   // Unsaved edits are never stepped away from: the route opens beside them instead.
   if (current && isDirty(current.path)) return openInNewTab(ws, pane.id, path, isDirty);
+  // The browser has already moved to this exact URL. Show its open tab instead of skipping
+  // the history entry as the workspace's own Back / Forward buttons do.
+  const existing = findSurface(ws, path);
+  if (existing) return activateExisting(ws, existing.pane.id, existing.tab, path);
   if (current?.back?.length && current.back[current.back.length - 1] === path) return tabBack(ws, pane.id);
   if (current?.forward?.length && current.forward[0] === path) return tabForward(ws, pane.id);
   return navigateInTab(ws, pane.id, path, isDirty);

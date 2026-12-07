@@ -46,8 +46,16 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", ResizeObserverMock);
   vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => window.setTimeout(() => cb(0), 0));
   vi.stubGlobal("cancelAnimationFrame", (id: number) => window.clearTimeout(id));
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
 });
-afterEach(() => { cleanup(); queryClient.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); window.history.replaceState({}, "", "/"); });
+afterEach(() => {
+  cleanup();
+  queryClient.clear();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+  window.history.replaceState({}, "", "/");
+});
 it.each([390, 900])("keeps editing the active mobile register after a filter route replacement at width %i", async width => {
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   vi.stubGlobal("matchMedia", (query: string) => ({
@@ -63,12 +71,12 @@ it.each([390, 900])("keeps editing the active mobile register after a filter rou
   const activePage = () => view.container.querySelector<HTMLElement>('[data-slide-page][aria-hidden="false"]')!;
   await waitFor(() => expect(within(activePage()).getByText("Result all", { exact: true })).toBeInTheDocument());
   fireEvent.click(within(activePage().querySelector<HTMLElement>("[data-filter-rail]")!).getByRole("button", { name: "Book" }));
-  const editor = await screen.findByPlaceholderText("Book", { exact: true });
+  const editor = await screen.findByPlaceholderText(/^Book…?$/);
   fireEvent.change(editor, { target: { value: "Dune" } });
   await waitFor(() => expect(within(activePage()).getByText("Result Dune", { exact: true })).toBeInTheDocument());
   fireEvent.change(editor, { target: { value: "Dune2" } });
   await waitFor(() => expect(within(activePage()).getByText("Result Dune2", { exact: true })).toBeInTheDocument());
-  expect(screen.getByPlaceholderText("Book", { exact: true })).toBe(editor);
+  expect(screen.getByPlaceholderText(/^Book…?$/)).toBe(editor);
   expect(new URLSearchParams(window.location.search).get("f.book")).toBe("Dune2");
   expect(view.container.querySelectorAll("[data-slide-page]")).toHaveLength(1);
 });

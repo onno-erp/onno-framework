@@ -9,7 +9,7 @@ import type { ListRoute } from "@/lib/list-route";
 
 vi.mock("@/lib/presence-store", () => ({ usePanePresence: vi.fn(), useRecordViewers: () => [], useEntityViewers: () => [], useViewersById: () => new Map() }));
 vi.mock("@/providers/auth-provider", () => ({ useAuth: () => ({ logout: vi.fn() }) }));
-vi.mock("@/providers/theme-provider", () => ({ useTheme: () => ({ theme: "light", setTheme: vi.fn() }) }));
+vi.mock("@/providers/theme-provider", () => ({ useTheme: () => ({ theme: "light", resolvedTheme: "light", setTheme: vi.fn() }) }));
 vi.mock("@/providers/branding-provider", () => ({ useBranding: () => ({ appName: "Books" }) }));
 vi.mock("@/hooks/use-ui-events", () => ({ useUiEvents: vi.fn() }));
 vi.mock("@/components/ui/toast", () => ({ toast: { success: vi.fn(), error: vi.fn(), loading: vi.fn(), dismiss: vi.fn() } }));
@@ -42,8 +42,12 @@ it("restores copied links, browser/tab history and keeps a neighboring workspace
   let view = mount();
   expect(await screen.findByLabelText("Date")).toHaveValue("2026-11-16");
   expect(screen.getByTestId("slice-query")).toHaveTextContent("2026-11-16T23:59:59.999999");
-  fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-11-17" } });
+  const date = screen.getByLabelText("Date");
+  date.focus();
+  fireEvent.change(date, { target: { value: "2026-11-17" } });
   await waitFor(() => expect(new URLSearchParams(window.location.search).get("at")).toBe("2026-11-17"));
+  expect(screen.getByLabelText("Date")).toBe(date);
+  expect(date).toHaveFocus();
   expect(new URLSearchParams(window.location.search).get("f.book")).toBe("b7");
   expect(new URLSearchParams(window.location.search).get("sort")).toBe("price");
   fireEvent.click(screen.getByRole("button", { name: "Back" }));
@@ -66,6 +70,36 @@ it("restores copied links, browser/tab history and keeps a neighboring workspace
   expect(screen.getByTestId("slice-query")).toHaveTextContent("{}");
   expect(new URLSearchParams(window.location.search).get("f.book")).toBe("b7");
   view.unmount();
+});
+
+it("keeps the active tab and browser URL in sync when History and Latest values are both open", async () => {
+  window.history.replaceState(null, "", base);
+  render(<BrowserRouter><AppShell /></BrowserRouter>);
+  fireEvent.click(await screen.findByRole("button", { name: "Latest values" }));
+  await screen.findByLabelText("Date");
+  const latest = window.location.pathname + window.location.search;
+  expect(new URLSearchParams(window.location.search).get("mode")).toBe("latest");
+
+  act(() => openRoute(base, { newWorkspaceTab: true }));
+  await waitFor(() => expect(window.location.search).toBe(""));
+  const tabButton = (path: string) => within(document.querySelector<HTMLElement>(`[data-tab="${path}"]`)!)
+    .getByRole("button", { name: "Book prices" });
+
+  fireEvent.click(tabButton(latest));
+  await screen.findByLabelText("Date");
+  fireEvent.click(tabButton(base));
+  await waitFor(() => {
+    expect(window.location.pathname + window.location.search).toBe(base);
+    expect(screen.getByRole("button", { name: "History" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  fireEvent.click(tabButton(latest));
+  await screen.findByLabelText("Date");
+  act(() => window.history.back());
+  await waitFor(() => {
+    expect(window.location.pathname + window.location.search).toBe(base);
+    expect(screen.getByRole("button", { name: "History" })).toHaveAttribute("aria-pressed", "true");
+  });
 });
 
 it("replaces a filter in the tab route without remounting or refetching the surface", async () => {
