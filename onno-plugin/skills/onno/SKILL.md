@@ -23,7 +23,7 @@ controllers. Behaviour that *is* code — posting, validation, lifecycle hooks, 
 plain, compiler-checked Java; presentation is typed React in the app's `src/main/ui`, never
 string-mapped config.
 
-Java packages are `su.onno.*`. Maven group is `su.onno` (open core, Apache-2.0);
+Java packages are `su.onno.*`. Maven group is `su.onno` (open core, AGPL-3.0);
 commercial connectors are `su.onno.enterprise`. UI Gradle plugin id is `su.onno.ui`.
 Requires Java 21 and Spring Boot 3.4.x.
 

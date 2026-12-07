@@ -2,7 +2,7 @@
   "name": "@onno/crm-channels",
   "version": "2.0.0",
   "description": "Channel setup screens for the onno CRM (onno-crm-channels-starter).",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "exports": {
     ".": "./index.ts"
