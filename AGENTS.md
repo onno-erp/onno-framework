@@ -14,7 +14,7 @@ to future agents that may not have the full conversation context.
 
 ### Current Status
 
-- The framework is **open-core**. The modules in this repo are Apache-2.0 (see [`LICENSE`](LICENSE)
+- The framework is **open-core**. The modules in this repo are AGPL-3.0 (see [`LICENSE`](LICENSE)
   and [`NOTICE`](NOTICE)); commercial vertical connectors live in the separate `onno-enterprise` repo.
 - Published Maven coordinates use `group = "su.onno"` (Maven Central). The Java packages
   are still `su.onno.*` and the UI Gradle plugin id is `su.onno.ui` — only the publish
@@ -1636,7 +1636,7 @@ per-thread watermarks/cursors/checkpoint advance only after message inserts comm
 are queued transactionally and enforce a 24-hour reply window; uncertain sends require explicit
 retry. This adapter does not configure public webhooks or publish the Meta app.
 
-Packaged channels now live in `onno-crm-channels-starter` (Apache-2.0). Use canonical `onno.crm.channels.<provider>.*` keys and preserve private external credentials during migration. WhatsApp accepts only signed raw-body webhooks, scopes them to its WABA/number, deduplicates message IDs and queues replies after commit. `DeliveryStatus.READ` is additive. Adopter guidance lives in the three `onno-crm-*` skills.
+Packaged channels now live in `onno-crm-channels-starter` (AGPL-3.0 with the onno Linking Exception). Use canonical `onno.crm.channels.<provider>.*` keys and preserve private external credentials during migration. WhatsApp accepts only signed raw-body webhooks, scopes them to its WABA/number, deduplicates message IDs and queues replies after commit. `DeliveryStatus.READ` is additive. Adopter guidance lives in the three `onno-crm-*` skills.
 
 Selection toolbar extensions: an entity's `list.selection` component (React) is mounted when rows are
 selected and the viewer has write access. It receives `ids` and `complete()` (clear selection and

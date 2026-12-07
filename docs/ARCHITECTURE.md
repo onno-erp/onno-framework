@@ -25,7 +25,7 @@ The `su.onno.process` model applies the same typed-Java principle to durable bus
 the starter persists instances/work and the web starter exposes an authenticated human task inbox.
 
 Java packages are always `su.onno.*`. The published Maven group is `su.onno` (core,
-Apache-2.0) and `su.onno.enterprise` (commercial connectors). The UI Gradle plugin id is
+AGPL-3.0) and `su.onno.enterprise` (commercial connectors). The UI Gradle plugin id is
 `su.onno.ui`.
 
 ## Modules
@@ -942,7 +942,7 @@ Running more than one instance behind a load balancer needs these, beyond a shar
 ## Open-core boundary
 
 The framework is open-core. Everything in this repo (Maven group `su.onno`) is
-Apache-2.0, **including authentication and OIDC/SSO** (`onno-auth-starter`). Separately licensed
+AGPL-3.0, **including authentication and OIDC/SSO** (`onno-auth-starter`). Separately licensed
 commercial connectors (Maven group `su.onno.enterprise`: Tochka, YooKassa, Ozon, Wildberries, …) live in
 the private [onno-enterprise](https://github.com/onno-erp/onno-enterprise) repo under the onno
 Commercial License and consume the core as published Maven artifacts. An enterprise connector is a
