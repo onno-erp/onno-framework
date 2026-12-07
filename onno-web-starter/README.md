@@ -559,6 +559,8 @@ Readable information registers have a read-only `/information-registers/{name}` 
 `GET /api/list/information-registers/{name}` supplies sortable, filtered keyset windows with optional
 exact count. Periodic registers support `at` for a paged latest-values slice. Role and dimension
 record policies apply on every request. See [the read contract](../docs/HEADLESS_READ_API.md).
+The UI route uses `mode=latest&at=YYYY-MM-DD` to restore the slice after reload and navigation;
+the list feed still receives the existing end-of-day timestamp `at` parameter.
 
 Media uploads require a persisted owner (`ownerKind`, `ownerName`, `ownerId`); reads recheck its ACL
 and send `Cache-Control: no-store`. See [ownership and migration](../docs/MEDIA_UPLOADS.md#record-ownership-and-migration).
