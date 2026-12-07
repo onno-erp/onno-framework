@@ -4,6 +4,7 @@ import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.AccessTarget;
 import com.tngtech.archunit.core.domain.JavaAnnotation;
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaConstructorCall;
 import com.tngtech.archunit.core.domain.JavaEnumConstant;
 import com.tngtech.archunit.core.domain.JavaField;
 import com.tngtech.archunit.core.domain.JavaMethod;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
@@ -96,6 +98,7 @@ public final class OnnoRules {
     static final String RESPONSE_ENTITY = "org.springframework.http.ResponseEntity";
     static final String KEYSET_PAGE = "su.onno.query.KeysetWindow$Page";
     static final String KEYSET_WINDOW = "su.onno.query.KeysetWindow";
+    static final String PROCESS_ACTOR = "su.onno.process.ProcessActor";
 
     private OnnoRules() {
     }
@@ -204,6 +207,21 @@ public final class OnnoRules {
                     + "maximum) is the only exception — freeze it explicitly")
             .allowEmptyShould(true);
 
+    /**
+     * Constructing {@code new ProcessActor(username, roles)} ignores the caller's linked identity
+     * record and {@code processes.administer} grant, so a user whose principal resolves through an
+     * {@code IdentityLink} loses visibility, cancellation, and migration rights on processes they
+     * started.
+     */
+    public static final ArchRule PROCESS_ACTORS_COME_FROM_SUBJECT = classes()
+            .that().doNotHaveFullyQualifiedName(PROCESS_ACTOR)
+            .should(notCallLegacyProcessActorConstructor())
+            .because("new ProcessActor(username, roles) drops the linked IdentityLink record id and "
+                    + "processes.administer grant: pass ProcessActor.from(subject) with the caller's "
+                    + "resolved AccessSubject (for example CommandContext.subject()), or "
+                    + "ProcessActor.system() for trusted background work")
+            .allowEmptyShould(true);
+
     /** Every rule recommended for an onno application. */
     public static ArchRule all() {
         return CompositeArchRule.of(POSTING_RUNS_OUTSIDE_SPRING_TRANSACTIONS)
@@ -211,6 +229,7 @@ public final class OnnoRules {
                 .and(DOMAIN_MODEL_IS_FRAMEWORK_NEUTRAL)
                 .and(RECORDS_REFERENCE_RECORDS_BY_REF)
                 .and(FULL_LISTS_DRAIN_KEYSET_WINDOWS)
+                .and(PROCESS_ACTORS_COME_FROM_SUBJECT)
                 .allowEmptyShould(true);
     }
 
@@ -374,6 +393,24 @@ public final class OnnoRules {
         if (raw.isArray()) return !raw.getComponentType().getName().equals("byte");
         return raw.isAssignableTo(Iterable.class)
                 || raw.isAssignableTo(java.util.stream.Stream.class);
+    }
+
+    private static ArchCondition<JavaClass> notCallLegacyProcessActorConstructor() {
+        return new ArchCondition<>("not call deprecated ProcessActor(String, Set)") {
+            @Override
+            public void check(JavaClass javaClass, ConditionEvents events) {
+                for (JavaConstructorCall call : javaClass.getConstructorCallsFromSelf()) {
+                    AccessTarget.ConstructorCallTarget target = call.getTarget();
+                    if (target.getOwner().getName().equals(PROCESS_ACTOR)
+                            && target.getRawParameterTypes().size() == 2
+                            && target.getRawParameterTypes().get(0).getName().equals(String.class.getName())
+                            && target.getRawParameterTypes().get(1).getName().equals(Set.class.getName())) {
+                        events.add(SimpleConditionEvent.violated(call, javaClass.getName()
+                                + " calls deprecated ProcessActor(String, Set): " + call.getDescription()));
+                    }
+                }
+            }
+        };
     }
 
     private static DescribedPredicate<JavaClass> isAnyOf(List<String> typeNames) {

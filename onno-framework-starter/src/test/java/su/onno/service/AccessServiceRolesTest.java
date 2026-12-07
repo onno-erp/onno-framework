@@ -8,14 +8,17 @@ import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.MetadataRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 
 import java.security.Principal;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -107,11 +110,36 @@ class AccessServiceRolesTest {
     @Test
     void anAnonymousCallerGetsNothingEvenWithoutGrants() {
         AccessService open = new AccessService(registry);
+        Authentication anonymous = new AnonymousAuthenticationToken("key", "anonymousUser",
+                List.of(new SimpleGrantedAuthority("ROLE_FINANCE")));
+        assertThat(open.username(anonymous)).isNull();
+        assertThat(open.roles(anonymous)).isEmpty();
+        assertThat(open.hasAnyRole(anonymous, List.of("FINANCE"))).isFalse();
         assertThat(open.canRead((Principal) null, rentalsDoc())).isFalse();
+        assertThat(open.canRead(anonymous, rentalsDoc())).isFalse();
         assertThat(open.canRead((Principal) null, "catalog", "bank_accounts")).isFalse();
         assertThat(open.access((Principal) null).can(TravellerReport.class, EntityRight.READ)).isFalse();
-        assertThat(open.canRead(su.onno.access.AccessSubject.user(null, java.util.Set.of()), rentalsDoc())).isFalse();
+        assertThat(open.canRead(su.onno.access.AccessSubject.user(null, Set.of()), rentalsDoc())).isFalse();
         assertThat(open.canRead(su.onno.access.AccessSubject.system(), rentalsDoc())).isTrue();
+    }
+
+    @Test
+    void subjectResolverBuildNormalizesAndExpandsIdpRolesAndDropsAnonymousRoles() {
+        RoleGrants grants = RoleGrants.of(TestRole.class)
+                .role(TestRole.FINANCE, r -> r.read(BankAccount.class)
+                        .fromIdp("erp-finance")
+                        .permit(su.onno.access.CorePermissions.ADMINISTER_PROCESSES));
+        AccessService mapped = new AccessService(registry, grants);
+        AccessSubjectResolver resolver = new AccessSubjectResolver(mapped, null, List::of);
+
+        var sso = resolver.build("sso@example.test", Set.of("ROLE_erp-finance"));
+        assertThat(sso.roles()).contains("ERP-FINANCE", "FINANCE");
+        assertThat(sso.grantedPermissions()).contains(su.onno.access.CorePermissions.ADMINISTER_PROCESSES);
+
+        var anon = resolver.build("   ", Set.of("ROLE_erp-finance"));
+        assertThat(anon.signedIn()).isFalse();
+        assertThat(anon.roles()).isEmpty();
+        assertThat(anon.grantedPermissions()).isEmpty();
     }
 
     @Test

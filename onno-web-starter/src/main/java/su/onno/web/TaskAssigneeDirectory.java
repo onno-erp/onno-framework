@@ -1,5 +1,6 @@
 package su.onno.web;
 
+import su.onno.access.AccessSubject;
 import su.onno.service.AccessService;
 import su.onno.service.AccessSubjectResolver;
 import su.onno.service.CatalogQueryService;
@@ -31,6 +32,8 @@ public final class TaskAssigneeDirectory {
     private final CommentAuthorAvatars avatars;
     private final AccessSubjectResolver subjects;
 
+    /** @deprecated Use the constructor taking {@link AccessSubjectResolver} so record policies see the linked record id. */
+    @Deprecated
     public TaskAssigneeDirectory(
             MetadataRegistry registry,
             CatalogQueryService catalogs,
@@ -41,6 +44,7 @@ public final class TaskAssigneeDirectory {
         this(registry, catalogs, access, layout, avatars, null);
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
     public TaskAssigneeDirectory(
             MetadataRegistry registry,
             CatalogQueryService catalogs,
@@ -58,13 +62,17 @@ public final class TaskAssigneeDirectory {
     }
 
     /** The record-scoped subject of the caller: only identities it may read are offered. */
-    private su.onno.access.AccessSubject subject(Principal principal) {
+    private AccessSubject subject(Principal principal) {
         return subjects != null
                 ? subjects.resolve(principal)
-                : su.onno.access.AccessSubject.user(access.username(principal), access.roles(principal));
+                : AccessSubject.user(access.username(principal), access.roles(principal));
     }
 
     public List<AssigneeOption> search(String query, Principal principal) {
+        return search(query, subject(principal));
+    }
+
+    public List<AssigneeOption> search(String query, AccessSubject caller) {
         IdentityLink link = layout.identity();
         if (link == null) {
             return List.of();
@@ -72,7 +80,7 @@ public final class TaskAssigneeDirectory {
         CatalogDescriptor descriptor = registry.allCatalogs().stream()
                 .filter(catalog -> catalog.javaClass().equals(link.javaClass()))
                 .findFirst().orElse(null);
-        if (descriptor == null || !access.canRead(principal, descriptor)) {
+        if (descriptor == null || !access.canRead(caller, descriptor)) {
             return List.of();
         }
         AttributeDescriptor login = descriptor.attributes().stream()
@@ -82,7 +90,7 @@ public final class TaskAssigneeDirectory {
             return List.of();
         }
         List<Map<String, Object>> rows =
-                catalogs.search(subject(principal), descriptor, query == null ? "" : query.trim(), 20);
+                catalogs.search(caller, descriptor, query == null ? "" : query.trim(), 20);
         Map<String, String> avatarUrls = avatars == null
                 ? Map.of()
                 : avatars.avatarsFor(rows.stream().map(row -> text(row.get("_id"))).toList());
@@ -93,7 +101,11 @@ public final class TaskAssigneeDirectory {
     }
 
     public ProcessIdentity require(String actorId, Principal principal) {
-        Directory directory = directory(principal);
+        return require(actorId, subject(principal));
+    }
+
+    public ProcessIdentity require(String actorId, AccessSubject caller) {
+        Directory directory = directory(caller);
         UUID id;
         try {
             id = UUID.fromString(actorId);
@@ -101,7 +113,7 @@ public final class TaskAssigneeDirectory {
             throw new IllegalArgumentException("targetActorId must be an identity record UUID");
         }
         AssigneeOption option = option(
-                catalogs.get(subject(principal), directory.descriptor(), id), directory.loginColumn(), null);
+                catalogs.get(caller, directory.descriptor(), id), directory.loginColumn(), null);
         if (option.username() == null || option.username().isBlank()) {
             throw new IllegalArgumentException("Selected identity has no configured login");
         }
@@ -124,7 +136,7 @@ public final class TaskAssigneeDirectory {
         return value == null ? null : value.toString();
     }
 
-    private Directory directory(Principal principal) {
+    private Directory directory(AccessSubject caller) {
         IdentityLink link = layout.identity();
         if (link == null) {
             throw new IllegalStateException("An IdentityLink bean is required for task delegation");
@@ -133,7 +145,7 @@ public final class TaskAssigneeDirectory {
                 .filter(catalog -> catalog.javaClass().equals(link.javaClass()))
                 .findFirst().orElseThrow(() ->
                         new IllegalStateException("Identity catalog is not registered"));
-        if (!access.canRead(principal, descriptor)) {
+        if (!access.canRead(caller, descriptor)) {
             throw new SecurityException("Current user cannot read the identity catalog");
         }
         AttributeDescriptor login = descriptor.attributes().stream()

@@ -60,7 +60,7 @@ public class OrderCommands implements Commands<Order> {
         c.command("requestApproval").title("Request approval")
                 .description("Starts the order approval process; a manager gets an approval task.")
                 .roles("MANAGER")
-                .run(ctx -> requestApproval(ctx.id(), ctx.user()));
+                .run(this::requestApproval);
 
         // Advance to the next lifecycle status, titled "→ <next>" per order. The fixed title is what
         // surfaces without a single order in hand (a batch over a selection, an MCP tool) show.
@@ -132,12 +132,13 @@ public class OrderCommands implements Commands<Order> {
                 .run(ctx -> toastDemo());
     }
 
-    private CommandResult requestApproval(UUID orderId, String username) {
+    private CommandResult requestApproval(CommandContext ctx) {
+        UUID orderId = ctx.id();
         Order order = orders.findById(orderId)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown order: " + orderId));
         var payload = new OrderApprovalProcess.Payload(
                 orderId, order.getNumber(), order.getTotal(), order.getAssignedTo());
-        processes.start(orderApproval, payload, new ProcessActor(username, java.util.Set.of()));
+        processes.start(orderApproval, payload, ProcessActor.from(ctx.subject()));
         return CommandResult.success("Approval task created");
     }
 

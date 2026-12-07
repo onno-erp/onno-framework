@@ -43,7 +43,7 @@ to future agents that may not have the full conversation context.
 | `onno-import-starter` | CSV import (preview, mapping, upsert, dry-run) through the UI command path. |
 | `onno-print-starter` | Print forms: typed `PrintForm<T>` beans fill Word/Excel templates; record ⋯ menu, list batch zip, admin template uploads, optional PDF. |
 | `onno-ui-gradle-plugin` | Gradle plugin (`su.onno.ui`) that builds an app's own React UI (`src/main/ui`, a Vite app on `@onno/ui`) into its jar, generates `model.gen.ts` from the Java model, and seeds a starter UI (`onnoUiInit`). |
-| `onno-archunit` | Published ArchUnit rules for onno apps (`su.onno.archunit.OnnoRules.all()`): posting outside `@Transactional`, controllers through the scoped service layer, framework-neutral domain classes, `Ref<T>` references, drained keyset lists. The framework's own `*ArchitectureTest`s use the same rules. |
+| `onno-archunit` | Published ArchUnit rules for onno apps (`su.onno.archunit.OnnoRules.all()`): posting outside `@Transactional`, controllers through the scoped service layer, framework-neutral domain classes, `Ref<T>` references, drained keyset lists, `ProcessActor.from(subject)` / `ProcessActor.system()`. The framework's own `*ArchitectureTest`s use the same rules. |
 | `example` | Local example app and smoke-test consumer inside the multi-module build. Do not publish it. |
 | `community/` | Community integrations registry: `registry.json` (source of truth) + `registry.schema.json`. `INTEGRATIONS.md` is generated from it by the `generateIntegrationsDoc` Gradle task. |
 
@@ -667,12 +667,15 @@ connections, a missing start target, unreachable nodes, incomplete decision/fork
 parallel branches that bypass their paired join, and cycles made only of immediate nodes. The
 auto-configured `ProcessEngine` persists JSON payloads, version-pinned instances, execution tokens,
 transitions, timers, subprocess links, and human work items in framework-managed tables.
-Start work from ordinary Java with
-`processes.start(definition, payload, new ProcessActor(username, roles))`. Candidates come from
+Start work on behalf of a signed-in user with
+`processes.start(definition, payload, ProcessActor.from(subject))`. Pass the resolved `AccessSubject`
+(for example, `CommandContext.subject()`) so Java and the UI identify the starter by the same
+catalog record UUID, falling back to the login when there is no linked record; trusted background
+code with no signed-in user uses `ProcessActor.system()` (or `ProcessActor.system("job-name")`).
+Candidates come from
 `TaskAssignment.identities(Ref<?>...)` / `.actors(ProcessActorId...)` / `.roles(...)`. A process
-administrator (`ProcessActor.administrator()`, set by the web layer from an explicit
-`processes.administer` grant — `CorePermissions.ADMINISTER_PROCESSES`) operates every task and
-instance; no role name does.
+administrator (`ProcessActor.administrator()`, from an explicit `processes.administer` grant —
+`CorePermissions.ADMINISTER_PROCESSES`) operates every task and instance.
 
 `HumanTask.assignment(payload)` is also the automatic-routing hook: it may call an injected
 application service and return the selected employee reference with

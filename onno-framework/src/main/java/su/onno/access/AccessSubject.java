@@ -12,9 +12,10 @@ import java.util.UUID;
  * Who is asking for data — the value every record-scoped read and write is evaluated against.
  *
  * <p>A {@link User} is a signed-in person: their login, normalized roles, the identity-linked
- * catalog record (from the {@code IdentityLink}) and app-defined attributes contributed by
- * {@link AccessSubjectContributor} beans. {@link System} is trusted framework or application code
- * (posting, jobs, processes, migrations, connectors) and is never scoped.
+ * catalog record and display name (from the {@code IdentityLink}), explicitly granted permissions,
+ * and app-defined attributes contributed by {@link AccessSubjectContributor} beans. {@link System}
+ * is trusted framework or application code (posting, jobs, processes, migrations, connectors)
+ * and is never scoped.
  *
  * <p>{@code System} is never <em>inferred</em> from a missing security context: every trusted entry
  * point passes it explicitly, so forgetting to resolve a user is a compile error rather than a
@@ -51,9 +52,11 @@ public sealed interface AccessSubject permits AccessSubject.User, AccessSubject.
      * @param recordId   the identity-linked catalog record id, or {@code null} when no
      *                   {@code IdentityLink} is configured or no record matches
      * @param attributes app-defined attributes from {@link AccessSubjectContributor} beans
+     * @param displayName the resolved display name, falling back to the login
+     * @param grantedPermissions permissions explicitly granted by the application's roles
      */
-    record User(String username, Set<String> roles, UUID recordId, Map<String, Object> attributes)
-            implements AccessSubject {
+    record User(String username, Set<String> roles, UUID recordId, Map<String, Object> attributes,
+                String displayName, Set<Permission> grantedPermissions) implements AccessSubject {
 
         public User {
             Set<String> normalized = new LinkedHashSet<>();
@@ -67,6 +70,18 @@ public sealed interface AccessSubject permits AccessSubject.User, AccessSubject.
             attributes = attributes == null
                     ? Map.of()
                     : Collections.unmodifiableMap(new LinkedHashMap<>(attributes));
+            displayName = displayName == null || displayName.isBlank() ? username : displayName;
+            grantedPermissions = grantedPermissions == null ? Set.of() : Set.copyOf(grantedPermissions);
+        }
+
+        /** A user with the login as display name and no resolved permission grants. */
+        public User(String username, Set<String> roles, UUID recordId, Map<String, Object> attributes) {
+            this(username, roles, recordId, attributes, username, Set.of());
+        }
+
+        /** Whether this subject represents a signed-in user (non-blank {@link #username()}). */
+        public boolean signedIn() {
+            return username != null && !username.isBlank();
         }
 
         /** Whether the user holds {@code role} (compared normalized). */
@@ -81,14 +96,29 @@ public sealed interface AccessSubject permits AccessSubject.User, AccessSubject.
 
         /** A copy with {@code recordId} replaced. */
         public User withRecordId(UUID id) {
-            return new User(username, roles, id, attributes);
+            return new User(username, roles, id, attributes, displayName, grantedPermissions);
+        }
+
+        /** A copy with {@code displayName} replaced (falls back to {@link #username()} when blank). */
+        public User withDisplayName(String name) {
+            return new User(username, roles, recordId, attributes, name, grantedPermissions);
+        }
+
+        /** A copy with {@code permissions} as its explicit permission grants. */
+        public User withPermissions(Set<Permission> permissions) {
+            return new User(username, roles, recordId, attributes, displayName, permissions);
+        }
+
+        /** A copy with {@code permissions} as its explicit permission grants. */
+        public User withPermissions(Permission... permissions) {
+            return withPermissions(permissions == null ? Set.of() : Set.of(permissions));
         }
 
         /** A copy with {@code extra} merged over the existing attributes. */
         public User withAttributes(Map<String, ?> extra) {
             Map<String, Object> merged = new LinkedHashMap<>(attributes);
             if (extra != null) merged.putAll(extra);
-            return new User(username, roles, recordId, merged);
+            return new User(username, roles, recordId, merged, displayName, grantedPermissions);
         }
 
         @Override

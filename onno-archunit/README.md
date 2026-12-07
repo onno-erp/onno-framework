@@ -37,6 +37,7 @@ With `com.tngtech.archunit:archunit-junit5` on the test classpath the same rules
 | `DOMAIN_MODEL_IS_FRAMEWORK_NEUTRAL` | a catalog, document, tabular row, register, constant or enumeration depends on Spring beans/context/web/JDBC/transactions/security, servlets, or `su.onno.web`/`service`/`spring`/`mcp` | `Commands<E>`/`Checks<E>` beans or a `DocumentPostedEvent` listener for behaviour; the React app for presentation |
 | `RECORDS_REFERENCE_RECORDS_BY_REF` | a domain class field holds a `CatalogObject`/`DocumentObject` (directly, in a collection, map, optional or array) | `Ref<T>`, or `PolyRef` with `@RefTargets` |
 | `FULL_LISTS_DRAIN_KEYSET_WINDOWS` | a method returning `List` reads a `KeysetWindow.Page`'s `rows()` without draining or following `nextCursor` | `KeysetWindow.drain(c -> page(..., c, KeysetWindow.MAX_LIMIT))`, or return the `Page` |
+| `PROCESS_ACTORS_COME_FROM_SUBJECT` | code calls deprecated `new ProcessActor(username, roles)` (dropping `IdentityLink` record id and `processes.administer`) | `ProcessActor.from(subject)` with the caller's resolved `AccessSubject`, or `ProcessActor.system()` for trusted background work |
 
 Opt-in, not part of `all()`:
 
