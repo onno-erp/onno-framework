@@ -11,9 +11,11 @@ import su.onno.service.RegisterQueryService;
 import su.onno.service.WebProperties;
 import su.onno.metadata.AccumulationRegisterDescriptor;
 import su.onno.metadata.AttributeDescriptor;
+import su.onno.metadata.AttributeSidecars;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.MetadataRegistry;
+import su.onno.metadata.TabularSectionDescriptor;
 import su.onno.lifecycle.Postable;
 import su.onno.web.comments.CommentProperties;
 import su.onno.web.notifications.NotificationProperties;
@@ -34,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -356,7 +359,7 @@ public class UiViewController {
             return Map.of("record", record, "actions", ViewDescriptors.actionItems(actions),
                     "commands", recordCommands, "readOnly", !canWrite);
         }
-        return formView(formDescriptor("catalogs", name, id, resolvedMetadata.describeCatalog(desc), record,
+        return formView(formDescriptor("catalogs", name, id, resolvedMetadata.describeCatalog(desc, subject), record,
                 false, !canWrite, null, actions, recordCommands, true));
     }
 
@@ -365,12 +368,14 @@ public class UiViewController {
                                           @RequestParam Map<String, String> params, Principal principal) {
         CatalogDescriptor desc = catalogQuery.require(name);
         access.requireWrite(principal, desc);
-        Map<String, Object> meta = resolvedMetadata.describeCatalog(desc);
+        var subject = subject(principal);
+        Map<String, Object> meta = resolvedMetadata.describeCatalog(desc, subject);
         // Seed the New form from a fresh instance so domain field-initializer defaults pre-fill
         // (issue #181); blank for an entity with no usable no-arg constructor. Extra query params
         // overlay onto that seed as initial field values.
         return formView(formDescriptor("catalogs", name, null, meta, EntityJsonRepresentation.catalog(desc,
-                        catalogQuery.newDraft(subject(principal), desc, params),
+                        catalogQuery.newDraft(subject, desc,
+                                editablePrefill(params, desc.javaClass(), desc.attributes(), subject)),
                         EntityJsonRepresentation.Mode.LOGICAL), false));
     }
 
@@ -379,8 +384,11 @@ public class UiViewController {
                                                 Principal principal) {
         CatalogDescriptor desc = catalogQuery.require(name);
         access.requireWrite(principal, desc);
-        Map<String, Object> meta = resolvedMetadata.describeCatalog(desc);
-        Map<String, Object> draft = duplicateDraft(catalogQuery.get(subject(principal), desc, id), desc.attributes());
+        var subject = subject(principal);
+        Map<String, Object> meta = resolvedMetadata.describeCatalog(desc, subject);
+        var locked = resolvedMetadata.lockedFields(desc.javaClass(), desc.attributes(), desc.tabularSections(), subject);
+        Map<String, Object> draft = duplicateDraft(catalogQuery.get(subject, desc, id), desc.attributes(),
+                desc.tabularSections(), locked);
         return formView(formDescriptor("catalogs", name, id, meta,
                 EntityJsonRepresentation.catalog(desc, draft, EntityJsonRepresentation.Mode.LOGICAL), true));
     }
@@ -482,7 +490,7 @@ public class UiViewController {
             return Map.of("record", record, "actions", ViewDescriptors.actionItems(actions),
                     "commands", recordCommands, "readOnly", !canWrite, "canPost", canPost);
         }
-        return formView(formDescriptor("documents", name, id, resolvedMetadata.describeDocument(desc), record,
+        return formView(formDescriptor("documents", name, id, resolvedMetadata.describeDocument(desc, subject), record,
                 false, !canWrite, canPost, actions, recordCommands, true));
     }
 
@@ -491,12 +499,14 @@ public class UiViewController {
                                            @RequestParam Map<String, String> params, Principal principal) {
         DocumentDescriptor desc = documentQuery.require(name);
         access.requireWrite(principal, desc);
+        var subject = subject(principal);
         // Seed the New form from a fresh instance so domain field-initializer defaults pre-fill
         // (issue #181); blank for an entity with no usable no-arg constructor. Any extra query params
         // (a deep link like …/new?startsAt=…&room=<id>) overlay onto that seed as initial field values.
-        return formView(formDescriptor("documents", name, null, resolvedMetadata.describeDocument(desc),
+        return formView(formDescriptor("documents", name, null, resolvedMetadata.describeDocument(desc, subject),
                 EntityJsonRepresentation.document(desc,
-                        documentQuery.newDraft(subject(principal), desc, params),
+                        documentQuery.newDraft(subject, desc,
+                                editablePrefill(params, desc.javaClass(), desc.attributes(), subject)),
                         EntityJsonRepresentation.Mode.LOGICAL),
                 false, false, canPostNew(principal, desc), List.of(), List.of(), false));
     }
@@ -506,8 +516,11 @@ public class UiViewController {
                                                  Principal principal) {
         DocumentDescriptor desc = documentQuery.require(name);
         access.requireWrite(principal, desc);
-        Map<String, Object> draft = duplicateDraft(documentQuery.get(subject(principal), desc, id), desc.attributes());
-        return formView(formDescriptor("documents", name, id, resolvedMetadata.describeDocument(desc),
+        var subject = subject(principal);
+        var locked = resolvedMetadata.lockedFields(desc.javaClass(), desc.attributes(), desc.tabularSections(), subject);
+        Map<String, Object> draft = duplicateDraft(documentQuery.get(subject, desc, id), desc.attributes(),
+                desc.tabularSections(), locked);
+        return formView(formDescriptor("documents", name, id, resolvedMetadata.describeDocument(desc, subject),
                 EntityJsonRepresentation.document(desc, draft, EntityJsonRepresentation.Mode.LOGICAL),
                 true, false, canPostNew(principal, desc), List.of(), List.of(), false));
     }
@@ -647,30 +660,44 @@ public class UiViewController {
      * copied (the new record starts with them blank). Tabular row ids are ignored by the form and
      * re-generated on insert, so the line items clone with a fresh identity automatically.
      */
-    private Map<String, Object> duplicateDraft(Map<String, Object> row, List<AttributeDescriptor> attributes) {
+    private Map<String, Object> duplicateDraft(Map<String, Object> row, List<AttributeDescriptor> attributes,
+                                                List<TabularSectionDescriptor> sections, Set<String> locked) {
         Map<String, Object> draft = new LinkedHashMap<>(row);
         draft.keySet().removeIf(UiViewController::isIdentityColumn);
-        for (AttributeDescriptor attr : attributes) {
-            if (attr.secret() || isMediaReference(draft.get(attr.columnName()))) {
-                draft.remove(attr.columnName());
-            }
-        }
-        // Line items: same rule, on copies so the loaded record is left untouched.
-        for (var entry : draft.entrySet()) {
-            if (!(entry.getValue() instanceof List<?> rows)) continue;
-            List<Object> copies = new ArrayList<>();
-            for (Object row0 : rows) {
-                if (row0 instanceof Map<?, ?> line) {
-                    Map<Object, Object> copy = new LinkedHashMap<>(line);
+        removeProtectedDraftValues(draft, attributes, "", locked);
+        for (var section : sections) {
+            if (draft.get(section.name()) instanceof List<?> rows) {
+                draft.put(section.name(), rows.stream().map(value -> {
+                    if (!(value instanceof Map<?, ?> line)) return value;
+                    var copy = new LinkedHashMap<>(line);
+                    removeProtectedDraftValues(copy, section.attributes(), section.name() + ".", locked);
                     copy.values().removeIf(this::isMediaReference);
-                    copies.add(copy);
-                } else {
-                    copies.add(row0);
-                }
+                    return copy;
+                }).toList());
             }
-            entry.setValue(copies);
         }
         return draft;
+    }
+
+    private void removeProtectedDraftValues(Map<?, ?> row, List<AttributeDescriptor> attributes,
+                                            String prefix, Set<String> locked) {
+        for (var attribute : attributes) {
+            if (attribute.secret()
+                    || locked.contains(prefix + attribute.fieldName())
+                    || isMediaReference(row.get(attribute.columnName()))) {
+                row.remove(attribute.columnName());
+                AttributeSidecars.forAttribute(attribute).keySet()
+                        .forEach(suffix -> row.remove(attribute.columnName() + suffix));
+            }
+        }
+    }
+
+    private Map<String, String> editablePrefill(Map<String, String> params, Class<?> entity,
+                                                List<AttributeDescriptor> attributes, su.onno.access.AccessSubject subject) {
+        if (params == null || params.isEmpty()) return Map.of();
+        var prefill = new LinkedHashMap<>(params);
+        prefill.keySet().removeAll(resolvedMetadata.lockedFields(entity, attributes, List.of(), subject));
+        return prefill;
     }
 
     /**

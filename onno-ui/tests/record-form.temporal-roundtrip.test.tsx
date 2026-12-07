@@ -43,6 +43,36 @@ afterEach(() => {
 });
 
 describe("RecordForm temporal round trips (#267)", () => {
+  it("disables protected header and row fields and preserves the row identity in the write", async () => {
+    updateCatalogItem.mockResolvedValue({ id: "profile-1" });
+    validateRecord.mockResolvedValue({ fieldErrors: {}, formErrors: [] });
+    const stringAttr = (fieldName: string, readOnly = false) => ({
+      fieldName, columnName: fieldName, displayName: fieldName, javaType: "String",
+      length: 60, required: readOnly, isRef: false, isEnum: false, precision: 0, scale: 0, readOnly,
+    });
+    const form: FormDescriptor = {
+      kind: "catalogs", name: "Profiles", id: "profile-1",
+      meta: { name: "Profiles", attributes: [stringAttr("externalCode", true), stringAttr("title")],
+        tabularSections: [{ name: "items", tableName: "catalog_profiles_items",
+          attributes: [stringAttr("systemPrice", true), stringAttr("note")] }] },
+      initial: { id: "profile-1", externalCode: "E-1", title: "Profile",
+        items: [{ id: "row-1", systemPrice: "100", note: "Before" }] },
+    };
+
+    render(<RecordForm form={form} />);
+    expect(screen.getByDisplayValue("E-1")).toBeDisabled();
+    expect(screen.getByDisplayValue("100")).toBeDisabled();
+    expect(screen.getByDisplayValue("Profile")).toBeEnabled();
+    fireEvent.change(screen.getByDisplayValue("Before"), { target: { value: "After" } });
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+
+    await waitFor(() => expect(updateCatalogItem).toHaveBeenCalledWith(
+      "Profiles", "profile-1", expect.objectContaining({ items: [{ id: "row-1", note: "After" }] }),
+      { silent: true },
+    ));
+    expect(updateCatalogItem.mock.calls[0][2]).not.toHaveProperty("externalCode");
+  });
+
   it("submits an unchanged catalog LocalDateTime without its transport offset", async () => {
     updateCatalogItem.mockResolvedValue({ id: "episode-1", observedAt: "2026-01-16T04:00" });
     validateRecord.mockResolvedValue({ fieldErrors: {}, formErrors: [] });

@@ -323,8 +323,9 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
 
     @Bean
     public ResolvedMetadataService resolvedMetadataService(MetadataRegistry registry,
-                                                           CheckRegistry checkRegistry) {
-        return new ResolvedMetadataService(registry, checkRegistry);
+                                                           CheckRegistry checkRegistry,
+                                                           su.onno.access.FieldWriteAccess fieldWrites) {
+        return new ResolvedMetadataService(registry, checkRegistry, fieldWrites);
     }
 
     /** Per-user recently picked ref values, offered first by the ref picker (#409). */

@@ -527,12 +527,48 @@ transaction-bound JDBI connection so concurrent moves cannot commit a cycle. Gen
 validation repeats these rules without locks or writes. Failures are field-scoped on `parent`.
 Tabular-section `lineNumber` in read payloads is the 1-based position in stored order.
 
-The same pipeline backs **live form validation**: `POST /api/{catalogs,documents}/{name}[/{id}]/validate`
-dry-runs it — constraints, hooks, `Validated` rules (a Java conflict check included) — against the
-submitted values without persisting or consuming a number, and returns
-`{valid, fieldErrors, formErrors}` with 200 either way. The generated form calls it debounced while
-the user edits, painting a field-scoped rule (`BusinessRule.onField`) inline on its input and
-cross-field messages as a form-level notice, before Save is ever pressed.
+**Field write access.** Declare a system-owned attribute with `@Attribute(readOnly = true)` or
+register a `FieldWritePolicy` bean for a catalog or document. A bean can protect a getter or a
+tabular column using its logical `section.field` path.
+
+```java
+@Bean
+FieldWritePolicy<Order> orderFieldWrites() {
+    return FieldWritePolicy.of(Order.class, fields -> {
+        fields.field(Order::getTotal).readOnly();
+        fields.field(Order::getDiscount).editableBy(AppRole.MANAGER);
+        fields.field("items.price").editableBy(AppRole.MANAGER);
+    });
+}
+```
+
+`editableBy` takes `RoleKey` values and requires one listed role in addition to the write grant
+and record scope. `@Attribute(readOnly = true)` takes precedence over role rules. The mapper
+compares submitted values with the stored aggregate before lifecycle hooks run. A changed
+protected value yields HTTP 400 with `fieldErrors`. Omitted or equivalent values are accepted.
+Creation ignores protected input and uses server defaults, initializers and lifecycle hooks.
+Hooks and typed repositories can assign protected values. CSV import and its dry run report
+`fieldErrors` per failed row, and MCP reports them in the tool error. Command handlers using the
+generic command services with the caller's subject share the same checks.
+
+Record form descriptors at `/api/ui/view` expose `readOnly: true` on protected attributes and
+tabular columns for the current subject. The React form disables those controls. When updating a
+stored section that already has rows and columns protected for the caller, include each retained
+row's `id` and use an explicit `id: null` for a new row. The mapper preserves protected values by
+UUID across reordering. New rows use server defaults for protected columns. A submitted section
+must be an array of row objects, and an empty array requests that the section be cleared.
+
+Persistence checks required tabular fields for null values after the write hooks. Previews assign
+temporary IDs to rows that still need them before `beforeWrite`, at the same stage as persistence.
+CSV dry runs report failures from the hooks they execute. When a new record still needs a
+generated code or number after `onFilling`, the dry run defers `beforeWrite` and business rules
+when present and lists the affected CSV row numbers in `deferredRows`.
+
+**Live form validation** at `POST /api/{catalogs,documents}/{name}[/{id}]/validate` evaluates
+constraints, hooks and rules against in-progress input. It leaves persistence and number
+allocation to Save. A validation report returns HTTP 200 with `{valid, fieldErrors, formErrors}`.
+The generated form calls it as the user edits, displaying errors inline for touched header
+fields and showing form-level messages separately.
 
 ## UI layer
 

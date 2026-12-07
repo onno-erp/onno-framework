@@ -22,8 +22,18 @@ public record AttributeDescriptor(
         Constraints constraints,
         boolean secret,
         List<String> previousNames,
-        boolean searchIndex
+        boolean searchIndex,
+        boolean readOnly
 ) {
+
+    public AttributeDescriptor(
+            String fieldName, String displayName, String columnName, Class<?> javaType,
+            int length, boolean required, boolean isRef, String refTarget,
+            List<ReferenceTargetDescriptor> refTargets, int precision, int scale, Constraints constraints,
+            boolean secret, List<String> previousNames, boolean searchIndex) {
+        this(fieldName, displayName, columnName, javaType, length, required, isRef, refTarget, refTargets,
+                precision, scale, constraints, secret, previousNames, searchIndex, false);
+    }
 
     /** A single-target (or non-reference) attribute without rename history or search index. */
     public AttributeDescriptor(

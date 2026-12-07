@@ -336,7 +336,8 @@ public class MetadataScanner {
                                 attr.min(), attr.max(), attr.minLength(), attr.pattern(), attr.email()),
                         attr.secret(),
                         List.of(attr.previousNames()),
-                        attr.searchIndex()
+                        attr.searchIndex(),
+                        attr.readOnly()
                 ));
             }
             current = current.getSuperclass();

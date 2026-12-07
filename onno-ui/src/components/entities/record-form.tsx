@@ -197,6 +197,7 @@ function seedRowsFrom(
     seed[ts.name] = Array.isArray(raw)
       ? (raw as EntityRecord[]).map((r) => {
           const row: EntityRecord = {};
+          if (ts.attributes.some((attr) => attr.readOnly) && r.id != null) row.id = r.id;
           for (const attr of ts.attributes) {
             if (attr.secret) continue; // write-only — see seedDataFrom
             if (r[attr.fieldName] != null) {
@@ -508,11 +509,12 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   const asyncValidateSeq = useRef<Record<string, number>>({});
 
   const set = (key: string, value: unknown) => {
+    if (meta.attributes.some((attr) => attr.fieldName === key && attr.readOnly)) return;
     dirty.mark();
     // A change to a field that other pickers cascade on (a source in their filterBy) invalidates
     // whatever those pickers hold — clear them so the user re-picks from the narrowed options.
     const dependentFields = presentedMeta().attributes
-      .filter((a) => a.fieldName !== key && cascadesOn(a, key))
+      .filter((a) => !a.readOnly && a.fieldName !== key && cascadesOn(a, key))
       .map((a) => a.fieldName);
     setData((prev) => {
       const next = { ...prev, [key]: value };
@@ -522,7 +524,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
     const dependentCells = (presentedMeta().tabularSections ?? [])
       .map((ts) => ({
         name: ts.name,
-        cols: ts.attributes.filter((a) => cascadesOn(a, key)).map((a) => a.fieldName),
+        cols: ts.attributes.filter((a) => !a.readOnly && cascadesOn(a, key)).map((a) => a.fieldName),
       }))
       .filter((s) => s.cols.length > 0);
     if (dependentCells.length > 0) {
@@ -626,17 +628,24 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   // every attribute is blank are dropped.
   const buildPayload = useCallback((): EntityRecord => {
     const payload = { ...data };
+    for (const attr of meta.attributes) {
+      if (attr.readOnly) delete payload[attr.fieldName];
+    }
     for (const ts of sections) {
+      const trackRowId = isEdit && ts.attributes.some((attr) => attr.readOnly);
       const rows = (rowsBySection[ts.name] ?? [])
-        .filter((row) =>
+        .filter((row) => (trackRowId && row.id != null) ||
           ts.attributes.some((a) => {
+            if (a.readOnly) return false;
             const v = row[a.fieldName];
             return v !== null && v !== undefined && v !== "";
           })
         )
         .map((row) => {
           const out: EntityRecord = {};
+          if (trackRowId) out.id = row.id ?? null;
           for (const a of ts.attributes) {
+            if (a.readOnly) continue;
             const v = row[a.fieldName];
             // Booleans map to primitive columns — always send true/false, never null.
             out[a.fieldName] = /^(boolean|Boolean)$/.test(a.javaType) ? v === true : v ?? null;
@@ -646,7 +655,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       payload[ts.name] = rows;
     }
     return payload;
-  }, [data, sections, rowsBySection]);
+  }, [data, isEdit, meta.attributes, sections, rowsBySection]);
 
   const formValidations = meta.formValidations ?? [];
   const asyncDependencyKey = JSON.stringify(
@@ -725,7 +734,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   const validateAll = (): Record<string, string> => {
     const errs: Record<string, string> = {};
     for (const f of fields) {
-      if (f.kind !== "attr") continue;
+      if (f.kind !== "attr" || f.attr.readOnly) continue;
       const msg = validateField(f.attr, data[f.key], t);
       if (msg) errs[f.key] = msg;
     }
@@ -737,10 +746,12 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
     setRowsBySection((prev) => ({ ...prev, [section]: rows }));
   };
   const setCell = (section: string, idx: number, key: string, value: unknown) => {
+    const attributes = presentedMeta().tabularSections?.find((ts) => ts.name === section)?.attributes ?? [];
+    if (attributes.some((attr) => attr.fieldName === key && attr.readOnly)) return;
     dirty.mark();
     // Same-row cascade: a cell other cells' filterBy reads clears them in this row only.
-    const dependentCols = (presentedMeta().tabularSections?.find((ts) => ts.name === section)?.attributes ?? [])
-      .filter((a) => a.fieldName !== key && cascadesOn(a, key))
+    const dependentCols = attributes
+      .filter((a) => !a.readOnly && a.fieldName !== key && cascadesOn(a, key))
       .map((a) => a.fieldName);
     setRowsBySection((prev) => ({
       ...prev,
@@ -858,17 +869,25 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   // The form's entity, naming the reference fields' owner so the server applies their PickerOptions.
   const owner: PickerOwner = { ownerKind: kind === "documents" ? "document" : "catalog", ownerName: meta.name, ownerId: isEdit ? id ?? undefined : undefined };
   const extensionContext: ExtensionContext = {surface:"entity-form",kind,name,recordId:isEdit ? id : undefined,record:record ?? undefined,permissions:{canWrite:!readOnly},openRecord:(kind,name,id)=>openRoute(`onno://${kind}/${name}/${id}`)};
-  const renderFieldRow = (field: Field) => <FormFieldRow
-    field={field}
-    value={Object.prototype.hasOwnProperty.call(data, field.key) ? data[field.key] : record?.[field.key]}
-    error={errors[field.key] ?? (touched.has(field.key) ? serverErrors[field.key] : undefined)}
-    feedback={feedbackFor(field.key)}
-    filterValues={data}
-    documentId={kind === "documents" && isEdit ? id ?? undefined : undefined}
-    owner={owner}
-    restricted={isRestrictedRef(record, field.key) && data[field.key] == null}
-    onChange={(value) => { if (!readOnly) set(field.key, value); }}
-  />;
+  const renderFieldRow = (field: Field) => {
+    const fieldDisabled = readOnly || (field.kind === "attr" && field.attr.readOnly === true);
+    return (
+      <fieldset disabled={fieldDisabled} className="contents">
+        <FormFieldRow
+          field={field}
+          disabled={fieldDisabled}
+          value={Object.prototype.hasOwnProperty.call(data, field.key) ? data[field.key] : record?.[field.key]}
+          error={errors[field.key] ?? (touched.has(field.key) ? serverErrors[field.key] : undefined)}
+          feedback={feedbackFor(field.key)}
+          filterValues={data}
+          documentId={kind === "documents" && isEdit ? id ?? undefined : undefined}
+          owner={owner}
+          restricted={isRestrictedRef(record, field.key) && data[field.key] == null}
+          onChange={(value) => { if (!fieldDisabled) set(field.key, value); }}
+        />
+      </fieldset>
+    );
+  };
   const renderFields = (selection?: string[], overrides?: Record<string, FieldCustomization>) => {
     if (overrides) Object.assign(presentation, overrides);
     const customized = presentedMeta();
@@ -1069,14 +1088,15 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
     const field: Field | undefined = attribute ? { kind: "attr", key, label, attr: attribute }
       : original?.kind === "system" ? { ...original, label } : undefined;
     const restricted = isRestrictedRef(record, key) && data[key] == null;
+    const disabled = readOnly || attribute?.readOnly === true;
     return {
       name: key, label, value: values[key], onChange: (value) => { if (!restricted) setValue(key, value); },
-      disabled: readOnly || restricted, restricted, required: attribute?.required === true,
+      disabled: disabled || restricted, restricted, required: attribute?.required === true,
       error: errors[key] ?? serverErrors[key], feedback: feedbackFor(key), attribute, section,
       reference: attribute?.isRef && attribute.refTarget && !restricted ? {
         ...referenceProps(attribute, values[key], (value) => setValue(key, value), data, {
           ...owner, fieldPath: key, formValues: data, documentId: kind === "documents" && isEdit ? id ?? undefined : undefined,
-        }), disabled: readOnly,
+        }), disabled,
       } : null,
       renderDefault: () => field ? <fieldset disabled={readOnly} className="contents">{renderFieldRow(field)}</fieldset>
         : section ? renderLines(key) : null,
@@ -1178,21 +1198,22 @@ export function TabularSectionEditor({
     pendingFocus.current = null;
     if (!focusCell(destination.row, destination.column)) addButton.current?.focus();
   });
+  const firstEditableColumn = Math.max(0, columns.findIndex((c) => !c.readOnly));
   const add = () => {
-    pendingFocus.current = { row: rows.length, column: 0 };
+    pendingFocus.current = { row: rows.length, column: firstEditableColumn };
     onRows([...rows, {}]);
   };
   const remove = (index: number) => {
     setRemoved({ row: rows[index], index, key: rowKeys.current[index] });
     rowKeys.current.splice(index, 1);
-    pendingFocus.current = { row: Math.min(index, rows.length - 2), column: 0 };
+    pendingFocus.current = { row: Math.min(index, rows.length - 2), column: firstEditableColumn };
     onRows(rows.filter((_, i) => i !== index));
   };
   const undo = () => {
     if (!removed) return;
     const index = Math.min(removed.index, rows.length);
     rowKeys.current.splice(index, 0, removed.key);
-    pendingFocus.current = { row: index, column: 0 };
+    pendingFocus.current = { row: index, column: firstEditableColumn };
     onRows([...rows.slice(0, index), removed.row, ...rows.slice(index)]);
     setRemoved(null);
   };
@@ -1230,7 +1251,7 @@ export function TabularSectionEditor({
                 <th scope="col" className="px-2 py-3 text-xs font-medium text-muted-foreground">#</th>
                 {columns.map((attr) => (
                   <th key={attr.fieldName} scope="col" className="px-2 py-3 text-left text-xs font-medium text-muted-foreground">
-                    {attr.displayName}{attr.required && <span className="ml-0.5 text-destructive">*</span>}
+                    {attr.displayName}{attr.required && !attr.readOnly && <span className="ml-0.5 text-destructive">*</span>}
                     <HintIcon text={attr.hint} size={13} />
                   </th>
                 ))}
@@ -1253,15 +1274,19 @@ export function TabularSectionEditor({
                               || event.target.getAttribute("role") === "combobox" || event.key !== "Enter") return;
                           event.preventDefault();
                           const step = event.shiftKey ? -1 : 1;
-                          const next = idx * columns.length + column + step;
+                          let next = idx * columns.length + column + step;
+                          while (next >= 0 && next < rows.length * columns.length && columns[next % columns.length]?.readOnly) {
+                            next += step;
+                          }
                           if (next < 0) return;
                           if (next >= rows.length * columns.length) add();
                           else focusCell(Math.floor(next / columns.length), next % columns.length);
                         }}>
-                        <fieldset disabled={readOnly} aria-label={t("form.rowField", { row: idx + 1, field: attr.displayName })}
+                        <fieldset disabled={readOnly || attr.readOnly} aria-label={t("form.rowField", { row: idx + 1, field: attr.displayName })}
                           aria-describedby={cellFeedback.length ? feedbackId : undefined} className="min-w-0">
                         <AttrControl
                           attr={attr}
+                          disabled={readOnly || attr.readOnly}
                           value={row[attr.fieldName]}
                           compact
                           placeholder={attr.placeholder}
@@ -1287,7 +1312,7 @@ export function TabularSectionEditor({
                                   .filter((candidate): candidate is string => typeof candidate === "string" && candidate !== "")
                               : undefined
                           }
-                          onChange={(v) => onCell(idx, attr.fieldName, v)}
+                          onChange={(v) => { if (!readOnly && !attr.readOnly) onCell(idx, attr.fieldName, v); }}
                         />
                           {cellFeedback.length > 0 && <div id={feedbackId} aria-live="polite"><FeedbackMessages feedback={cellFeedback} /></div>}
                         </fieldset>
@@ -1330,6 +1355,7 @@ function FormFieldRow({
   documentId,
   owner,
   restricted,
+  disabled = false,
   onChange,
 }: {
   field: Field;
@@ -1342,9 +1368,11 @@ function FormFieldRow({
   owner?: PickerOwner;
   /** A ref whose target the viewer may not read: rendered as a locked chip, never submitted. */
   restricted?: boolean;
+  disabled?: boolean;
   onChange: (value: unknown) => void;
 }) {
-  const required = field.kind === "attr" && field.attr.required;
+  const fieldDisabled = disabled || (field.kind === "attr" && field.attr.readOnly === true);
+  const required = field.kind === "attr" && field.attr.required && !field.attr.readOnly;
   const placeholder = field.kind === "attr" ? field.attr.placeholder : undefined;
   const hint = field.kind === "attr" ? field.attr.hint : undefined;
   const invalid = !!error || feedback.some((item) => item.severity === "ERROR");
@@ -1352,6 +1380,7 @@ function FormFieldRow({
   const control =
     field.kind === "system" ? (
       <Input
+        disabled={fieldDisabled}
         aria-invalid={invalid}
         className={cn(invalid && "border-destructive focus-visible:ring-destructive")}
         value={(value as string) ?? ""}
@@ -1360,6 +1389,7 @@ function FormFieldRow({
     ) : (
       <AttrControl
         attr={field.attr}
+        disabled={fieldDisabled}
         value={value}
         restricted={restricted}
         invalid={invalid}
@@ -1390,7 +1420,7 @@ function FormFieldRow({
               <Label htmlFor={field.key}>{field.label}</Label>
               <HintIcon text={hint} size={13} />
             </div>
-            <Switch id={field.key} checked={!!value} onCheckedChange={(v) => onChange(v === true)} />
+            <Switch id={field.key} disabled={fieldDisabled} checked={!!value} onCheckedChange={(v) => onChange(v === true)} />
           </div>
           <div id={feedbackId} aria-live="polite">
             {error ? <p className="mt-1 text-xs text-destructive">{error}</p> : null}
@@ -1404,6 +1434,7 @@ function FormFieldRow({
         <div className="flex items-center gap-2">
           <Checkbox
             id={field.key}
+            disabled={fieldDisabled}
             checked={!!value}
             onCheckedChange={(v) => onChange(v === true)}
           />
@@ -1467,11 +1498,13 @@ function AttrControl({
   optionContext,
   excludedIds,
   restricted,
+  disabled = false,
 }: {
   attr: AttributeMeta;
   value: unknown;
   /** A ref the viewer may not read (see RestrictedRef). */
   restricted?: boolean;
+  disabled?: boolean;
   onChange: (value: unknown) => void;
   invalid?: boolean;
   placeholder?: string;
@@ -1491,15 +1524,16 @@ function AttrControl({
   excludedIds?: string[];
 }) {
   const t = useMessages();
+  const controlDisabled = disabled || attr.readOnly === true;
   const invalidCls = invalid ? "border-destructive focus-visible:ring-destructive" : undefined;
   if (/^(boolean|Boolean)$/.test(attr.javaType)) {
     const isSwitch = attr.input === "switch";
     return (
       <div className="flex h-9 items-center">
         {isSwitch ? (
-          <Switch checked={!!value} onCheckedChange={(v) => onChange(v === true)} />
+          <Switch disabled={controlDisabled} checked={!!value} onCheckedChange={(v) => onChange(v === true)} />
         ) : (
-          <Checkbox checked={!!value} onCheckedChange={(v) => onChange(v === true)} />
+          <Checkbox disabled={controlDisabled} checked={!!value} onCheckedChange={(v) => onChange(v === true)} />
         )}
       </div>
     );
@@ -1508,7 +1542,7 @@ function AttrControl({
   // The map input wins over the type-based control. The editor stores a GeoJSON FeatureCollection
   // containing points, paths, or areas in a String attribute.
   if (attr.input === "map") {
-    return <MapEditor value={value as string | undefined} onChange={onChange} />;
+    return <MapEditor disabled={controlDisabled} value={value as string | undefined} onChange={onChange} />;
   }
 
   // Media inputs stream the chosen file to POST /api/media and store only the returned reference
@@ -1520,17 +1554,18 @@ function AttrControl({
         name: optionContext.ownerName, id: optionContext.ownerId } : undefined;
   if (mediaInput && !mediaOwner) return <p className="text-sm text-muted-foreground">{t("form.saveBeforeUpload")}</p>;
   if (attr.input === "images") {
-    return <GalleryPicker owner={mediaOwner!} value={value as string | undefined} onChange={onChange} />;
+    return <GalleryPicker disabled={controlDisabled} owner={mediaOwner!} value={value as string | undefined} onChange={onChange} />;
   }
   if (attr.input === "image" || attr.input === "avatar") {
-    return <ImagePicker owner={mediaOwner!} variant={attr.input === "avatar" ? "avatar" : "image"} value={value as string | undefined} onChange={onChange} />;
+    return <ImagePicker disabled={controlDisabled} owner={mediaOwner!} variant={attr.input === "avatar" ? "avatar" : "image"} value={value as string | undefined} onChange={onChange} />;
   }
   if (attr.input === "file") {
-    return <FilePicker owner={mediaOwner!} value={value as string | undefined} onChange={onChange} />;
+    return <FilePicker disabled={controlDisabled} owner={mediaOwner!} value={value as string | undefined} onChange={onChange} />;
   }
   if (attr.input === "color") {
     return (
       <ColorPicker
+        disabled={controlDisabled}
         value={(value as string | undefined) ?? ""}
         onChange={onChange}
         invalid={invalid}
@@ -1551,6 +1586,7 @@ function AttrControl({
     return (
       <PolymorphicRefInput
         attr={attr}
+        disabled={controlDisabled}
         value={value as string | undefined}
         onChange={onChange}
       />
@@ -1559,13 +1595,18 @@ function AttrControl({
 
   if (attr.isRef && attr.refTarget) {
     return (
-      <RefSelect {...referenceProps(attr, value, onChange, filterValues, optionContext, excludedIds)} invalid={invalid} />
+      <RefSelect
+        {...referenceProps(attr, value, onChange, filterValues, optionContext, excludedIds)}
+        disabled={controlDisabled}
+        invalid={invalid}
+      />
     );
   }
 
   if (attr.isEnum && attr.enumValues) {
     return (
       <Select
+        disabled={controlDisabled}
         value={(value as string | null | undefined) ?? ""}
         onValueChange={(next) => onChange(next === NO_SELECTION_VALUE ? null : next)}
       >
@@ -1607,6 +1648,7 @@ function AttrControl({
     return (
       <Input
         type="password"
+        disabled={controlDisabled}
         autoComplete="new-password"
         aria-invalid={invalid}
         className={invalidCls}
@@ -1624,6 +1666,7 @@ function AttrControl({
         value={(value as string) ?? ""}
         onChange={onChange}
         aria-label={attr.displayName}
+        isDisabled={controlDisabled}
         isInvalid={invalid}
       />
     );
@@ -1635,6 +1678,7 @@ function AttrControl({
         value={(value as string) ?? ""}
         onChange={onChange}
         aria-label={attr.displayName}
+        isDisabled={controlDisabled}
         isInvalid={invalid}
       />
     );
@@ -1647,6 +1691,7 @@ function AttrControl({
         value={(value as string) ?? ""}
         onChange={onChange}
         aria-label={attr.displayName}
+        isDisabled={controlDisabled}
         isInvalid={invalid}
       />
     );
@@ -1660,6 +1705,7 @@ function AttrControl({
     return (
       <Textarea
         rows={compact ? 1 : 4}
+        disabled={controlDisabled}
         aria-invalid={invalid}
         className={cn(invalidCls, compact && "min-h-9 resize-y")}
         placeholder={placeholder || undefined}
@@ -1674,6 +1720,7 @@ function AttrControl({
   return (
     <Input
       type={numeric ? "number" : "text"}
+      disabled={controlDisabled}
       aria-invalid={invalid}
       className={invalidCls}
       placeholder={placeholder || undefined}
@@ -1690,10 +1737,12 @@ function AttrControl({
 function PolymorphicRefInput({
   attr,
   value,
+  disabled = false,
   onChange,
 }: {
   attr: AttributeMeta;
   value?: string;
+  disabled?: boolean;
   onChange: (value: unknown) => void;
 }) {
   const t = useMessages();
@@ -1719,6 +1768,7 @@ function PolymorphicRefInput({
   return (
     <div className="grid min-w-0 grid-cols-[minmax(8rem,0.75fr)_minmax(0,1.25fr)] gap-2">
       <Select
+        disabled={disabled}
         value={target.javaType}
         onValueChange={(next) => {
           setTargetType(next);
@@ -1738,6 +1788,7 @@ function PolymorphicRefInput({
       </Select>
       <RefSelect
         key={target.javaType}
+        disabled={disabled}
         targetName={target.name}
         refKind={target.kind}
         value={encodedType === target.javaType ? encodedId : undefined}

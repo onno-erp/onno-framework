@@ -38,6 +38,7 @@ reuse across documents/sections. Share implementation through a base row class.
 | `previousNames` | String[] | `{}` | Former field/column names for rename. |
 | `length` | int | `255` | Max string length. |
 | `required` | boolean | `false` | NOT NULL. |
+| `readOnly` | boolean | `false` | System-owned on generic writes. Initializers and lifecycle hooks can set it, and forms render it disabled. |
 | `precision` / `scale` | int | `15` / `2` | Decimal precision/scale. |
 | `min` / `max` | double | `NaN` | Numeric bounds. |
 | `minLength` | int | `0` | String min length. |
@@ -45,6 +46,11 @@ reuse across documents/sections. Share implementation through a base row class.
 | `email` | boolean | `false` | Email-format validator. |
 | `secret` | boolean | `false` | Encrypted at rest (needs `onno.security.secret-key`), masked as `__SECRET_SET__` on read. |
 | `searchIndex` | boolean | `false` | PostgreSQL trigram index for substring search on this String attribute. Opt in only for fields users search by on large tables. |
+
+For role-specific write access register a `FieldWritePolicy.of(Order.class, fields -> ...)` bean.
+Use `fields.field(Order::getDiscount).editableBy(AppRole.MANAGER)` with a `RoleKey` enum constant,
+or `fields.field("items.price").readOnly()` for a protected column. Create takes server defaults
+for protected values. Update accepts the stored value and rejects changes with a field error.
 
 **Supported attribute field types:** `String`, `int`/`Integer`, `long`/`Long`, `boolean`/`Boolean`,
 `double`/`Double`, `float`/`Float`, `BigDecimal`, `UUID`, `LocalDate`, `LocalDateTime`, `LocalTime`,

@@ -9,9 +9,12 @@ import su.onno.model.TabularSectionRow;
 import su.onno.metadata.TabularSectionDescriptor;
 import su.onno.repository.EnumerationPersistence;
 import su.onno.rules.BusinessRuleValidator;
+import su.onno.rules.Validated;
 import su.onno.security.SecretRedactor;
+import su.onno.spring.TabularRowIds;
 import su.onno.types.PolyRef;
 import su.onno.types.Ref;
+import su.onno.validation.AttributeValidator;
 import su.onno.validation.ValidationErrors;
 
 import java.lang.reflect.Field;
@@ -20,9 +23,14 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 
 /**
  * Maps a generic write's request body onto the typed catalog/document it describes, so the command
@@ -37,7 +45,9 @@ import java.util.UUID;
  */
 class EntityBodyMapper {
 
+    private static final Object KEEP_VALUE = new Object();
     private final MetadataRegistry registry;
+    private final AttributeValidator attributeValidator = new AttributeValidator();
     private final BusinessRuleValidator businessRuleValidator = new BusinessRuleValidator();
 
     EntityBodyMapper(MetadataRegistry registry) {
@@ -59,16 +69,29 @@ class EntityBodyMapper {
     /** Set each attribute present in {@code body} on {@code entity}, recording coercion failures. */
     void applyBody(Object entity, List<AttributeDescriptor> attributes, Map<String, Object> body,
                    ValidationErrors errors) {
+        applyBody(entity, attributes, body, errors, Set.of());
+    }
+
+    void applyBody(Object entity, List<AttributeDescriptor> attributes, Map<String, Object> body,
+                   ValidationErrors errors, Set<String> locked) {
         for (AttributeDescriptor attr : attributes) {
             if (!body.containsKey(attr.fieldName())) {
                 continue;
             }
             Object raw = body.get(attr.fieldName());
-            if (attr.secret() && SecretRedactor.SET.equals(raw)) {
+            if (isSecretSetMarker(attr, raw)) {
+                continue;
+            }
+            if (locked.contains(attr.fieldName())) {
+                if (!unchanged(entity, attr, raw)) {
+                    errors.field(attr.fieldName(), attr.displayName() + " is read-only");
+                }
                 continue;
             }
             try {
-                setField(entity, attr, raw);
+                Field field = requireField(entity.getClass(), attr.fieldName());
+                Object value = fieldValue(field, attr, raw);
+                if (value != KEEP_VALUE) set(field, entity, value);
             } catch (ServiceException refused) {
                 throw refused;
             } catch (InvalidValue invalid) {
@@ -83,53 +106,141 @@ class EntityBodyMapper {
     }
 
     /**
-     * Replace each tabular section present in {@code body} with rows built from it. Rows are new
-     * objects: the save replaces a section's lines, as the API always has. A row's coercion failure
+     * Replace each tabular section present in {@code body}. Retain protected values and masked
+     * secrets echoed by the caller from the matching stored row. A row's coercion failure
      * is keyed {@code section[index].field}, like the section's other row errors, so it never lands
      * on a header field of the same name.
      */
     @SuppressWarnings("unchecked")
     void applySections(Object entity, List<TabularSectionDescriptor> sections, Map<String, Object> body,
-                       ValidationErrors errors) {
+                       ValidationErrors errors, Set<String> locked, boolean isNew) {
         for (TabularSectionDescriptor ts : sections) {
+            if (!body.containsKey(ts.name())) continue;
             if (!(body.get(ts.name()) instanceof List<?> rows)) {
+                errors.field(ts.name(), "Expected a list of rows");
                 continue;
             }
-            List<TabularSectionRow> built = new ArrayList<>();
-            for (int i = 0; i < rows.size(); i++) {
-                if (rows.get(i) instanceof Map<?, ?> rowBody) {
-                    TabularSectionRow row;
-                    try {
-                        row = (TabularSectionRow) instantiate(ts.rowClass());
-                    } catch (IllegalStateException | ExceptionInInitializerError cannotBuild) {
-                        throw new IllegalStateException(
-                                "Cannot construct row for tabular section '" + ts.name() + "'", cannotBuild);
-                    }
-                    ValidationErrors rowErrors = new ValidationErrors();
-                    applyBody(row, ts.attributes(), (Map<String, Object>) rowBody, rowErrors);
-                    String path = ts.name() + "[" + i + "]";
-                    rowErrors.fieldErrors().forEach((field, messages) ->
-                            messages.forEach(message -> errors.field(path + "." + field, message)));
-                    rowErrors.formErrors().forEach(errors::form);
-                    built.add(row);
-                }
+            Field sectionField = requireField(entity.getClass(), ts.fieldName());
+            List<AttributeDescriptor> protectedColumns = ts.attributes().stream()
+                    .filter(attr -> locked.contains(ts.name() + "." + attr.fieldName())).toList();
+            Set<String> names = new HashSet<>();
+            protectedColumns.forEach(attr -> names.add(attr.fieldName()));
+            List<AttributeDescriptor> writable = writable(ts.attributes(), "", names);
+            List<?> stored = !isNew && !protectedColumns.isEmpty() && get(sectionField, entity) instanceof List<?> list
+                    ? list : List.of();
+            Map<UUID, TabularSectionRow> byId = new HashMap<>();
+            for (Object value : stored) {
+                TabularSectionRow row = (TabularSectionRow) value;
+                byId.put(row.getId(), row);
             }
-            set(requireField(entity.getClass(), ts.fieldName()), entity, built);
+            Set<UUID> matched = new HashSet<>();
+            List<TabularSectionRow> built = new ArrayList<>();
+            boolean invalidReplacement = false;
+            for (int i = 0; i < rows.size(); i++) {
+                String path = ts.name() + "[" + i + "]";
+                if (!(rows.get(i) instanceof Map<?, ?> rowBody)) {
+                    errors.field(path, "Expected a row object");
+                    invalidReplacement = true;
+                    continue;
+                }
+                TabularSectionRow row;
+                try {
+                    row = (TabularSectionRow) instantiate(ts.rowClass());
+                } catch (IllegalStateException | ExceptionInInitializerError cannotBuild) {
+                    throw new IllegalStateException(
+                            "Cannot construct row for tabular section '" + ts.name() + "'", cannotBuild);
+                }
+                ValidationErrors rowErrors = new ValidationErrors();
+                if (!isNew && !protectedColumns.isEmpty()) {
+                    TabularSectionRow baseline = storedRow(rowBody, byId, matched, rowErrors);
+                    invalidReplacement |= !rowErrors.isEmpty();
+                    if (baseline != null) {
+                        row.setId(baseline.getId());
+                        for (AttributeDescriptor attr : ts.attributes()) {
+                            if (!names.contains(attr.fieldName())
+                                    && !isSecretSetMarker(attr, rowBody.get(attr.fieldName()))) continue;
+                            Field field = requireField(ts.rowClass(), attr.fieldName());
+                            set(field, row, get(field, baseline));
+                        }
+                        applyBody(row, protectedColumns, (Map<String, Object>) rowBody, rowErrors, names);
+                    }
+                }
+                applyBody(row, writable, (Map<String, Object>) rowBody, rowErrors);
+                rowErrors.fieldErrors().forEach((field, messages) ->
+                        messages.forEach(message -> errors.field(path + "." + field, message)));
+                rowErrors.formErrors().forEach(errors::form);
+                built.add(row);
+            }
+            // A preview of an invalid replacement still validates against the stored section.
+            if (!invalidReplacement) set(sectionField, entity, built);
         }
     }
 
-    /**
-     * The pre-save lifecycle for a dry-run validate: {@code onFilling()} (new only), then
-     * {@code beforeWrite()}, then the business rules on the result. A hook crashing on a half-filled
-     * form is swallowed — the real save runs it again and surfaces the failure.
-     */
-    void dryRun(Object entity, boolean isNew, ValidationErrors errors) {
+    private static boolean isSecretSetMarker(AttributeDescriptor attribute, Object value) {
+        return attribute.secret() && SecretRedactor.SET.equals(value);
+    }
+
+    static List<AttributeDescriptor> writable(List<AttributeDescriptor> attributes, String prefix, Set<String> locked) {
+        if (locked.isEmpty()) return attributes;
+        return attributes.stream().filter(attr -> !locked.contains(prefix + attr.fieldName())).toList();
+    }
+
+    private static TabularSectionRow storedRow(Map<?, ?> body, Map<UUID, TabularSectionRow> byId,
+                                                Set<UUID> matched, ValidationErrors errors) {
+        boolean hasId = body.containsKey("id");
+        boolean hasStorageId = body.containsKey("_id");
+        if (!hasId && !hasStorageId) {
+            if (!byId.isEmpty()) errors.field("id", "Row id is required when replacing a section with protected fields");
+            return null;
+        }
+        Object id = hasId ? body.get("id") : body.get("_id");
+        if (hasId && hasStorageId && !Objects.equals(Objects.toString(id, null),
+                Objects.toString(body.get("_id"), null))) {
+            errors.field("id", "Conflicting row id and _id");
+            return null;
+        }
+        if (id == null) return null;
+        TabularSectionRow baseline;
         try {
-            if (isNew && entity instanceof OnFillingHandler handler) {
-                handler.onFilling();
+            baseline = byId.get(toUuid(id));
+        } catch (IllegalArgumentException invalid) {
+            baseline = null;
+        }
+        if (baseline == null) {
+            errors.field("id", "Unknown row id");
+            return null;
+        }
+        if (!matched.add(baseline.getId())) {
+            errors.field("id", "Row id is used more than once");
+            return null;
+        }
+        return baseline;
+    }
+
+    private boolean unchanged(Object entity, AttributeDescriptor attr, Object raw) {
+        Field field = requireField(entity.getClass(), attr.fieldName());
+        Object stored = get(field, entity);
+        if (Objects.equals(stored, raw)) return true;
+        try {
+            Object value = fieldValue(field, attr, raw);
+            if (stored instanceof BigDecimal old && value instanceof BigDecimal submitted) {
+                return old.compareTo(submitted) == 0;
             }
-            if (entity instanceof BeforeWriteHandler handler) {
-                handler.beforeWrite();
+            return Objects.deepEquals(stored, value);
+        } catch (RuntimeException invalid) {
+            return false;
+        }
+    }
+
+    /** Evaluate an interactive form, which may be half filled, without writing anything. */
+    void dryRun(Object entity, List<TabularSectionDescriptor> sections, boolean isNew, ValidationErrors errors,
+                BooleanSupplier numberingPending) {
+        try {
+            fill(entity, isNew);
+            boolean awaitingNumber = numberingPending.getAsBoolean();
+            prepare(entity, sections);
+            if (!awaitingNumber || !(entity instanceof BeforeWriteHandler)) {
+                attributeValidator.validateRequiredTabularFields(entity, sections, errors);
             }
             businessRuleValidator.collect(entity, errors);
         } catch (RuntimeException hookCrashedOnPartialInput) {
@@ -137,25 +248,48 @@ class EntityBodyMapper {
         }
     }
 
-    @SuppressWarnings("unchecked")
-    private void setField(Object target, AttributeDescriptor attr, Object value) {
-        Field field = findField(target.getClass(), attr.fieldName());
-        if (field == null) {
-            return;
+    /**
+     * Validate the final state for CSV dry runs. Return false when a generated identifier is still
+     * needed to run the hooks/rules with the same inputs as the actual write.
+     */
+    boolean validateForImport(Object entity, List<AttributeDescriptor> attributes, List<TabularSectionDescriptor> sections,
+                              boolean isNew, ValidationErrors errors, BooleanSupplier numberingPending) {
+        errors.throwIfAny();
+        fill(entity, isNew);
+        boolean awaitingNumber = numberingPending.getAsBoolean();
+        if (awaitingNumber && entity instanceof BeforeWriteHandler) {
+            return false;
         }
+        prepare(entity, sections);
+        attributeValidator.validate(entity, attributes, errors);
+        attributeValidator.validateRequiredTabularFields(entity, sections, errors);
+        boolean rulesDeferred = awaitingNumber && entity instanceof Validated;
+        if (!rulesDeferred) businessRuleValidator.collect(entity, errors);
+        errors.throwIfAny();
+        return !rulesDeferred;
+    }
+
+    private static void fill(Object entity, boolean isNew) {
+        if (isNew && entity instanceof OnFillingHandler handler) handler.onFilling();
+    }
+
+    private static void prepare(Object entity, List<TabularSectionDescriptor> sections) {
+        TabularRowIds.assignMissing(entity, sections);
+        if (entity instanceof BeforeWriteHandler handler) handler.beforeWrite();
+    }
+
+    @SuppressWarnings("unchecked")
+    private Object fieldValue(Field field, AttributeDescriptor attr, Object value) {
         Class<?> type = field.getType();
         if (value == null || "".equals(value)) {
-            if (!type.isPrimitive()) {
-                set(field, target, null);
-            }
-            return;
+            return type.isPrimitive() ? KEEP_VALUE : null;
         }
         Object typed;
         if (PolyRef.class.isAssignableFrom(type)) {
             typed = polymorphicRef(attr, value);
         } else if (Ref.class.isAssignableFrom(type)) {
             if (!(field.getGenericType() instanceof ParameterizedType pt)) {
-                return;
+                return KEEP_VALUE;
             }
             typed = Ref.of((Class<?>) pt.getActualTypeArguments()[0], toUuid(value));
         } else if (type == BigDecimal.class) {
@@ -168,6 +302,8 @@ class EntityBodyMapper {
             typed = value instanceof Number n ? n.longValue() : Long.parseLong(value.toString());
         } else if (type == double.class || type == Double.class) {
             typed = value instanceof Number n ? n.doubleValue() : Double.parseDouble(value.toString());
+        } else if (type == float.class || type == Float.class) {
+            typed = value instanceof Number n ? n.floatValue() : Float.parseFloat(value.toString());
         } else if (type == boolean.class || type == Boolean.class) {
             typed = value instanceof Boolean b ? b : Boolean.parseBoolean(value.toString());
         } else if (type == LocalDate.class) {
@@ -185,7 +321,7 @@ class EntityBodyMapper {
         } else {
             typed = value;
         }
-        set(field, target, typed);
+        return typed;
     }
 
     /**
@@ -251,6 +387,15 @@ class EntityBodyMapper {
         try {
             field.setAccessible(true);
             field.set(target, value);
+        } catch (IllegalAccessException unreachable) {
+            throw new IllegalStateException(unreachable);
+        }
+    }
+
+    private static Object get(Field field, Object target) {
+        try {
+            field.setAccessible(true);
+            return field.get(target);
         } catch (IllegalAccessException unreachable) {
             throw new IllegalStateException(unreachable);
         }

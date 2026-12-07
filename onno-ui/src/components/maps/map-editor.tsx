@@ -68,16 +68,20 @@ export function MapEditor({
   value,
   onChange,
   height = 380,
+  disabled = false,
 }: {
   value?: string;
   onChange: (val: string) => void;
   height?: number;
+  disabled?: boolean;
 }) {
   const [tool, setTool] = useState<Tool>(null);
   const [features, setFeatures] = useState<Feature[]>(() => toFeatureCollection(value)?.features ?? []);
   const [draft, setDraft] = useState<Draft>(null);
 
   // Mirror state into refs so the once-bound MapLibre handlers read current values.
+  const disabledRef = useRef(disabled);
+  disabledRef.current = disabled;
   const toolRef = useRef(tool);
   toolRef.current = tool;
   const featuresRef = useRef(features);
@@ -162,6 +166,7 @@ export function MapEditor({
   // Bind the drawing/editing interactions once (they read state via refs, write via setState).
   const bindHandlers = (map: MlMap) => {
     map.on("click", (e: MapMouseEvent) => {
+      if (disabledRef.current) return;
       const active = toolRef.current;
       if (!active) return;
       const coord: Position = [e.lngLat.lng, e.lngLat.lat];
@@ -181,12 +186,13 @@ export function MapEditor({
 
     // Double-click finishes a line/area (trimming the duplicate vertex the 2nd click added).
     map.on("dblclick", () => {
-      if (!draftRef.current) return;
+      if (disabledRef.current || !draftRef.current) return;
       finishDraft(true);
     });
 
     // Right-click a committed shape to delete it.
     map.on("contextmenu", (e: MapMouseEvent) => {
+      if (disabledRef.current) return;
       const hit = map.queryRenderedFeatures(e.point, { layers: ["eg-fill", "eg-line", "eg-point"].filter((l) => map.getLayer(l)) });
       const f = hit.find((h) => h.properties && h.properties._fi !== undefined && h.properties._draft === undefined);
       if (!f) return;
@@ -201,6 +207,7 @@ export function MapEditor({
     // Drag a vertex handle to reshape a committed feature.
     let dragging: { fi: number; ring: number; vi: number } | null = null;
     map.on("mousedown", "ev-handle", (e) => {
+      if (disabledRef.current) return;
       const p = e.features?.[0]?.properties;
       if (!p) return;
       e.preventDefault(); // suppress map pan
@@ -279,6 +286,7 @@ export function MapEditor({
   // Keyboard: Enter finishes, Escape cancels the draft.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (disabledRef.current) return;
       if (e.key === "Enter" && draftRef.current) { e.preventDefault(); finishDraft(false); }
       if (e.key === "Escape") setDraft(null);
     };
@@ -305,6 +313,7 @@ export function MapEditor({
   }, [value]);
 
   const pick = (t: Tool) => {
+    if (disabled) return;
     setDraft(null);
     setTool((cur) => (cur === t ? null : t));
   };
@@ -325,10 +334,11 @@ export function MapEditor({
             <button
               key={tl.id}
               type="button"
+              disabled={disabled}
               onClick={() => pick(tl.id)}
               aria-pressed={on}
               className={cn(
-                "inline-flex h-8 items-center gap-1.5 rounded-control border px-2.5 text-sm font-medium transition-colors",
+                "inline-flex h-8 items-center gap-1.5 rounded-control border px-2.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
                 on ? "border-primary bg-primary text-primary-foreground" : "border-input bg-muted text-foreground hover:bg-accent"
               )}
             >
@@ -341,29 +351,32 @@ export function MapEditor({
         <button
           type="button"
           onClick={() => finishDraft(false)}
-          disabled={!draft}
-          className="inline-flex h-8 items-center gap-1.5 rounded-control border border-input bg-muted px-2.5 text-sm font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50"
+          disabled={disabled || !draft}
+          className="inline-flex h-8 items-center gap-1.5 rounded-control border border-input bg-muted px-2.5 text-sm font-medium text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Check className="size-4" /> Finish
         </button>
         <button
           type="button"
           onClick={undo}
-          className="inline-flex h-8 items-center gap-1.5 rounded-control border border-input bg-muted px-2.5 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+          disabled={disabled}
+          className="inline-flex h-8 items-center gap-1.5 rounded-control border border-input bg-muted px-2.5 text-sm font-medium text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Undo2 className="size-4" /> Undo
         </button>
         <button
           type="button"
           onClick={clear}
-          className="inline-flex h-8 items-center gap-1.5 rounded-control border border-input bg-muted px-2.5 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+          disabled={disabled}
+          className="inline-flex h-8 items-center gap-1.5 rounded-control border border-input bg-muted px-2.5 text-sm font-medium text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Trash2 className="size-4" /> Clear
         </button>
       </div>
       <div
         ref={containerRef}
-        className="w-full overflow-hidden rounded-card border border-border"
+        aria-disabled={disabled || undefined}
+        className={cn("w-full overflow-hidden rounded-card border border-border", disabled && "opacity-60")}
         style={{ height, minHeight: height }}
       />
       <p className="text-xs text-muted-foreground">

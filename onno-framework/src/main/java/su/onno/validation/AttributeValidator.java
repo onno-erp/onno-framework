@@ -1,6 +1,7 @@
 package su.onno.validation;
 
 import su.onno.metadata.AttributeDescriptor;
+import su.onno.metadata.TabularSectionDescriptor;
 
 import java.lang.reflect.Field;
 import java.util.List;
@@ -50,12 +51,34 @@ public final class AttributeValidator {
         }
     }
 
+    /** Check the final tabular rows against the database's NOT NULL requirements after write hooks. */
+    public void validateRequiredTabularFields(Object aggregate, List<TabularSectionDescriptor> sections,
+                                              ValidationErrors errors) {
+        var fieldsWithErrors = errors.fieldErrors().keySet();
+        for (var section : sections) {
+            var required = section.attributes().stream().filter(AttributeDescriptor::required).toList();
+            if (required.isEmpty() || !(read(aggregate, section.fieldName()) instanceof List<?> rows)) continue;
+            for (int i = 0; i < rows.size(); i++) {
+                Object row = rows.get(i);
+                if (row == null) continue;
+                for (var attribute : required) {
+                    if (read(row, attribute.fieldName()) == null) {
+                        String path = section.name() + "[" + i + "]." + attribute.fieldName();
+                        if (!fieldsWithErrors.contains(path)) {
+                            errors.field(path, requiredMessage(attribute));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private void check(AttributeDescriptor a, Object value, ValidationErrors errors) {
         String label = a.displayName();
-        boolean empty = value == null || (value instanceof String s && s.isBlank());
+        boolean empty = isEmpty(value);
 
         if (a.required() && empty) {
-            errors.field(a.fieldName(), label + " is required");
+            errors.field(a.fieldName(), requiredMessage(a));
             return;
         }
         if (empty) {
@@ -85,6 +108,14 @@ public final class AttributeValidator {
                 errors.field(a.fieldName(), label + " must be at most " + number(c.max()));
             }
         }
+    }
+
+    private static boolean isEmpty(Object value) {
+        return value == null || (value instanceof String text && text.isBlank());
+    }
+
+    private static String requiredMessage(AttributeDescriptor attribute) {
+        return attribute.displayName() + " is required";
     }
 
     /** Render a bound without a trailing ".0" when it's whole. */

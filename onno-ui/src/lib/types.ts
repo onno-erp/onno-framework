@@ -30,6 +30,8 @@ export interface AttributeMeta {
   javaType: string;
   length: number;
   required: boolean;
+  /** This viewer may display the field, but cannot supply a different value. */
+  readOnly?: boolean;
   isRef: boolean;
   refTarget?: string;
   isPolymorphicRef?: boolean;

@@ -2,6 +2,8 @@ package su.onno.service;
 
 import su.onno.access.AccessMode;
 import su.onno.access.AccessSubject;
+import su.onno.access.FieldWriteAccess;
+import su.onno.access.RoleGrants;
 import su.onno.history.HistoryActor;
 import su.onno.history.HistoryActors;
 import su.onno.metadata.CatalogDescriptor;
@@ -14,6 +16,9 @@ import org.jdbi.v3.core.Jdbi;
 import org.springframework.dao.OptimisticLockingFailureException;
 
 import java.util.Map;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -39,10 +44,17 @@ public class CatalogCommandService {
     private final AttributeValidator attributeValidator = new AttributeValidator();
     private final EntityBodyMapper mapper;
     private final RecordWriteGuard guard;
+    private final FieldWriteAccess fieldWrites;
     private final CatalogHierarchyValidator hierarchy;
 
     public CatalogCommandService(MetadataRegistry registry, Jdbi jdbi, WebProperties properties,
                                  CatalogQueryService query, AccessService access, EntityStore store) {
+        this(registry, jdbi, properties, query, access, store, new FieldWriteAccess(registry, List.of(), RoleGrants.open()));
+    }
+
+    public CatalogCommandService(MetadataRegistry registry, Jdbi jdbi, WebProperties properties,
+                                 CatalogQueryService query, AccessService access, EntityStore store,
+                                 FieldWriteAccess fieldWrites) {
         this.jdbi = jdbi;
         this.properties = properties;
         this.query = query;
@@ -50,6 +62,7 @@ public class CatalogCommandService {
         this.store = store;
         this.mapper = new EntityBodyMapper(registry);
         this.guard = new RecordWriteGuard(registry, query.scopes(), access, jdbi);
+        this.fieldWrites = fieldWrites;
         this.hierarchy = new CatalogHierarchyValidator(jdbi);
     }
 
@@ -73,21 +86,21 @@ public class CatalogCommandService {
         EntityWriteSupport.requireWritable(properties);
         access.requireWrite(subject, desc);
         Map<String, Object> body = EntityWriteAliases.catalog(desc, requestBody);
+        Set<String> locked = lockedFields(desc, subject);
+        body.keySet().removeAll(locked);
         guard.applyDefaults(desc.javaClass(), body, subject);
-        requireReadableRefs(desc, body, subject);
+        requireReadableRefs(desc, body, subject, locked);
 
         ValidationErrors errors = new ValidationErrors();
-        attributeValidator.validate(body, desc.attributes(), errors);
-        TabularSectionWriteSupport.validate(desc.tabularSections(), body, errors);
+        attributeValidator.validate(body, EntityBodyMapper.writable(desc.attributes(), "", locked), errors);
+        TabularSectionWriteSupport.validate(desc.tabularSections(), body, errors, locked);
         CatalogObject entity = (CatalogObject) EntityBodyMapper.instantiate(desc.javaClass());
         entity.setId(UUID.randomUUID());
-        Object code = body.get("code");
-        // Blank leaves an auto-numbered catalog to the numbering callback; otherwise "" is stored.
-        entity.setCode(code == null || code.toString().isBlank() ? (desc.autoNumber() ? null : "") : code.toString());
+        entity.setCode(EntityWriteSupport.initialIdentifier(body.get("code"), desc.autoNumber()));
         entity.setDescription(asString(body.getOrDefault("description", "")));
         entity.setFolder(Boolean.TRUE.equals(body.get("folder")));
         entity.setParent(parseUuid(body.get("parent")));
-        mapBody(desc, entity, body, true, errors);
+        mapBody(desc, entity, body, true, errors, locked);
 
         UUID id = save(desc, entity, subject);
         return query.get(subject, desc, id);
@@ -99,24 +112,28 @@ public class CatalogCommandService {
         access.requireWrite(subject, desc);
         guard.requireInScope(desc.javaClass(), desc.tableName(), id, subject, AccessMode.WRITE);
         Map<String, Object> body = EntityWriteAliases.catalog(desc, requestBody);
+        Set<String> locked = lockedFields(desc, subject);
+        var writable = EntityBodyMapper.writable(desc.attributes(), "", locked);
         guard.preserveRestrictedRefs(desc.tableName(), desc.attributes(), id, body, subject,
                 desc.hierarchical() ? desc.javaClass() : null);
-        requireReadableRefs(desc, body, subject);
+        requireReadableRefs(desc, body, subject, locked);
         if (!changesAnything(desc, body)) {
             return query.get(subject, desc, id);
         }
 
         ValidationErrors errors = new ValidationErrors();
-        attributeValidator.validatePartial(body, desc.attributes(), errors);
-        TabularSectionWriteSupport.validate(desc.tabularSections(), body, errors);
+        attributeValidator.validatePartial(body, writable, errors);
+        TabularSectionWriteSupport.validate(desc.tabularSections(), body, errors, locked);
         CatalogObject entity = load(desc, id);
         if (body.containsKey("code")) entity.setCode(asString(body.get("code")));
         if (body.containsKey("description")) entity.setDescription(asString(body.get("description")));
         if (body.containsKey("folder")) entity.setFolder(Boolean.TRUE.equals(body.get("folder")));
         if (body.containsKey("parent")) entity.setParent(parseUuid(body.get("parent")));
         Object expectedVersion = body.containsKey("version") ? body.get("version") : body.get("_version");
-        if (expectedVersion != null) entity.setVersion(parseInt(expectedVersion));
-        mapBody(desc, entity, body, false, errors);
+        if (expectedVersion != null && !Objects.equals(entity.getVersion(), parseInt(expectedVersion))) {
+            throw new ServiceException(ServiceException.Status.CONFLICT, "Catalog item was changed by another transaction: " + id);
+        }
+        mapBody(desc, entity, body, false, errors, locked);
 
         try {
             save(desc, entity, subject);
@@ -138,22 +155,41 @@ public class CatalogCommandService {
      */
     public Map<String, Object> validate(CatalogDescriptor desc, UUID id, Map<String, Object> requestBody,
                                         AccessSubject subject) {
+        ValidationErrors errors = new ValidationErrors();
+        validateBody(desc, id, requestBody, subject, errors, false);
+        return EntityWriteSupport.validationReport(errors);
+    }
+
+    /** CSV validation. Throws on failure and returns false if hooks need a code generated on save. */
+    public boolean validateForImport(CatalogDescriptor desc, UUID id, Map<String, Object> requestBody,
+                                     AccessSubject subject) {
+        EntityWriteSupport.requireWritable(properties);
+        return validateBody(desc, id, requestBody, subject, new ValidationErrors(), true);
+    }
+
+    private boolean validateBody(CatalogDescriptor desc, UUID id, Map<String, Object> requestBody,
+                                 AccessSubject subject, ValidationErrors errors, boolean strict) {
         access.requireWrite(subject, desc);
         if (id != null) guard.requireInScope(desc.javaClass(), desc.tableName(), id, subject, AccessMode.WRITE);
         Map<String, Object> body = EntityWriteAliases.catalog(desc, requestBody);
-        if (id == null) guard.applyDefaults(desc.javaClass(), body, subject);
+        Set<String> locked = lockedFields(desc, subject);
+        var writable = EntityBodyMapper.writable(desc.attributes(), "", locked);
+        if (id == null) {
+            body.keySet().removeAll(locked);
+            guard.applyDefaults(desc.javaClass(), body, subject);
+        }
 
-        ValidationErrors errors = new ValidationErrors();
         boolean isNew = id == null;
         if (isNew) {
-            attributeValidator.validate(body, desc.attributes(), errors);
+            attributeValidator.validate(body, writable, errors);
         } else {
-            attributeValidator.validatePartial(body, desc.attributes(), errors);
+            attributeValidator.validatePartial(body, writable, errors);
         }
         CatalogObject entity = isNew ? (CatalogObject) EntityBodyMapper.instantiate(desc.javaClass()) : load(desc, id);
         if (isNew) {
             entity.setId(UUID.randomUUID());
-            entity.setCode(asString(body.getOrDefault("code", "")));
+            entity.setCode(strict ? EntityWriteSupport.initialIdentifier(body.get("code"), desc.autoNumber())
+                    : asString(body.getOrDefault("code", "")));
             entity.setDescription(asString(body.getOrDefault("description", "")));
             entity.setFolder(Boolean.TRUE.equals(body.get("folder")));
             entity.setParent(previewParent(body.get("parent"), errors));
@@ -163,9 +199,22 @@ public class CatalogCommandService {
             if (body.containsKey("folder")) entity.setFolder(Boolean.TRUE.equals(body.get("folder")));
             if (body.containsKey("parent")) entity.setParent(previewParent(body.get("parent"), errors));
         }
-        mapper.applyBody(entity, desc.attributes(), body, errors);
-        mapper.applySections(entity, desc.tabularSections(), body, errors);
-        mapper.dryRun(entity, isNew, errors);
+        TabularSectionWriteSupport.validate(desc.tabularSections(), body, errors, locked);
+        mapper.applyBody(entity, desc.attributes(), body, errors, isNew ? Set.of() : locked);
+        mapper.applySections(entity, desc.tabularSections(), body, errors, locked, isNew);
+        if (strict) {
+            validateParent(desc, entity, body, subject, errors);
+            return mapper.validateForImport(entity, desc.attributes(), desc.tabularSections(), isNew, errors,
+                    () -> EntityWriteSupport.numberingPending(isNew, desc.autoNumber(), entity.getCode()));
+        }
+        mapper.dryRun(entity, desc.tabularSections(), isNew, errors,
+                () -> EntityWriteSupport.numberingPending(isNew, desc.autoNumber(), entity.getCode()));
+        validateParent(desc, entity, body, subject, errors);
+        return errors.isEmpty();
+    }
+
+    private void validateParent(CatalogDescriptor desc, CatalogObject entity, Map<String, Object> body,
+                                AccessSubject subject, ValidationErrors errors) {
         if (desc.hierarchical() && body.containsKey("parent") && entity.getParent() != null
                 && query.scopes().isScoped(desc.javaClass(), subject, AccessMode.READ)
                 && !query.inScope(subject, desc, entity.getParent(), AccessMode.READ)) {
@@ -173,8 +222,6 @@ public class CatalogCommandService {
         } else {
             hierarchy.collect(desc, entity, errors);
         }
-        TabularSectionWriteSupport.validate(desc.tabularSections(), body, errors);
-        return EntityWriteSupport.validationReport(errors);
     }
 
     /**
@@ -201,11 +248,12 @@ public class CatalogCommandService {
      * entity's business rules, as one response; the save itself re-runs hooks and validation.
      */
     private void mapBody(CatalogDescriptor desc, CatalogObject entity, Map<String, Object> body,
-                         boolean isNew, ValidationErrors errors) {
-        mapper.applyBody(entity, desc.attributes(), body, errors);
-        mapper.applySections(entity, desc.tabularSections(), body, errors);
+                         boolean isNew, ValidationErrors errors, Set<String> locked) {
+        mapper.applyBody(entity, desc.attributes(), body, errors, isNew ? Set.of() : locked);
+        mapper.applySections(entity, desc.tabularSections(), body, errors, locked, isNew);
         if (!errors.isEmpty()) {
-            mapper.dryRun(entity, isNew, errors);
+            mapper.dryRun(entity, desc.tabularSections(), isNew, errors,
+                    () -> EntityWriteSupport.numberingPending(isNew, desc.autoNumber(), entity.getCode()));
             errors.throwIfAny();
         }
     }
@@ -235,10 +283,15 @@ public class CatalogCommandService {
     }
 
     /** Header refs, line refs and a hierarchical parent must all be readable by the subject. */
-    private void requireReadableRefs(CatalogDescriptor desc, Map<String, Object> body, AccessSubject subject) {
-        guard.requireReadableRefs(desc.attributes(), body, subject);
-        TabularSectionWriteSupport.requireReadableRefs(desc.tabularSections(), body, guard, subject);
+    private void requireReadableRefs(CatalogDescriptor desc, Map<String, Object> body, AccessSubject subject,
+                                     Set<String> locked) {
+        guard.requireReadableRefs(EntityBodyMapper.writable(desc.attributes(), "", locked), body, subject);
+        TabularSectionWriteSupport.requireReadableRefs(desc.tabularSections(), body, guard, subject, locked);
         requireReadableParent(desc, body, subject);
+    }
+
+    private Set<String> lockedFields(CatalogDescriptor desc, AccessSubject subject) {
+        return fieldWrites.lockedFields(desc.javaClass(), desc.attributes(), desc.tabularSections(), subject);
     }
 
     /** A record-scoped subject may only file a record under a parent it can read. */

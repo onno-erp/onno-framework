@@ -272,6 +272,10 @@ The default UI and replacements share public controllers and bindings. Use `useR
 standard pagination, selection and scoped select-all callbacks. Metadata and control prop types,
 `ListCell`, `RecordActions`, and the reference-picker dialog are public too.
 
+For custom record editors, bind the control's disabled state to `useRecordField(...).disabled`.
+The binding honors server-provided field restrictions, and `RecordFields` and `RecordLines`
+disable protected inputs automatically.
+
 See [the UI SDK replacement guide](../docs/UI_SDK.md) for supported boundaries and examples.
 
 ## Starter packages

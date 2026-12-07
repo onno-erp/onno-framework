@@ -268,6 +268,12 @@ unless they opt in with `@Attribute(searchIndex = true)` — do that only for fi
 search by on large tables; each trigram index costs disk and write throughput in proportion to the
 column's text. `onno.schema.search-indexes=off` disables them all.
 
+Use `@Attribute(readOnly = true)` for a system-owned catalog or document field, including a
+tabular-section column. Use a `FieldWritePolicy` bean with `field(Entity::getField).readOnly()`,
+`field(Entity::getField).editableBy(AppRole.MANAGER)`, or a section path such as `items.price`.
+The shared write path ignores protected inputs on creation and accepts unchanged values on update.
+Typed saves and lifecycle hooks may assign the value. The form shows protected fields disabled.
+
 Use hierarchical catalogs when users organize entities into folders or parent-child trees:
 
 ```java
@@ -1226,6 +1232,9 @@ public class Invoice extends DocumentObject implements Validated {
 The compiler checks the field references, the IDE refactors through them, and there is no expression grammar to learn or parser to maintain.
 
 ### UI: React on `@onno/ui`, behaviour in Java
+
+Use the record field binding's `disabled` value for custom controls. The default editor reads
+server-supplied field `readOnly` metadata for headers and tabular columns.
 
 System code/number labels omit leading zeros for display. Use `formatRecordNumber(value)` from
 `@onno/ui` in authored React labels too. Keep stored identifiers, API payloads and server sort keys
