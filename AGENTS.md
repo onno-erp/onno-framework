@@ -1734,3 +1734,7 @@ Standard information-register UI: readable `informationRegisters` model entries 
 The read-only surface reuses EntityListView with its explicit `/api/list/information-registers/{name}`
 feed; periodic registers offer history and a dated, keyset-paged latest-values slice. Apply read
 roles and dimension scopes to every window and count; select the last row before value filtering.
+
+### Media ownership
+
+HTTP media uploads require a saved owner and its write permission. Reads recheck the owner's read permission and return `Cache-Control: no-store`. The `onno_media_owners` table stores immutable key/owner bindings. Unbound legacy files fail closed: after an upgrade the application runs `MediaAccessService.bindReferencedRecords()` once (it binds keys exactly one record refers to and reports the ambiguous ones) and settles the rest through `MediaAccessService.bind`. Duplicating a record never copies its uploaded-file references. CRM resolves trusted inbound attachments through the indexed `onno_crm_media_refs` projection of persisted conversation messages plus inbox access; keep it written in the message save callback, never replace it with a scan of message bodies. See [docs/MEDIA_UPLOADS.md](docs/MEDIA_UPLOADS.md) for the contract and `MediaOwnerPolicy` extension.

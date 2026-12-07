@@ -1326,3 +1326,13 @@ The descriptor comes from `/api/ui/view/information-registers/{name}`, while
 `/api/list/information-registers/{name}` pages scoped records or a dated latest-values slice.
 It reuses the standard list renderer, customizations, sorting and filters, without accumulation
 register tabs or record-write actions. The canonical information-register REST reads stay unchanged.
+
+### Media owner authorization
+
+`POST /api/media` requires multipart `file`, `ownerKind`, `ownerName`, and `ownerId` for a persisted
+record. Uploads check WRITE; `GET /api/media/{key}` and HEAD recheck READ before opening bytes.
+Inaccessible, deleted, missing and unbound owners return 404; read-only mode rejects uploads.
+Responses use `Cache-Control: no-store`. The `onno_media_owners` table stores immutable bindings.
+New record forms require saving before uploading. CRM attachments follow conversation workspace
+and personal-account permissions. See [media ownership and migration](MEDIA_UPLOADS.md#record-ownership-and-migration)
+for legacy files, custom storage and the `MediaOwnerPolicy` extension.
