@@ -208,8 +208,12 @@ export function ContentPane({
     () => (content && content.key === endpoint ? withLinkedWhere(content.view, path) : null),
     [content, endpoint, path],
   );
+  const listRoute = useMemo(
+    () => (onRouteChange ? { path, change: (next: string, replace: boolean) => onRouteChange(path, next, replace) } : undefined),
+    [onRouteChange, path],
+  );
   const renderDefault = () =>
-    view ? <RouteView view={view} route={onRouteChange ? { path, change: (next, replace) => onRouteChange(path, next, replace) } : undefined} /> : null;
+    view ? <RouteView view={view} route={listRoute} /> : null;
 
   let body;
   if (override && (clientOnly || view || error?.status === 404)) {

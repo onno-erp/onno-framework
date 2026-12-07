@@ -63,8 +63,12 @@ export function MobileNavigationFrame({ path, pageKey, roots, render, navigation
   const exiting = useRef<string | null>(null);
   if (previous.current.key !== currentPage.key) exiting.current = previous.current.key;
   const outgoing = exiting.current;
+  // Focused list deep-links (?focus=...) return to the record they opened from; query-persisted
+  // root tabs (e.g. a register slice) keep root navigation when they retain a tab key.
   const isRootPage = useCallback((page: MobilePage) => roots.includes(page.path)
-    || (page.key !== page.path && roots.includes(page.path.split("?")[0]))
+    || (page.key !== page.path
+      && roots.includes(page.path.split("?")[0])
+      && !new URLSearchParams(page.path.split("?")[1]).has("focus"))
     || page.path === "/" || page.path === "/menu", [roots]);
   const isRoot = isRootPage(currentPage);
   // Update the route in place for a retained identity. A restored route with a fresh tab key

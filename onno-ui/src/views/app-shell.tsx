@@ -516,8 +516,8 @@ function Shell() {
       if (!paneId) return;
       const pane = wsRef.current.panes.find((candidate) => candidate.id === paneId);
       if (!pane) return;
-      setWorkspace((ws) => (ws.focused === paneId ? ws : { ...ws, focused: paneId }));
-      if (pane.activePath && window.location.pathname + window.location.search !== pane.activePath) {
+      updateWorkspace((ws) => (ws.focused === paneId ? ws : { ...ws, focused: paneId }));
+      if (pane.activePath && stripBasePath(window.location.pathname) + window.location.search !== pane.activePath) {
         navigate(pane.activePath);
       }
     };
@@ -531,7 +531,7 @@ function Shell() {
       document.removeEventListener("focusin", activateOwningPane, true);
       document.removeEventListener("click", activateOwningPane, true);
     };
-  }, [navigate]);
+  }, [navigate, updateWorkspace]);
 
   // Open a record beside the focused island, master-detail style — but cap auto-opened
   // columns at two so nested opens (a form, then "+ New" from a dropdown, then its edit…)
@@ -756,8 +756,6 @@ function Shell() {
     },
     [
       navigate,
-      location.pathname,
-      routePath,
       logout,
       setTheme,
       resolvedTheme,

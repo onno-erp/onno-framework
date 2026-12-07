@@ -23,7 +23,7 @@ function RoutedRegister() {
   const [route, setRoute] = useState(() => ({ path: window.location.pathname + window.location.search, key: "initial" }));
   return <InformationRegisterSurface key={route.key} register={{ periodic: true, list }} route={{ path: route.path, change: (path, replace) => {
     window.history[replace ? "replaceState" : "pushState"]({}, "", path);
-    setRoute(current => ({ path, key: replace ? current.key : path }));
+    setRoute(current => ({ path, key: replace || current.path.split("?")[0] === path.split("?")[0] ? current.key : path }));
   } }} />;
 }
 function MobileRoutedRegister() {
@@ -98,7 +98,7 @@ it("applies the restored slice, filters and sort from its tab rather than anothe
     expect(request.searchParams.getAll("in")).toContain("book,b7");
     expect(request.searchParams.get("sort")).toBe("book");
     expect(request.searchParams.get("dir")).toBe("asc");
-    expect(request.searchParams.getAll("gte").some(value => value.startsWith("_period,"))).toBe(false);
+    expect(request.searchParams.getAll("ge").some(value => value.startsWith("_period,"))).toBe(false);
   }
   expect(window.location.pathname + window.location.search).toBe("/catalogs/other?f.book=other&sort=other");
   expect(change).not.toHaveBeenCalled();
@@ -140,4 +140,26 @@ it("searches book titles, sends the selected ID and keeps it when switching to d
   fireEvent.click(screen.getByText("History", { exact: true }));
   await waitFor(() => expect(requests.slice(beforeReturn).some(url => !url.searchParams.has("at") && url.searchParams.getAll("in").includes("book,b7"))).toBe(true));
   expect(screen.queryByRole("button", { name: /^New$/ })).toBeNull();
+});
+it("restores a retained period filter when switching to History after mounting on a dated slice", async () => {
+  window.history.replaceState({}, "", "/information-registers/book_prices?mode=latest&at=2026-11-16&f.book=b7&f.period.from=2026-10-01");
+  const requests: URL[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+    const url = new URL(input, "http://localhost");
+    if (url.pathname.includes("/list/catalogs/")) return response({ rows: [], hasMore: false, nextCursor: null });
+    requests.push(url);
+    return response({ rows: [], total: 0, nextCursor: null, hasMore: false });
+  }));
+  render(<StrictMode><RoutedRegister /></StrictMode>);
+  await waitFor(() => expect(requests.some(url => url.searchParams.get("at") === "2026-11-16T23:59:59.999999")).toBe(true));
+  expect(requests.every(url => !url.searchParams.getAll("ge").some(value => value.startsWith("_period,")))).toBe(true);
+  const beforeHistory = requests.length;
+  fireEvent.click(screen.getByText("History", { exact: true }));
+  await waitFor(() => expect(requests.slice(beforeHistory).some(url =>
+    !url.searchParams.has("at")
+    && url.searchParams.getAll("ge").includes("_period,2026-10-01")
+    && url.searchParams.getAll("in").includes("book,b7")
+  )).toBe(true));
+  expect(requests.slice(beforeHistory).every(url => url.searchParams.getAll("ge").includes("_period,2026-10-01"))).toBe(true);
+  expect(new URLSearchParams(window.location.search).get("f.period.from")).toBe("2026-10-01");
 });

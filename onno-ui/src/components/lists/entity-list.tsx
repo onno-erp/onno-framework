@@ -1917,9 +1917,9 @@ export function EntityListView({
   // Rebuild filter state from the URL (each filter's `f.<key>` param, mirroring the write below).
   // Unknown/blank params yield an empty {} for that filter, i.e. no constraint.
   const readFiltersFromUrl = useCallback(
-    (params: URLSearchParams) =>
+    (params: URLSearchParams, targetFilters: ListFilterControl[] = filters) =>
       Object.fromEntries(
-        filters.map((f) => {
+        targetFilters.map((f) => {
           const p = `f.${f.key}`;
           if (f.type === "dateRange" || f.type === "numberRange") {
             const raw = (bound: string) => params.get(`${p}.${bound}`) ?? "";
@@ -1949,6 +1949,14 @@ export function EntityListView({
   const [filterState, setFilterState] = useState<FilterState>(() =>
     urlSynced ? readFiltersFromUrl(initialParams) : initialFilterState(filters, list.defaultFilters)
   );
+  // Restore any URL-backed filter that was hidden at mount (e.g. _period while a register opened
+  // on a dated slice) the moment that facet becomes active again.
+  const missingUrlFilters = urlSynced ? filters.filter((f) => !(f.key in filterState)) : [];
+  if (missingUrlFilters.length) {
+    const currentParams = new URLSearchParams(route ? route.path.split("?")[1] ?? "" : window.location.search);
+    const restored = readFiltersFromUrl(currentParams, missingUrlFilters);
+    setFilterState((prev) => ({ ...restored, ...prev }));
+  }
   const filterSig = JSON.stringify(filterState);
   const filterStateRef = useRef(filterState);
   filterStateRef.current = filterState;
@@ -1971,8 +1979,8 @@ export function EntityListView({
     const params = new URLSearchParams(tabRoute ? tabRoute.path.split("?")[1] : window.location.search);
     // A slice temporarily hides the period facet. Retain its route value for a return to History.
     const managed = (k: string) =>
-      k === "q" || k === "sort" || k === "dir" || k === "view" || k.startsWith("f.")
-        && (!tabRoute || filters.some(f => k === `f.${f.key}` || k === `f.${f.key}.from` || k === `f.${f.key}.to`));
+      k === "q" || k === "sort" || k === "dir" || k === "view"
+        || (k.startsWith("f.") && (!tabRoute || filters.some(f => k === `f.${f.key}` || k === `f.${f.key}.from` || k === `f.${f.key}.to`)));
     for (const k of new Set([...params.keys()].filter(managed))) params.delete(k);
     if (debounced) params.set("q", debounced);
     if (sort.column && (sort.column !== list.sort.column || sort.descending !== list.sort.descending)) {
