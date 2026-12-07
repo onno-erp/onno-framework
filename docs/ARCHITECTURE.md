@@ -919,7 +919,9 @@ Running more than one instance behind a load balancer needs these, beyond a shar
   skips the lock.
 - **Auth** — set a stable `onno.auth.session.remember-me.key`; a blank key fails fast (per-node random
   keys make cookies non-portable behind a load balancer). For single-node/dev, opt in with
-  `onno.auth.session.remember-me.allow-ephemeral-key=true`. Sessions are in-memory servlet sessions,
+  `onno.auth.session.remember-me.allow-ephemeral-key=true`. Built-in in-memory users need an explicit
+  key to keep remember-me cookies valid across restarts; password or key changes invalidate them.
+  Sessions are in-memory servlet sessions,
   so use sticky routing or a shared session store.
 - **Media** — `FilesystemMediaStorage` is per-node; supply a shared `MediaStorage` bean (object store)
   so uploads are reachable from any node.
