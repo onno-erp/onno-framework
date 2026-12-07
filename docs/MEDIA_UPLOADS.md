@@ -100,17 +100,45 @@ do not make permissions immutable. HEAD follows the same GET authorization.
 
 The built-in record form asks you to save a new record before uploading files. This is an intentional
 API change: upload fields that are mandatory at creation need a host-defined creation workflow.
-Custom controls pass the owner to `uploadMedia(file, { kind: "catalogs", name: "Books", id })`.
+Custom controls import `uploadMedia` from `@onno/ui` and pass the owner:
+`uploadMedia(file, { kind: "catalogs", name: "Books", id })`.
 Replacing the URL in another record does not transfer ownership or grant access to the binary.
+For the same reason **Duplicate** does not copy uploaded files: the draft starts with its media
+fields empty, and the copy gets its own uploads once it is saved. The server-side copy
+(`POST /api/{catalogs|documents}/{name}/{id}/duplicate`, the list's clipboard paste) follows the
+same rule, so it answers 422 for an entity whose upload field is `required`.
 
 CRM uploads use `ownerKind=crm`, `ownerName=conversations`, and the conversation UUID. Reads and
 uploads apply the existing workspace/customer/personal-mailbox policy. Imported attachments,
-including Gmail's lazy media keys, derive their owner from persisted messages. Submitted reply
-attachments must be readable before they can be queued or sent.
+including Gmail's lazy media keys, derive their owner from persisted messages through the indexed
+`onno_crm_media_refs` projection (written with every message save; messages that predate it are
+projected on the first lookup after startup). The projection maps a key to messages, so an
+attachment follows a message that a consolidation moves to another conversation. Submitted reply
+attachments must be readable by the sender before they can be queued or sent; trusted code calling
+`ConversationService.addMessage` without a principal is not checked.
 
-Previously uploaded generic files have no trustworthy owner association and are denied by default.
-Migrate them from trusted application data with `MediaAccessService.bind(key, new MediaOwner(
-"catalogs", "Books", recordId))`. Bind each key once; conflicting bindings fail. Do not infer
-ownership from an arbitrary caller-supplied URL. Keep the ownership table with the application's
-backups. Trusted imports can bind after storing, or supply a `MediaOwnerPolicy` for dedicated
+Previously uploaded generic files have no trustworthy owner association and are denied by default,
+so **after upgrading, every existing cover, avatar and attachment returns 404 until it is bound**.
+`MediaAccessService.bindReferencedRecords()` does that for the common case: it scans the String
+attributes of every catalog and document (tabular-section rows count for their parent record) and
+binds each unbound key to the one record that refers to it. It never changes an existing binding,
+so it is safe to repeat. Run it once after the upgrade:
+
+```java
+@Bean
+ApplicationRunner bindLegacyMedia(MediaAccessService media) {
+    return args -> {
+        var report = media.bindReferencedRecords();
+        log.info("Media owners: {} bound, {} already bound, {} ambiguous: {}",
+                report.bound(), report.alreadyBound(), report.ambiguous().size(), report.ambiguous());
+    };
+}
+```
+
+It is not run automatically, because a stored reference could be written by anyone who could edit
+that record: adopting it as ownership is the application's decision. A key that several records
+refer to is left unbound and reported in `ambiguous()`; settle those, and anything stored outside
+record fields, with `MediaAccessService.bind(key, new MediaOwner("catalogs", "Books", recordId))`.
+Bind each key once; conflicting bindings fail. Do not infer ownership from an arbitrary
+caller-supplied URL. Keep the ownership table with the application's backups. Trusted imports can bind after storing, or supply a `MediaOwnerPolicy` for dedicated
 record types whose server-side associations and access checks they own.

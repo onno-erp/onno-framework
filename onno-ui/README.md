@@ -447,6 +447,8 @@ is read-only: no record form, New, Edit, Delete, balance or turnover actions. Pe
 offer History (with a period range) and Latest values as of the end of a selected local date.
 Both modes use a scoped keyset feed, including sorting and authored filters.
 
-Media uploads are bound to persisted records. Custom upload controls supply an owner; private storage
-implements `MediaStorage.load`. Dedicated record APIs may contribute `MediaOwnerPolicy`. See
+Media uploads are bound to persisted records. Custom upload controls supply an owner with the exported
+`uploadMedia(file, { kind: "catalogs", name: "Books", id })` (it returns the `StoredMedia` whose
+`url` the field stores); a new record must be saved first, and Duplicate starts with its media
+fields empty. Private storage implements `MediaStorage.load`. Dedicated record APIs may contribute `MediaOwnerPolicy`. See
 [media ownership and migration](../docs/MEDIA_UPLOADS.md#record-ownership-and-migration).

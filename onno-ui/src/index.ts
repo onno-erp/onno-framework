@@ -344,4 +344,6 @@ export type { RefSelectProps } from "./components/fields/ref-select";
 export type { DatePickerProps } from "./components/fields/date-picker";
 export type { DateTimePickerProps } from "./components/fields/date-time-picker";
 export { ApiError, type FormFeedback } from "./lib/api";
+// Upload a file for a saved record from a custom control; the server binds it to that owner.
+export { uploadMedia, type MediaOwner, type StoredMedia } from "./lib/api";
 export const RecordActions = recordActionsImpl as (props: { items: import("./public-types").RecordAction[] }) => El;

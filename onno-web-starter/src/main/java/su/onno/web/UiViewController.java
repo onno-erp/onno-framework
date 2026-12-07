@@ -74,6 +74,8 @@ public class UiViewController {
     private List<SelectionDownloadContributor> selectionDownloadContributors = List.of();
     private su.onno.history.RecordHistory recordHistory;
     private boolean periodCloseEnabled;
+    // Absent when onno.media.enabled=false; then no attribute holds an uploaded-file reference.
+    private ObjectProvider<su.onno.web.media.MediaProperties> mediaProperties;
 
     public UiViewController(MetadataRegistry registry,
                             AccessService access,
@@ -101,6 +103,11 @@ public class UiViewController {
         this.messages = messages;
         this.commentProperties = commentProperties;
         this.notificationProperties = notificationProperties;
+    }
+
+    /** Wire the media settings, so a duplicate draft can drop the source's uploaded files. */
+    public void setMediaProperties(ObjectProvider<su.onno.web.media.MediaProperties> mediaProperties) {
+        this.mediaProperties = mediaProperties;
     }
 
     /** Wire the subject resolver (set by the auto-configuration). */
@@ -644,11 +651,36 @@ public class UiViewController {
         Map<String, Object> draft = new LinkedHashMap<>(row);
         draft.keySet().removeIf(UiViewController::isIdentityColumn);
         for (AttributeDescriptor attr : attributes) {
-            if (attr.secret()) {
+            if (attr.secret() || isMediaReference(draft.get(attr.columnName()))) {
                 draft.remove(attr.columnName());
             }
         }
+        // Line items: same rule, on copies so the loaded record is left untouched.
+        for (var entry : draft.entrySet()) {
+            if (!(entry.getValue() instanceof List<?> rows)) continue;
+            List<Object> copies = new ArrayList<>();
+            for (Object row0 : rows) {
+                if (row0 instanceof Map<?, ?> line) {
+                    Map<Object, Object> copy = new LinkedHashMap<>(line);
+                    copy.values().removeIf(this::isMediaReference);
+                    copies.add(copy);
+                } else {
+                    copies.add(row0);
+                }
+            }
+            entry.setValue(copies);
+        }
         return draft;
+    }
+
+    /**
+     * An uploaded file belongs to the record it was uploaded for: its permissions follow that
+     * record, and deleting the record takes the file with it. A copy must not point at the
+     * source's file, so the duplicate starts without it.
+     */
+    private boolean isMediaReference(Object value) {
+        var media = mediaProperties == null ? null : mediaProperties.getIfAvailable();
+        return media != null && media.holdsReference(value);
     }
 
     private static boolean isIdentityColumn(String column) {

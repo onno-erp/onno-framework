@@ -74,10 +74,14 @@ public class CrmAttachments {
         this.subjects = subjects;
     }
 
-    /** Check submitted references before a reply can read or send their bytes. */
+    /**
+     * Check submitted references before a reply can read or send their bytes. A null principal is
+     * trusted application code (a command handler, a background job), as everywhere in
+     * {@link ConversationService}: there is no caller whose read access could be checked.
+     */
     public List<String> accept(List<String> urls, java.security.Principal principal) {
         List<String> accepted = accept(urls);
-        if (!accepted.isEmpty()) {
+        if (principal != null && !accepted.isEmpty()) {
             var access = mediaAccess == null ? null : mediaAccess.getIfAvailable();
             if (access == null || subjects == null)
                 throw new IllegalStateException("Media access is not configured");

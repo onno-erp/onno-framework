@@ -88,4 +88,12 @@ public class MediaProperties {
     public Filesystem getFilesystem() {
         return filesystem;
     }
+
+    /**
+     * Whether a stored attribute value is a reference to an uploaded file — one URL under
+     * {@link #getPublicBasePath()}, or several of them newline-joined (a gallery).
+     */
+    public boolean holdsReference(Object value) {
+        return value instanceof String text && text.startsWith(getPublicBasePath().replaceAll("/$", "") + "/");
+    }
 }

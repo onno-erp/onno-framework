@@ -22,9 +22,10 @@ class CrmMediaOwnerPolicyTest {
         var descriptor = new MetadataScanner(new DefaultNamingStrategy()).scan(ConversationMessage.class);
         registry.registerCatalog(descriptor);
         UUID id = UUID.randomUUID();
+        UUID messageId = UUID.randomUUID();
         db.useHandle(h -> {
-            h.execute("CREATE TABLE " + descriptor.tableName() + " (conversation UUID, attachments VARCHAR(4000), _deletion_mark BOOLEAN)");
-            h.execute("INSERT INTO " + descriptor.tableName() + " VALUES (?, ?, FALSE)", id,
+            h.execute("CREATE TABLE " + descriptor.tableName() + " (_id UUID, conversation UUID, attachments VARCHAR(4000), _deletion_mark BOOLEAN)");
+            h.execute("INSERT INTO " + descriptor.tableName() + " VALUES (?, ?, ?, FALSE)", messageId, id,
                     "/api/media/gmail/123/a.pdf\n/api/media/2026/b.png");
         });
         var conversations = mock(ConversationRepository.class);
@@ -33,7 +34,9 @@ class CrmMediaOwnerPolicyTest {
         when(conversations.findActiveById(id)).thenReturn(Optional.of(conversation));
         java.security.Principal principal = () -> "agent";
         var subject = AccessSubject.user("agent", Set.of("SUPPORT"));
-        var policy = new CrmMediaOwnerPolicy(db, registry, conversations, workspaces, new MediaProperties());
+        // The message predates the projection: the first lookup projects it.
+        var references = new CrmMediaReferences(db, registry, new MediaProperties());
+        var policy = new CrmMediaOwnerPolicy(conversations, workspaces, references);
         var service = new MediaAccessService(db, registry, mock(RecordAccess.class), new WebProperties(),
                 new MediaProperties(), () -> List.of(policy));
         var owner = new MediaOwner("crm", "conversations", id);
@@ -56,6 +59,48 @@ class CrmMediaOwnerPolicyTest {
                 .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         db.useHandle(h -> h.execute("UPDATE " + descriptor.tableName() + " SET _deletion_mark = TRUE"));
         assertThat(policy.owners("2026/b.png")).isEmpty();
+    }
+
+    @Test void savedMessagesAreProjectedAndFollowTheirCurrentConversation() {
+        var db = Jdbi.create("jdbc:h2:mem:crmrefs" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        var registry = new MetadataRegistry();
+        var descriptor = new MetadataScanner(new DefaultNamingStrategy()).scan(ConversationMessage.class);
+        registry.registerCatalog(descriptor);
+        UUID first = UUID.randomUUID(), second = UUID.randomUUID();
+        var message = new ConversationMessage();
+        message.setId(UUID.randomUUID());
+        message.setAttachments("/api/media/2026/a.png\nhttps://example.test/not-ours.png");
+        db.useHandle(h -> {
+            h.execute("CREATE TABLE " + descriptor.tableName() + " (_id UUID, conversation UUID, attachments VARCHAR(4000), _deletion_mark BOOLEAN)");
+            h.execute("INSERT INTO " + descriptor.tableName() + " VALUES (?, ?, ?, FALSE)", message.getId(), first, message.getAttachments());
+        });
+        var references = new CrmMediaReferences(db, registry, new MediaProperties());
+
+        references.onAfterSave(message);
+        assertThat(references.conversations("2026/a.png")).containsExactly(first);
+        assertThat(references.conversations("2026/a.pn")).isEmpty();
+
+        // A consolidation moves the message; the attachment is read through its new conversation.
+        db.useHandle(h -> h.execute("UPDATE " + descriptor.tableName() + " SET conversation = ?", second));
+        assertThat(references.conversations("2026/a.png")).containsExactly(second);
+
+        // Replacing the attachments drops the old reference.
+        message.setAttachments("/api/media/2026/b.png");
+        references.onAfterSave(message);
+        assertThat(references.conversations("2026/a.png")).isEmpty();
+        assertThat(references.conversations("2026/b.png")).containsExactly(second);
+    }
+
+    @Test void trustedCodeWithoutAPrincipalAttachesWithoutAReadCheck() {
+        var attachments = new CrmAttachments(mock(MediaStorage.class), new MediaProperties());
+        var access = mock(MediaAccessService.class);
+        var subjects = mock(AccessSubjectResolver.class);
+        attachments.configureMediaAccess(new org.springframework.beans.factory.support.StaticListableBeanFactory(
+                java.util.Map.of("access", access)).getBeanProvider(MediaAccessService.class), subjects);
+
+        assertThat(attachments.accept(List.of("/api/media/2026/report.pdf"), null))
+                .containsExactly("/api/media/2026/report.pdf");
+        verifyNoInteractions(access, subjects);
     }
 
     @Test void replyChecksReferencesBeforeReadingOrForwardingThem() {

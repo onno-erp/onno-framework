@@ -1518,7 +1518,7 @@ function AttrControl({
   const mediaOwner = optionContext?.ownerId && optionContext.ownerKind && optionContext.ownerName
     ? { kind: optionContext.ownerKind === "document" ? "documents" as const : "catalogs" as const,
         name: optionContext.ownerName, id: optionContext.ownerId } : undefined;
-  if (mediaInput && !mediaOwner) return <p className="text-sm text-muted-foreground">Save the record before uploading files.</p>;
+  if (mediaInput && !mediaOwner) return <p className="text-sm text-muted-foreground">{t("form.saveBeforeUpload")}</p>;
   if (attr.input === "images") {
     return <GalleryPicker owner={mediaOwner!} value={value as string | undefined} onChange={onChange} />;
   }

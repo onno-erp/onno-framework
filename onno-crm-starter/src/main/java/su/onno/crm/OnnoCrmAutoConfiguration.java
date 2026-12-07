@@ -25,10 +25,15 @@ import su.onno.service.EntityAccessPolicy;
         CrmAttachments.class, CrmConnectionAccountsController.class})
 public class OnnoCrmAutoConfiguration {
     @Bean
-    public CrmMediaOwnerPolicy crmMediaOwnerPolicy(org.jdbi.v3.core.Jdbi jdbi,
-            su.onno.metadata.MetadataRegistry registry, ConversationRepository conversations,
-            CrmInboxWorkspaceService workspaces, ObjectProvider<su.onno.web.media.MediaProperties> properties) {
-        return new CrmMediaOwnerPolicy(jdbi, registry, conversations, workspaces, properties.getIfAvailable(su.onno.web.media.MediaProperties::new));
+    public CrmMediaReferences crmMediaReferences(org.jdbi.v3.core.Jdbi jdbi,
+            su.onno.metadata.MetadataRegistry registry, ObjectProvider<su.onno.web.media.MediaProperties> properties) {
+        return new CrmMediaReferences(jdbi, registry, properties.getIfAvailable(su.onno.web.media.MediaProperties::new));
+    }
+
+    @Bean
+    public CrmMediaOwnerPolicy crmMediaOwnerPolicy(ConversationRepository conversations,
+            CrmInboxWorkspaceService workspaces, CrmMediaReferences references) {
+        return new CrmMediaOwnerPolicy(conversations, workspaces, references);
     }
 
     @Bean @ConditionalOnMissingBean
