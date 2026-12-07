@@ -332,3 +332,7 @@ registers, and authored navigation resolves them by logical name. Entity list cu
 (columns, formats, filters and initial sort) apply to the read-only table. Periodic registers offer
 a History view and a Latest values view at the end of a selected local calendar date.
 The latter selects the last stored value per dimension tuple before applying value filters.
+Its workspace tab stores `mode=latest&at=YYYY-MM-DD` in the route, preserving filters and sort
+across reloads, copied links and Back/Forward. The feed receives the selected day's end
+(`T23:59:59.999999`). Invalid dates or unknown modes fall back to History; a latest link without
+a date uses the current local day. Non-periodic registers ignore slice parameters.

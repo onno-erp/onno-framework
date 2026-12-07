@@ -240,7 +240,12 @@ MCP). It runs `BeforeDeleteHandler.beforeDelete()` (throw to veto), sets the mar
 Spring Data JDBC, so the optimistic version, period close, record history, the `AFTER_DELETE` outbox
 row and the change event all happen in the delete's transaction. `beforeWrite`, attribute
 validation, business rules and `afterWrite` do not run: a record that no longer passes today's rules
-can still be deleted. A posted document is rejected (`PostedDocumentDeletionException`; the generic
+can still be deleted. A rejected delete restores the aggregate's in-memory deletion mark, allowing
+another delete on that instance after the obstruction is removed. Hierarchy writes touch ancestor
+rows without changing their public versions, making stale repeatable-read deletes/demotions fail
+with a serialization conflict after a concurrent child commits.
+Only the structural hierarchy rule remains: a folder with active children
+cannot be deleted. A posted document is rejected (`PostedDocumentDeletionException`; the generic
 path answers `409`) — unpost it explicitly first; the stored `_posted` flag is re-checked under a
 row lock during the save. Repositories for ordinary, non-onno aggregates keep Spring Data JDBC's
 physical-delete behavior.
@@ -337,10 +342,14 @@ vetoes the unpost and leaves the document posted. It does not run on a re-post o
 reverse/replay of later documents during chronological restoration.
 
 `PostingEngine` (`onno-framework/src/main/java/su/onno/posting/PostingEngine.java`) runs
-`beforeWrite` → `beforePost` → business-rule validation, then **inside its own JDBI transaction**
+`beforePost` → business-rule validation, then **inside its own JDBI transaction**
 atomically claims an existing unposted document, inserts movements, updates register totals, rejects
 negative `BALANCE` results on dimension tuples touched by that post unless the register declares
-`allowNegative = true`, and writes back computed fields. Posting a missing or already-posted document
+`allowNegative = true`. It does not call `beforeWrite` or write document attributes or tabular-section
+rows: save derived fields through the ordinary write pipeline and commit before posting. Keep
+posting calculations in local variables (or non-persisted helper fields) rather than mutating
+persistent attributes or rows, because posting hooks may replay (including during chronological
+restoration) and the same instance is passed to `afterPost` / `DocumentPostedEvent`. Posting a missing or already-posted document
 is rejected before any movement is persisted, so retries cannot double-count registers. Inside that
 same transaction it appends `@DomainEvent` outbox rows; after commit it calls `afterPost` and
 publishes a Spring
@@ -375,7 +384,8 @@ Two semantics that bite every integration:
   inside `handlePosting`. The domain `AfterPostHandler.afterPost()` hook has no Spring access.
 
 `GET /api/documents/{name}/{id}/posting-preview` (and the MCP `posting_preview` tool) dry-run the
-movements without writing them.
+movements without writing them. It runs `beforePost`, business rules and `handlePosting`, but never
+`beforeWrite`; these posting hooks must be safe to replay and free of external side effects.
 
 ### Period close
 
@@ -510,6 +520,11 @@ encryption, period close, record history, `afterWrite()`, domain events and the 
 add only the caller-facing checks around the save (read-only mode, entity and record access, the
 post-write scope check, all in one transaction). Validation previews run only the pre-write phase
 and never call `afterWrite()`; posting still runs its own lifecycle in `PostingEngine`.
+For hierarchical catalogs the save callback also validates the persisted parent chain after the
+hooks: parents are live folders in the same catalog, cycles are rejected, and a folder with active
+children cannot be demoted or soft-deleted. The written row and ancestors are locked through the
+transaction-bound JDBI connection so concurrent moves cannot commit a cycle. Generic live
+validation repeats these rules without locks or writes. Failures are field-scoped on `parent`.
 Tabular-section `lineNumber` in read payloads is the 1-based position in stored order.
 
 **Field write access.** Declare a system-owned attribute with `@Attribute(readOnly = true)` or
@@ -940,7 +955,9 @@ Running more than one instance behind a load balancer needs these, beyond a shar
   skips the lock.
 - **Auth** — set a stable `onno.auth.session.remember-me.key`; a blank key fails fast (per-node random
   keys make cookies non-portable behind a load balancer). For single-node/dev, opt in with
-  `onno.auth.session.remember-me.allow-ephemeral-key=true`. Sessions are in-memory servlet sessions,
+  `onno.auth.session.remember-me.allow-ephemeral-key=true`. Built-in in-memory users need an explicit
+  key to keep remember-me cookies valid across restarts; password or key changes invalidate them.
+  Sessions are in-memory servlet sessions,
   so use sticky routing or a shared session store.
 - **Media** — `FilesystemMediaStorage` is per-node; supply a shared `MediaStorage` bean (object store)
   so uploads are reachable from any node.
@@ -1345,3 +1362,13 @@ The descriptor comes from `/api/ui/view/information-registers/{name}`, while
 `/api/list/information-registers/{name}` pages scoped records or a dated latest-values slice.
 It reuses the standard list renderer, customizations, sorting and filters, without accumulation
 register tabs or record-write actions. The canonical information-register REST reads stay unchanged.
+
+### Media owner authorization
+
+`POST /api/media` requires multipart `file`, `ownerKind`, `ownerName`, and `ownerId` for a persisted
+record. Uploads check WRITE; `GET /api/media/{key}` and HEAD recheck READ before opening bytes.
+Inaccessible, deleted, missing and unbound owners return 404; read-only mode rejects uploads.
+Responses use `Cache-Control: no-store`. The `onno_media_owners` table stores immutable bindings.
+New record forms require saving before uploading. CRM attachments follow conversation workspace
+and personal-account permissions. See [media ownership and migration](MEDIA_UPLOADS.md#record-ownership-and-migration)
+for legacy files, custom storage and the `MediaOwnerPolicy` extension.

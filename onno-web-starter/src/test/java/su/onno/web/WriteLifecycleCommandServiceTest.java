@@ -183,6 +183,7 @@ class WriteLifecycleCommandServiceTest {
         @Attribute(required = true, length = 20) private String property;
         @Attribute(secret = true) private String secret;
         @Attribute private LocalDateTime happensAt;
+        @Attribute private String photo;
     }
 
     private Jdbi database;
@@ -503,6 +504,26 @@ class WriteLifecycleCommandServiceTest {
         var cleared = catalogCommands.update(widgetDesc, id, Map.of("lines", List.of()), admin);
         assertThat((List<?>) cleared.get("lines")).isEmpty();
         assertThat(cleared.get("line_count")).isEqualTo(0);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void catalogDuplicate_leavesTheSourcesUploadedFilesBehind() {
+        var source = catalogCommands.create(widgetDesc, Map.of("label", "Profile", "lines", List.of(
+                Map.of("property", "event", "photo", "/api/media/2026/event.png"),
+                Map.of("property", "duration", "photo", "https://example.test/elsewhere.png"))), admin);
+        catalogController.setMediaProperties(new org.springframework.beans.factory.support.StaticListableBeanFactory(
+                Map.of("media", new su.onno.web.media.MediaProperties()))
+                .getBeanProvider(su.onno.web.media.MediaProperties.class));
+
+        var copy = catalogController.duplicate(widgetDesc.logicalName(), (UUID) source.get("_id"), "logical", admin);
+
+        // The file is bound to the source record, so the copy must not refer to it.
+        var copiedLines = (List<Map<String, Object>>) copy.get("lines");
+        assertThat(copiedLines).hasSize(2);
+        assertThat(copiedLines.getFirst()).containsEntry("property", "event");
+        assertThat(copiedLines.getFirst().get("photo")).isNull();
+        assertThat(copiedLines.get(1)).containsEntry("photo", "https://example.test/elsewhere.png");
     }
 
     @Test

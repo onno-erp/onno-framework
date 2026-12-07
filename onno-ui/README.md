@@ -450,3 +450,13 @@ Readable information registers appear in default navigation, grouped by context,
 is read-only: no record form, New, Edit, Delete, balance or turnover actions. Periodic registers
 offer History (with a period range) and Latest values as of the end of a selected local date.
 Both modes use a scoped keyset feed, including sorting and authored filters.
+The tab route stores a dated slice as `?mode=latest&at=2026-11-16` (a local calendar date).
+Reload, copied links and Back/Forward restore it alongside the list's filters and sort.
+History removes `mode`/`at`; non-periodic registers ignore them. Unknown modes and invalid dates
+fall back to History without sending `at`; `mode=latest` without a date uses today locally.
+
+Media uploads are bound to persisted records. Custom upload controls supply an owner with the exported
+`uploadMedia(file, { kind: "catalogs", name: "Books", id })` (it returns the `StoredMedia` whose
+`url` the field stores); a new record must be saved first, and Duplicate starts with its media
+fields empty. Private storage implements `MediaStorage.load`. Dedicated record APIs may contribute `MediaOwnerPolicy`. See
+[media ownership and migration](../docs/MEDIA_UPLOADS.md#record-ownership-and-migration).

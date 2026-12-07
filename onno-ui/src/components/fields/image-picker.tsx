@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { toast } from "../ui/toast";
 import { ImagePlus, Loader2, Trash2, Upload, X } from "lucide-react";
-import { isSessionLapse, uploadMedia } from "../../lib/api";
+import { isSessionLapse, uploadMedia, type MediaOwner } from "../../lib/api";
 import { looksLikeImageUrl } from "../../lib/cell-format";
 import { cn } from "../../lib/utils";
 
@@ -17,7 +17,7 @@ import { cn } from "../../lib/utils";
 const MAX_BYTES = 10 * 1024 * 1024;
 
 // Stream one image file to object storage and return its stored URL, or null on rejection.
-async function uploadImage(file: File): Promise<string | null> {
+async function uploadImage(file: File, owner: MediaOwner): Promise<string | null> {
   if (!file.type.startsWith("image/")) {
     toast.error(`"${file.name}" isn't an image.`);
     return null;
@@ -27,7 +27,7 @@ async function uploadImage(file: File): Promise<string | null> {
     return null;
   }
   try {
-    const stored = await uploadMedia(file);
+    const stored = await uploadMedia(file, owner);
     return stored.url;
   } catch (error) {
     // A lapsed session is left to the auth recovery.
@@ -39,9 +39,11 @@ async function uploadImage(file: File): Promise<string | null> {
 export function ImagePicker({
   value,
   onChange,
+  owner,
   variant = "image",
   disabled = false,
 }: {
+  owner: MediaOwner;
   value?: string;
   onChange: (val: string) => void;
   variant?: "image" | "avatar";
@@ -57,7 +59,7 @@ export function ImagePicker({
     if (disabled || !file || busy) return;
     setBusy(true);
     try {
-      const url = await uploadImage(file);
+      const url = await uploadImage(file, owner);
       if (url) onChange(url);
     } finally {
       setBusy(false);
@@ -173,8 +175,10 @@ const GALLERY_SEP = "\n";
 export function GalleryPicker({
   value,
   onChange,
+  owner,
   disabled = false,
 }: {
+  owner: MediaOwner;
   value?: string;
   onChange: (val: string) => void;
   disabled?: boolean;
@@ -198,7 +202,7 @@ export function GalleryPicker({
     const accepted: string[] = [];
     try {
       // Upload concurrently, then append in selection order so the gallery keeps a stable order.
-      const results = await Promise.all(list.map((file) => uploadImage(file)));
+      const results = await Promise.all(list.map((file) => uploadImage(file, owner)));
       for (const url of results) {
         if (url) accepted.push(url);
       }

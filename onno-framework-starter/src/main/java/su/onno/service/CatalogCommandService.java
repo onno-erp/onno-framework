@@ -45,6 +45,7 @@ public class CatalogCommandService {
     private final EntityBodyMapper mapper;
     private final RecordWriteGuard guard;
     private final FieldWriteAccess fieldWrites;
+    private final CatalogHierarchyValidator hierarchy;
 
     public CatalogCommandService(MetadataRegistry registry, Jdbi jdbi, WebProperties properties,
                                  CatalogQueryService query, AccessService access, EntityStore store) {
@@ -62,6 +63,7 @@ public class CatalogCommandService {
         this.mapper = new EntityBodyMapper(registry);
         this.guard = new RecordWriteGuard(registry, query.scopes(), access, jdbi);
         this.fieldWrites = fieldWrites;
+        this.hierarchy = new CatalogHierarchyValidator(jdbi);
     }
 
     // Each command binds the caller as the history actor for its duration, so the write and anything
@@ -190,23 +192,36 @@ public class CatalogCommandService {
                     : asString(body.getOrDefault("code", "")));
             entity.setDescription(asString(body.getOrDefault("description", "")));
             entity.setFolder(Boolean.TRUE.equals(body.get("folder")));
-            entity.setParent(parseUuid(body.get("parent")));
+            entity.setParent(previewParent(body.get("parent"), errors));
         } else {
             if (body.containsKey("code")) entity.setCode(asString(body.get("code")));
             if (body.containsKey("description")) entity.setDescription(asString(body.get("description")));
             if (body.containsKey("folder")) entity.setFolder(Boolean.TRUE.equals(body.get("folder")));
-            if (body.containsKey("parent")) entity.setParent(parseUuid(body.get("parent")));
+            if (body.containsKey("parent")) entity.setParent(previewParent(body.get("parent"), errors));
         }
         TabularSectionWriteSupport.validate(desc.tabularSections(), body, errors, locked);
         mapper.applyBody(entity, desc.attributes(), body, errors, isNew ? Set.of() : locked);
         mapper.applySections(entity, desc.tabularSections(), body, errors, locked, isNew);
         if (strict) {
+            validateParent(desc, entity, body, subject, errors);
             return mapper.validateForImport(entity, desc.attributes(), desc.tabularSections(), isNew, errors,
                     () -> EntityWriteSupport.numberingPending(isNew, desc.autoNumber(), entity.getCode()));
         }
         mapper.dryRun(entity, desc.tabularSections(), isNew, errors,
                 () -> EntityWriteSupport.numberingPending(isNew, desc.autoNumber(), entity.getCode()));
+        validateParent(desc, entity, body, subject, errors);
         return errors.isEmpty();
+    }
+
+    private void validateParent(CatalogDescriptor desc, CatalogObject entity, Map<String, Object> body,
+                                AccessSubject subject, ValidationErrors errors) {
+        if (desc.hierarchical() && body.containsKey("parent") && entity.getParent() != null
+                && query.scopes().isScoped(desc.javaClass(), subject, AccessMode.READ)
+                && !query.inScope(subject, desc, entity.getParent(), AccessMode.READ)) {
+            errors.field("parent", "Unknown or inaccessible reference for parent");
+        } else {
+            hierarchy.collect(desc, entity, errors);
+        }
     }
 
     /**
@@ -296,7 +311,20 @@ public class CatalogCommandService {
 
     private static UUID parseUuid(Object value) {
         if (value == null || "".equals(value)) return null;
-        return value instanceof UUID uuid ? uuid : UUID.fromString(value.toString());
+        try {
+            return value instanceof UUID uuid ? uuid : UUID.fromString(value.toString());
+        } catch (IllegalArgumentException malformed) {
+            throw new su.onno.validation.ValidationException("Parent must be a valid UUID", "parent");
+        }
+    }
+
+    private static UUID previewParent(Object value, ValidationErrors errors) {
+        try {
+            return parseUuid(value);
+        } catch (su.onno.validation.ValidationException malformed) {
+            errors.field("parent", malformed.getMessage());
+            return null;
+        }
     }
 
     private static int parseInt(Object value) {

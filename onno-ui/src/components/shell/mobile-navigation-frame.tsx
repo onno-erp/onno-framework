@@ -1,7 +1,7 @@
 import { createPortal } from "react-dom";
 import { mountMobileHeaderSlot } from "../../lib/mobile-header";
 import { usePageSlide } from "../../lib/use-page-slide";
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "../ui/button";
 
@@ -29,7 +29,7 @@ export function useMobileDetail(active: boolean): void {
   }, [report, id, active]);
 }
 
-/** The {@link useMobileDetail} reports of one retained page, keyed by the page's route. */
+/** The {@link useMobileDetail} reports of one retained page, keyed by the page's identity. */
 function MobileDetailScope({ route, setRequests, children }: {
   route: string; setRequests: Dispatch<SetStateAction<Record<string, string>>>; children: ReactNode;
 }) {
@@ -43,48 +43,69 @@ function MobileDetailScope({ route, setRequests, children }: {
   return <MobileDetailContext.Provider value={report}>{children}</MobileDetailContext.Provider>;
 }
 
-/** Retain the parent surface while a child is open: filters, drafts and internal scroll survive Back. */
-export function MobileNavigationFrame({ path, roots, render, navigation, back, backLabel }: {
+type MobilePage = { key: string; path: string };
+
+/** Retain parent surfaces on Back and keep the active instance when its tab replaces query state. */
+export function MobileNavigationFrame({ path, pageKey, roots, render, navigation, back, backLabel }: {
   path: string; roots: string[]; render: (path: string) => ReactNode;
+  /** Workspace tab identity; unchanged for a filter replacement, new for a navigation. */
+  pageKey?: string;
   navigation: ReactNode; back: (path: string) => void; backLabel: string;
 }) {
-  const [stack, setStack] = useState<string[]>([path]);
+  const currentPage = useMemo(() => ({ key: pageKey ?? path, path }), [pageKey, path]);
+  const [stack, setStack] = useState<MobilePage[]>([currentPage]);
   const [requests, setRequests] = useState<Record<string, string>>({});
   const scroll = useRef(new Map<string, number>());
-  const previous = useRef(path);
+  const previous = useRef(currentPage);
   const pagesRef = useRef<HTMLDivElement>(null);
   const navigationRef = useRef<HTMLDivElement>(null);
   const [navigationHeight, setNavigationHeight] = useState(0);
   const exiting = useRef<string | null>(null);
-  if (previous.current !== path) exiting.current = previous.current;
+  if (previous.current.key !== currentPage.key) exiting.current = previous.current.key;
   const outgoing = exiting.current;
-  const isRoot = roots.includes(path) || path === "/" || path === "/menu";
+  // Focused list deep-links (?focus=...) return to the record they opened from; query-persisted
+  // root tabs (e.g. a register slice) keep root navigation when they retain a tab key.
+  const isRootPage = useCallback((page: MobilePage) => roots.includes(page.path)
+    || (page.key !== page.path
+      && roots.includes(page.path.split("?")[0])
+      && !new URLSearchParams(page.path.split("?")[1]).has("focus"))
+    || page.path === "/" || page.path === "/menu", [roots]);
+  const isRoot = isRootPage(currentPage);
+  // Update the route in place for a retained identity. A restored route with a fresh tab key
+  // also keeps its position in the stack, so Back still animates in the right direction.
+  const updatedStack = useMemo(() => stack.map(page => page.key === currentPage.key || page.path === path ? currentPage : page), [stack, currentPage, path]);
   const motion = useRef<"slide" | "fade">("slide");
-  if (previous.current !== path) {
+  if (previous.current.key !== currentPage.key) {
     // Switching sections is lateral navigation; returning to a retained parent is Back.
-    const fromRoot = roots.includes(previous.current) || previous.current === "/" || previous.current === "/menu";
-    motion.current = isRoot && (fromRoot || !stack.includes(path)) ? "fade" : "slide";
+    const fromRoot = isRootPage(previous.current);
+    motion.current = isRoot && (fromRoot || !stack.some(page => page.path === path)) ? "fade" : "slide";
   }
-  const currentStack = stack[stack.length - 1] === path ? stack : isRoot ? [path]
-    : stack.includes(path) ? stack.slice(0, stack.indexOf(path) + 1) : [...stack, path];
+  const currentStack = useMemo(() => {
+    if (updatedStack[updatedStack.length - 1]?.key === currentPage.key) return updatedStack;
+    if (isRoot) return [currentPage];
+    const index = updatedStack.findIndex(page => page.key === currentPage.key);
+    return index >= 0 ? updatedStack.slice(0, index + 1) : [...updatedStack, currentPage];
+  }, [updatedStack, currentPage, isRoot]);
   useLayoutEffect(() => {
-    if (previous.current !== path) {
-      window.scrollTo(0, scroll.current.get(path) ?? 0);
-      previous.current = path;
+    if (previous.current.key !== currentPage.key) {
+      window.scrollTo(0, scroll.current.get(currentPage.key) ?? 0);
+    } else if (previous.current.path !== path) {
+      // No transition runs for a query replacement; commit its path without creating a page.
+      setStack(currentStack);
     }
-
-  }, [path, currentStack, stack]);
-  usePageSlide(pagesRef, path, true, () => {
+    previous.current = currentPage;
+  }, [currentPage, currentStack, path]);
+  usePageSlide(pagesRef, currentPage.key, true, () => {
     exiting.current = null;
     setStack([...currentStack]);
   }, motion.current);
-  const retainedRoutes = [...new Set([...stack, ...currentStack])];
+  const retainedPages = [...new Map([...updatedStack, ...currentStack].map(page => [page.key, page])).values()];
   useEffect(() => {
-    const save = () => scroll.current.set(previous.current, window.scrollY);
+    const save = () => scroll.current.set(previous.current.key, window.scrollY);
     window.addEventListener("scroll", save, {passive:true});
     return () => window.removeEventListener("scroll", save);
   }, []);
-  const localDetail = Object.values(requests).includes(path);
+  const localDetail = Object.values(requests).includes(currentPage.key);
   const detail = !isRoot;
   const showNavigation = !detail && !localDetail;
   useLayoutEffect(() => {
@@ -104,14 +125,14 @@ export function MobileNavigationFrame({ path, roots, render, navigation, back, b
   }, [detail, localDetail, navigationHeight]);
   return <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
     <div ref={pagesRef} className="relative min-h-0 flex-1 overflow-hidden">
-      {retainedRoutes.map(route => <div key={route} data-slide-page={route}
-        hidden={route !== path && route !== outgoing} inert={route !== path} aria-hidden={route !== path}
-        className={route === path ? "relative h-full w-full overflow-y-auto overflow-x-hidden overscroll-contain" : "absolute inset-0 h-full w-full overflow-y-auto overflow-x-hidden pointer-events-none"}
-        style={route === path ? undefined : {transform: "translateX(-100%)"}}
-      ><MobileDetailScope route={route} setRequests={setRequests}>
-        <MobileRouteHeader enabled={!roots.includes(route) && route !== "/" && route !== "/menu"}
-          back={() => back(currentStack[currentStack.length - 2] ?? mobileParent(path))} label={backLabel}
-        >{render(route)}</MobileRouteHeader>
+      {retainedPages.map(page => <div key={page.key} data-slide-page={page.key}
+        hidden={page.key !== currentPage.key && page.key !== outgoing} inert={page.key !== currentPage.key} aria-hidden={page.key !== currentPage.key}
+        className={page.key === currentPage.key ? "relative h-full w-full overflow-y-auto overflow-x-hidden overscroll-contain" : "absolute inset-0 h-full w-full overflow-y-auto overflow-x-hidden pointer-events-none"}
+        style={page.key === currentPage.key ? undefined : {transform: "translateX(-100%)"}}
+      ><MobileDetailScope route={page.key} setRequests={setRequests}>
+        <MobileRouteHeader enabled={!isRootPage(page)}
+          back={() => back(currentStack[currentStack.length - 2]?.path ?? mobileParent(path))} label={backLabel}
+        >{render(page.path)}</MobileRouteHeader>
       </MobileDetailScope></div>)}
     </div>
     {showNavigation && <>

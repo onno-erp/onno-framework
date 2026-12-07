@@ -11,7 +11,7 @@ import {
   AttachmentTitle,
   AttachmentTrigger,
 } from "../ui/attachment";
-import { isSessionLapse, uploadMedia } from "../../lib/api";
+import { isSessionLapse, uploadMedia, type MediaOwner } from "../../lib/api";
 import { cn } from "../../lib/utils";
 
 /**
@@ -38,8 +38,10 @@ function leafOf(url: string): string {
 export function FilePicker({
   value,
   onChange,
+  owner,
   disabled = false,
 }: {
+  owner: MediaOwner;
   value?: string;
   onChange: (val: string) => void;
   disabled?: boolean;
@@ -59,7 +61,7 @@ export function FilePicker({
     setUploadName(file.name);
     setBusy(true);
     try {
-      const stored = await uploadMedia(file);
+      const stored = await uploadMedia(file, owner);
       onChange(stored.url);
     } catch (error) {
       // A lapsed session is left to the auth recovery.

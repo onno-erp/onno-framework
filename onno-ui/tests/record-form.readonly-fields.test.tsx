@@ -66,7 +66,7 @@ afterEach(() => {
 });
 
 describe("RecordForm read-only controls and bindings", () => {
-  it("disables complex controls (dates, time, switch, checkbox, enum, ref, media, map) and hides required markers", async () => {
+  it("disables complex controls (dates, time, switch, checkbox, enum, ref, map) and hides required markers", async () => {
     listCatalogItems.mockResolvedValue({ items: [] });
     listRecentRefOptions.mockResolvedValue([]);
     getCatalogItem.mockResolvedValue({ id: "owner-1", _description: "Owner One" });
@@ -91,8 +91,6 @@ describe("RecordForm read-only controls and bindings", () => {
             enumValues: [{ id: "e1", name: "NEW", label: "New" }],
           }),
           attr("owner", "Ref", { readOnly: true, isRef: true, refTarget: "Owners" }),
-          attr("photo", "String", { readOnly: true, input: "image" }),
-          attr("attachment", "String", { readOnly: true, input: "file" }),
           attr("area", "String", { readOnly: true, input: "map" }),
           attr("title", "String", { required: true }),
         ],
@@ -120,7 +118,7 @@ describe("RecordForm read-only controls and bindings", () => {
       },
     };
 
-    const { container } = render(<RecordForm form={form} />);
+    render(<RecordForm form={form} />);
 
     // Required * must NOT be rendered for required+readOnly header or tabular fields, only for editable required ones.
     const codeTagLabel = screen.getByText("codeTag");
@@ -134,7 +132,6 @@ describe("RecordForm read-only controls and bindings", () => {
     expect(screen.getByRole("checkbox")).toBeDisabled();
     expect(screen.getByRole("switch")).toBeDisabled();
     expect(screen.getByRole("combobox")).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Choose file" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Point" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Clear" })).toBeDisabled();
@@ -149,14 +146,6 @@ describe("RecordForm read-only controls and bindings", () => {
       expect(seg).toHaveAttribute("aria-disabled", "true");
     }
     expect(screen.getByRole("button", { name: /calendar/i })).toBeDisabled();
-
-    // ImagePicker dropzone marked aria-disabled and ignores click/drop uploads.
-    const imageDrop = container.querySelector('[role="button"][aria-disabled="true"]');
-    expect(imageDrop).not.toBeNull();
-    fireEvent.drop(imageDrop!, {
-      dataTransfer: { files: [new File(["x"], "x.png", { type: "image/png" })] },
-    });
-    expect(uploadMedia).not.toHaveBeenCalled();
 
     // Enter in TabularSectionEditor skips readOnly column and adds/focuses editable column on new row.
     const noteInput = screen.getByDisplayValue("N1");
@@ -173,6 +162,36 @@ describe("RecordForm read-only controls and bindings", () => {
       )
     );
     expect(createCatalogItem.mock.calls[0][1]).not.toHaveProperty("codeTag");
+  });
+
+  it("disables media pickers (image, gallery, file) on persisted read-only fields", () => {
+    const form: FormDescriptor = {
+      kind: "catalogs",
+      name: "Widgets",
+      id: "w-1",
+      meta: {
+        name: "Widgets",
+        attributes: [
+          attr("photo", "String", { readOnly: true, input: "image" }),
+          attr("gallery", "String", { readOnly: true, input: "images" }),
+          attr("attachment", "String", { readOnly: true, input: "file" }),
+        ],
+      },
+      initial: { id: "w-1" },
+    };
+
+    const { container } = render(<RecordForm form={form} />);
+
+    expect(screen.getByRole("button", { name: "Choose file" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+
+    // ImagePicker dropzone marked aria-disabled and ignores click/drop uploads.
+    const imageDrop = container.querySelector('[role="button"][aria-disabled="true"]');
+    expect(imageDrop).not.toBeNull();
+    fireEvent.drop(imageDrop!, {
+      dataTransfer: { files: [new File(["x"], "x.png", { type: "image/png" })] },
+    });
+    expect(uploadMedia).not.toHaveBeenCalled();
   });
 
   it("exposes disabled and blocks mutations via useRecordForm().bindField", async () => {

@@ -77,6 +77,8 @@ public class UiViewController {
     private List<SelectionDownloadContributor> selectionDownloadContributors = List.of();
     private su.onno.history.RecordHistory recordHistory;
     private boolean periodCloseEnabled;
+    // Absent when onno.media.enabled=false; then no attribute holds an uploaded-file reference.
+    private ObjectProvider<su.onno.web.media.MediaProperties> mediaProperties;
 
     public UiViewController(MetadataRegistry registry,
                             AccessService access,
@@ -104,6 +106,11 @@ public class UiViewController {
         this.messages = messages;
         this.commentProperties = commentProperties;
         this.notificationProperties = notificationProperties;
+    }
+
+    /** Wire the media settings, so a duplicate draft can drop the source's uploaded files. */
+    public void setMediaProperties(ObjectProvider<su.onno.web.media.MediaProperties> mediaProperties) {
+        this.mediaProperties = mediaProperties;
     }
 
     /** Wire the subject resolver (set by the auto-configuration). */
@@ -664,6 +671,7 @@ public class UiViewController {
                     if (!(value instanceof Map<?, ?> line)) return value;
                     var copy = new LinkedHashMap<>(line);
                     removeProtectedDraftValues(copy, section.attributes(), section.name() + ".", locked);
+                    copy.values().removeIf(this::isMediaReference);
                     return copy;
                 }).toList());
             }
@@ -671,10 +679,12 @@ public class UiViewController {
         return draft;
     }
 
-    private static void removeProtectedDraftValues(Map<?, ?> row, List<AttributeDescriptor> attributes,
-                                                     String prefix, Set<String> locked) {
+    private void removeProtectedDraftValues(Map<?, ?> row, List<AttributeDescriptor> attributes,
+                                            String prefix, Set<String> locked) {
         for (var attribute : attributes) {
-            if (attribute.secret() || locked.contains(prefix + attribute.fieldName())) {
+            if (attribute.secret()
+                    || locked.contains(prefix + attribute.fieldName())
+                    || isMediaReference(row.get(attribute.columnName()))) {
                 row.remove(attribute.columnName());
                 AttributeSidecars.forAttribute(attribute).keySet()
                         .forEach(suffix -> row.remove(attribute.columnName() + suffix));
@@ -688,6 +698,16 @@ public class UiViewController {
         var prefill = new LinkedHashMap<>(params);
         prefill.keySet().removeAll(resolvedMetadata.lockedFields(entity, attributes, List.of(), subject));
         return prefill;
+    }
+
+    /**
+     * An uploaded file belongs to the record it was uploaded for: its permissions follow that
+     * record, and deleting the record takes the file with it. A copy must not point at the
+     * source's file, so the duplicate starts without it.
+     */
+    private boolean isMediaReference(Object value) {
+        var media = mediaProperties == null ? null : mediaProperties.getIfAvailable();
+        return media != null && media.holdsReference(value);
     }
 
     private static boolean isIdentityColumn(String column) {

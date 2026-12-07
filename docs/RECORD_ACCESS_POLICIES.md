@@ -142,8 +142,10 @@ check entity grants or existence for an unnarrowed subject, so authorize with `c
 such links with `RecordRoute.parse(route)`, and check many at once with
 `recordAccess.readable(subject, routes)` (one query per narrowed entity).
 
-Not covered in this release: field-level masking, and **media** (`/api/media/{key}` is not bound to a
-record — do not store customer-private files as media when external users exist).
+Not covered in this release: field-level masking. **Media** is covered: an uploaded file is bound
+to the record it was uploaded for, and `/api/media/{key}` rechecks that record's read access (grant
+and policy) on every request — see
+[media ownership and migration](MEDIA_UPLOADS.md#record-ownership-and-migration).
 
 ## Startup validation
 
