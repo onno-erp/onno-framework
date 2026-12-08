@@ -1,5 +1,6 @@
 package su.onno.repository;
 
+import su.onno.error.FrameworkException;
 import su.onno.fields.Field;
 import su.onno.model.AccumulationRecord;
 import su.onno.posting.RegisterPersistence;
@@ -134,7 +135,7 @@ public class RegisterQueryBuilder<T extends AccumulationRecord> {
             }
             return methodName;
         } catch (Exception e) {
-            throw new RuntimeException("Failed to resolve field name from method reference", e);
+            throw new FrameworkException("Failed to resolve field name from method reference", e);
         }
     }
 }

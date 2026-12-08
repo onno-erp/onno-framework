@@ -4,6 +4,7 @@ import org.jdbi.v3.core.Jdbi;
 import org.springframework.context.ApplicationEventPublisher;
 
 import su.onno.access.AccessSubject;
+import su.onno.error.InvalidRequestException;
 import su.onno.events.EntityChangedEvent;
 import su.onno.service.CurrentUserResolver.CurrentUser;
 import su.onno.web.JdbiCommitCallbacks;
@@ -112,8 +113,7 @@ public class CommentService {
                     "comments:" + type + ":" + name + ":" + id + ":" + fingerprint,
                     (rs, ctx) -> map(rs.getObject("_id", UUID.class), type, name, id, rs)));
         } catch (su.onno.query.Cursor.ScopeMismatchException e) {
-            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
-                    "Cursor belongs to another thread or access scope", e);
+            throw new InvalidRequestException("Cursor belongs to another thread or access scope", e);
         }
     }
 

@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Objects;
 import java.util.TreeMap;
+import su.onno.error.FrameworkException;
+import su.onno.error.NotFoundException;
 
 /** Validated, version-aware registry of application-provided process definitions. */
 public final class ProcessDefinitions {
@@ -64,7 +66,7 @@ public final class ProcessDefinitions {
     public ProcessDefinition<?, ?> require(String key) {
         NavigableMap<Integer, ProcessDefinition<?, ?>> versions = definitions.get(key);
         if (versions == null) {
-            throw new IllegalArgumentException("Unknown process definition: " + key);
+            throw new NotFoundException("Unknown process definition: " + key);
         }
         return versions.lastEntry().getValue();
     }
@@ -74,7 +76,7 @@ public final class ProcessDefinitions {
         NavigableMap<Integer, ProcessDefinition<?, ?>> versions = definitions.get(key);
         ProcessDefinition<?, ?> definition = versions == null ? null : versions.get(version);
         if (definition == null) {
-            throw new IllegalArgumentException(
+            throw new NotFoundException(
                     "Unknown process definition: " + key + " v" + version);
         }
         return definition;
@@ -98,7 +100,7 @@ public final class ProcessDefinitions {
     public List<ProcessDefinition<?, ?>> versions(String key) {
         NavigableMap<Integer, ProcessDefinition<?, ?>> versions = definitions.get(key);
         if (versions == null) {
-            throw new IllegalArgumentException("Unknown process definition: " + key);
+            throw new NotFoundException("Unknown process definition: " + key);
         }
         return List.copyOf(versions.values());
     }
@@ -106,7 +108,8 @@ public final class ProcessDefinitions {
     /**
      * Resolve the deterministic migration chain from a stored version to the latest version.
      *
-     * @throws IllegalArgumentException when the stored version is unknown or no complete path exists
+     * @throws NotFoundException when the definition or the stored version is not registered
+     * @throws FrameworkException when no complete migration path is registered
      */
     public List<ProcessDefinitionMigration<?, ?, ?, ?>> migrationPath(
             String key, int storedVersion) {
@@ -139,14 +142,16 @@ public final class ProcessDefinitions {
             ProcessDefinitionMigration<?, ?, ?, ?> migration =
                     migrations.get(new DefinitionVersion(key, current));
             if (migration == null) {
-                throw new IllegalArgumentException(
+                // The deployment lacks a registered migration: a configuration error, like an
+                // unmapped token, never the caller's fault.
+                throw new FrameworkException(
                         "No process-definition migration path for " + key
                                 + " from v" + fromVersion + " to v" + toVersion
                                 + "; missing edge from v" + current);
             }
             int next = migration.to().version();
             if (next > toVersion) {
-                throw new IllegalArgumentException(
+                throw new FrameworkException(
                         "Process-definition migration for " + key + " jumps from v"
                                 + current + " past requested v" + toVersion + " to v" + next);
             }

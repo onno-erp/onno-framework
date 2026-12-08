@@ -2,12 +2,14 @@ package su.onno.period;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
+import su.onno.error.ConflictException;
 
 /**
  * A change was rejected because the document falls inside a closed period. The message names the
- * closed period and how to proceed.
+ * closed period and how to proceed. The problem+json boundary answers it with 409, code
+ * {@code period_closed}, and the closed scope and dates as extensions.
  */
-public class PeriodClosedException extends RuntimeException {
+public class PeriodClosedException extends ConflictException {
 
     private final transient PeriodLock lock;
     private final PeriodOperation operation;
@@ -55,5 +57,10 @@ public class PeriodClosedException extends RuntimeException {
     /** The document date that falls inside the closed period. */
     public LocalDateTime documentDate() {
         return documentDate;
+    }
+
+    @Override
+    public String code() {
+        return "period_closed";
     }
 }

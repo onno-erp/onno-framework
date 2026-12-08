@@ -1,5 +1,7 @@
 import { whereParam, type WhereClause } from "./measure";
 import { toast } from "../components/ui/toast";
+import { ApiError, parseApiError } from "./api-error";
+export { ApiError, parseApiError } from "./api-error";
 import type {
   AppConfig,
   Branding,
@@ -14,7 +16,6 @@ import type {
   RefOptionSearch,
   RefOptionDecorateRequest,
   RefOptionDecorations,
-  CommandFeedback,
   ProcessSnapshot,
   ProcessWorkItem,
   ProcessWorkItemEvent,
@@ -102,7 +103,7 @@ export async function streamUiEvents(
     // throw a typed error carrying the status, so the reconnect loop can stop instead of re-opening
     // /api/events every few seconds forever (a 401 flood). Other failures still reconnect.
     if (res.status === 401) onUnauthorized?.();
-    throw new ApiError(`${res.status} ${res.statusText}`, res.status);
+    throw await parseApiError(res);
   }
 
   const reader = res.body.getReader();
@@ -199,21 +200,7 @@ async function doFetch<T>(url: string, init?: RequestInit): Promise<T> {
     headers,
   });
   if (!res.ok) {
-    let message = `${res.status} ${res.statusText}`;
-    let fieldErrors: Record<string, string[]> | undefined;
-    let feedback: CommandFeedback | undefined;
-    try {
-      const body = await res.json();
-      if (body.message) message = body.message;
-      else if (body.error) message = body.error;
-      if (body.fieldErrors && typeof body.fieldErrors === "object" && Object.keys(body.fieldErrors).length) {
-        fieldErrors = body.fieldErrors as Record<string, string[]>;
-      }
-      if (typeof body.severity === "string" && ["info", "success", "warning", "error"].includes(body.severity)) {
-        feedback = body as CommandFeedback;
-      }
-    } catch { /* ignore parse errors */ }
-    const error = new ApiError(message, res.status, fieldErrors, feedback);
+    const error = await parseApiError(res);
     // Whether to toast is each caller's decision (reportFailure), not the request's.
     // A 401 here is a lapsed session (the login endpoint's bad-credentials 401 is handled by its
     // own caller and never reaches a logged-in tab). Hand off to the registered recovery handler.
@@ -298,14 +285,8 @@ export async function uploadMedia(file: File, owner: MediaOwner): Promise<Stored
     body: form,
   });
   if (!res.ok) {
-    let message = `${res.status} ${res.statusText}`;
-    try {
-      const body = await res.json();
-      if (body.message) message = body.message;
-      else if (body.error) message = body.error;
-    } catch { /* ignore parse errors */ }
     if (res.status === 401) onUnauthorized?.();
-    throw new ApiError(message, res.status);
+    throw await parseApiError(res);
   }
   return (await res.json()) as StoredMedia;
 }
@@ -330,14 +311,9 @@ export async function downloadJson(url: string, body: object, fallbackName: stri
     body: JSON.stringify(body),
   });
   if (!res.ok) {
-    let message = `${res.status} ${res.statusText}`;
-    try {
-      const body = await res.json();
-      if (body.message) message = body.message;
-      else if (body.error) message = body.error;
-    } catch { /* ignore parse errors */ }
+    const error = await parseApiError(res);
     if (res.status === 401) onUnauthorized?.();
-    throw new ApiError(message, res.status);
+    throw error;
   }
   const disposition = res.headers.get("Content-Disposition") ?? "";
   const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
@@ -578,25 +554,6 @@ export interface FormFeedback {
   /** Blank targets the whole form; dot paths target a tabular-section column. */
   field: string;
   message: string;
-}
-
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    public status: number,
-    /** Per-field validation messages from a 422, keyed by attribute field name. */
-    public fieldErrors?: Record<string, string[]>,
-    /** Typed expected command rejection (a CommandRejectedException, HTTP 422). */
-    public feedback?: CommandFeedback
-  ) {
-    super(message);
-  }
-
-  /**
-   * True once this failure has been shown to the user — by the api layer's toast or by a caller's
-   * {@code notifyError}. Whoever shows it sets the flag, so nobody shows it a second time (#505).
-   */
-  notified = false;
 }
 
 /**

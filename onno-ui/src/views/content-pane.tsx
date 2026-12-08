@@ -8,6 +8,7 @@ import type { ViewModel } from "../lib/view-types";
 import { isEntitySurface } from "../lib/app-model";
 import { DefaultHome } from "./default-home";
 import { linkedWhere } from "../lib/links";
+import { parseApiError } from "../lib/api-error";
 
 /**
  * A list route opened from an `onno://` list link (`…?where=<json>`): its list shows only the
@@ -36,9 +37,9 @@ export function viewEndpoint(path: string): string {
   return search ? `/api/ui/view${route}?${search}` : `/api/ui/view${route}`;
 }
 
-// The initial load's failure, kept as status + the server's reason (Spring's error JSON
-// `message`, present when the app sets server.error.include-message=always) so the error
-// surface can shape its copy by status instead of dumping "HTTP 403".
+// The initial load's failure, kept as status + the server's specific reason (the problem's
+// `detail`, see parseApiError) so the error surface can shape its copy by status instead of
+// dumping "HTTP 403".
 type PaneError = { status: number | null; detail: string | null };
 
 /**
@@ -160,16 +161,8 @@ export function ContentPane({
     fetch(ep, { credentials: "include" })
       .then(async (r) => {
         if (r.ok) return r.json() as Promise<ViewModel>;
-        // Pull the server's reason out of Spring's error JSON when it's exposed
-        // (server.error.include-message=always); tolerate a non-JSON error body.
-        let detail: string | null = null;
-        try {
-          const body = (await r.json()) as { message?: unknown; error?: unknown };
-          if (typeof body.message === "string" && body.message.trim()) detail = body.message;
-          else if (typeof body.error === "string" && body.error.trim()) detail = body.error;
-        } catch {
-          // ignore — keep the status-based copy only
-        }
+        // The server's own reason when it gives a specific one; otherwise only the status-based copy.
+        const detail = (await parseApiError(r)).detail ?? null;
         return Promise.reject<never>({ status: r.status, detail } satisfies PaneError);
       })
       .then((view) => {

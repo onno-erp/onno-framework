@@ -48,7 +48,7 @@ import {
   ContextMenuSub,
 } from "../ui/context-menu";
 import { Icon } from "../../lib/icons";
-import { api, ApiError, downloadJson, downloadSelection, handleUnauthorized, isSessionLapse } from "../../lib/api";
+import { api, ApiError, downloadJson, downloadSelection, handleUnauthorized, isSessionLapse, parseApiError } from "../../lib/api";
 import { useAuthUser } from "../../providers/auth-provider";
 import { useCommandFeedback } from "../../lib/command-feedback";
 import { errorMessage } from "../../lib/notify-error";
@@ -2246,7 +2246,7 @@ export function EntityListView({
       params.set("limit", String(want));
       params.set("count", "exact"); // real total for the header — an estimate drifts (and is absent on H2)
       fetch(`${feedBase}?${params.toString()}`, { credentials: "include" })
-        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+        .then((r) => (r.ok ? r.json() : parseApiError(r).then((error) => Promise.reject(error))))
         .then((data: FeedWindow) => {
           if (myGen !== gen.current) return;
           setTotal(typeof data.total === "number" ? data.total : null);
@@ -2303,7 +2303,7 @@ export function EntityListView({
     params.set("limit", String(pageSize));
     params.set("before", prevCursorRef.current);
     fetch(`${feedBase}?${params.toString()}`, { credentials: "include" })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((r) => (r.ok ? r.json() : parseApiError(r).then((error) => Promise.reject(error))))
       .then((data: FeedWindow) => {
         if (myGen !== gen.current) return;
         prevCursorRef.current = data.prevCursor ?? null;
@@ -2348,7 +2348,7 @@ export function EntityListView({
     params.set("limit", String(pageSize));
     params.set("cursor", cursorRef.current);
     fetch(`${feedBase}?${params.toString()}`, { credentials: "include" })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((r) => (r.ok ? r.json() : parseApiError(r).then((error) => Promise.reject(error))))
       .then((data: { rows: EntityRecord[]; nextCursor: string | null; hasMore: boolean }) => {
         if (myGen !== gen.current) return; // a newer query superseded this window
         cursorRef.current = data.nextCursor ?? null;
@@ -2593,7 +2593,7 @@ export function EntityListView({
         const response = await fetch(`${feedBase}?${params}`, { credentials: "include", signal: controller.signal });
         if (!response.ok) {
           if (response.status === 401) handleUnauthorized();
-          throw new ApiError(`HTTP ${response.status}`, response.status);
+          throw await parseApiError(response);
         }
         const data: FeedWindow = await response.json();
         if (controller.signal.aborted) return;
@@ -2811,7 +2811,7 @@ export function EntityListView({
         if (!current || !current.some((r) => r && entityRowId(r) === id)) return current;
         // Fetch just this row (same decorated shape as a keyset row) and splice it in place.
         fetch(`${feedBase}?ids=${encodeURIComponent(id)}`, { credentials: "include" })
-          .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+          .then((r) => (r.ok ? r.json() : parseApiError(r).then((error) => Promise.reject(error))))
           .then((data: { rows: EntityRecord[] }) => {
             const fresh = data.rows?.find((row) => entityRowId(row) === id);
             if (fresh) {

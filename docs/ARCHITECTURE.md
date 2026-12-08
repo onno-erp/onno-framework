@@ -34,7 +34,8 @@ AGPL-3.0) and `su.onno.enterprise` (commercial connectors). The UI Gradle plugin
 | --- | --- | --- |
 | `onno-framework` | `su.onno` | Core: annotations, metadata scanners + registry, schema diff/migration, JDBI persistence, posting engine, complete typed process graph/runtime/schema, repository contracts, events, outbox, and the behaviour beans the web layer serves: commands (`su.onno.command`), live checks (`su.onno.validation`), picker options (`su.onno.picker`) and the login identity link (`su.onno.identity`). |
 | `onno-framework-starter` | `su.onno` | Spring Boot auto-configuration that wires the core: metadata registry, repositories, schema initializer, posting and process services, timer/subprocess polling, number generation, secret cipher, background jobs, the transport-neutral service layer (`su.onno.service`: generic catalog/document/register query and command services, `CommandService`, `AccessService`, record-policy enforcement — `RecordAccess`, `RecordScopeCompiler`, `RecordWriteGuard` — and `AccessSubjectResolver`; refusals are a `ServiceException` carrying a status), and the cross-node `ClusterEventBus` (Postgres `LISTEN`/`NOTIFY` on a Postgres datasource, no-op on H2) that keeps SSE live UI, task inboxes, presence and notifications in sync across instances. |
-| `onno-web-starter` | `su.onno` (package `su.onno.web`) | The web layer over the service layer: generic REST controllers under `/api/**` (mapping `ServiceException` to HTTP statuses), commands/checks/picker endpoints, media uploads, SSE event stream, comment threads, per-user notifications; serves the bundled default UI and the `/api/ui` model. |
+| `onno-error-starter` | `su.onno` (package `su.onno.error.http`) | The one HTTP error contract: RFC 9457 problem bodies for typed `su.onno.error` exceptions and the framework controllers' remaining failures, and the problem writer API security filters use. The web and auth starters depend on it. See [HTTP errors](HEADLESS_READ_API.md#http-errors-and-domain-exceptions). |
+| `onno-web-starter` | `su.onno` (package `su.onno.web`) | The web layer over the service layer: generic REST controllers under `/api/**`, commands/checks/picker endpoints, media uploads, SSE event stream, comment threads, per-user notifications; serves the bundled default UI and the `/api/ui` model. |
 | `onno-ui` | (npm `@onno/ui`) | The UI: the React shell, default screens, page building blocks and typed data hooks apps import. `onno-web-starter` builds it into the default shell. |
 | `onno-crm-starter` | `su.onno` | Composable messaging: inboxes, conversations/messages, channel identities, and the `@onno/crm` React components. Explicit host customer bindings enable it; customers, employees, sales models and navigation remain host-owned. |
 | `onno-auth-starter` | `su.onno` | Spring Security: database (runtime-managed accounts), in-memory, OIDC/SSO, and resource-server (JWT) modes; JSON login/logout; CSRF; per-request principal. |
@@ -398,7 +399,7 @@ inside the posting transaction (and for every later document a chronological res
 repost, so a backdated change cannot cascade into a closed period), `OnnoBeforeConvertCallback`
 runs it on every catalog/document save — repository and generic UI/REST/import/MCP writes alike —
 and `DocumentCommandService` checks a delete before unposting a posted document.
-Rejections throw `PeriodClosedException` (HTTP 409 `period-closed`, including from
+Rejections throw `PeriodClosedException` (HTTP 409 `period_closed`, including from
 `posting-preview`). Close/reopen (the `periodClose.manage` permission; reopen needs a
 reason) and overrides (an explicit `periodClose.override` grant, or an explicit
 `PeriodCloseService.override(...)` block) are audited in `onno_period_close_audit`. The web starter
@@ -1336,3 +1337,16 @@ Responses use `Cache-Control: no-store`. The `onno_media_owners` table stores im
 New record forms require saving before uploading. CRM attachments follow conversation workspace
 and personal-account permissions. See [media ownership and migration](MEDIA_UPLOADS.md#record-ownership-and-migration)
 for legacy files, custom storage and the `MediaOwnerPolicy` extension.
+
+## HTTP errors and domain exceptions
+
+Core and service code report expected failures as typed `su.onno.error.OnnoException` subclasses
+(`NotFoundException`, `AccessDeniedException`, `ConflictException`, `DocumentStateException`,
+`InsufficientBalanceException`, `ValidationException`, …) and never throw HTTP types; the service
+layer's `ServiceException` is one of them. `onno-error-starter` turns them into RFC 9457 problem
+bodies with a stable `code`: `OnnoExceptionHandler` wherever they are thrown,
+`OnnoFrameworkExceptionHandler` for every other failure of the framework's own controllers only, so
+an application controller's Spring Security denials and other exceptions stay with Spring, and
+`OnnoApiRoutingErrors` for a request under `/api/` that no controller takes (404, 405, 415). A 5xx
+never exposes its cause. The mapping table, extensions, client parsing (`parseApiError`) and
+migration notes are in [HEADLESS_READ_API.md](HEADLESS_READ_API.md#http-errors-and-domain-exceptions).

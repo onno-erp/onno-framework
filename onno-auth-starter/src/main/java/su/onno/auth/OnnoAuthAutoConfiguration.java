@@ -54,6 +54,7 @@ import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
@@ -386,7 +387,7 @@ public class OnnoAuthAutoConfiguration {
                             .csrfTokenRequestHandler(csrfHandler)
                             .ignoringRequestMatchers(paths.csrfIgnoredPaths().toArray(String[]::new)))
                     .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
-                    .exceptionHandling(ex -> ex.authenticationEntryPoint(new JsonAuthenticationEntryPoint()))
+                    .exceptionHandling(ex -> ex.accessDeniedHandler(new JsonAccessDeniedHandler()).authenticationEntryPoint(new JsonAuthenticationEntryPoint()))
                     .formLogin(AbstractHttpConfigurer::disable)
                     .httpBasic(AbstractHttpConfigurer::disable)
                     .logout(AbstractHttpConfigurer::disable)
@@ -486,7 +487,7 @@ public class OnnoAuthAutoConfiguration {
                             .logoutSuccessHandler(oidcLogoutSuccessHandler(clientRegistrations, oidc)))
                     // /api/** answers 401 (the SPA redirects to the authorization endpoint itself);
                     // a browser hitting any other protected route is sent to Keycloak as usual.
-                    .exceptionHandling(ex -> ex.defaultAuthenticationEntryPointFor(
+                    .exceptionHandling(ex -> ex.accessDeniedHandler(new JsonAccessDeniedHandler()).defaultAuthenticationEntryPointFor(
                             new JsonAuthenticationEntryPoint(),
                             request -> {
                                 String uri = request.getRequestURI();
@@ -555,6 +556,10 @@ public class OnnoAuthAutoConfiguration {
                                                                   OnnoAuthPaths paths) throws Exception {
             applyApiAuthorization(http, paths);
             applyEmbeddingPolicy(http, properties);
+            // A missing token (exception handling) and a rejected one (the bearer filter) answer the
+            // same problem, with the standard Bearer challenge header.
+            JsonAuthenticationEntryPoint unauthenticated =
+                    new JsonAuthenticationEntryPoint(new BearerTokenAuthenticationEntryPoint());
             return http
                     // Bearer-token clients carry no cookies, so the session and CSRF machinery
                     // that protects the cookie-based modes is just overhead here.
@@ -562,10 +567,11 @@ public class OnnoAuthAutoConfiguration {
                             .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                     .csrf(AbstractHttpConfigurer::disable)
                     .oauth2ResourceServer(oauth -> oauth
+                            .authenticationEntryPoint(unauthenticated)
                             .jwt(jwt -> jwt.jwtAuthenticationConverter(
                                     jwtAuthenticationConverter(
                                             properties.getOidc().resolvedForResourceServer()))))
-                    .exceptionHandling(ex -> ex.authenticationEntryPoint(new JsonAuthenticationEntryPoint()))
+                    .exceptionHandling(ex -> ex.accessDeniedHandler(new JsonAccessDeniedHandler()).authenticationEntryPoint(unauthenticated))
                     .formLogin(AbstractHttpConfigurer::disable)
                     .httpBasic(AbstractHttpConfigurer::disable)
                     .logout(AbstractHttpConfigurer::disable)

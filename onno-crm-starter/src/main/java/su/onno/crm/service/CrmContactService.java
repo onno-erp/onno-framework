@@ -6,10 +6,11 @@ import java.security.Principal;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
-import org.springframework.http.HttpStatus;
 import su.onno.crm.domain.*;
 import su.onno.crm.repository.*;
+import su.onno.error.AccessDeniedException;
+import su.onno.error.FrameworkException;
+import su.onno.error.OperationRejectedException;
 import su.onno.service.AccessService;
 
 /** String identities and CRM links around a host-owned customer catalog. Never writes host fields. */
@@ -86,7 +87,7 @@ public class CrmContactService {
             if(targets.isEmpty()) return id;
             id=targets.getFirst();
         }
-        throw new IllegalArgumentException("Contact redirect cycle");
+        throw new FrameworkException("Contact redirect cycle");
     }
     public boolean canRead(UUID id, Principal principal) {
         UUID canonicalId=canonical(id);
@@ -117,7 +118,7 @@ public class CrmContactService {
             if(target==null) return id;
             id=target;
         }
-        throw new IllegalArgumentException("Contact redirect cycle");
+        throw new FrameworkException("Contact redirect cycle");
     }
 
     /**
@@ -144,7 +145,7 @@ public class CrmContactService {
         return allowed;
     }
     public void requireRead(UUID id, Principal principal) {
-        if(!canRead(id,principal))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Customer access denied");
+        if(!canRead(id,principal))throw new AccessDeniedException("Customer access denied");
     }
     public boolean canWrite(UUID id, Principal principal) {
         return canRead(id,principal) && access.canWrite(principal,"catalog",catalogName());
@@ -225,7 +226,7 @@ public class CrmContactService {
         ContactIdentity identity=identities.findById(id).orElse(null);
         if(identity!=null) {
             if(identity.isDeletionMark() || !canonical(identity.getCustomer()).equals(customer))
-                throw new IllegalArgumentException("This identity belongs to another contact; use the host's consolidation action");
+                throw new OperationRejectedException("This identity belongs to another contact; use the host's consolidation action");
             return identity;
         }
         identity=new ContactIdentity();identity.setId(id);identity.setDescription(address==null?externalId:address);
@@ -239,19 +240,19 @@ public class CrmContactService {
     }
     private static UUID identityId(String channel,String connection,String externalId) {
         if(channel==null || connection==null || connection.isBlank() || connection.length()>200)
-            throw new IllegalArgumentException("String and connection are required");
+            throw new OperationRejectedException("String and connection are required");
         return UUID.nameUUIDFromBytes((channel+"\n"+connection+"\n"+normalize(channel,externalId)).getBytes(StandardCharsets.UTF_8));
     }
     private static String normalize(String channel,String externalId) {
-        if(externalId==null||externalId.isBlank()||externalId.length()>240)throw new IllegalArgumentException("Identity is required (max 240)");
+        if(externalId==null||externalId.isBlank()||externalId.length()>240)throw new OperationRejectedException("Identity is required (max 240)");
         String value=externalId.trim();
         if(Channel.EMAIL.equals(channel)) {
             value=value.toLowerCase(Locale.ROOT);
-            if(!value.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"))throw new IllegalArgumentException("Invalid email");
+            if(!value.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"))throw new OperationRejectedException("Invalid email");
         }
         if(Channel.PHONE.equals(channel)) {
             value=value.replaceAll("[ ()-]","");
-            if(!value.matches("\\+[1-9][0-9]{6,14}"))throw new IllegalArgumentException("Use an international phone number starting with +");
+            if(!value.matches("\\+[1-9][0-9]{6,14}"))throw new OperationRejectedException("Use an international phone number starting with +");
         }
         return value;
     }
@@ -264,7 +265,7 @@ public class CrmContactService {
     @Transactional public void transferLinks(UUID source,UUID target) {
         workspace.lock();
         if(source.equals(target)||!source.equals(canonical(source))||!target.equals(canonical(target)))
-            throw new IllegalArgumentException("Choose two distinct canonical customers");
+            throw new OperationRejectedException("Choose two distinct canonical customers");
         binding.catalog().require(source);binding.catalog().require(target);
         conversations.findByCustomerAndDeletionMarkFalse(source).forEach(c->{c.setCustomer(target);conversations.save(c);});
         identities.findByCustomerAndDeletionMarkFalse(source).forEach(i->{i.setCustomer(target);identities.save(i);});

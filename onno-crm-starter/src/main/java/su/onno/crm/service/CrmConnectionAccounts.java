@@ -8,9 +8,12 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.web.server.ResponseStatusException;
+import su.onno.error.AccessDeniedException;
+import su.onno.error.ConflictException;
+import su.onno.error.InvalidRequestException;
+import su.onno.error.NotFoundException;
+import su.onno.error.UnauthenticatedException;
 import su.onno.web.EventPublisher;
 
 /**
@@ -43,7 +46,7 @@ public class CrmConnectionAccounts {
                     // reported below as a client error
                 }
             }
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose shared or personal ownership");
+            throw new InvalidRequestException("Choose shared or personal ownership");
         }
     }
 
@@ -99,13 +102,13 @@ public class CrmConnectionAccounts {
     }
 
     public List<Account> visible(Principal principal) {
-        if (principal == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        if (principal == null) throw new UnauthenticatedException("Authentication is required");
         return query("WHERE scope=? OR (scope=? AND owner_name=?) ORDER BY label,id",
                 Scope.SHARED.name(), Scope.PERSONAL.name(), principal.getName());
     }
 
     public Account find(UUID id) {
-        return lookup(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        return lookup(id).orElseThrow(() -> new NotFoundException("Not found"));
     }
 
     /** The account with this id, if any, without any access check: for providers, not request paths. */
@@ -126,19 +129,19 @@ public class CrmConnectionAccounts {
     /** The account, if this principal may manage it; another user's personal account reads as absent. */
     public Account require(UUID id, Principal principal) {
         Account account = find(id);
-        if (account.personal() && !account.ownedBy(principal)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (account.personal() && !account.ownedBy(principal)) throw new NotFoundException("Not found");
         if (!canManage(account, principal))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Account management access required");
+            throw new AccessDeniedException("Account management access required");
         return account;
     }
 
     public Account create(String provider, Scope scope, String label, Principal principal) {
-        if (scope == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose shared or personal ownership");
+        if (scope == null) throw new InvalidRequestException("Choose shared or personal ownership");
         boolean allowed = principal != null
                 && (scope == Scope.SHARED ? access.canManage(principal) : canManagePersonal(principal));
-        if (!allowed) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (!allowed) throw new AccessDeniedException("Access denied");
         String owner = scope == Scope.PERSONAL ? principal.getName() : "";
-        if (owner.length() > MAX_OWNER) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Account identity is too long");
+        if (owner.length() > MAX_OWNER) throw new InvalidRequestException("Account identity is too long");
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO onno_crm_connection_accounts (" + COLUMNS + ") VALUES (?,?,?,?,?,NULL)",
                 id, provider, scope.name(), owner, label(label));
@@ -155,7 +158,7 @@ public class CrmConnectionAccounts {
     public void removeDraft(UUID id, Principal principal) {
         require(id, principal);
         if (jdbc.update("DELETE FROM onno_crm_connection_accounts WHERE id=? AND inbox_id IS NULL", id) != 1)
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Connected accounts keep their history; disconnect the account instead");
+            throw new ConflictException("Connected accounts keep their history; disconnect the account instead");
     }
 
     /**
@@ -165,7 +168,7 @@ public class CrmConnectionAccounts {
     public void bindInbox(UUID id, UUID inbox) {
         var owners = jdbc.queryForList("SELECT id FROM onno_crm_connection_accounts WHERE inbox_id=?", UUID.class, inbox);
         if (owners.contains(id)) return;
-        if (!owners.isEmpty()) throw new IllegalStateException("This inbox already belongs to another connected account");
+        if (!owners.isEmpty()) throw new ConflictException("This inbox already belongs to another connected account");
         jdbc.update("UPDATE onno_crm_connection_accounts SET inbox_id=? WHERE id=?", inbox, id);
     }
 
@@ -198,7 +201,7 @@ public class CrmConnectionAccounts {
     private static String label(String value) {
         String label = value == null ? "" : value.strip();
         if (label.isEmpty() || label.length() > MAX_LABEL)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use an account name of 1–120 characters");
+            throw new InvalidRequestException("Use an account name of 1–120 characters");
         return label;
     }
 }

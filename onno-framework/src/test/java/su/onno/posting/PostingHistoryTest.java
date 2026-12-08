@@ -1,6 +1,7 @@
 package su.onno.posting;
 
 import su.onno.annotations.Document;
+import su.onno.error.DocumentStateException;
 import su.onno.history.HistoryActor;
 import su.onno.history.HistoryActors;
 import su.onno.history.HistoryEntry;
@@ -81,11 +82,11 @@ class PostingHistoryTest {
         HistoryPostedVisit visit = storedVisit();
         engine.post(visit);
 
-        assertThatThrownBy(() -> engine.post(visit)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> engine.post(visit)).isInstanceOf(DocumentStateException.class);
         assertThatThrownBy(() -> {
             engine.unpost(visit);
             engine.unpost(visit);
-        }).isInstanceOf(IllegalStateException.class);
+        }).isInstanceOf(DocumentStateException.class);
 
         assertThat(history.list(visit.getId())).extracting(HistoryEntry::event)
                 .containsExactly(RecordHistory.UNPOSTED, RecordHistory.POSTED);

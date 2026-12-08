@@ -46,7 +46,7 @@ class CrmInboxWorkspaceSecurityTest {
             mock(su.onno.crm.repository.ContactIdentityRepository.class),su.onno.crm.TestBindings.readableContacts());
         var scoped=new CrmInboxWorkspaceController(workspaces,mock(CatalogQueryService.class),users,comments,
                 mock(CommentAuthorAvatars.class),subjects,su.onno.crm.TestBindings.readableContacts(),su.onno.crm.TestBindings.noAgents(),access);
-        http=MockMvcBuilders.standaloneSetup(controller,scoped).build();
+        http=MockMvcBuilders.standaloneSetup(controller,scoped).setControllerAdvice(new su.onno.error.http.OnnoExceptionHandler()).build();
     }
     @Test void listsOnlyPermittedWorkspaces() throws Exception {
         http.perform(get("/api/crm/inbox-workspaces").principal(alice)).andExpect(status().isOk())
@@ -66,6 +66,19 @@ class CrmInboxWorkspaceSecurityTest {
         http.perform(post(path).param("workspace","sales").principal(alice).contentType("application/json").content("{}")).andExpect(status().isBadRequest());
         http.perform(post(path).param("workspace","sales").principal(alice).contentType("application/json")).andExpect(status().isBadRequest());
         verifyNoInteractions(commands);
+    }
+    @Test void aRefusalTheUserCanCorrectIsA422WithItsMessage() throws Exception {
+        UUID status=UUID.randomUUID(), message=UUID.randomUUID();
+        when(commands.changeStatus(sales.getId(),status)).thenThrow(new IllegalArgumentException("Choose a configured conversation status"));
+        when(commands.retryMessage(sales.getId(),message)).thenThrow(new IllegalArgumentException("Only failed messages can be retried"));
+        http.perform(post("/api/crm/conversations/"+sales.getId()+"/status").param("workspace","sales").principal(alice)
+                .contentType("application/json").content("{\"status\":\""+status+"\"}"))
+            .andExpect(status().isUnprocessableEntity())
+            .andExpect(jsonPath("$.code").value("operation_rejected"))
+            .andExpect(jsonPath("$.detail").value("Choose a configured conversation status"));
+        http.perform(post("/api/crm/conversations/"+sales.getId()+"/messages/"+message+"/retry").param("workspace","sales").principal(alice))
+            .andExpect(status().isUnprocessableEntity())
+            .andExpect(jsonPath("$.detail").value("Only failed messages can be retried"));
     }
     @Test void notesCannotBypassWorkspaceMembership() throws Exception {
         String path="/api/crm/inbox-workspaces/sales/conversations/"+support.getId()+"/comments";
@@ -94,7 +107,7 @@ class CrmInboxWorkspaceSecurityTest {
         var workspace=new CrmInboxWorkspace("audit","Audit",Set.of("SALES"),Set.of("SUPPORT"),c->true,c->c);
         var scoped=new CrmInboxWorkspaceService(List.of(workspace),repository,access,mock(CrmWorkspaceService.class),su.onno.crm.TestBindings.readableContacts(),org.mockito.Mockito.mock(su.onno.crm.service.CrmConnectionAccounts.class));
         assertThat(scoped.requireConversation("audit",sales.getId(),alice,false)).isSameAs(sales);
-        assertThatThrownBy(()->scoped.requireConversation("audit",sales.getId(),alice,true)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThatThrownBy(()->scoped.requireConversation("audit",sales.getId(),alice,true)).isInstanceOf(su.onno.error.AccessDeniedException.class);
         verify(repository,never()).save(any());
     }
     @Test void genericGateBlocksAgentsAndLeavesAdminToolsAvailable() {

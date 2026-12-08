@@ -1,5 +1,6 @@
 package su.onno.posting;
 
+import su.onno.error.InsufficientBalanceException;
 import su.onno.fixtures.TestCostIssue;
 import su.onno.fixtures.TestCostReceipt;
 import su.onno.fixtures.TestCostRegister;
@@ -158,7 +159,7 @@ class ChronologicalPostingProperties {
             try {
                 HARNESS.engine.post(documents.get(index));
                 return true;
-            } catch (IllegalStateException rejected) {
+            } catch (InsufficientBalanceException | IllegalStateException rejected) {
                 // negative balance, or "No stock" from the fixture: a legitimate business rejection
                 return false;
             }

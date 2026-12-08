@@ -1,4 +1,4 @@
-import { text as t, type DraftFile } from "@onno/ui";
+import { parseApiError, text as t, type DraftFile } from "@onno/ui";
 import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
 import { composerState } from "./composerState";
 import { composerDrafts, installDraftUnloadGuard, EMPTY_DRAFT, type ComposerDraft, type ComposerMode } from "./composerDrafts";
@@ -133,8 +133,8 @@ export function useCrmComposer(conversation: CrmConversationState, config: Confi
         const response = await fetch("/api/media", { method: "POST", credentials: "same-origin",
           headers: token ? { "X-XSRF-TOKEN": decodeURIComponent(token) } : undefined, body: form });
         if (!response.ok) {
-          const failure = await response.json().catch(() => ({}));
-          if (here()) setError(failure.message || failure.detail || t("crm.chat.uploadFailedFile", { name: file.name }));
+          const failure = await parseApiError(response);
+          if (here()) setError(failure.detail ?? t("crm.chat.uploadFailedFile", { name: file.name }));
           continue;
         }
         const stored = await response.json();

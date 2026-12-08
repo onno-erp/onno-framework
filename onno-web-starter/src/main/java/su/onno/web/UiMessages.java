@@ -652,6 +652,7 @@ public final class UiMessages {
         d.put("error.unauthorized.body", "Your session has expired. Sign in again to continue.");
         d.put("error.generic.title", "Something went wrong");
         d.put("error.generic.body", "The page couldn't be loaded. This may be temporary — try again.");
+        d.put("error.unexpected", "Something went wrong on the server. Try again.");
         d.put("error.retry", "Try again");
         d.put("error.home", "Go to home");
         d.put("error.signIn", "Sign in");

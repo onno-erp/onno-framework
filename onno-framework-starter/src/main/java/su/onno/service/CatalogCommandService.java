@@ -7,6 +7,7 @@ import su.onno.history.HistoryActors;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.MetadataRegistry;
 import su.onno.model.CatalogObject;
+import su.onno.repository.OptimisticLockException;
 import su.onno.validation.AttributeValidator;
 import su.onno.validation.ValidationErrors;
 
@@ -121,8 +122,7 @@ public class CatalogCommandService {
         try {
             save(desc, entity, subject);
         } catch (OptimisticLockingFailureException stale) {
-            throw new ServiceException(ServiceException.Status.CONFLICT,
-                    "Catalog item was changed by another transaction: " + id);
+            throw new OptimisticLockException("Catalog item was changed by another transaction: " + id, stale);
         }
         return query.get(subject, desc, id);
     }

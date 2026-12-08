@@ -1,5 +1,6 @@
 package su.onno.posting;
 
+import su.onno.error.FrameworkException;
 import su.onno.metadata.AccumulationRegisterDescriptor;
 import su.onno.metadata.AttributeDescriptor;
 import su.onno.model.AccumulationRecord;
@@ -223,7 +224,7 @@ public class RegisterPersistence<T extends AccumulationRecord> {
                                 mapDimensionsAndResources(record, rs);
                                 return record;
                             } catch (Exception e) {
-                                throw new RuntimeException("Failed to map register record", e);
+                                throw new FrameworkException("Failed to map register record", e);
                             }
                         })
                         .list()
@@ -434,7 +435,7 @@ public class RegisterPersistence<T extends AccumulationRecord> {
                     }
                     return record;
                 } catch (Exception e) {
-                    throw new RuntimeException("Failed to map query result", e);
+                    throw new FrameworkException("Failed to map query result", e);
                 }
             }).list();
         });
@@ -661,7 +662,7 @@ public class RegisterPersistence<T extends AccumulationRecord> {
                 try {
                     mapDimensionsAndResources(record, rs);
                 } catch (Exception e) {
-                    throw new RuntimeException("Failed to map register record", e);
+                    throw new FrameworkException("Failed to map register record", e);
                 }
                 return record;
             }).list();
@@ -678,7 +679,7 @@ public class RegisterPersistence<T extends AccumulationRecord> {
         try {
             return (T) descriptor.javaClass().getDeclaredConstructor().newInstance();
         } catch (Exception e) {
-            throw new RuntimeException("Failed to instantiate register record "
+            throw new FrameworkException("Failed to instantiate register record "
                     + descriptor.javaClass().getName(), e);
         }
     }
@@ -694,7 +695,7 @@ public class RegisterPersistence<T extends AccumulationRecord> {
                 Object value = field.get(record);
                 stmt.bind(attr.fieldName(), toStoredValue(value));
             } catch (IllegalAccessException e) {
-                throw new RuntimeException("Failed to read field: " + attr.fieldName(), e);
+                throw new FrameworkException("Failed to read field: " + attr.fieldName(), e);
             }
         }
     }
@@ -708,7 +709,7 @@ public class RegisterPersistence<T extends AccumulationRecord> {
                 BigDecimal value = (BigDecimal) field.get(record);
                 stmt.bind(res.fieldName(), value != null ? value.multiply(sign) : BigDecimal.ZERO);
             } catch (IllegalAccessException e) {
-                throw new RuntimeException("Failed to read field: " + res.fieldName(), e);
+                throw new FrameworkException("Failed to read field: " + res.fieldName(), e);
             }
         }
     }
@@ -728,6 +729,6 @@ public class RegisterPersistence<T extends AccumulationRecord> {
                 current = current.getSuperclass();
             }
         }
-        throw new RuntimeException("Field not found: " + name);
+        throw new FrameworkException("Field not found: " + name);
     }
 }

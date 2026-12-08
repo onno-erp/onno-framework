@@ -113,7 +113,8 @@ that matters to an integrator:
   (the shell and static assets) is served anonymously so the login screen can load. The public API
   paths are `/api/theme`, `/api/config`, `/api/branding`, `/api/ui/login` (the login screen's
   methods and demo accounts), `/api/auth/login`, `/api/auth/me` and `/api/auth/csrf`.
-  Unauthenticated `/api/**` calls get `401` with `{"error":"unauthenticated"}` — not an HTTP Basic
+  Unauthenticated `/api/**` calls get `401` with a problem body (`"code": "unauthenticated"`, see
+  [HTTP errors](../docs/HEADLESS_READ_API.md#http-errors-and-domain-exceptions)) — not an HTTP Basic
   challenge.
 - **Auth is a session cookie, established by a JSON login** (or a bearer JWT in the auth starter's
   `resource-server` mode).

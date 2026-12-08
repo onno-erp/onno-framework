@@ -111,7 +111,7 @@ class TypedProcessTest {
 
         assertThatThrownBy(() ->
                 engine.complete(instance, definition.finance, ApprovalOutcome.APPROVED))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(su.onno.error.ConflictException.class)
                 .hasMessageContaining("not active");
     }
 
