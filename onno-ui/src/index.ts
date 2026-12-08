@@ -344,6 +344,8 @@ export type { RefSelectProps } from "./components/fields/ref-select";
 export type { DatePickerProps } from "./components/fields/date-picker";
 export type { DateTimePickerProps } from "./components/fields/date-time-picker";
 export { ApiError, type FormFeedback } from "./lib/api";
+// Decode a failed response of your own fetch the way the api layer does (problem+json).
+export { parseApiError } from "./lib/api-error";
 // Upload a file for a saved record from a custom control; the server binds it to that owner.
 export { uploadMedia, type MediaOwner, type StoredMedia } from "./lib/api";
 export const RecordActions = recordActionsImpl as (props: { items: import("./public-types").RecordAction[] }) => El;

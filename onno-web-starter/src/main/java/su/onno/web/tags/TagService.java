@@ -3,6 +3,8 @@ package su.onno.web.tags;
 import org.jdbi.v3.core.Jdbi;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import su.onno.error.InvalidRequestException;
+import su.onno.error.OperationRejectedException;
 import su.onno.events.EntityChangePublisher;
 import su.onno.events.EntityChangedEvent;
 import su.onno.web.JdbiCommitCallbacks;
@@ -52,8 +54,7 @@ public class TagService {
     }
 
     private static <T> List<T> bounded(List<T> rows) {
-        if (rows.size() > 500) throw new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY, "Tag selector exceeds 500 entries; use the bound catalog's paged list");
+        if (rows.size() > 500) throw new OperationRejectedException("Tag selector exceeds 500 entries; use the bound catalog's paged list");
         return rows;
     }
 
@@ -118,9 +119,9 @@ public class TagService {
     }
     public Tag create(String scope, String name, String color) {
         String label = name == null ? "" : name.strip();
-        if (label.isBlank() || label.length()>500) throw new IllegalArgumentException("Tag name must contain 1–500 characters");
+        if (label.isBlank() || label.length()>500) throw new InvalidRequestException("Tag name must contain 1–500 characters");
         String tint = color == null ? "#8b78ff" : color;
-        if (!tint.matches("#[0-9a-fA-F]{6}")) throw new IllegalArgumentException("Choose a valid tag color");
+        if (!tint.matches("#[0-9a-fA-F]{6}")) throw new InvalidRequestException("Choose a valid tag color");
         String normalized = label.toLowerCase(Locale.ROOT);
         Tag tag = new Tag(UUID.randomUUID(), label, tint);
         Runnable publish = () -> publishChange(scope, null);
@@ -152,7 +153,7 @@ public class TagService {
         return tag;
     }
     public void assign(String scope, UUID record, UUID tag) {
-        var definition=library(scope).stream().filter(t -> t.id().equals(tag)).findFirst().orElseThrow(() -> new IllegalArgumentException("Tag is not in this library"));
+        var definition=library(scope).stream().filter(t -> t.id().equals(tag)).findFirst().orElseThrow(() -> new InvalidRequestException("Tag is not in this library"));
         // Keep a compatibility anchor for existing FK-backed assignments; catalog owns display/lifecycle.
         if(catalog(scope).isPresent()) {
             boolean anchored=jdbi.withHandle(h -> h.createQuery("SELECT COUNT(*) FROM onno_tags WHERE id=:id").bind("id",tag).mapTo(Integer.class).one()>0);

@@ -263,7 +263,7 @@ validation exception/payload.
 - Soft close (default) admits `@PeriodAdjustment` document types (audited `ADJUSTMENT`) and
   overrides; hard close admits nothing. Turning hard into soft is a `reopen` at the same date.
 - Rejects create/update/delete/post/repost/unpost of documents dated on or before the close date
-  with `PeriodClosedException` (HTTP 409 `period-closed`) — in `PostingEngine` (incl. later
+  with `PeriodClosedException` (HTTP 409 `period_closed`) — in `PostingEngine` (incl. later
   documents of a `CHRONOLOGICAL` restoration), repository saves, and the generic command path.
 - `@PeriodCloseExempt` on a `@Document` class opts a non-accounting document out.
 - Permissions: `periodClose.manage` closes/reopens; an explicit `periodClose.override` grant
@@ -318,7 +318,8 @@ because they are not Java field references.
 - `RegisterRepository` also exposes admin/diagnostic `rebuildTotals()` (recompute cached BALANCE
   totals from raw movements) and `verifyTotals()` (consistency check) — reach for them after a bulk
   migration or to debug a drifted balance.
-- Optimistic locking: `@Version` mismatch on save throws `OptimisticLockException` (`409` via API).
+- Optimistic locking: generic command version conflicts throw `su.onno.repository.OptimisticLockException`;
+  Spring Data repository saves may throw `OptimisticLockingFailureException`. Both map to HTTP 409.
 
 ## Commands, checks, pickers, identity (packages `su.onno.command`, `su.onno.validation`, `su.onno.picker`, `su.onno.identity`)
 
@@ -555,3 +556,14 @@ selectors and CRM callback limits.
 `csrfIgnoredPaths()` separately. Public access does not imply a CSRF exemption or vice versa.
 Use `onno.auth.additional-csrf-ignored-paths` for app configuration; the legacy CSRF list is merged
 and cannot remove the mandatory `/api/auth/login` exemption. Custom login methods remain protected.
+
+### Typed errors
+
+Throw `su.onno.error.NotFoundException`, `AccessDeniedException`, `ConflictException`,
+`DocumentStateException`, `InvalidRequestException` or `FrameworkException` (a programming error, 500)
+for expected failures; keep HTTP types and `@ExceptionHandler`s out of services, SPIs and controllers.
+`ValidationException` keeps field/form errors; `InsufficientBalanceException` exposes the register and
+resource, plus the dimension key and positive shortfall to a caller who may read the whole register
+(`BalanceDisclosure`). Every `/api/**` failure is an RFC 9457 problem: read
+`detail`, `code`, `fieldErrors`, `formErrors`; a 422 command rejection carries `feedback`. In React,
+`parseApiError(response)` from `@onno/ui` decodes one.

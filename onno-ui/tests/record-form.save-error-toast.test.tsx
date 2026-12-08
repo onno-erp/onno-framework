@@ -96,6 +96,47 @@ describe("RecordForm save failure (#505)", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
+  it("shows a validation problem's form-level errors above the form, with its field errors inline", async () => {
+    stubFetch(() => response(400, {
+      type: "urn:onno:error:validation",
+      title: "Bad Request",
+      status: 400,
+      detail: "Cannot save",
+      code: "validation",
+      fieldErrors: { title: ["Title is too short"] },
+      formErrors: ["Dates overlap", "Choose another season"],
+    }));
+
+    render(<RecordForm form={form} />);
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Dates overlap");
+    expect(alert).toHaveTextContent("Choose another season");
+    expect(screen.getByText("Title is too short")).toBeInTheDocument();
+    await settle();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("shows form-level errors of a problem that names no field", async () => {
+    stubFetch(() => response(400, {
+      type: "urn:onno:error:validation",
+      title: "Bad Request",
+      status: 400,
+      detail: "Dates overlap",
+      code: "validation",
+      fieldErrors: {},
+      formErrors: ["Dates overlap"],
+    }));
+
+    render(<RecordForm form={form} />);
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Dates overlap");
+    await settle();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   it("keeps its 'Couldn't save' context for a network failure", async () => {
     stubFetch(() => {
       throw new TypeError("Failed to fetch");

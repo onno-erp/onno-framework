@@ -1,4 +1,4 @@
-import { locale, text as t, type EntityRecord } from "@onno/ui";
+import { locale, parseApiError, text as t, type EntityRecord } from "@onno/ui";
 import type { ReactNode } from "react";
 
 /**
@@ -116,8 +116,9 @@ export function csrfToken(): string | undefined {
   return token ? decodeURIComponent(token.slice("XSRF-TOKEN=".length)) : undefined;
 }
 
+/** The JSON of a successful read; a failure carries the server's specific reason, else `message`. */
 export async function checkedJson<T>(response: Response, message: string): Promise<T> {
-  if (!response.ok) throw new Error(message);
+  if (!response.ok) throw new Error((await parseApiError(response)).detail ?? message);
   return response.json() as Promise<T>;
 }
 
@@ -131,14 +132,7 @@ export async function crmCommand<T>(path: string, body: unknown = {}): Promise<T
     body: JSON.stringify(body),
   });
   if (!response.ok) {
-    let message = `${response.status} ${response.statusText}`;
-    try {
-      const error = await response.json();
-      if (error.message) message = String(error.message);
-    } catch {
-      // Keep the status fallback.
-    }
-    throw new Error(message);
+    throw new Error((await parseApiError(response)).detail ?? `${response.status} ${response.statusText}`);
   }
   return response.json() as Promise<T>;
 }

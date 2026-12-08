@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import su.onno.access.AccessSubject;
 import su.onno.annotations.Catalog;
+import su.onno.error.http.OnnoExceptionHandler;
+import su.onno.error.http.OnnoFrameworkExceptionHandler;
 import su.onno.metadata.DefaultNamingStrategy;
 import su.onno.metadata.MetadataRegistry;
 import su.onno.metadata.MetadataScanner;
@@ -53,7 +55,7 @@ class CatalogHierarchyHttpTest {
         var commands = new CatalogCommandService(registry, stack.jdbi(), new WebProperties(), query, access, stack.store());
         mvc = MockMvcBuilders.standaloneSetup(new GenericCatalogController(query, access, commands,
                         new UiMessages(Map.of()), null))
-                .setControllerAdvice(new OnnoValidationExceptionHandler(), new ServiceExceptionHandler())
+                .setControllerAdvice(new OnnoExceptionHandler(), new OnnoFrameworkExceptionHandler(new OnnoExceptionHandler()))
                 .setCustomArgumentResolvers(AccessSubjectArgumentResolver.fixed(AccessSubject.system()))
                 .build();
     }

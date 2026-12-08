@@ -2,9 +2,8 @@ package su.onno.crm.web;
 
 import java.util.*;
 import java.util.function.Predicate;
-import org.springframework.http.HttpStatus;
 import org.springframework.util.MultiValueMap;
-import org.springframework.web.server.ResponseStatusException;
+import su.onno.error.InvalidRequestException;
 import su.onno.metadata.AttributeDescriptor;
 import su.onno.metadata.CatalogDescriptor;
 
@@ -64,7 +63,7 @@ final class CrmInboxFilters {
                 String[] parts = expression.split(",", 2);
                 Kind kind = parts.length == 2 ? fields.get(parts[0]) : null;
                 if (kind == null || !kind.allows(operator))
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown inbox filter or operator");
+                    throw new InvalidRequestException("Unknown inbox filter or operator");
                 values.computeIfAbsent(parts[0], ignored -> new ArrayList<>()).add(parts[1]);
             }
             values.forEach((field, choices) -> {

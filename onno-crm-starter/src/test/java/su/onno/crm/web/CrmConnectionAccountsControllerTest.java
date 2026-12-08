@@ -79,6 +79,6 @@ class CrmConnectionAccountsControllerTest {
         assertThat(controller.command(created.id(), new CrmConnectionAccountsController.Command("disconnect", null), owner))
                 .isInstanceOf(CrmConnectionAccountsController.AccountView.class);
         assertThatThrownBy(() -> controller.command(created.id(), new CrmConnectionAccountsController.Command("disconnect", null), viewer))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(su.onno.error.NotFoundException.class);
     }
 }

@@ -1,4 +1,4 @@
-import { Badge, Button, HintIcon, text as t, toast, useTranslate } from "@onno/ui";
+import { Badge, Button, HintIcon, parseApiError, text as t, toast, useTranslate } from "@onno/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, FileSpreadsheet, FileText, RotateCcw, Upload } from "@onno/ui/icons";
 
@@ -31,16 +31,7 @@ async function send(url: string, init: RequestInit): Promise<Response> {
     ...init,
     headers: { ...(init.headers ?? {}), ...(csrf ? { "X-XSRF-TOKEN": csrf } : {}) },
   });
-  if (!response.ok) {
-    let message = `${response.status} ${response.statusText}`;
-    try {
-      const body = await response.json();
-      message = body.message || body.error || message;
-    } catch {
-      /* not JSON */
-    }
-    throw new Error(message);
-  }
+  if (!response.ok) throw new Error((await parseApiError(response)).message);
   return response;
 }
 

@@ -622,6 +622,7 @@ export const DEFAULT_MESSAGES: Record<string, string> = {
   "error.unauthorized.body": "Your session has expired. Sign in again to continue.",
   "error.generic.title": "Something went wrong",
   "error.generic.body": "The page couldn't be loaded. This may be temporary — try again.",
+  "error.unexpected": "Something went wrong on the server. Try again.",
   "error.retry": "Try again",
   "error.home": "Go to home",
   "error.signIn": "Sign in",

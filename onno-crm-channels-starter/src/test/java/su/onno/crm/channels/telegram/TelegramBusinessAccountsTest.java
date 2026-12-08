@@ -77,7 +77,7 @@ class TelegramBusinessAccountsTest {
         assertThat(storedChats).hasSize(1);
         assertThat(accounts.hiddenInboxes(bob)).contains(a.inboxId());
         assertThat(accounts.hiddenInboxes(alice)).doesNotContain(a.inboxId());
-        assertThatThrownBy(()->service.authorize(a.id(),bob)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThatThrownBy(()->service.authorize(a.id(),bob)).isInstanceOf(su.onno.error.NotFoundException.class);
     }
     @Test void scopesSamePeerToDifferentBusinessOwnersAndDeduplicatesEdits() throws Exception {
         connectionEvent("connection-a",100,true,true);var a=claim(alice,100);

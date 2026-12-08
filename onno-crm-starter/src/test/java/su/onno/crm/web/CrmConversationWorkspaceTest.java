@@ -23,7 +23,7 @@ class CrmConversationWorkspaceTest {
       new CrmInboxWorkspace("support","Support",Set.of("SALES"),c->Channel.EMAIL.equals(c.getChannel()))),
       repository,access,mock(CrmWorkspaceService.class),su.onno.crm.TestBindings.readableContacts(),mock(CrmConnectionAccounts.class));
   var scoped=new CrmInboxWorkspaceController(workspaces,mock(CatalogQueryService.class),mock(CurrentUserResolver.class),mock(su.onno.web.comments.CommentService.class),mock(su.onno.web.comments.CommentAuthorAvatars.class),mock(su.onno.service.AccessSubjectResolver.class),su.onno.crm.TestBindings.readableContacts(),su.onno.crm.TestBindings.noAgents(),access);
-  var http=MockMvcBuilders.standaloneSetup(scoped).build();
+  var http=MockMvcBuilders.standaloneSetup(scoped).setControllerAdvice(new su.onno.error.http.OnnoExceptionHandler()).build();
   http.perform(get("/api/crm/inbox-workspaces").param("conversation",visible.getId().toString()).principal(alice)).andExpect(status().isOk())
       .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].key").value("sales"));
   http.perform(get("/api/crm/inbox-workspaces").principal(alice)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));

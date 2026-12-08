@@ -331,9 +331,7 @@ class WriteLifecycleCommandServiceTest {
         catalogCommands.update(widgetDesc, id, Map.of("label", "Updated"), admin);
         assertThatThrownBy(() -> catalogCommands.update(widgetDesc, id,
                 Map.of("version", created.get("_version"), "lines", List.of()), admin))
-                .isInstanceOf(su.onno.service.ServiceException.class)
-                .satisfies(error -> assertThat(((su.onno.service.ServiceException) error)
-                        .status().code()).isEqualTo(409));
+                .isInstanceOf(su.onno.repository.OptimisticLockException.class);
         assertThat((List<?>) catalogQuery.get(admin, widgetDesc, id).get("lines")).hasSize(1);
     }
 

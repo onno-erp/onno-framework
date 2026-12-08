@@ -3,6 +3,8 @@ package su.onno.web;
 import su.onno.access.RoleGrants;
 import su.onno.access.RoleKey;
 
+import su.onno.error.http.OnnoExceptionHandler;
+import su.onno.error.http.OnnoFrameworkExceptionHandler;
 import su.onno.service.AccessService;
 import su.onno.service.InformationRegisterQueryService;
 import su.onno.service.RecordScopeCompiler;
@@ -368,7 +370,7 @@ class InformationRegisterControllerTest {
 
     private MockMvc mvc(AccessSubject caller) {
         return MockMvcBuilders.standaloneSetup(controller, listController)
-                .setControllerAdvice(new ServiceExceptionHandler())
+                .setControllerAdvice(new OnnoExceptionHandler(), new OnnoFrameworkExceptionHandler(new OnnoExceptionHandler()))
                 .setCustomArgumentResolvers(AccessSubjectArgumentResolver.fixed(caller)).build();
     }
 

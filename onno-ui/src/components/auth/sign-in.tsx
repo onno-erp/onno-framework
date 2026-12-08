@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, LockKeyhole } from "lucide-react";
-import { api, ApiError } from "../../lib/api";
+import { api, ApiError, parseApiError } from "../../lib/api";
 import { cn } from "../../lib/utils";
 import { useAuth } from "../../providers/auth-provider";
 import { useBranding } from "../../providers/branding-provider";
@@ -70,7 +70,7 @@ export function useLoginMethods() {
     queryKey: ["onno", "login-methods"],
     queryFn: async (): Promise<LoginMethods> => {
       const res = await fetch("/api/ui/login", { credentials: "include" });
-      if (!res.ok) throw new Error(String(res.status));
+      if (!res.ok) throw await parseApiError(res);
       return res.json();
     },
     staleTime: Infinity,
@@ -101,8 +101,9 @@ export function useSignIn(): SignIn {
 
   const refused = useCallback((err: unknown, fallback: string): SignInError => {
     if (err instanceof ApiError) {
-      // A bare status line means the server sent no message of its own.
-      const own = err.message && !/^\d{3}\b/.test(err.message) ? err.message : null;
+      // Only the server's own message (a LoginMethod's refusal); a bare status or a title-only
+      // problem reads as the caller's localized text. A 5xx already reads as error.unexpected.
+      const own = err.detail ?? (err.status >= 500 ? err.message : null);
       return new SignInError(own ?? fallback, err.status);
     }
     return new SignInError(t("login.error.generic"));

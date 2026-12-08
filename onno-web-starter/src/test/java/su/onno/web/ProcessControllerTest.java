@@ -55,6 +55,23 @@ class ProcessControllerTest {
     }
 
     @Test
+    void missingWorkItemReturns404AndCandidateDenialReturns403OverHttp() throws Exception {
+        var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new su.onno.error.http.OnnoExceptionHandler()).build();
+        var missing = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/api/tasks/" + java.util.UUID.randomUUID() + "/claim").principal(manager))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isNotFound())
+                .andReturn().getResponse();
+        assertThat(json.readTree(missing.getContentAsString()).get("code").asText()).isEqualTo("not_found");
+        controller.start("approval", Map.of("number", "O-46"), manager);
+        var task = controller.inbox(manager).getFirst();
+        var outsider = new UsernamePasswordAuthenticationToken("outsider", "n/a", List.of());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/api/tasks/" + task.id() + "/claim").principal(outsider))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isForbidden());
+    }
+
+    @Test
     void startsTypedPayloadAndCompletesAuthenticatedInboxTask() throws Exception {
         var started = controller.start(
                 "approval", Map.of("number", "O-42"), manager);
@@ -82,9 +99,7 @@ class ProcessControllerTest {
 
         assertThatThrownBy(() ->
                 controller.start("approval", Map.of("number", "O-43"), outsider))
-                .isInstanceOf(ResponseStatusException.class)
-                .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode().value())
-                        .isEqualTo(403));
+                .isInstanceOf(su.onno.error.AccessDeniedException.class);
 
         var started = controller.start("approval", Map.of("number", "O-44"), manager);
         assertThatThrownBy(() -> controller.get(started.id(), outsider))

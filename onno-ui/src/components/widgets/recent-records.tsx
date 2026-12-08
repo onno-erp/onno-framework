@@ -12,6 +12,7 @@ import { HintIcon } from "../ui/hint-icon";
 import { recordTitle, recordDetails, useRecordColumns, type RecordColumn } from "../../lib/record-presentation";
 import { RecordsTruncated } from "./records-truncated";
 import { Boundary } from "../pages/boundary";
+import { parseApiError } from "../../lib/api-error";
 
 /** A compact list of an entity's most recent records, each opening its record. */
 export interface RecentRecordsProps {
@@ -134,7 +135,7 @@ function RecentRecordsCard(props: RecentRecordsProps) {
     const params = recentRecordsParams(source.entityType, { limit: maxItems, dateField, where: source.where });
     let alive = true;
     fetch(`/api/list/${source.entityType}s/${name}?${params.toString()}`, { credentials: "include" })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((r) => (r.ok ? r.json() : parseApiError(r).then((error) => Promise.reject(error))))
       .then((data: { rows?: EntityRecord[]; hasMore?: boolean }) => {
         if (!alive) return;
         setItems(data.rows ?? []);

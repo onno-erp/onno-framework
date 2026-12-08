@@ -12,11 +12,15 @@ import org.springframework.security.core.userdetails.User;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import su.onno.auth.spi.LoginMethod;
 import su.onno.auth.spi.LoginRejectedException;
+import su.onno.error.ConflictException;
+import su.onno.error.NotFoundException;
+import su.onno.error.UnauthenticatedException;
 
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AuthApiControllerTest {
 
@@ -66,6 +70,20 @@ class AuthApiControllerTest {
         } finally {
             SecurityContextHolder.clearContext();
         }
+    }
+
+    @Test
+    void refusedPasswordAnswersA401WithoutAMessageOfItsOwn() {
+        var loginController = new AuthApiController(ignored -> {
+            throw new org.springframework.security.authentication.DisabledException("Account bob is disabled");
+        }, null, new OnnoAuthProperties());
+
+        // No detail: the login page shows its localized "wrong username or password", and nothing
+        // tells a disabled account from a wrong password.
+        assertThatThrownBy(() -> loginController.login(new AuthApiController.LoginRequest("bob", "x", false),
+                new MockHttpServletRequest(), new MockHttpServletResponse()))
+                .isInstanceOf(UnauthenticatedException.class)
+                .hasMessage(null);
     }
 
     /** A one-time-code method: "1234" signs in the posted e-mail; the challenge echoes where it sent. */
@@ -118,12 +136,13 @@ class AuthApiControllerTest {
 
     @Test
     void applicationLoginMethodRejectionCarriesItsMessage() {
-        var result = withCodeLogin().loginWith("code",
-                Map.of("email", "alice@example.com", "code", "0000"),
-                new MockHttpServletRequest(), new MockHttpServletResponse());
+        var controller = withCodeLogin();
 
-        assertThat(result.getStatusCode().value()).isEqualTo(401);
-        assertThat(result.getBody()).isEqualTo(Map.of("message", "Wrong code"));
+        assertThatThrownBy(() -> controller.loginWith("code",
+                Map.of("email", "alice@example.com", "code", "0000"),
+                new MockHttpServletRequest(), new MockHttpServletResponse()))
+                .isInstanceOf(UnauthenticatedException.class)
+                .hasMessage("Wrong code");
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
     }
 
@@ -131,9 +150,10 @@ class AuthApiControllerTest {
     void applicationLoginMethodRefusesUnknownAndDisabledAccountsAlike() {
         var controller = withCodeLogin();
         for (String email : List.of("nobody@example.com", "bob@example.com")) {
-            var result = controller.loginWith("code", Map.of("email", email, "code", "1234"),
-                    new MockHttpServletRequest(), new MockHttpServletResponse());
-            assertThat(result.getStatusCode().value()).isEqualTo(401);
+            assertThatThrownBy(() -> controller.loginWith("code", Map.of("email", email, "code", "1234"),
+                    new MockHttpServletRequest(), new MockHttpServletResponse()))
+                    .isInstanceOf(UnauthenticatedException.class)
+                    .hasMessage(null);
         }
     }
 
@@ -143,9 +163,9 @@ class AuthApiControllerTest {
 
         assertThat(controller.challenge("code", Map.of("email", "alice@example.com")).getBody())
                 .isEqualTo(Map.of("sentTo", "alice@example.com"));
-        assertThat(controller.challenge("sms", Map.of()).getStatusCode().value()).isEqualTo(404);
-        assertThat(controller.loginWith("sms", Map.of(), new MockHttpServletRequest(),
-                new MockHttpServletResponse()).getStatusCode().value()).isEqualTo(404);
+        assertThatThrownBy(() -> controller.challenge("sms", Map.of())).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> controller.loginWith("sms", Map.of(), new MockHttpServletRequest(),
+                new MockHttpServletResponse())).isInstanceOf(NotFoundException.class);
     }
 
     @Test
@@ -153,8 +173,8 @@ class AuthApiControllerTest {
         // OIDC / resource-server: no UserDetailsService is passed.
         var controller = new AuthApiController(null, null, new OnnoAuthProperties(), null, null, List.of(CODE));
 
-        assertThat(controller.loginWith("code", Map.of("code", "1234"), new MockHttpServletRequest(),
-                new MockHttpServletResponse()).getStatusCode().value()).isEqualTo(409);
+        assertThatThrownBy(() -> controller.loginWith("code", Map.of("code", "1234"), new MockHttpServletRequest(),
+                new MockHttpServletResponse())).isInstanceOf(ConflictException.class);
     }
 
     @Test

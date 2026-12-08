@@ -152,3 +152,9 @@ The optional `onno-crm-channels-starter` (Telegram, Gmail, Instagram and WhatsAp
 
 The CRM artifact supplies composable messaging through explicit host catalog bindings. Customer,
 employee and sales business models remain in consuming applications; this changes no license boundary.
+
+### Shared HTTP errors
+
+`onno-error-starter`, added after this plan, is part of the open-source core under the core's
+license. It depends only on `onno-framework` and Spring MVC and owns the RFC 9457 error boundary;
+the web and auth starters depend on it. It changes no license boundary.

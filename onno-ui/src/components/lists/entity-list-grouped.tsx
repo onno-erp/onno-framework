@@ -8,6 +8,7 @@ import { formatValue } from "../../lib/cell-format";
 import type { EntityRecord } from "../../lib/types";
 import type { RowTone } from "../../lib/entity-customizations";
 import { useMessages } from "../../providers/messages-provider";
+import { parseApiError } from "../../lib/api-error";
 import {
   ListCell,
   PickRowBadge,
@@ -127,7 +128,7 @@ export function GroupedList({
     if (granularity) p.set("granularity", granularity);
     for (const a of aggregates) p.append("agg", `${a.fn},${a.columnName}`);
     fetch(`${feedBase}/groups?${p.toString()}`, { credentials: "include" })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((r) => (r.ok ? r.json() : parseApiError(r).then((error) => Promise.reject(error))))
       .then((data: { groups: GroupHeader[]; capped: boolean }) => {
         if (!alive) return;
         setGroups(data.groups ?? []);
@@ -170,7 +171,7 @@ export function GroupedList({
       p.set("limit", String(pageSize));
       if (cursor) p.set("cursor", cursor);
       fetch(`${feedBase}?${p.toString()}`, { credentials: "include" })
-        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+        .then((r) => (r.ok ? r.json() : parseApiError(r).then((error) => Promise.reject(error))))
         .then((data: { rows: EntityRecord[]; nextCursor: string | null; hasMore: boolean }) => {
           if (data.rows?.length) selectModeRef.current?.onRowsLoaded?.(data.rows);
           setExpanded((prev) => {
@@ -225,7 +226,7 @@ export function GroupedList({
     if (granularity) p.set("granularity", granularity);
     for (const a of aggregates) p.append("agg", `${a.fn},${a.columnName}`);
     fetch(`${feedBase}/groups?${p.toString()}`, { credentials: "include" })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((r) => (r.ok ? r.json() : parseApiError(r).then((error) => Promise.reject(error))))
       .then((data: { groups: GroupHeader[]; capped: boolean }) => {
         if (!alive) return;
         const fresh = data.groups ?? [];

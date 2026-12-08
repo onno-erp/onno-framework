@@ -7,6 +7,7 @@ import su.onno.command.CommandInputGroup;
 import su.onno.command.CommandRejectedException;
 import su.onno.command.CommandFeedback;
 import su.onno.command.CommandResult;
+import su.onno.error.OnnoException;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.MetadataRegistry;
@@ -237,10 +238,12 @@ public class CommandToolProvider implements McpToolProvider {
                 return body.apply(exchange, args);
             } catch (CommandRejectedException e) {
                 return error(e.getMessage(), e.feedback());
-            } catch (su.onno.service.ServiceException refused) {
-                return error(refused.getMessage() == null ? refused.status().name() : refused.getMessage(), null);
             } catch (ResponseStatusException e) {
                 return error(e.getReason() == null ? e.getMessage() : e.getReason(), null);
+            } catch (OnnoException e) {
+                // ServiceException included: an internal failure never shows its message.
+                return error(e.kind() == OnnoException.Kind.INTERNAL ? "An unexpected server error occurred"
+                        : e.getMessage() == null ? e.code() : e.getMessage(), null);
             } catch (IllegalArgumentException e) {
                 return error(e.getMessage(), null);
             } catch (Exception e) {

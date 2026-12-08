@@ -2,6 +2,7 @@ package su.onno.web.notifications;
 
 import org.jdbi.v3.core.Jdbi;
 
+import su.onno.error.InvalidRequestException;
 import su.onno.service.SqlBind;
 
 import java.sql.Timestamp;
@@ -137,8 +138,7 @@ public class NotificationStore {
                     (rs, ctx) -> map(rs)));
             return new Page(page.rows(), page.nextCursor(), page.hasMore());
         } catch (su.onno.query.Cursor.ScopeMismatchException e) {
-            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
-                    "Cursor belongs to another notification feed", e);
+            throw new InvalidRequestException("Cursor belongs to another notification feed", e);
         }
     }
 

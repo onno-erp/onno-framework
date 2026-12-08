@@ -1,5 +1,7 @@
 package su.onno.web;
 
+import su.onno.error.AccessDeniedException;
+import su.onno.error.InvalidRequestException;
 import su.onno.service.AccessService;
 import su.onno.service.AccessSubjectResolver;
 import su.onno.service.CurrentUserResolver;
@@ -33,7 +35,6 @@ import su.onno.process.ProcessWorkItemEventSnapshot;
 import java.security.Principal;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.UUID;
 
 /** Authenticated HTTP boundary for the durable typed process runtime. */
@@ -95,13 +96,15 @@ public final class ProcessController {
             @RequestBody Map<String, Object> body,
             Principal principal
     ) {
+        ProcessDefinition<?, ?> definition = definitions.require(definitionKey);
+        Object payload;
         try {
-            ProcessDefinition<?, ?> definition = definitions.require(definitionKey);
-            Object payload = json.convertValue(body, definition.payloadType());
-            return startUnchecked(definition, payload, actor(principal));
-        } catch (RuntimeException exception) {
-            throw operationFailure(exception);
+            payload = json.convertValue(body, definition.payloadType());
+        } catch (IllegalArgumentException malformed) {
+            // Jackson's message names Java types and fields: keep it in the cause, not the response.
+            throw new InvalidRequestException("Process payload does not match " + definition.key(), malformed);
         }
+        return startUnchecked(definition, payload, actor(principal));
     }
 
     public List<ProcessSnapshot> instances(Principal principal) {
@@ -133,8 +136,7 @@ public final class ProcessController {
             @org.springframework.web.bind.annotation.RequestParam(required = false) String cursor,
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "100") int limit) {
         get(instanceId, principal);
-        try { return engine.history(instanceId, cursor, limit); }
-        catch (RuntimeException e) { throw operationFailure(e); }
+        return engine.history(instanceId, cursor, limit);
     }
 
     public List<ProcessTransitionSnapshot> history(
@@ -150,8 +152,7 @@ public final class ProcessController {
             @org.springframework.web.bind.annotation.RequestParam(required = false) String cursor,
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "100") int limit) {
         get(instanceId, principal);
-        try { return engine.tokens(instanceId, cursor, limit); }
-        catch (RuntimeException e) { throw operationFailure(e); }
+        return engine.tokens(instanceId, cursor, limit);
     }
 
     public List<ProcessTokenSnapshot> executions(
@@ -171,11 +172,7 @@ public final class ProcessController {
         if (request == null || request.reason() == null || request.reason().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "reason is required");
         }
-        try {
-            return engine.cancel(instanceId, request.reason(), actor(principal));
-        } catch (RuntimeException exception) {
-            throw operationFailure(exception);
-        }
+        return engine.cancel(instanceId, request.reason(), actor(principal));
     }
 
     @PostMapping("/processes/{instanceId}/migrate")
@@ -183,11 +180,7 @@ public final class ProcessController {
             @PathVariable UUID instanceId,
             Principal principal
     ) {
-        try {
-            return engine.migrate(instanceId, actor(principal));
-        } catch (RuntimeException exception) {
-            throw operationFailure(exception);
-        }
+        return engine.migrate(instanceId, actor(principal));
     }
 
     /** Enable record-scope masking of task subjects (set by the auto-configuration). */
@@ -228,11 +221,7 @@ public final class ProcessController {
 
     @PostMapping("/tasks/{workItemId}/claim")
     public ProcessWorkItem claim(@PathVariable UUID workItemId, Principal principal) {
-        try {
-            return masked(engine.claim(workItemId, actor(principal)), principal);
-        } catch (RuntimeException exception) {
-            throw operationFailure(exception);
-        }
+        return masked(engine.claim(workItemId, actor(principal)), principal);
     }
 
     @GetMapping("/task-assignees")
@@ -249,19 +238,14 @@ public final class ProcessController {
     public su.onno.query.KeysetWindow.Page<ProcessWorkItemEventSnapshot> workItemHistoryPage(@PathVariable UUID workItemId, Principal principal,
             @org.springframework.web.bind.annotation.RequestParam(required = false) String cursor,
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "100") int limit) {
-        try { return engine.workItemHistory(workItemId, actor(principal), cursor, limit); }
-        catch (RuntimeException e) { throw operationFailure(e); }
+        return engine.workItemHistory(workItemId, actor(principal), cursor, limit);
     }
 
     public List<ProcessWorkItemEventSnapshot> workItemHistory(
             @PathVariable UUID workItemId,
             Principal principal
     ) {
-        try {
-            return engine.workItemHistory(workItemId, actor(principal));
-        } catch (RuntimeException exception) {
-            throw operationFailure(exception);
-        }
+        return engine.workItemHistory(workItemId, actor(principal));
     }
 
     @PostMapping("/tasks/{workItemId}/delegate")
@@ -273,17 +257,13 @@ public final class ProcessController {
         if (request == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "request is required");
         }
-        try {
-            return masked(engine.delegate(
-                    workItemId,
-                    assignees == null
-                            ? ProcessIdentity.unlinked(request.targetActorId())
-                            : assignees.require(request.targetActorId(), principal),
-                    request.reason(),
-                    actor(principal)), principal);
-        } catch (RuntimeException exception) {
-            throw operationFailure(exception);
-        }
+        return masked(engine.delegate(
+                workItemId,
+                assignees == null
+                        ? ProcessIdentity.unlinked(request.targetActorId())
+                        : assignees.require(request.targetActorId(), principal),
+                request.reason(),
+                actor(principal)), principal);
     }
 
     @PostMapping("/tasks/{workItemId}/complete")
@@ -295,11 +275,7 @@ public final class ProcessController {
         if (request == null || request.outcome() == null || request.outcome().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "outcome is required");
         }
-        try {
-            return engine.complete(workItemId, request.outcome(), actor(principal));
-        } catch (RuntimeException exception) {
-            throw operationFailure(exception);
-        }
+        return engine.complete(workItemId, request.outcome(), actor(principal));
     }
 
     /**
@@ -338,29 +314,9 @@ public final class ProcessController {
             ProcessActor actor
     ) {
         if (!definition.startAssignment(payload).allows(actor)) {
-            throw new SecurityException("Current user cannot start process " + definition.key());
+            throw new AccessDeniedException("Current user cannot start process " + definition.key());
         }
         return engine.start(definition, payload, actor);
-    }
-
-    private ResponseStatusException operationFailure(RuntimeException exception) {
-        if (exception instanceof SecurityException) {
-            return new ResponseStatusException(HttpStatus.FORBIDDEN, exception.getMessage(), exception);
-        }
-        if (exception instanceof NoSuchElementException) {
-            return new ResponseStatusException(HttpStatus.NOT_FOUND, exception.getMessage(), exception);
-        }
-        if (exception instanceof IllegalStateException) {
-            return new ResponseStatusException(HttpStatus.CONFLICT, exception.getMessage(), exception);
-        }
-        if (exception instanceof IllegalArgumentException) {
-            return badRequest(exception);
-        }
-        throw exception;
-    }
-
-    private ResponseStatusException badRequest(RuntimeException exception) {
-        return new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage(), exception);
     }
 
     public record CompleteTaskRequest(String outcome) {

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { modelEntities, type AppModel, type ModelEntity } from "./app-model";
 import { queryClient } from "./query";
+import { parseApiError } from "./api-error";
 
 /**
  * The business model as the signed-in user sees it (`GET /api/ui/model`), as server state in the
@@ -13,7 +14,7 @@ const LOADED = ["onno-model", "loaded"] as const;
 
 async function fetchModel(): Promise<AppModel> {
   const r = await fetch("/api/ui/model", { credentials: "include" });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  if (!r.ok) throw await parseApiError(r);
   return (await r.json()) as AppModel;
 }
 

@@ -257,7 +257,7 @@ authorization precedes it. `canAccess` remains for single-conversation checks.
 | `GET /inbox-workspaces/{key}` | `{key,label,canWrite,config,list,channelAccounts,rows,total,hasMore,nextCursor}`: authorized rows (filters, `sort`/`dir`, cursor/limit) and the conversation list's default descriptor |
 | `GET /inbox-workspaces/{key}/conversation/{id}` | Authorized conversations for the same customer |
 | `GET/POST /inbox-workspaces/{key}/conversations/{id}/comments` | Internal notes. POST validates `body` against the shared `onno.comments.max-length` (4000 characters by default) and the CRM request cap of 8000 characters. Invalid text returns `422`. |
-| `GET/POST /conversations/{id}/messages` | History / enqueue `{body,attachments,subject?,recipient?,from?,html?,cc?}` (`cc`: who an email reply copies, see above) (`html`: an email's formatted version of `body`, sanitized to formatting tags into the message's `bodyHtml` and sent as its HTML part; `400` on other channels); each message returns `attachments:[{url,filename,contentType,size,image}]` and the stored `subject`/`recipient`/`senderAccount` and the email's `sentTo`/`copyTo` (null when not set), so history shows overrides. A `from` the delivery connection does not offer is `400` |
+| `GET/POST /conversations/{id}/messages` | History / enqueue `{body,attachments,subject?,recipient?,from?,html?,cc?}` (`cc`: who an email reply copies, see above) (`html`: an email's formatted version of `body`, sanitized to formatting tags into the message's `bodyHtml` and sent as its HTML part; `422` on other channels); each message returns `attachments:[{url,filename,contentType,size,image}]` and the stored `subject`/`recipient`/`senderAccount` and the email's `sentTo`/`copyTo` (null when not set), so history shows overrides. A `from` the delivery connection does not offer is `400` |
 | `GET /conversations/{id}/delivery` | `{connected,label,maxTextLength,replyCapability,replyReason,maxAttachments,attachmentReason,recipient,recipients,senders,sender}`; `recipient` is the default address and `recipients` the choices (null/empty when the transport offers no selection); `senders` (`[{id,label}]`) are the accounts the reply may come from and `sender` the default id (empty/null when there is no choice), as offered to the caller; `cc` the suggested Cc (reply-all; empty when none). Addresses known only through another user's personal account are left out of `recipients`; `cc` comes from mail the conversation already shows |
 | `POST /conversations/{id}/status` | `{status}` (a configured status id) → the updated conversation state; a missing body or `status` is `400` |
 | `POST /conversations/{id}/messages/{messageId}/retry` | Retry a failed reply |
@@ -774,3 +774,12 @@ depends on the browser and audio format.
 Media uploads carry the conversation owner and require workspace write permission. Attachment reads
 recheck workspace, customer and personal-mailbox access. Reply references are authorized before
 queuing. See [media ownership](../docs/MEDIA_UPLOADS.md#record-ownership-and-migration).
+
+## Error contract
+
+CRM endpoints answer failures as RFC 9457 problems through `onno-error-starter`: `detail`, a stable
+`code`, and `fieldErrors`/`formErrors` where they apply. A refusal the user can correct that a CRM
+service, provider transport or channel command signals with `IllegalArgumentException` (an
+invalid Cc, formatting on a channel without it, an unknown status) is still a 422 with its
+message as `detail`; a missing conversation or message is 404. See the
+[HTTP error contract](../docs/HEADLESS_READ_API.md#http-errors-and-domain-exceptions).

@@ -35,6 +35,7 @@ to future agents that may not have the full conversation context.
 | --- | --- |
 | `onno-framework` | Core annotations, metadata, schema, posting, complete durable typed process graph/runtime/schema, repository contracts, UI model, and shared types. |
 | `onno-framework-starter` | Spring Boot auto-configuration for the core framework, including the cross-node `ClusterEventBus` for horizontal scale-out (Postgres LISTEN/NOTIFY; no-op on H2). |
+| `onno-error-starter` | The one HTTP error contract, Java package `su.onno.error.http`: RFC 9457 problem bodies for typed `su.onno.error` exceptions everywhere and for the framework controllers' other failures, plus `OnnoProblems.write` for API security filters. The web and auth starters depend on it. |
 | `onno-web-starter` | The web layer, Java package `su.onno.web`: generic REST API, access control and record policies, commands/checks, picker options, comments/notifications/presence/tags/media, the SSE event stream, and serving the React app plus its `/api/ui` model. |
 | `onno-ui` | npm package `@onno/ui`: the React shell, default screens, page building blocks and typed data hooks apps import. Built by `onno-web-starter` (default shell) and by apps through `su.onno.ui`. |
 | `onno-crm-starter` | Composable inbox and messaging around explicitly bound host customer/employee catalogs. Host owns sales, business fields and navigation. |
@@ -1738,3 +1739,22 @@ roles and dimension scopes to every window and count; select the last row before
 ### Media ownership
 
 HTTP media uploads require a saved owner and its write permission. Reads recheck the owner's read permission and return `Cache-Control: no-store`. The `onno_media_owners` table stores immutable key/owner bindings. Unbound legacy files fail closed: after an upgrade the application runs `MediaAccessService.bindReferencedRecords()` once (it binds keys exactly one record refers to and reports the ambiguous ones) and settles the rest through `MediaAccessService.bind`. Duplicating a record never copies its uploaded-file references. CRM resolves trusted inbound attachments through the indexed `onno_crm_media_refs` projection of persisted conversation messages plus inbox access; keep it written in the message save callback, never replace it with a scan of message bodies. See [docs/MEDIA_UPLOADS.md](docs/MEDIA_UPLOADS.md) for the contract and `MediaOwnerPolicy` extension.
+
+### Shared HTTP errors
+
+Every failed `/api/**` call answers an RFC 9457 problem from `onno-error-starter`: `detail`, a stable
+`code`, and extensions such as `fieldErrors`/`formErrors`, `feedback` or the balance shortfall (only for a caller who may read the whole register).
+Core, service and SPI code throw `su.onno.error.OnnoException` subclasses (`NotFoundException`,
+`AccessDeniedException`, `ConflictException`, `DocumentStateException`, `ValidationException`, …) or
+the service layer's `ServiceException`; never `ResponseStatusException` or another HTTP type. Do not
+add `@ExceptionHandler` methods or module advices: `OnnoExceptionHandler` answers typed exceptions
+everywhere, and `OnnoFrameworkExceptionHandler` the other failures of `su.onno.*` controllers only, so
+application controllers keep Spring's behaviour; an unknown route, method or body type under `/api/`
+is a problem too (`OnnoApiRoutingErrors`). A programming or configuration error is a
+`FrameworkException` (500, message logged, never shown); a refused request value is an
+`InvalidRequestException`, not an `IllegalArgumentException` whose message you hope reaches the user.
+Where a provider SPI signals a user-actionable refusal with `IllegalArgumentException`, the calling
+framework code wraps it in `OperationRejectedException` (422). Security filters write
+`OnnoProblems.write(...)`. In the UI, decode failures with `parseApiError` and show `ApiError.detail`
+when present, else your own localized text. The contract and its mapping table are in
+[docs/HEADLESS_READ_API.md](docs/HEADLESS_READ_API.md#http-errors-and-domain-exceptions).

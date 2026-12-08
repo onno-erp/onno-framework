@@ -26,7 +26,6 @@ import su.onno.schema.SchemaGenerator;
 import su.onno.security.SecretCipher;
 import su.onno.web.period.PeriodCloseAccess;
 import su.onno.web.period.PeriodCloseController;
-import su.onno.web.period.PeriodClosedExceptionHandler;
 
 import org.h2.jdbcx.JdbcDataSource;
 import org.jdbi.v3.core.Jdbi;
@@ -244,15 +243,15 @@ class PeriodCloseUiTest {
         PeriodClosedException rejection = (PeriodClosedException) catching(() -> commands.create(invoices,
                 Map.of("title", "Late", "date", "2026-01-15T10:00:00"), accountant));
 
-        var response = new PeriodClosedExceptionHandler().handle(rejection);
+        var problem = new su.onno.error.http.OnnoExceptionHandler().domain(rejection);
 
-        assertThat(response.getStatusCode().value()).isEqualTo(409);
-        assertThat(response.getBody())
-                .containsEntry("error", "period-closed")
+        assertThat(problem.getStatus()).isEqualTo(409);
+        assertThat(problem.getProperties())
+                .containsEntry("code", "period_closed")
                 .containsEntry("scope", "global")
                 .containsEntry("closedThrough", "2026-01-31")
                 .containsEntry("operation", "CREATE");
-        assertThat((String) response.getBody().get("message")).contains("reopen the period");
+        assertThat(problem.getDetail()).contains("reopen the period");
     }
 
     private static UUID id(Map<String, Object> row) {

@@ -59,7 +59,8 @@ Both in `onno-web-starter/src/main/java/su/onno/web/`.
   `ViewDescriptors.java` builds list and register descriptors; `ResolvedMetadataService.java` the
   field metadata forms use.
 - Commands answer `{refresh, feedback}`; feedback is meaning only (`severity`, `title`, `message`,
-  `details`, plus `fieldErrors`/`formErrors` on a 422 rejection). `lib/command-feedback.tsx` decides
+  `details`, plus `fieldErrors`/`formErrors` on a 422 rejection, carried in the problem's `feedback`
+  extension and decoded by `lib/api-error.ts`). `lib/command-feedback.tsx` decides
   display: short success/info/warning → toast, errors and details → the dialog
   `CommandFeedbackProvider` holds (components reach it with `useCommandFeedback()`), a rejection in
   an open input form → inline in that form.

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import su.onno.crm.domain.*;
 import su.onno.crm.service.*;
+import su.onno.error.OperationRejectedException;
 
 class CrmMessageRouterTest {
     @Test void routesOnlyToTheConnectedProvider() {
@@ -92,6 +93,6 @@ class CrmMessageRouterTest {
     }
     @Test void noProviderCannotSend() {
         assertThatThrownBy(() -> new CrmMessageRouter(List.of()).enqueue(new Conversation(), new ConversationMessage()))
-            .isInstanceOf(IllegalArgumentException.class);
+            .isInstanceOf(OperationRejectedException.class);
     }
 }

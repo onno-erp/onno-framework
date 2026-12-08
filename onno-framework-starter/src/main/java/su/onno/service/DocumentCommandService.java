@@ -11,6 +11,7 @@ import su.onno.period.PeriodCloseService;
 import su.onno.period.PeriodOperation;
 import su.onno.posting.PostingPreview;
 import su.onno.posting.PostingService;
+import su.onno.repository.OptimisticLockException;
 import su.onno.spring.PostedDocumentDeletionException;
 import su.onno.validation.AttributeValidator;
 import su.onno.validation.ValidationErrors;
@@ -147,8 +148,7 @@ public class DocumentCommandService {
         try {
             save(desc, doc, subject);
         } catch (OptimisticLockingFailureException stale) {
-            throw new ServiceException(ServiceException.Status.CONFLICT,
-                    "Document was changed by another transaction: " + id);
+            throw new OptimisticLockException("Document was changed by another transaction: " + id, stale);
         }
         return query.get(subject, desc, id);
     }
