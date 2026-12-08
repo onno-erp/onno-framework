@@ -42,6 +42,18 @@ class OnnoRulesTest {
     }
 
     @Test
+    void postingChecksDelegatesWithoutTreatingSelfInvocationAsSuspension() {
+        var violations = evaluate(OnnoRules.POSTING_RUNS_OUTSIDE_SPRING_TRANSACTIONS,
+                Fixtures.DelegatesPosting.class, Fixtures.PostingHelper.class).getFailureReport().getDetails();
+
+        assertThat(violations).hasSize(3)
+                .anySatisfy(detail -> assertThat(detail).contains("saveAndPost", "PostingHelper.post", "PostingService.post"))
+                .anySatisfy(detail -> assertThat(detail).contains("selfInvokesSuspension", "PostingService.post"))
+                .anySatisfy(detail -> assertThat(detail).contains("postThroughNewObject", "PostingService.post"))
+                .noneSatisfy(detail -> assertThat(detail).contains("postAcrossBoundary"));
+    }
+
+    @Test
     void controllersMustNotUseTypedRepositoriesOrPostingService() {
         assertThat(evaluate(OnnoRules.CONTROLLERS_USE_SCOPED_SERVICES, Fixtures.RepositoryController.class)
                 .hasViolation()).isTrue();
@@ -75,6 +87,16 @@ class OnnoRulesTest {
     void plainListMethodsDrainKeysetWindows() {
         assertThat(evaluate(OnnoRules.FULL_LISTS_DRAIN_KEYSET_WINDOWS, Fixtures.Lists.class)
                 .getFailureReport().getDetails()).singleElement().asString().contains("firstWindowOnly");
+    }
+
+    @Test
+    void plainListMethodsCheckDelegatesAndAcceptDrainedResults() {
+        var violations = evaluate(OnnoRules.FULL_LISTS_DRAIN_KEYSET_WINDOWS,
+                Fixtures.DelegatingLists.class, Fixtures.Lists.class).getFailureReport().getDetails();
+
+        assertThat(violations).hasSize(2)
+                .anySatisfy(detail -> assertThat(detail).contains("firstWindowOnly"))
+                .anySatisfy(detail -> assertThat(detail).contains("DelegatingLists.incomplete", "pageRows", "Page.rows"));
     }
 
     @Test

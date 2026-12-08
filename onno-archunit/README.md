@@ -32,11 +32,11 @@ With `com.tngtech.archunit:archunit-junit5` on the test classpath the same rules
 
 | Rule | Fails when | Do instead |
 | --- | --- | --- |
-| `POSTING_RUNS_OUTSIDE_SPRING_TRANSACTIONS` | a `@Transactional` method (or a method of a `@Transactional` class) calls `post`/`repost`/`unpost` on `PostingService`, `PostingEngine` or `DocumentCommandService` | save in a transaction, let it commit, then post from a non-transactional method (`propagation = NOT_SUPPORTED`/`NEVER` passes) |
+| `POSTING_RUNS_OUTSIDE_SPRING_TRANSACTIONS` | a `@Transactional` method (or a method of a `@Transactional` class) reaches `post`/`repost`/`unpost` on `PostingService`, `PostingEngine` or `DocumentCommandService` directly or through helper calls | save in a transaction, let it commit, then post from a non-transactional method or enter a separate Spring bean through `propagation = NOT_SUPPORTED`/`NEVER` |
 | `CONTROLLERS_USE_SCOPED_SERVICES` | a `@Controller`/`@RestController` depends on a typed onno repository (`CatalogRepository`, `DocumentRepository`, `RegisterRepository`, `InformationRegisterRepository`) or on `PostingService`/`PostingEngine` | call the `su.onno.service` query/command services with the request's `AccessSubject`, a `Commands<E>` bean, or a service that checks `RecordAccess.require(...)` first |
 | `DOMAIN_MODEL_IS_FRAMEWORK_NEUTRAL` | a catalog, document, tabular row, register, constant or enumeration depends on Spring beans/context/web/JDBC/transactions/security, servlets, or `su.onno.web`/`service`/`spring`/`mcp` | `Commands<E>`/`Checks<E>` beans or a `DocumentPostedEvent` listener for behaviour; the React app for presentation |
 | `RECORDS_REFERENCE_RECORDS_BY_REF` | a domain class field holds a `CatalogObject`/`DocumentObject` (directly, in a collection, map, optional or array) | `Ref<T>`, or `PolyRef` with `@RefTargets` |
-| `FULL_LISTS_DRAIN_KEYSET_WINDOWS` | a method returning `List` reads a `KeysetWindow.Page`'s `rows()` without draining or following `nextCursor` | `KeysetWindow.drain(c -> page(..., c, KeysetWindow.MAX_LIMIT))`, or return the `Page` |
+| `FULL_LISTS_DRAIN_KEYSET_WINDOWS` | a method returning `List` reads a `KeysetWindow.Page`'s `rows()`, directly or through a helper, without draining or following `nextCursor`/`hasMore` | `KeysetWindow.drain(c -> page(..., c, KeysetWindow.MAX_LIMIT))`, or return the `Page` |
 
 Opt-in, not part of `all()`:
 
@@ -46,6 +46,14 @@ Opt-in, not part of `all()`:
 
 The rules name onno types by their class names, so this module adds only ArchUnit to your test
 classpath. A rule whose subject does not occur (an app with no controllers) passes.
+
+The posting and keyset rules follow statically resolved method calls. Include helper classes in
+the ArchUnit import so their method bodies are available. Reflection and runtime dispatch to
+implementations that cannot be resolved from the call site are outside this check. The posting rule
+treats calls within the same class or to a superclass as self-invocation under Spring's proxy model.
+If the calling method creates a compatible receiver with `new`, the rule keeps checking the helper.
+The keyset rule treats a method that drains, follows a cursor, or returns a keyset envelope
+with its cursor metadata as a pagination boundary.
 
 The framework's `RecordScopeArchitectureTest` also audits direct entity-table readers. Its
 `CatalogHierarchyValidator` entry is a trusted save-time integrity check over the complete parent

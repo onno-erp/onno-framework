@@ -91,6 +91,56 @@ public final class Fixtures {
         }
     }
 
+    @Service
+    public static class DelegatesPosting {
+        PostingHelper helper;
+
+        @Transactional
+        public void saveAndPost(DocumentObject document) {
+            delegate(document);
+        }
+
+        private void delegate(DocumentObject document) {
+            helper.post(document);
+        }
+
+        @Transactional
+        public void postAcrossBoundary(DocumentObject document) {
+            helper.postSuspended(document);
+        }
+
+        @Transactional
+        public void postThroughNewObject(DocumentObject document) {
+            PostingHelper local = new PostingHelper();
+            local.posting = helper.posting;
+            local.postSuspended(document);
+        }
+    }
+
+    @Service
+    public static class PostingHelper {
+        PostingService posting;
+
+        public void post(DocumentObject document) {
+            posting.post(document);
+        }
+
+        @Transactional(propagation = Propagation.NOT_SUPPORTED)
+        public void postSuspended(DocumentObject document) {
+            post(document);
+        }
+
+        @Transactional
+        public void selfInvokesSuspension(DocumentObject document) {
+            postSuspended(document);
+        }
+
+        @Transactional
+        public void recursivelyChecks(int remaining) {
+            if (remaining > 0) recursivelyChecks(remaining - 1);
+        }
+    }
+
     // --- controllers ---------------------------------------------------------------------------
 
     @RestController
@@ -172,6 +222,26 @@ public final class Fixtures {
 
         public List<String> firstWindowOnly() {
             return page(null, KeysetWindow.MAX_LIMIT).rows();
+        }
+    }
+
+    public static class DelegatingLists {
+        Lists lists;
+
+        public List<String> all() {
+            return lists.all();
+        }
+
+        public List<String> followsCursorByHand() {
+            return lists.followsCursorByHand();
+        }
+
+        public List<String> incomplete() {
+            return List.copyOf(pageRows());
+        }
+
+        private java.util.Collection<String> pageRows() {
+            return lists.window(null).rows();
         }
     }
 }
