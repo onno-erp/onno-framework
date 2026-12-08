@@ -1,5 +1,6 @@
 package su.onno.schema;
 
+import su.onno.annotations.Attribute;
 import su.onno.annotations.Catalog;
 import su.onno.metadata.DefaultNamingStrategy;
 import su.onno.metadata.MetadataRegistry;
@@ -20,6 +21,16 @@ class CatalogHierarchySchemaTest {
     @Catalog(name = "Switchable") static class Flat extends CatalogObject { }
     @Catalog(name = "Switchable", hierarchical = true)
     static class Tree extends HierarchicalCatalogObject<Tree> { }
+    @Catalog(name = "Switchable")
+    static class FlatWithLabel extends CatalogObject {
+        @Attribute(length = 16) private String label;
+    }
+
+    @Catalog(name = "Switchable")
+    static class FlatWithWiderLabel extends CatalogObject {
+        @Attribute(length = 48) private String label;
+    }
+
     private static final String TABLE = "catalog_switchable";
 
     protected Jdbi database() {
@@ -88,20 +99,23 @@ class CatalogHierarchySchemaTest {
         assertThat(after).isEqualTo(before);
     }
 
-    @Test void disablingHierarchyPreservesColumnsAndDataUntilDestructiveChangesAreExplicitlyAllowed() {
+    @Test void legacyHierarchyColumnsPassValidationAndCanBeCleanedUpExplicitly() {
         Jdbi db = database();
         upgrade(db, Tree.class, false);
         UUID id = insert(db, "KEEP");
         db.useHandle(h -> h.execute("UPDATE " + TABLE + " SET _is_folder=true"));
         var before = db.withHandle(h -> h.createQuery("SELECT * FROM " + TABLE).mapToMap().one());
-        MigrationPlan plan = upgrade(db, Flat.class, false);
+        assertThat(new SchemaUpgrader(registry(Flat.class), SchemaMode.VALIDATE, false).run(db).isEmpty()).isTrue();
+        assertThat(upgrade(db, Flat.class, false).isEmpty()).isTrue();
+        MigrationPlan plan = new SchemaUpgrader(registry(Flat.class), SchemaMode.PLAN, false).run(db);
         assertThat(plan.changes()).filteredOn(c -> c.table().equals(TABLE))
-                .allMatch(SchemaChange::destructive).hasSize(2);
+                .allMatch(SchemaChange::destructive)
+                .extracting(SchemaChange::column).containsExactlyInAnyOrder("_parent", "_is_folder");
         assertThat(hasColumn(db, "_parent")).isTrue();
         assertThat(hasColumn(db, "_is_folder")).isTrue();
         var afterSafeUpgrade = db.withHandle(h -> h.createQuery("SELECT * FROM " + TABLE).mapToMap().one());
         assertThat(afterSafeUpgrade).isEqualTo(before);
-        assertThat(upgrade(db, Flat.class, false).changes()).filteredOn(c -> c.table().equals(TABLE)).hasSize(2);
+        assertThat(upgrade(db, Flat.class, false).isEmpty()).isTrue();
         upgrade(db, Flat.class, true);
         assertThat(hasColumn(db, "_parent")).isFalse();
         assertThat(hasColumn(db, "_is_folder")).isFalse();
@@ -109,6 +123,33 @@ class CatalogHierarchySchemaTest {
         String description = db.withHandle(h -> h.createQuery("SELECT _description FROM " + TABLE).mapTo(String.class).one());
         assertThat(retainedId).isEqualTo(id);
         assertThat(description).isEqualTo("Preserved");
+    }
+
+    @Test void retainingLegacyColumnsDoesNotPreventSnapshotFromTrackingNewTypes() {
+        Jdbi db = database();
+        upgrade(db, Tree.class, false);
+        UUID id = insert(db, "KEEP");
+        db.useHandle(h -> h.createUpdate("UPDATE " + TABLE + " SET _is_folder=true, _parent=:id")
+                .bind("id", id).execute());
+
+        assertThat(upgrade(db, FlatWithLabel.class, false).changes())
+                .extracting(SchemaChange::type).containsExactly(SchemaChange.Type.ADD_COLUMN);
+        assertThat(new SchemaUpgrader(registry(FlatWithLabel.class), SchemaMode.VALIDATE, false).run(db).isEmpty())
+                .isTrue();
+        MigrationPlan widening = upgrade(db, FlatWithWiderLabel.class, false);
+        assertThat(widening.changes()).singleElement().satisfies(change -> {
+            assertThat(change.type()).isEqualTo(SchemaChange.Type.ALTER_COLUMN_TYPE);
+            assertThat(change.column()).isEqualTo("label");
+            assertThat(change.destructive()).isFalse();
+        });
+
+        String label = "A label longer than sixteen characters";
+        db.useHandle(h -> h.createUpdate("UPDATE " + TABLE + " SET label=:label").bind("label", label).execute());
+        var row = db.withHandle(h -> h.createQuery("SELECT * FROM " + TABLE).mapToMap().one());
+        assertThat(row).containsEntry("label", label).containsEntry("_parent", id).containsEntry("_is_folder", true);
+        assertThat(upgrade(db, FlatWithWiderLabel.class, false).isEmpty()).isTrue();
+        assertThat(new SchemaUpgrader(registry(FlatWithWiderLabel.class), SchemaMode.PLAN, false).run(db).destructive())
+                .extracting(SchemaChange::column).containsExactlyInAnyOrder("_parent", "_is_folder");
     }
 
     @Test void legacyDatabaseWithoutSnapshotIsNotDestructivelyCleanedOnFirstBoot() {

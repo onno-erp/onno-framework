@@ -1,9 +1,17 @@
 package su.onno.metadata;
 
+import su.onno.annotations.Attribute;
+import su.onno.annotations.Catalog;
+import su.onno.annotations.TabularSection;
 import su.onno.fixtures.NotACatalog;
 import su.onno.fixtures.TestLabeledStatus;
 import su.onno.fixtures.TestProduct;
 import su.onno.fixtures.TestTitledDocument;
+import su.onno.model.CatalogObject;
+import su.onno.model.HierarchicalCatalogObject;
+import su.onno.model.TabularSectionRow;
+
+import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,6 +52,65 @@ class MetadataScannerTest {
     void flatCatalogsRejectReservedHierarchyAttributeNames(Class<?> type) {
         assertThatThrownBy(() -> scanner.scan(type)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("reserved").hasMessageContaining(type.getName());
+    }
+
+    @Catalog(name = "TreeWithParent", hierarchical = true)
+    static class TreeWithParent extends HierarchicalCatalogObject<TreeWithParent> {
+        @Attribute private String parent;
+    }
+
+    @Catalog(name = "TreeWithFolderColumn", hierarchical = true)
+    static class TreeWithFolderColumn extends HierarchicalCatalogObject<TreeWithFolderColumn> {
+        @Attribute(name = "_is_folder") private String classification;
+    }
+
+    @Catalog(name = "TreeWithRestrictedMarker", hierarchical = true)
+    static class TreeWithRestrictedMarker extends HierarchicalCatalogObject<TreeWithRestrictedMarker> {
+        @Attribute private String parentRestricted;
+    }
+
+    @Catalog(name = "TreeWithChildFolderMarker", hierarchical = true)
+    static class TreeWithChildFolderMarker extends HierarchicalCatalogObject<TreeWithChildFolderMarker> {
+        @Attribute private boolean hasChildFolders;
+    }
+
+    @Catalog(name = "FlatWithHierarchyMarkers")
+    static class FlatWithHierarchyMarkers extends CatalogObject {
+        @Attribute private String parentRestricted;
+        @Attribute private boolean hasChildFolders;
+    }
+
+    static class Line extends TabularSectionRow { }
+
+    @Catalog(name = "FlatWithFolderSection")
+    static class FlatWithFolderSection extends CatalogObject {
+        @TabularSection private List<Line> folder;
+    }
+
+    @Catalog(name = "FlatWithParentSectionAlias")
+    static class FlatWithParentSectionAlias extends CatalogObject {
+        @TabularSection(name = "parent") private List<Line> lines;
+    }
+
+    @Catalog(name = "TreeWithFolderMarkerSection", hierarchical = true)
+    static class TreeWithFolderMarkerSection extends HierarchicalCatalogObject<TreeWithFolderMarkerSection> {
+        @TabularSection(name = "hasChildFolders") private List<Line> lines;
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(classes = {
+            TreeWithParent.class, TreeWithFolderColumn.class, TreeWithRestrictedMarker.class,
+            TreeWithChildFolderMarker.class, FlatWithFolderSection.class, FlatWithParentSectionAlias.class,
+            TreeWithFolderMarkerSection.class})
+    void rejectsHierarchyCollisionsInAttributesAndTabularSections(Class<?> type) {
+        assertThatThrownBy(() -> scanner.scan(type)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("reserved").hasMessageContaining(type.getName());
+    }
+
+    @Test
+    void flatCatalogsCanUseHierarchyReadMarkerNamesAsBusinessAttributes() {
+        assertThat(scanner.scan(FlatWithHierarchyMarkers.class).attributes())
+                .extracting(AttributeDescriptor::fieldName).containsExactlyInAnyOrder("parentRestricted", "hasChildFolders");
     }
 
     private MetadataScanner scanner;

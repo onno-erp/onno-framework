@@ -280,13 +280,15 @@ public class ProductGroup extends HierarchicalCatalogObject<ProductGroup> {
 Use the concrete entity itself as `E`, e.g. `group.setParent(Ref.of(ProductGroup.class, parentId))`.
 Metadata scanning rejects a missing hierarchy base, a mismatched `hierarchical` flag, or a wrong self type.
 Flat `CatalogObject` has neither property, and fresh flat tables have neither `_is_folder` nor `_parent`.
-The logical attribute names `parent`/`folder` and storage hierarchy column names remain reserved on
-flat catalogs; metadata scanning rejects such declarations. Other business fields, including
-`parentRestricted` and `hasChildFolders`, retain their declared logical names.
+The names `parent`/`folder` and the hierarchy's storage names are reserved for all catalogs.
+Hierarchical catalogs also reserve `parentRestricted` and `hasChildFolders`. The same logical names
+are reserved for tabular sections, including explicit aliases. Flat catalogs can use
+`parentRestricted` and `hasChildFolders` as ordinary business fields.
 The UUID storage format is unchanged, so existing hierarchy links need no data conversion.
-The reconciler treats removal of old flat hierarchy columns as destructive: the default skips it and
-preserves data. Back up or migrate any meaningful legacy values before explicitly enabling destructive
-changes. Without a previous schema snapshot, unknown old columns are left untouched.
+Old flat hierarchy columns remain in the database with destructive changes disabled. They do
+not block schema validation or snapshots for other changes. Plan mode still reports optional
+cleanup of previously managed columns. Back up or migrate any meaningful values before applying
+destructive changes.
 
 For hierarchical catalogs, the shared save callback checks that `parent` is a live folder in the
 same catalog and that its ancestor chain is acyclic. This also applies to typed repository saves,

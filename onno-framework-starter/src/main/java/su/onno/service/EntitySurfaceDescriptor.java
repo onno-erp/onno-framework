@@ -35,7 +35,8 @@ record EntitySurfaceDescriptor(
                 desc.tableName(),
                 desc.attributes(),
                 Set.copyOf(sortable),
-                desc.hierarchical() ? AggregateBuckets.CATALOG_SYSTEM_COLUMNS : Set.of("_code", "_description"),
+                desc.hierarchical() ? AggregateBuckets.HIERARCHICAL_CATALOG_SYSTEM_COLUMNS
+                        : AggregateBuckets.CATALOG_SYSTEM_COLUMNS,
                 List.of("_code", "_description"),
                 "_code",
                 false,
@@ -74,8 +75,9 @@ record EntitySurfaceDescriptor(
     }
 
     Set<String> filterableColumns() {
-        Set<String> columns = columnNames();
-        if (hierarchical) columns.add("_is_folder");
+        if (!hierarchical) return columnNames();
+        Set<String> columns = new LinkedHashSet<>(columnNames());
+        columns.add("_is_folder");
         return columns;
     }
 

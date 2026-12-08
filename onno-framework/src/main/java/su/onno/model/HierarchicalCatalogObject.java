@@ -4,6 +4,7 @@ import su.onno.types.Ref;
 
 import lombok.Getter;
 import lombok.Setter;
+import lombok.ToString;
 
 /**
  * Base for {@code @Catalog(hierarchical = true)} entities. The parent is a reference to the
@@ -15,6 +16,7 @@ import lombok.Setter;
  */
 @Getter
 @Setter
+@ToString(callSuper = true)
 public abstract class HierarchicalCatalogObject<E extends HierarchicalCatalogObject<E>> extends CatalogObject {
     private boolean folder;
     private Ref<E> parent;

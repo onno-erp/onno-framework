@@ -52,6 +52,7 @@ public final class OnnoRules {
 
     static final List<String> DOMAIN_BASE_TYPES = List.of(
             "su.onno.model.CatalogObject",
+            "su.onno.model.HierarchicalCatalogObject",
             "su.onno.model.DocumentObject",
             "su.onno.model.TabularSectionRow",
             "su.onno.model.AccumulationRecord",

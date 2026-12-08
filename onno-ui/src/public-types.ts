@@ -117,9 +117,12 @@ export type CatalogRecord = {
   code: string | null;
   description: string | null;
   deletionMark: boolean;
-  folder?: boolean;
-  parent?: string | null;
   version: number;
+};
+/** Catalog record with hierarchy enabled. */
+export type HierarchicalCatalogRecord = CatalogRecord & {
+  folder: boolean;
+  parent: string | null;
 };
 /** Common keys of every document row. */
 export type DocumentRecord = {

@@ -82,14 +82,16 @@ In brief:
   `autoNumber`, `hierarchical`, `previousNames`, `context`. Base class `CatalogObject`
   (`id`, `code`, `description`, `deletionMark`, `@Version version`, `isNew`). A hierarchical catalog
   extends `HierarchicalCatalogObject<Self>` instead, adding `boolean folder` and `Ref<Self> parent`.
-  Flat catalog attributes cannot use the reserved logical names `parent`/`folder` or the hierarchy's
-  system column names. Ordinary `parentRestricted`/`hasChildFolders` attributes remain business fields.
+  Catalog attributes and tabular sections reserve `parent`/`folder` and the hierarchy's system names.
+  Hierarchical catalogs also reserve `parentRestricted`/`hasChildFolders`, which flat catalogs can
+  use for business data.
   The scanner checks the hierarchy flag and concrete self type. Only hierarchical desired tables
   contain `_is_folder` and `_parent`; parent storage remains UUID, preserving existing links.
-  On upgrade, old flat hierarchy columns are destructive drops and are skipped by default; preserve
-  or migrate meaningful values before opting into destructive changes. With no previous snapshot,
-  legacy columns are retained. Changing a flat catalog to hierarchical adds nullable parent and
-  false-default folder columns without rewriting existing rows.
+  Old flat hierarchy columns remain by default, while validation and schema history continue to
+  reflect current metadata and other applied changes. Plan mode reports optional cleanup of
+  previously managed columns. Preserve or migrate meaningful values before opting into destructive
+  changes. Enabling hierarchy on a fresh flat catalog adds nullable parent and false-default folder
+  columns without rewriting existing rows.
 - **`@Document`** — business events (Sales Order, Invoice). `numberPrefix`, `numberLength`,
   `autoNumber`, `previousNames`, `context`. Base class `DocumentObject`
   (`id`, `number`, `date`, `posted`, `deletionMark`, `version`, `isNew`).

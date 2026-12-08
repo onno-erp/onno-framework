@@ -30,6 +30,7 @@ import java.util.UUID;
 public class MetadataScanner {
 
     private static final Set<String> HIERARCHY_ATTRIBUTE_NAMES = Set.of("parent", "folder");
+    private static final Set<String> HIERARCHY_READ_NAMES = Set.of("parentrestricted", "haschildfolders");
     private static final Set<String> HIERARCHY_COLUMN_NAMES = Set.of(
             "_parent", "_is_folder", "_parent_restricted", "_has_child_folders");
 
@@ -81,22 +82,36 @@ public class MetadataScanner {
         int codeLength = catalog.codeLength();
 
         List<AttributeDescriptor> attributes = scanAttributes(clazz, CatalogObject.class);
-        if (!hierarchyBase) {
-            for (AttributeDescriptor attribute : attributes) {
-                if (HIERARCHY_ATTRIBUTE_NAMES.contains(attribute.fieldName())
-                        || HIERARCHY_COLUMN_NAMES.contains(attribute.columnName().toLowerCase(Locale.ROOT))) {
-                    throw new IllegalArgumentException(clazz.getName() + "." + attribute.fieldName()
-                            + " uses a reserved catalog hierarchy name; choose a different business attribute name");
-                }
+        List<TabularSectionDescriptor> tabularSections = scanTabularSections(clazz, storageKey);
+        for (AttributeDescriptor attribute : attributes) {
+            validateCatalogHierarchyName(clazz, attribute.fieldName(), attribute.fieldName(), hierarchyBase);
+            if (HIERARCHY_COLUMN_NAMES.contains(attribute.columnName().toLowerCase(Locale.ROOT))) {
+                throw reservedHierarchyName(clazz, attribute.fieldName(), attribute.columnName());
             }
         }
-        List<TabularSectionDescriptor> tabularSections = scanTabularSections(clazz, storageKey);
+        for (TabularSectionDescriptor section : tabularSections) {
+            validateCatalogHierarchyName(clazz, section.fieldName(), section.fieldName(), hierarchyBase);
+            validateCatalogHierarchyName(clazz, section.fieldName(), section.name(), hierarchyBase);
+        }
         validateSidecarConflicts(clazz, attributes, tabularSections);
 
         return new CatalogDescriptor(logicalName, displayTitle, tableName, clazz, codeLength,
                 catalog.hierarchical(), catalog.autoNumber(), catalog.codePrefix(),
                 catalog.context(), attributes,
                 List.of(catalog.previousNames()), tabularSections);
+    }
+
+    private static void validateCatalogHierarchyName(Class<?> catalog, String field, String name, boolean hierarchical) {
+        String key = name.toLowerCase(Locale.ROOT);
+        if (HIERARCHY_ATTRIBUTE_NAMES.contains(key) || HIERARCHY_COLUMN_NAMES.contains(key)
+                || (hierarchical && HIERARCHY_READ_NAMES.contains(key))) {
+            throw reservedHierarchyName(catalog, field, name);
+        }
+    }
+
+    private static IllegalArgumentException reservedHierarchyName(Class<?> catalog, String field, String name) {
+        return new IllegalArgumentException(catalog.getName() + "." + field
+                + " uses a reserved catalog hierarchy name '" + name + "'");
     }
 
     /** Resolve Self through intermediate generic bases without a Spring runtime dependency. */
