@@ -1,8 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ search: vi.fn(), add: vi.fn(), resolve: vi.fn(), list: vi.fn() }));
-vi.mock("@/lib/api", () => ({api: {searchMentions: mocks.search, addComment: mocks.add, resolveMention: mocks.resolve, listComments: mocks.list}, ApiError: class extends Error {}}));
-import { CommentComposer, CommentBody } from "../src/components/collaboration/comments";
+const mocks = vi.hoisted(() => ({ config: vi.fn(), search: vi.fn(), add: vi.fn(), resolve: vi.fn(), list: vi.fn() }));
+vi.mock("@/lib/api", () => ({api: {getConfig: mocks.config, searchMentions: mocks.search, addComment: mocks.add, resolveMention: mocks.resolve, listComments: mocks.list}, ApiError: class extends Error {}}));
+vi.mock("@/hooks/use-ui-events", () => ({ useUiEvents: vi.fn() }));
+import { CommentComposer, CommentBody, CommentThread } from "../src/components/collaboration/comments";
+import { MessagesProvider } from "@/providers/messages-provider";
 const id = "12345678-1234-1234-1234-123456789012";
 afterEach(() => {cleanup(); vi.clearAllMocks();});
 it("reuses people/record lookup, serializes references and posts only an internal comment", async () => {
@@ -27,4 +29,29 @@ it("renders permitted records as links and denied references as plain labels", a
   render(<CommentBody body={`See #[Quote 42](documents/quotes/${id}) and @[Alice](catalogs/agents/22345678-1234-1234-1234-123456789012)`} />);
   expect(await screen.findByRole("button", {name:"Quote 42"})).toBeTruthy();
   expect(screen.queryByRole("button", {name:"Alice"})).toBeNull();
+});
+
+
+it("localizes the thread, the comment time and reaction accessibility labels", async () => {
+  mocks.config.mockResolvedValue({
+    locale: "ru-RU",
+    messages: {
+      "comments.title": "Комментарии",
+      "comments.reply": "Ответить",
+      "comments.removeReaction": "Убрать реакцию {emoji}",
+    },
+  });
+  mocks.list.mockResolvedValue({
+    rows: [{
+      id: "comment-1", authorName: "Анна", createdAt: "2000-02-01T12:00:00",
+      body: "Текст", mentions: [], reactions: [{ emoji: "👍", count: 1, mine: true }],
+    }],
+    total: 1, nextCursor: null, hasMore: false,
+  });
+  render(<MessagesProvider><CommentThread target={{ kind: "documents", name: "quotes", id }} /></MessagesProvider>);
+
+  expect(await screen.findByRole("heading", { name: "Комментарии" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Убрать реакцию 👍" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Ответить" })).toBeInTheDocument();
+  expect(screen.getByText(/1 февр\. 2000/)).toHaveAttribute("title", expect.stringContaining("февр."));
 });

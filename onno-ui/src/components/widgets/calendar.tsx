@@ -40,6 +40,9 @@ import { RecordsTruncated } from "./records-truncated";
 import type { CollectionPage } from "../../lib/api";
 import "./calendar.css";
 
+// FullCalendar rebuilds its date profile and emits datesSet when this array changes identity.
+const CALENDAR_LOCALES = [ruLocale];
+
 /**
  * A month/week/year/agenda calendar of one catalog's or document's records: each record is an item
  * from its `start` field (to `end`, or `duration` days later), labelled by `itemTitle(record)`.
@@ -933,8 +936,8 @@ function CalendarChrome({ props, state, data }: {
               stickyHeaderDates
               allDayMaintainDuration
               firstDay={1}
-              locales={[ruLocale]}
-              locale={locale}
+              locales={CALENDAR_LOCALES}
+              locale={locale ?? "en"}
               allDayText={t("calendar.allDay")}
               moreLinkText={(count) => t("calendar.more", { count: number(count, { format: "integer" }) })}
               moreLinkHint={(count) => t("calendar.more", { count: number(count, { format: "integer" }) })}

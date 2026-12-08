@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Lock, LockOpen } from "lucide-react";
 import { api, type PeriodCloseAuditEntry, type PeriodCloseState } from "../../lib/api";
 import { notifyError } from "../../lib/notify-error";
+import { SHORT_DATE } from "../../lib/format";
 import { formatTimestampDefault } from "../../lib/cell-format";
 import { useModel } from "../../lib/model-store";
 import { Boundary } from "../pages/boundary";
@@ -89,7 +90,7 @@ function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
         ? await api.closePeriod({ scope, closedThrough: date, hard, reason: reason.trim() || undefined })
         : await api.reopenPeriod({ scope, closedThrough: date || null, reason: reason.trim() });
       toast.success(lock.closedThrough
-        ? t("periodClose.closed", { name: lock.label ?? scope, date: formatDate(lock.closedThrough, { year: "numeric", month: "short", day: "numeric" }) })
+        ? t("periodClose.closed", { name: lock.label ?? scope, date: formatDate(lock.closedThrough, SHORT_DATE) || lock.closedThrough })
         : t("periodClose.reopened", { name: lock.label ?? scope }));
       setDate("");
       setReason("");
@@ -121,7 +122,7 @@ function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
                 <Lock className="size-4 text-muted-foreground" aria-hidden="true" />
                 <span className="font-medium">{capitalize(lock.label ?? lock.scope)}</span>
                 <span className="text-muted-foreground">
-                  {lock.state === "hard" ? "hard-closed" : "closed"} through {lock.closedThrough}
+                  {lock.state === "hard" ? "hard-closed" : "closed"} through {formatDate(lock.closedThrough, SHORT_DATE) || lock.closedThrough}
                   {lock.updatedBy ? ` by ${lock.updatedBy}` : ""}
                 </span>
               </li>

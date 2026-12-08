@@ -1,3 +1,5 @@
+import { DATE_TIME } from "../../lib/format";
+import type { Translate } from "../../lib/messages";
 import { useFormatters } from "../../hooks/use-formatters";
 import { useMessages } from "../../providers/messages-provider";
 import { useRequestScope } from "../../hooks/use-request-scope";
@@ -40,22 +42,24 @@ const singularize = (value: string) => {
   return value;
 };
 
-const historyEventText = (event: ProcessWorkItemEvent) => {
-  const actor = event.actor || "Someone";
+const historyEventText = (event: ProcessWorkItemEvent, t: Translate) => {
+  const actor = event.actor || t("task.someone");
   switch (event.type) {
     case "CREATED":
-      return "Task created";
+      return t("task.event.created");
     case "CLAIMED":
-      return event.actor ? `${actor} claimed the task` : "Task claimed";
+      return event.actor ? t("task.event.claimedBy", { actor }) : t("task.claimed");
     case "DELEGATED": {
-      const source = event.fromAssignee ? ` from ${event.fromAssignee}` : "";
-      const target = event.toAssignee ? ` to ${event.toAssignee}` : "";
-      return `${actor} delegated the task${source}${target}`;
+      const { fromAssignee: from, toAssignee: to } = event;
+      if (from && to) return t("task.event.delegatedBetween", { actor, from, to });
+      if (from) return t("task.event.delegatedFrom", { actor, from });
+      if (to) return t("task.event.delegatedTo", { actor, to });
+      return t("task.event.delegated", { actor });
     }
     case "COMPLETED":
-      return event.actor ? `${actor} completed the task` : "Task completed";
+      return event.actor ? t("task.event.completedBy", { actor }) : t("task.event.completed");
     case "CANCELLED":
-      return event.actor ? `${actor} cancelled the task` : "Task cancelled";
+      return event.actor ? t("task.event.cancelledBy", { actor }) : t("task.event.cancelled");
   }
 };
 
@@ -69,8 +73,9 @@ export interface TaskInboxProps {
 
 /** The signed-in user's process work items (`GET /api/tasks`): claim, delegate, complete, history. */
 export function TaskInbox({ title, hint }: TaskInboxProps) {
+  const t = useMessages();
   return (
-    <Boundary label={title || "Tasks"}>
+    <Boundary label={title || t("task.label")}>
       <TaskInboxBody title={title} hint={hint} />
     </Boundary>
   );
@@ -78,7 +83,7 @@ export function TaskInbox({ title, hint }: TaskInboxProps) {
 
 function TaskInboxBody({ title, hint }: TaskInboxProps) {
   const t = useMessages();
-  const { relativeTime } = useFormatters();
+  const { relativeTime, number } = useFormatters();
   const requests = useRequestScope("tasks");
   const activeHistory = useRef<string | null>(null);
   const historySequence = useRef(0);
@@ -247,7 +252,7 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
       <div className="mb-3 flex flex-wrap items-center gap-2 overflow-hidden rounded-card border border-border/70 bg-card px-2.5 py-2">
         <div className="mr-1 flex min-w-0 shrink-0 items-center gap-2">
           <h1 className="max-w-40 truncate whitespace-nowrap text-base font-medium text-foreground">
-            {title || "My tasks"}
+            {title || t("task.title")}
           </h1>
           {hint ? <HintIcon text={hint} /> : null}
         </div>
@@ -257,41 +262,41 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
           value={filter}
           onChange={setFilter}
           options={[
-            { value: "all", label: `All ${counts.all}` },
-            { value: "mine", label: `Mine ${counts.mine}` },
-            { value: "available", label: `Available ${counts.available}` },
+            { value: "all", label: t("task.filterAll", { count: number(counts.all, { format: "integer" }) }) },
+            { value: "mine", label: t("task.filterMine", { count: number(counts.mine, { format: "integer" }) }) },
+            { value: "available", label: t("task.filterAvailable", { count: number(counts.available, { format: "integer" }) }) },
           ]}
         />
         <div className="relative order-2 ml-auto w-full sm:order-none sm:w-56">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
-            aria-label="Search tasks"
+            aria-label={t("task.search")}
             className="h-8 pl-8 text-xs"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search tasks"
+            placeholder={t("task.search")}
           />
         </div>
       </div>
       <div className="overflow-hidden rounded-field border border-border bg-card">
         {loading ? (
           <div className="flex items-center gap-2 px-3 py-5 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" /> Loading tasks…
+            <Loader2 className="size-4 animate-spin" /> {t("task.loading")}
           </div>
         ) : error ? (
           <div className="flex items-center justify-between gap-3 px-3 py-3">
             <p className="text-sm text-destructive">{error}</p>
-            <Button variant="outline" size="sm" tooltip="Load your tasks again" onClick={() => void reload()}>Retry</Button>
+            <Button variant="outline" size="sm" tooltip={t("task.retryHint")} onClick={() => void reload()}>{t("task.retry")}</Button>
           </div>
         ) : tasks.length === 0 ? (
           <div className="flex items-center gap-2 px-3 py-5 text-sm text-muted-foreground">
-            <CheckCircle2 className="size-4" /> You have no open tasks.
+            <CheckCircle2 className="size-4" /> {t("task.empty")}
           </div>
         ) : (
           <>
             {visibleTasks.length === 0 ? (
               <div className="px-3 py-8 text-center text-sm text-muted-foreground">
-                No tasks match this view.
+                {t("task.noMatches")}
               </div>
             ) : (
               <div>
@@ -312,11 +317,11 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
                           <div className="truncate text-sm font-medium text-foreground">{task.title}</div>
                           <div className="mt-0.5 text-xs text-muted-foreground">
                             {humanize(task.definitionKey)} · {humanize(task.stepKey)}
-                            {age ? ` · ${task.status === "CLAIMED" ? "Claimed" : "Created"} ${age}` : ""}
+                            {age ? ` · ${t(task.status === "CLAIMED" ? "task.claimedAge" : "task.createdAge", { age })}` : ""}
                           </div>
                         </div>
                         <Badge variant={task.status === "CLAIMED" ? "secondary" : "outline"}>
-                          {task.status === "CLAIMED" ? "Mine" : "Available"}
+                          {t(task.status === "CLAIMED" ? "task.mine" : "task.available")}
                         </Badge>
                       </div>
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
@@ -343,7 +348,7 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
                                   }/${task.subject!.id}`);
                               }}
                             >
-                              Open {subjectLabel}
+                              {t("task.openSubject", { name: subjectLabel })}
                             </a>
                           ) : null}
                           {task.assignee ? (
@@ -363,12 +368,12 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
                             <Button
                               className="h-8"
                               size="sm"
-                              tooltip="Take this task: it leaves the other candidates' inboxes and you can complete or delegate it"
+                              tooltip={t("task.claimHint")}
                               onClick={() => void claim(task)}
                               disabled={busy === task.id}
                             >
                               {busy === task.id ? <Loader2 className="animate-spin" /> : null}
-                              Claim
+                              {t("task.claim")}
                             </Button>
                           ) : (
                             <>
@@ -378,7 +383,7 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
                                   key={outcome}
                                   size="sm"
                                   variant="outline"
-                                  tooltip={`Complete the task as "${humanize(outcome)}" and move the process on`}
+                                  tooltip={t("task.completeHint", { outcome: humanize(outcome) })}
                                   onClick={() => setCompleting({ task, outcome })}
                                   disabled={busy === task.id}
                                 >
@@ -389,11 +394,11 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
                                 className="h-8"
                                 size="sm"
                                 variant="outline"
-                                tooltip="Hand this task to someone else, with a reason kept in its history"
+                                tooltip={t("task.delegateHint")}
                                 onClick={() => setDelegating(task)}
                                 disabled={busy === task.id}
                               >
-                                <UserRoundPlus /> Delegate
+                                <UserRoundPlus /> {t("task.delegate")}
                               </Button>
                             </>
                           )}
@@ -401,10 +406,10 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
                             className="h-8"
                             size="sm"
                             variant="ghost"
-                            tooltip="Who created, claimed, delegated and completed this task"
+                            tooltip={t("task.historyHint")}
                             onClick={() => void openHistory(task)}
                           >
-                            <Clock3 /> History
+                            <Clock3 /> {t("task.history")}
                           </Button>
                         </div>
                       </div>
@@ -417,7 +422,7 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
         )}
       </div>
       {nextCursor && <Button variant="outline" size="sm" disabled={loadingMore} tooltip={false}
-        onClick={() => void loadMore()}>Load more tasks</Button>}
+        onClick={() => void loadMore()}>{t("task.loadMore")}</Button>}
 
       {completing ? (
         <ConfirmOutcomeDialog
@@ -466,27 +471,28 @@ function ConfirmOutcomeDialog({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const t = useMessages();
   return (
     <DialogShell
       role="alertdialog"
       size="sm"
       tone="warning"
-      title={`${humanize(outcome)} task?`}
+      title={t("task.confirmTitle", { outcome: humanize(outcome) })}
       description={task.title}
       onOpenChange={(open) => { if (!open && !submitting) onClose(); }}
       dismissable={!submitting}
       footer={
         <>
-          <Button variant="outline" tooltip={false} onClick={onClose} disabled={submitting}>Cancel</Button>
-          <Button tooltip="Complete the task with this outcome; it cannot be undone" onClick={onConfirm} disabled={submitting}>
+          <Button variant="outline" tooltip={false} onClick={onClose} disabled={submitting}>{t("action.cancel")}</Button>
+          <Button tooltip={t("task.confirmHint")} onClick={onConfirm} disabled={submitting}>
             {submitting ? <Loader2 className="animate-spin" /> : null}
-            Confirm {humanize(outcome)}
+            {t("task.confirm", { outcome: humanize(outcome) })}
           </Button>
         </>
       }
     >
       <p className="text-sm text-muted-foreground">
-        This completes the task and advances the process. The action cannot be undone from this inbox.
+        {t("task.confirmDetails")}
       </p>
     </DialogShell>
   );
@@ -509,22 +515,23 @@ function TaskHistoryDialog({
   peopleById: Map<string, TaskAssigneeOption>;
   onClose: () => void;
 }) {
-  const { relativeTime } = useFormatters();
+  const t = useMessages();
+  const { date, relativeTime } = useFormatters();
   return (
     <DialogShell
       size="sm"
-      title="Task history"
+      title={t("task.historyTitle")}
       description={task.title}
       onOpenChange={(open) => { if (!open) onClose(); }}
-      footer={<>{hasMore && <Button variant="outline" tooltip={false} disabled={loading} onClick={onLoadMore}>Load more history</Button>}
-        <Button variant="outline" tooltip={false} onClick={onClose}>Close</Button></>}
+      footer={<>{hasMore && <Button variant="outline" tooltip={false} disabled={loading} onClick={onLoadMore}>{t("task.historyMore")}</Button>}
+        <Button variant="outline" tooltip={false} onClick={onClose}>{t("action.close")}</Button></>}
     >
       {loading ? (
         <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" /> Loading history…
+          <Loader2 className="size-4 animate-spin" /> {t("task.historyLoading")}
         </div>
       ) : events.length === 0 ? (
-        <p className="py-4 text-sm text-muted-foreground">No history is available.</p>
+        <p className="py-4 text-sm text-muted-foreground">{t("task.historyEmpty")}</p>
       ) : (
         <ol className="space-y-2">
           {events.map((event) => (
@@ -532,14 +539,14 @@ function TaskHistoryDialog({
               <PersonAvatar
                 person={event.actorId ? peopleById.get(event.actorId) : undefined}
                 id={event.actorId}
-                display={event.actor || "System"}
+                display={event.actor || t("task.system")}
                 size="size-7"
               />
               <div className="min-w-0">
-                <div className="text-sm text-foreground">{historyEventText(event)}</div>
+                <div className="text-sm text-foreground">{historyEventText(event, t)}</div>
                 <div
                   className="mt-0.5 text-xs text-muted-foreground"
-                  title={new Date(event.occurredAt).toLocaleString()}
+                  title={date(event.occurredAt, DATE_TIME) || undefined}
                 >
                   {relativeTime(event.occurredAt)}
                   {event.reason ? ` · ${event.reason}` : ""}
@@ -600,25 +607,25 @@ function DelegateTaskDialog({
 
   return (
     <DialogShell
-      title="Delegate task"
+      title={t("task.delegateTitle")}
       description={task.title}
       onOpenChange={(open) => { if (!open && !submitting) onClose(); }}
       dismissable={!submitting}
       footer={
         <>
-          <Button variant="outline" tooltip={false} onClick={onClose} disabled={submitting}>Cancel</Button>
+          <Button variant="outline" tooltip={false} onClick={onClose} disabled={submitting}>{t("action.cancel")}</Button>
           <Button
-            tooltip={!target ? "Choose who takes the task first" : !reason.trim() ? "Give a reason first" : "Reassign the task and record the reason in its history"}
+            tooltip={t(!target ? "task.delegateChoose" : !reason.trim() ? "task.delegateReason" : "task.delegateConfirm")}
             onClick={() => void submit()} disabled={!target || !reason.trim() || submitting}>
             {submitting ? <Loader2 className="animate-spin" /> : <UserRoundPlus />}
-            Delegate
+            {t("task.delegate")}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
         <div className="space-y-2">
-          <label htmlFor="task-assignee-search" className="text-sm font-medium">Employee</label>
+          <label htmlFor="task-assignee-search" className="text-sm font-medium">{t("task.employee")}</label>
           <Input
             id="task-assignee-search"
             value={query}
@@ -626,7 +633,7 @@ function DelegateTaskDialog({
               setQuery(event.target.value);
               setTarget(null);
             }}
-            placeholder="Search employees"
+            placeholder={t("task.employeeSearch")}
           />
           <div className="max-h-44 space-y-1 overflow-y-auto">
             {options.map((option) => (
@@ -662,13 +669,13 @@ function DelegateTaskDialog({
           </div>
         </div>
         <div className="space-y-2">
-          <label htmlFor="task-delegation-reason" className="text-sm font-medium">Reason</label>
+          <label htmlFor="task-delegation-reason" className="text-sm font-medium">{t("task.reason")}</label>
           <Textarea
             id="task-delegation-reason"
             rows={3}
             value={reason}
             onChange={(event) => setReason(event.target.value)}
-            placeholder="Why is this task being transferred?"
+            placeholder={t("task.reasonPlaceholder")}
           />
         </div>
       </div>

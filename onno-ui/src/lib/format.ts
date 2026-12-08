@@ -171,8 +171,25 @@ export function resolveCurrency(
   return undefined;
 }
 
+/** Accept regional tags from Java configuration and use the runtime locale for malformed tags. */
+export function normalizeLocale(value?: string): string | undefined {
+  const tag = value?.trim().replace(/_/g, "-");
+  if (!tag) return undefined;
+  try {
+    return Intl.getCanonicalLocales(tag)[0];
+  } catch {
+    return undefined;
+  }
+}
+
+const RELATIVE_UNITS: readonly [Intl.RelativeTimeFormatUnit, number][] = [
+  ["year", 31536000], ["month", 2592000], ["week", 604800],
+  ["day", 86400], ["hour", 3600], ["minute", 60],
+];
+
 /** Share Intl date formatters across rows and keep explicit number-format locale overrides. */
-export function createFormatters(locale?: string) {
+export function createFormatters(appLocale?: string) {
+  const locale = normalizeLocale(appLocale);
   const dates = new Map<string, Intl.DateTimeFormat>();
   const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" });
   const dateFormatter = (options: Intl.DateTimeFormatOptions) => {
@@ -186,36 +203,39 @@ export function createFormatters(locale?: string) {
   };
   return {
     locale,
-    date: (value: Date | string, options: Intl.DateTimeFormatOptions) => {
-      const date = typeof value === "string" ? parseISO(value.replace(" ", "T")) : value;
-      return isValid(date) ? dateFormatter(options).format(date) : "";
+    date: (value: Date | string | null | undefined, options: Intl.DateTimeFormatOptions) => {
+      const date = typeof value === "string" ? parseISO(value.trim().replace(" ", "T")) : value;
+      return date && isValid(date) ? dateFormatter(options).format(date) : "";
     },
-    dateRange: (start: Date, end: Date, options: Intl.DateTimeFormatOptions) => dateFormatter(options).formatRange(start, end),
+    dateRange: (start: Date, end: Date, options: Intl.DateTimeFormatOptions) => {
+      if (!isValid(start) || !isValid(end) || start.getTime() > end.getTime()) return "";
+      return dateFormatter(options).formatRange(start, end);
+    },
     relativeTime: (value: string | null | undefined, options: { now?: number; absoluteAfterDays?: number } = {}) => {
       if (!value) return "";
-      const date = parseISO(value.replace(" ", "T"));
+      const date = parseISO(value.trim().replace(" ", "T"));
       if (!isValid(date)) return "";
-      const seconds = Math.round((date.getTime() - (options.now ?? Date.now())) / 1000);
-      if (options.absoluteAfterDays != null && Math.abs(seconds) >= options.absoluteAfterDays * 86400) {
-        return dateFormatter({ year: "numeric", month: "short", day: "numeric" }).format(date);
+      const elapsed = (date.getTime() - (options.now ?? Date.now())) / 1000;
+      if (!Number.isFinite(elapsed)) return "";
+      if (options.absoluteAfterDays != null && Math.abs(elapsed) >= options.absoluteAfterDays * 86400) {
+        return dateFormatter(SHORT_DATE).format(date);
       }
-      const units: [Intl.RelativeTimeFormatUnit, number][] = [
-        ["year", 31536000], ["month", 2592000], ["week", 604800],
-        ["day", 86400], ["hour", 3600], ["minute", 60],
-      ];
-      for (const [unit, size] of units) {
+      const seconds = Math.trunc(elapsed);
+      for (const [unit, size] of RELATIVE_UNITS) {
         if (Math.abs(seconds) >= size) return relative.format(Math.trunc(seconds / size), unit);
       }
       return relative.format(seconds === 0 ? 0 : seconds, "second");
     },
     number: (value: number, options?: NumberFormatOptions) =>
-      formatNumber(value, { ...options, locale: options?.locale || locale }),
+      formatNumber(value, { ...options, locale: normalizeLocale(options?.locale) ?? locale }),
     compact: (value: number, options?: NumberFormatOptions) =>
-      formatCompact(value, { ...options, locale: options?.locale || locale }),
+      formatCompact(value, { ...options, locale: normalizeLocale(options?.locale) ?? locale }),
   };
 }
 
 export type Formatters = ReturnType<typeof createFormatters>;
 
+export const DATE_TIME = { dateStyle: "medium", timeStyle: "medium" } as const;
+export const SHORT_DATE = { year: "numeric", month: "short", day: "numeric" } as const;
 export const SHORT_DAY = { month: "short", day: "numeric" } as const;
 export const CLOCK_TIME = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;

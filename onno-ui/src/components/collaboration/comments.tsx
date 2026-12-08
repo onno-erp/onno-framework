@@ -17,7 +17,7 @@ import { cn } from "../../lib/utils";
 import { linkify } from "../../lib/linkify";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 import { glassAvatar, tint } from "./presence-avatars";
-import { localeOutsideReact } from "../../lib/messages-outside-react";
+import { DATE_TIME, SHORT_DATE, type Formatters } from "../../lib/format";
 
 /** The entity a thread hangs off — the same triple the detail route uses. */
 export type CommentTarget = { kind: "catalogs" | "documents"; name: string; id: string };
@@ -44,12 +44,6 @@ function initials(name: string | null): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "?";
   return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
-}
-
-function absolute(iso: string | null): string | undefined {
-  if (!iso) return undefined;
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? undefined : d.toLocaleString();
 }
 
 // Route to a mentioned record through the same host event other widgets use to open a row/detail.
@@ -146,15 +140,10 @@ function activeMentionQuery(text: string, caret: number): { marker: "@" | "#"; q
 const INTERNAL_LINK = /(?:https?:\/\/[^/\s]+)?\/ui\/(catalogs|documents)\/([A-Za-z0-9_]+)\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?=[\s)>,.;!?]|$)/g;
 
 // A suggestion's secondary line: document dates localize, anything else (an email) shows as-is.
-function formatHint(s: MentionSuggestion): string | null {
-  if (!s.hint) return null;
-  if (s.kind === "documents" && /^\d{4}-\d{2}-\d{2}$/.test(s.hint)) {
-    const d = new Date(s.hint + "T00:00:00");
-    if (!Number.isNaN(d.getTime())) {
-      return d.toLocaleDateString(localeOutsideReact(), { year: "numeric", month: "short", day: "numeric" });
-    }
-  }
-  return s.hint;
+function formatHint(s: MentionSuggestion, date: Formatters["date"]): string | null {
+  return s.kind === "documents" && s.hint && /^\d{4}-\d{2}-\d{2}$/.test(s.hint)
+    ? date(s.hint, SHORT_DATE) || s.hint
+    : s.hint ?? null;
 }
 
 function ReactionButton({
@@ -164,11 +153,12 @@ function ReactionButton({
   reaction: CommentReaction;
   onClick: () => void;
 }) {
+  const t = useMessages();
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={`${reaction.mine ? "Remove" : "Add"} ${reaction.emoji} reaction`}
+      aria-label={t(reaction.mine ? "comments.removeReaction" : "comments.addReaction", { emoji: reaction.emoji })}
       className={cn(
         "inline-flex h-6 items-center gap-1 rounded-full border px-1.5 text-xs shadow-sm transition-colors",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -196,7 +186,7 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
   onDraftChange?: (body: string) => void; disabled?: boolean;
 }) {
   const t = useMessages();
-  const { relativeTime } = useFormatters();
+  const { date, relativeTime } = useFormatters();
   const { kind, name, id } = target;
   const requests = useRequestScope(JSON.stringify([kind, name, id, composerOnly]));
   const [comments, setComments] = useState<CommentView[] | null>(null);
@@ -487,8 +477,8 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
           type="button"
           onClick={() => setOpenReactionFor((open) => (open === c.id ? null : c.id))}
           aria-expanded={reactionPickerOpen}
-          aria-label="Choose reaction"
-          title="React"
+          aria-label={t("comments.chooseReaction")}
+          title={t("comments.react")}
           className="grid size-6 place-items-center rounded-full border border-border bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <SmilePlus className="size-3.5" aria-hidden="true" />
@@ -500,7 +490,7 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
                 key={emoji}
                 type="button"
                 onClick={() => void toggleReaction(c.id, emoji)}
-                aria-label={`React with ${emoji}`}
+                aria-label={t("comments.reactWith", { emoji })}
                 className="grid size-7 place-items-center rounded-full text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span aria-hidden="true">{emoji}</span>
@@ -525,10 +515,10 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
         </Avatar>
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
-            <span className="text-sm font-medium text-foreground">{c.authorName || "Unknown"}</span>
-            <span className="text-xs text-muted-foreground" title={absolute(c.createdAt)}>
+            <span className="text-sm font-medium text-foreground">{c.authorName || t("comments.unknownAuthor")}</span>
+            <span className="text-xs text-muted-foreground" title={date(c.createdAt, DATE_TIME) || undefined}>
               {relativeTime(c.createdAt, { absoluteAfterDays: 7 })}
-              {c.editedAt ? " · edited" : ""}
+              {c.editedAt ? ` · ${t("comments.edited")}` : ""}
             </span>
             <button
               type="button"
@@ -536,8 +526,8 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
                 setReplyTo(c.parentId ? comments?.find((parent) => parent.id === c.parentId) ?? c : c);
                 taRef.current?.focus();
               }}
-              aria-label="Reply"
-              title="Reply"
+              aria-label={t("comments.reply")}
+              title={t("comments.reply")}
               className="ml-auto grid size-6 shrink-0 place-items-center rounded-control text-muted-foreground opacity-0 transition-colors hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100"
             >
               <Reply className="size-3.5" aria-hidden="true" />
@@ -546,8 +536,8 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
               <button
                 type="button"
                 onClick={() => remove(c.id)}
-                aria-label="Delete comment"
-                title="Delete comment"
+                aria-label={t("comments.delete")}
+                title={t("comments.delete")}
                 className="grid size-6 shrink-0 place-items-center rounded-control text-muted-foreground opacity-0 transition-colors hover:bg-accent hover:text-destructive focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100"
               >
                 <Trash2 className="size-3.5" aria-hidden="true" />
@@ -576,7 +566,7 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
       {!composerOnly && <>
       <div className="mb-4 flex items-center gap-2">
         <MessageSquare className="size-4 text-muted-foreground" aria-hidden="true" />
-        <h2 className="text-sm font-medium text-foreground">Comments</h2>
+        <h2 className="text-sm font-medium text-foreground">{t("comments.title")}</h2>
         {count > 0 ? (
           <span className="grid min-w-5 place-items-center rounded-full bg-muted px-1.5 text-xs font-medium tabular-nums text-muted-foreground">
             {count}
@@ -585,11 +575,11 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
       </div>
 
       {comments === null ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <p className="text-sm text-muted-foreground">{t("loading.generic")}</p>
       ) : comments.length === 0 ? (
         <div className="rounded-card border border-dashed border-border px-4 py-6 text-center">
           <MessageSquare className="mx-auto mb-2 size-5 text-muted-foreground/60" aria-hidden="true" />
-          <p className="text-sm text-muted-foreground">No comments yet. Start the conversation below.</p>
+          <p className="text-sm text-muted-foreground">{t("comments.empty")}</p>
         </div>
       ) : (
         <ul className="space-y-1">
@@ -607,20 +597,20 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
       )}
 
       {nextCursor && <button type="button" disabled={loadingMore} onClick={() => void loadMore()}
-        className="mt-3 rounded-control border px-3 py-1.5 text-sm">Load more</button>}
+        className="mt-3 rounded-control border px-3 py-1.5 text-sm">{t("comments.loadMore")}</button>}
       </>}
       <div className={composerOnly ? "relative" : "relative mt-4"}>
         {replyTo ? (
           <div className="mb-2 flex items-center gap-2 rounded-card border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
             <Reply className="size-3.5 shrink-0" aria-hidden="true" />
             <span className="min-w-0 flex-1 truncate">
-              Replying to <span className="font-medium text-foreground">{replyTo.authorName || "Unknown"}</span>
+              {t("comments.replyTo", { name: replyTo.authorName || t("comments.unknownAuthor") })}
             </span>
             <button
               type="button"
               onClick={() => setReplyTo(null)}
-              aria-label="Cancel reply"
-              title="Cancel reply"
+              aria-label={t("comments.cancelReply")}
+              title={t("comments.cancelReply")}
               className="grid size-5 shrink-0 place-items-center rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
               <X className="size-3.5" aria-hidden="true" />
@@ -633,7 +623,7 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
             <button
               type="button"
               onClick={() => setInsertMenuOpen((open) => !open)}
-              aria-label="Add mention or reference"
+              aria-label={t("comments.insert")}
               aria-expanded={insertMenuOpen}
               className="grid size-9 shrink-0 place-items-center rounded-control border border-border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               disabled={busy || disabled}
@@ -651,7 +641,7 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
                   className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <AtSign className="size-4 text-muted-foreground" aria-hidden="true" />
-                  Mention
+                  {t("comments.mention")}
                 </button>
                 <button
                   type="button"
@@ -662,7 +652,7 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
                   className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <Hash className="size-4 text-muted-foreground" aria-hidden="true" />
-                  Reference record
+                  {t("comments.reference")}
                 </button>
               </div>
             ) : null}
@@ -674,8 +664,8 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
               onPaste={onPaste}
               onBlur={() => setMq(null)}
               rows={1}
-              placeholder={composerOnly ? "Leave an internal note…" : "Write a comment..."}
-              aria-label={composerOnly ? "Write an internal note" : "Write a comment"}
+              placeholder={t(composerOnly ? "comments.notePlaceholder" : "comments.commentPlaceholder")}
+              aria-label={t(composerOnly ? "comments.writeNote" : "comments.writeComment")}
               className="flex max-h-32 min-h-9 w-full resize-none border-0 bg-transparent px-1 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none disabled:opacity-50"
               disabled={busy || disabled}
             />
@@ -683,7 +673,7 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
               type="button"
               onClick={submit}
               disabled={!canSend}
-              aria-label={busy ? "Posting" : composerOnly ? "Send internal note" : "Send comment"}
+              aria-label={t(busy ? "comments.posting" : composerOnly ? "comments.sendNote" : "comments.send")}
               className="grid size-9 shrink-0 place-items-center rounded-control bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
             >
               <Send className="size-4" aria-hidden="true" />
@@ -694,46 +684,48 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
               className="absolute bottom-full left-0 z-20 mb-1 max-h-64 w-full overflow-auto rounded-card border border-border bg-popover p-1 shadow-lg"
               role="listbox"
             >
-              {suggestions.map((s, i) => (
-                <li key={`${s.kind}/${s.name}/${s.id}`}>
-                  <button
-                    type="button"
-                    // onMouseDown (not onClick) so the textarea doesn't blur before the pick lands.
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      choose(s);
-                    }}
-                    onMouseEnter={() => setActive(i)}
-                    className={cn(
-                      "flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-sm transition-colors",
-                      i === active ? "bg-accent text-accent-foreground" : "hover:bg-accent/60"
-                    )}
-                    role="option"
-                    aria-selected={i === active}
-                  >
-                    <Avatar className="size-6 shrink-0 border border-border">
-                      <AvatarImage src={s.avatarUrl || glassAvatar(`${s.kind}/${s.name}/${s.id}`)} alt="" />
-                      <AvatarFallback className="text-[10px]">{initials(s.display)}</AvatarFallback>
-                    </Avatar>
-                    <span className="min-w-0 flex-1 truncate font-medium text-foreground">{s.display}</span>
-                    {formatHint(s) ? (
-                      <span className="max-w-[11rem] shrink-0 truncate text-xs text-muted-foreground">
-                        {formatHint(s)}
+              {suggestions.map((s, i) => {
+                const hint = formatHint(s, date);
+                return (
+                  <li key={`${s.kind}/${s.name}/${s.id}`}>
+                    <button
+                      type="button"
+                      // onMouseDown (not onClick) so the textarea doesn't blur before the pick lands.
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        choose(s);
+                      }}
+                      onMouseEnter={() => setActive(i)}
+                      className={cn(
+                        "flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-sm transition-colors",
+                        i === active ? "bg-accent text-accent-foreground" : "hover:bg-accent/60"
+                      )}
+                      role="option"
+                      aria-selected={i === active}
+                    >
+                      <Avatar className="size-6 shrink-0 border border-border">
+                        <AvatarImage src={s.avatarUrl || glassAvatar(`${s.kind}/${s.name}/${s.id}`)} alt="" />
+                        <AvatarFallback className="text-[10px]">{initials(s.display)}</AvatarFallback>
+                      </Avatar>
+                      <span className="min-w-0 flex-1 truncate font-medium text-foreground">{s.display}</span>
+                      {hint ? (
+                        <span className="max-w-[11rem] shrink-0 truncate text-xs text-muted-foreground">
+                          {hint}
+                        </span>
+                      ) : null}
+                      <span className="shrink-0 text-xs text-muted-foreground/70">
+                        {mq?.marker === "#" ? <Hash className="inline size-3" aria-hidden="true" /> : null}
+                        {s.entity}
                       </span>
-                    ) : null}
-                    <span className="shrink-0 text-xs text-muted-foreground/70">
-                      {mq?.marker === "#" ? <Hash className="inline size-3" aria-hidden="true" /> : null}
-                      {s.entity}
-                    </span>
-                  </button>
-                </li>
-              ))}
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           ) : null}
         </div>
         <p className="mt-1.5 flex items-center gap-1 text-xs text-muted-foreground">
-          Mention with @ · reference records with # · <kbd className="font-sans">⌘</kbd>
-          <kbd className="font-sans">↵</kbd> to send
+          {t("comments.shortcuts", { shortcut: "⌘↵" })}
         </p>
       </div>
     </div>

@@ -317,12 +317,6 @@ function Shell() {
   const confirmOpenRef = useRef(false);
   confirmOpenRef.current = confirm !== null;
 
-
-  const resolvedTheme = useMemo<"light" | "dark">(() => {
-    if (theme === "dark" || theme === "light") return theme;
-    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  }, [theme]);
-
   useEffect(() => {
     const onResize = () => setViewport(viewportFor(window.innerWidth, touchPointer()));
     window.addEventListener("resize", onResize);

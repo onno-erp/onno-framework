@@ -44,6 +44,51 @@ describe("locale-bound formatters", () => {
     expect(ru.compact(1200, { locale: "en-US" })).toBe("1.2K");
   });
 
+  it("preserves local dates, parses offsets and rejects impossible dates", () => {
+    const { date, dateRange } = createFormatters("en-US");
+    const day = { month: "long", day: "numeric" } as const;
+
+    expect(date(" 2024-02-29 ", day)).toBe("February 29");
+    expect(date("2023-02-29", day)).toBe("");
+    expect(date(new Date(NaN), day)).toBe("");
+    expect(date(null, day)).toBe("");
+    expect(date("2026-03-01 01:00:00+03:00", { ...day, timeZone: "UTC" })).toBe("February 28");
+
+    const start = new Date(2026, 2, 1);
+    const end = new Date(2026, 2, 2);
+    expect(dateRange(start, start, day)).toBe("March 1");
+    expect(dateRange(end, start, day)).toBe("");
+    expect(dateRange(new Date(NaN), end, day)).toBe("");
+  });
+
+  it("does not round up across a relative-time or absolute-date boundary", () => {
+    const { relativeTime } = createFormatters("en-US");
+    for (const direction of [-1, 1]) {
+      const elapsed = (ms: number) => new Date(now + direction * ms).toISOString();
+      const formatter = new Intl.RelativeTimeFormat("en-US", { numeric: "auto", style: "short" });
+      expect(relativeTime(elapsed(500), { now })).toBe("now");
+      expect(relativeTime(elapsed(59_999), { now })).toBe(formatter.format(direction * 59, "second"));
+      expect(relativeTime(elapsed(60_000), { now })).toBe(formatter.format(direction, "minute"));
+      expect(relativeTime(elapsed(86_399_999), { now, absoluteAfterDays: 1 }))
+        .toBe(formatter.format(direction * 23, "hour"));
+      expect(relativeTime(elapsed(86_400_000), { now, absoluteAfterDays: 1 }))
+        .toBe(new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric" })
+          .format(now + direction * 86_400_000));
+    }
+    expect(relativeTime(new Date(now).toISOString(), { now: NaN })).toBe("");
+  });
+
+  it("handles regional locale tags, currency and malformed locale configuration", () => {
+    const fr = createFormatters(" fr_CA ");
+    expect(fr.locale).toBe("fr-CA");
+    expect(fr.date("2026-08-01", { month: "long" })).toBe("août");
+    expect(fr.number(1234.5, { currency: "CAD" }))
+      .toBe(new Intl.NumberFormat("fr-CA", { style: "currency", currency: "CAD" }).format(1234.5));
+    expect(fr.number(1234.5, { currency: "invalid" })).toBe(fr.number(1234.5));
+    expect(fr.number(1234.5, { currency: "CAD", unit: "kg", locale: "@@" })).toBe(fr.number(1234.5) + " kg");
+    expect(createFormatters("@@").number(1234.5)).toBe(createFormatters().number(1234.5));
+  });
+
   it("updates rendered formats when config supplies the application locale", async () => {
     let resolveConfig!: (response: Response) => void;
     vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { resolveConfig = resolve; })));
@@ -52,7 +97,7 @@ describe("locale-bound formatters", () => {
       return <div>{date("2026-12-02", { month: "long", day: "numeric" })} · {relativeTime("2026-12-02T11:55:00Z", { now })}</div>;
     }
     render(<MessagesProvider><Sample /></MessagesProvider>);
-    resolveConfig(new Response(JSON.stringify({ locale: "ru-RU" })));
+    resolveConfig(new Response(JSON.stringify({ locale: "ru_RU" })));
     expect(await screen.findByText("2 декабря · 5 мин. назад")).toBeTruthy();
   });
 

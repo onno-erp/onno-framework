@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { I18nProvider } from "react-aria-components";
 import { api } from "../lib/api";
+import { normalizeLocale } from "../lib/format";
 import { DEFAULT_MESSAGES, makeTranslate, type Translate } from "../lib/messages";
 import { setMessagesOutsideReact } from "../lib/messages-outside-react";
 import { publishDisplayTimeZone } from "../lib/time-zone";
@@ -29,7 +30,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
       .getConfig()
       .then((cfg) => {
         if (cancelled || !cfg) return;
-        setLocale(cfg.locale || undefined);
+        setLocale(normalizeLocale(cfg.locale));
         setListExportRoles(cfg.listExportRoles ?? []);
         publishDisplayTimeZone(cfg.timeZone || undefined);
         if (!cfg.messages) return;

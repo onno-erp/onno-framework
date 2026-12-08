@@ -40,8 +40,9 @@ export interface SettingProps {
 }
 
 export function Setting(props: SettingProps) {
+  const t = useMessages();
   return (
-    <Boundary label={props.title || props.label || "Setting"}>
+    <Boundary label={props.title || props.label || t("setting.title")}>
       <SettingBody {...props} />
     </Boundary>
   );
