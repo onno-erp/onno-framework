@@ -666,6 +666,7 @@ export const DEFAULT_MESSAGES: Record<string, string> = {
   "form.reload": "Reload",
   "form.newTitle": "New {name}",
   "form.duplicateTitle": "Duplicate {name}",
+  "form.saveBeforeUpload": "Save the record before uploading files.",
   "form.tabularEmptyHint": "Add the first row to start filling this section.",
   "ref.new": "New {name}",
   "ref.recent": "Recent",

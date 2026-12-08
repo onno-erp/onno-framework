@@ -12,8 +12,8 @@ import java.util.Optional;
  *
  * <p>Implementations must stream the content rather than buffer it whole, so multi-megabyte uploads
  * don't sit in memory. The returned {@link StoredMedia#url() url} is what callers persist; it must
- * resolve back to the bytes (via {@link #load} for framework-served backends, or directly for
- * backends that hand out their own URLs).
+ * resolve back to the bytes. HTTP uploads return a protected framework URL and require {@link #load};
+ * direct public object URLs bypass record ACLs and must not be used for protected media.
  */
 public interface MediaStorage {
 
@@ -29,8 +29,8 @@ public interface MediaStorage {
 
     /**
      * Read a previously stored binary back for serving by {@code GET /api/media/{key}}. The default
-     * returns empty, which makes that endpoint answer 404 — appropriate for backends whose
-     * {@link StoredMedia#url() url} already points at a directly reachable object-store address.
+     * returns empty, which makes that endpoint answer 404. Implement this method for backends
+     * used by HTTP uploads; keep their underlying objects private.
      *
      * @param key the {@link StoredMedia#key() key} produced by a prior {@link #store}
      */

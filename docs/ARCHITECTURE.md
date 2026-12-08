@@ -25,7 +25,7 @@ The `su.onno.process` model applies the same typed-Java principle to durable bus
 the starter persists instances/work and the web starter exposes an authenticated human task inbox.
 
 Java packages are always `su.onno.*`. The published Maven group is `su.onno` (core,
-Apache-2.0) and `su.onno.enterprise` (commercial connectors). The UI Gradle plugin id is
+AGPL-3.0) and `su.onno.enterprise` (commercial connectors). The UI Gradle plugin id is
 `su.onno.ui`.
 
 ## Modules
@@ -930,7 +930,9 @@ Running more than one instance behind a load balancer needs these, beyond a shar
   skips the lock.
 - **Auth** — set a stable `onno.auth.session.remember-me.key`; a blank key fails fast (per-node random
   keys make cookies non-portable behind a load balancer). For single-node/dev, opt in with
-  `onno.auth.session.remember-me.allow-ephemeral-key=true`. Sessions are in-memory servlet sessions,
+  `onno.auth.session.remember-me.allow-ephemeral-key=true`. Built-in in-memory users need an explicit
+  key to keep remember-me cookies valid across restarts; password or key changes invalidate them.
+  Sessions are in-memory servlet sessions,
   so use sticky routing or a shared session store.
 - **Media** — `FilesystemMediaStorage` is per-node; supply a shared `MediaStorage` bean (object store)
   so uploads are reachable from any node.
@@ -951,7 +953,7 @@ Running more than one instance behind a load balancer needs these, beyond a shar
 ## Open-core boundary
 
 The framework is open-core. Everything in this repo (Maven group `su.onno`) is
-Apache-2.0, **including authentication and OIDC/SSO** (`onno-auth-starter`). Separately licensed
+AGPL-3.0, **including authentication and OIDC/SSO** (`onno-auth-starter`). Separately licensed
 commercial connectors (Maven group `su.onno.enterprise`: Tochka, YooKassa, Ozon, Wildberries, …) live in
 the private [onno-enterprise](https://github.com/onno-erp/onno-enterprise) repo under the onno
 Commercial License and consume the core as published Maven artifacts. An enterprise connector is a
@@ -1335,3 +1337,13 @@ The descriptor comes from `/api/ui/view/information-registers/{name}`, while
 `/api/list/information-registers/{name}` pages scoped records or a dated latest-values slice.
 It reuses the standard list renderer, customizations, sorting and filters, without accumulation
 register tabs or record-write actions. The canonical information-register REST reads stay unchanged.
+
+### Media owner authorization
+
+`POST /api/media` requires multipart `file`, `ownerKind`, `ownerName`, and `ownerId` for a persisted
+record. Uploads check WRITE; `GET /api/media/{key}` and HEAD recheck READ before opening bytes.
+Inaccessible, deleted, missing and unbound owners return 404; read-only mode rejects uploads.
+Responses use `Cache-Control: no-store`. The `onno_media_owners` table stores immutable bindings.
+New record forms require saving before uploading. CRM attachments follow conversation workspace
+and personal-account permissions. See [media ownership and migration](MEDIA_UPLOADS.md#record-ownership-and-migration)
+for legacy files, custom storage and the `MediaOwnerPolicy` extension.

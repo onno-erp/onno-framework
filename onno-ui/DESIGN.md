@@ -103,7 +103,7 @@ a static `ownsLoadingMore = true` on the view component (`ListRendererComponent`
 
 `EntityListView` props beyond `list`/`renderer`/`toolbarPlacement` — `initialPage`, `toolbarFooter`,
 `toolbarContent`, `headerExtra`, `queryParams`, `refreshKey` and `toolbarOptions` (including
-`filterSidebar`, the docked filter rail beside a custom workspace) — are **host-internal**: they serve
+`filterSidebar`, the docked filter rail beside a custom workspace), and the per-tab `route` — are **host-internal**: they serve
 first-party composed workspaces (the CRM inbox). They may change in any release; app components
 should not rely on them.
 

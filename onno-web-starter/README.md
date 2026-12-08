@@ -223,7 +223,7 @@ specified in [docs/HEADLESS_READ_API.md](../docs/HEADLESS_READ_API.md).
 | GET | `/{name}/tree` | Full nested tree (hierarchical only). `ids=a,b` returns only the paths from the roots to those records. |
 | POST | `/{name}` | Create. Body: `code`/`description`/`folder`/`parent` plus attribute fields; the code is generated when omitted. |
 | PUT | `/{name}/{id}` | Partial update. Send `version` for optimistic locking — a stale version is `409`. |
-| POST | `/{name}/{id}/duplicate` | Server-side copy with a fresh id and code; secret attributes start unset. |
+| POST | `/{name}/{id}/duplicate` | Server-side copy with a fresh id and code; secret attributes and uploaded-file references start unset. |
 | POST | `/{name}/batch-delete` | Soft-delete `{ids: […]}` (≤500); per-id failures don't abort; returns `{ok, failed, total}`. |
 | DELETE | `/{name}/{id}` | Soft delete (sets the deletion mark). `BeforeDeleteHandler.beforeDelete()` runs first and may veto. |
 | POST | `/{name}/validate`, `/{name}/{id}/validate` | Dry run of the write path (hooks, rules) on unsaved values; nothing persists. |
@@ -238,7 +238,7 @@ specified in [docs/HEADLESS_READ_API.md](../docs/HEADLESS_READ_API.md).
 | POST | `/{name}/{id}/post` | Post a draft, or atomically reverse and recalculate a posted one. Needs the `post` grant (which implies write). |
 | POST | `/{name}/{id}/unpost` | Reverse a posted document. Needs the `unpost` grant; `BeforeUnpostHandler` may veto. |
 | GET | `/{name}/{id}/posting-preview` | The movements a post would write, without writing them. |
-| POST | `/{name}/{id}/duplicate` | Server-side copy: attributes and lines, fresh id and number, dated now, unposted. |
+| POST | `/{name}/{id}/duplicate` | Server-side copy: attributes and lines, fresh id and number, dated now, unposted; secret attributes and uploaded-file references start unset. |
 | POST | `/{name}/batch-delete` | Soft-delete `{ids: […]}` (≤500); posted ones fail (unpost first). |
 | DELETE | `/{name}/{id}` | Soft delete (`BeforeDeleteHandler`, no `beforeWrite`/validation); a posted document answers `409` — unpost it first. |
 | POST | `/{name}/validate`, `/{name}/{id}/validate` | Dry run of the write path; nothing persists. |
@@ -564,3 +564,8 @@ Readable information registers have a read-only `/information-registers/{name}` 
 `GET /api/list/information-registers/{name}` supplies sortable, filtered keyset windows with optional
 exact count. Periodic registers support `at` for a paged latest-values slice. Role and dimension
 record policies apply on every request. See [the read contract](../docs/HEADLESS_READ_API.md).
+The UI route uses `mode=latest&at=YYYY-MM-DD` to restore the slice after reload and navigation;
+the list feed still receives the existing end-of-day timestamp `at` parameter.
+
+Media uploads require a persisted owner (`ownerKind`, `ownerName`, `ownerId`); reads recheck its ACL
+and send `Cache-Control: no-store`. See [ownership and migration](../docs/MEDIA_UPLOADS.md#record-ownership-and-migration).
