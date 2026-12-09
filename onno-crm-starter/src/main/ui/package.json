@@ -2,7 +2,7 @@
   "name": "@onno/crm",
   "version": "2.0.0",
   "description": "The CRM inbox and contact screens for onno apps (onno-crm-starter).",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "exports": {
     ".": "./index.ts"

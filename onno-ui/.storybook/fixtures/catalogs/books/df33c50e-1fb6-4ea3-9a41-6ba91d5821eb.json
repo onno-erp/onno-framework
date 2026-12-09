@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "df33c50e-1fb6-4ea3-9a41-6ba91d5821eb",
+    "code": "B-000000008",
+    "description": "Where the Wild Things Are",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Maurice Sendak",
+    "isbn": "9780001000007",
+    "category": "24d04bf6-81d3-4de4-a735-7279975d7594",
+    "supplier": "d06490fc-899e-46a3-a4b4-6132ddae8e6b",
+    "price": 7.99,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1384434560i/19543.jpg",
+    "categoryDisplay": "Children's",
+    "categoryCode": "CAT-000000004",
+    "categoryColor": "#DB2777",
+    "categoryRef": {
+      "id": "24d04bf6-81d3-4de4-a735-7279975d7594",
+      "type": "Categories",
+      "display": "Children's",
+      "code": "CAT-000000004",
+      "color": "#DB2777"
+    },
+    "supplierDisplay": "Oxford University Press",
+    "supplierCode": "SUP-000000008",
+    "supplierRef": {
+      "id": "d06490fc-899e-46a3-a4b4-6132ddae8e6b",
+      "type": "Suppliers",
+      "display": "Oxford University Press",
+      "code": "SUP-000000008"
+    }
+  }
+}

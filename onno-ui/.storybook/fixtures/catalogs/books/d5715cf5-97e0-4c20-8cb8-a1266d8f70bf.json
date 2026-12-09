@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "d5715cf5-97e0-4c20-8cb8-a1266d8f70bf",
+    "code": "B-000000064",
+    "description": "Zero to One",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Peter Thiel",
+    "isbn": "9780001000063",
+    "category": "89937a85-8041-477d-9a7a-db0bf6d4efdc",
+    "supplier": "d06490fc-899e-46a3-a4b4-6132ddae8e6b",
+    "price": 13,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1630663027i/18050143.jpg",
+    "categoryDisplay": "Business",
+    "categoryCode": "CAT-000000012",
+    "categoryColor": "#0F766E",
+    "categoryRef": {
+      "id": "89937a85-8041-477d-9a7a-db0bf6d4efdc",
+      "type": "Categories",
+      "display": "Business",
+      "code": "CAT-000000012",
+      "color": "#0F766E"
+    },
+    "supplierDisplay": "Oxford University Press",
+    "supplierCode": "SUP-000000008",
+    "supplierRef": {
+      "id": "d06490fc-899e-46a3-a4b4-6132ddae8e6b",
+      "type": "Suppliers",
+      "display": "Oxford University Press",
+      "code": "SUP-000000008"
+    }
+  }
+}

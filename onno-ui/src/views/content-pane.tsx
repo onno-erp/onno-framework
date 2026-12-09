@@ -73,7 +73,7 @@ function PaneErrorState({
       <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
         <Icon className="h-6 w-6" aria-hidden />
       </div>
-      <div className="text-base font-semibold text-foreground">{t(`error.${kind}.title`)}</div>
+      <div className="text-base font-medium text-foreground">{t(`error.${kind}.title`)}</div>
       <p className="mt-1 max-w-sm text-sm text-muted-foreground">{t(`error.${kind}.body`)}</p>
       {error.detail ? (
         <p className="mt-2 max-w-sm text-xs text-muted-foreground/70">{error.detail}</p>
@@ -82,18 +82,19 @@ function PaneErrorState({
         {kind === "unauthorized" ? (
           // onno://logout clears the shell cache and lands on /login — the same path the
           // account menu's Sign out takes, so a dead session re-authenticates cleanly.
-          <Button size="sm" onClick={() => onAction({ url: "onno://logout" })}>
+          <Button size="sm" tooltip={t("tooltip.error.signIn")} onClick={() => onAction({ url: "onno://logout" })}>
             {t("error.signIn")}
           </Button>
         ) : (
           <>
             {kind === "generic" ? (
-              <Button size="sm" onClick={onRetry}>
+              <Button size="sm" tooltip={t("tooltip.error.retry")} onClick={onRetry}>
                 {t("error.retry")}
               </Button>
             ) : null}
             <Button
               size="sm"
+              tooltip={false}
               variant={kind === "generic" ? "outline" : "secondary"}
               onClick={() => onAction({ url: "onno://" })}
             >
@@ -120,8 +121,10 @@ export function ContentPane({
   onAction,
   skeletonBg,
   onNotFound,
+  onRouteChange,
 }: {
   path: string;
+  onRouteChange?: (from: string, path: string, replace: boolean) => void;
   onAction: (action: ContentAction) => void;
   skeletonBg: string;
   // Called when this surface's route resolves to 404 for the current user (e.g. a stale
@@ -137,7 +140,9 @@ export function ContentPane({
   const clientOnly = override?.options.clientOnly === true || !serverView;
   const pathname = path.split("?")[0];
 
-  const endpoint = useMemo(() => viewEndpoint(path), [path]);
+  // Register query state belongs to the client. Replacing filters must not remount its list
+  // (or refetch an identical descriptor and lose the input's focus).
+  const endpoint = useMemo(() => viewEndpoint(pathname.startsWith("/information-registers/") ? pathname : path), [path, pathname]);
 
   const endpointRef = useRef(endpoint);
   endpointRef.current = endpoint;
@@ -203,8 +208,12 @@ export function ContentPane({
     () => (content && content.key === endpoint ? withLinkedWhere(content.view, path) : null),
     [content, endpoint, path],
   );
+  const listRoute = useMemo(
+    () => (onRouteChange ? { path, change: (next: string, replace: boolean) => onRouteChange(path, next, replace) } : undefined),
+    [onRouteChange, path],
+  );
   const renderDefault = () =>
-    view ? <RouteView view={view} /> : null;
+    view ? <RouteView view={view} route={listRoute} /> : null;
 
   let body;
   if (override && (clientOnly || view || error?.status === 404)) {

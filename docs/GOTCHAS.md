@@ -41,8 +41,12 @@ for the wire contract, [ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit
 - **Refs into unreadable entities render restricted — even without policies.** Since 3.4 a ref whose
   target entity the viewer can't read shows `—` with `{field}Restricted: true` and no id. Grant read
   access on the target if users need to see those names.
-- **Media is not record-bound.** `/api/media/{key}` is served to any signed-in user who has the key.
-  Don't store customer-private files as media when external users exist.
+- **Media follows the record it was uploaded for.** `/api/media/{key}` rechecks the caller's read
+  access to the owning record on every request; a file with no owner is a 404 for everyone. Files
+  uploaded before ownership existed need binding once — see
+  [media ownership and migration](MEDIA_UPLOADS.md#record-ownership-and-migration). A file shown
+  through another record (an employee avatar beside a comment) is readable only by users who may
+  read the record that owns it.
 - **On PostgreSQL, scope indexes are built in the background.** With policies declared and
   `onno.schema.mode` at its `apply` default (blank counts as `apply`), a missing index on a scoped
   column is built with `CREATE INDEX CONCURRENTLY`. Neither startup nor writes wait for it, but until
@@ -94,17 +98,21 @@ for the wire contract, [ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit
   sidecars such as `customerDisplay`. Add `?representation=storage` only for a legacy read client.
   Writes also accept storage aliases during migration, but conflicting logical/storage values are
   `400`; updates remain partial. Full tables are in [HEADLESS_READ_API.md](HEADLESS_READ_API.md).
-- **An enum value is its deterministic UUID, never the constant name.** The UUID is derived from
-  `FQCN.CONSTANT`, so it is stable across databases; the write path rejects `"NEW"` where it
-  expects the UUID. Display strings/colors come from `@EnumLabel` and ride the `FieldDisplay` /
-  `FieldColor` sidecars (`{col}_display` / `{col}_color` in storage compatibility mode).
+- **An enum is stored as its deterministic UUID; clients may send the constant name.** The UUID is
+  derived from `FQCN.CONSTANT`, so it is stable across databases. Writes, `where` filters, register
+  `{dimension}=` parameters and New-form prefill accept either `"NEW"` or that UUID; reads return the
+  UUID alongside `FieldName` (the constant name, `{col}_name` in storage mode). The `@EnumLabel`
+  label is never accepted as a value. Display strings/colors come from `@EnumLabel` and ride the
+  `FieldDisplay` / `FieldColor` sidecars (`{col}_display` / `{col}_color` in storage compatibility
+  mode). Attributes or tabular sections whose names collide with a `Ref<>`/`PolyRef` or enum
+  sidecar (such as `statusName`, `statusDisplay`, `statusColor`) are rejected at startup.
 - **Temporal reads and writes are ISO-8601 wall-clock values.** `LocalDate` reads/writes as
   `yyyy-MM-dd`; `LocalDateTime` reads/writes as offset-free `yyyy-MM-ddTHH:mm[:ss[.fraction]]`.
   Since `LocalDateTime` has no zone, writes containing `Z` or a numeric offset are rejected with a
   field-specific `400`; choose the intended wall time and send it without an offset. The read API
   still normalizes PostgreSQL/JDBC timestamp representations and the bundled form normalizes loaded
   values before resubmitting them. Default logical reads can round-trip writable values without
-  renaming keys; display/ref/color companions are read-only and ignored by partial writes.
+  renaming keys; display/name/ref/color companions are read-only and ignored by partial writes.
 - **`LocalTime` is `HH:mm[:ss[.fraction]]`; `Instant` is the opposite of `LocalDateTime`.** An
   `Instant` write must carry `Z` or a numeric offset (an offset-free value is a `400` — the server
   never guesses a zone); reads always come back as ISO UTC (`…Z`). The UI shows and edits instants
@@ -152,7 +160,8 @@ for the wire contract, [ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit
 
 - **The New form prefills from query params.** Append write-path field names to the New route —
   `/ui/documents/reservations/new?room=<uuid>&startsAt=2026-07-16T19:00`, or build it with
-  `links.newRecord("Reservations", { room, startsAt })`. `Ref`/enum values are UUID strings,
+  `links.newRecord("Reservations", { room, startsAt })`. `Ref` values are UUID strings, enum values
+  UUID strings or constant names,
   temporals ISO, everything else verbatim; unknown keys and bad values are skipped silently. Prefill applies after `OnFillingHandler` and
   field initializers. This is the way to seed a `Ref` default (a `Ref` can't be a literal field
   initializer).

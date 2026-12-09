@@ -42,8 +42,6 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.DeferredSecurityContext;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -56,7 +54,6 @@ import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
-import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
@@ -226,9 +223,11 @@ public class OnnoAuthAutoConfiguration {
 
         @Bean
         @ConditionalOnMissingBean
-        UserAccounts onnoUserAccounts(UserStore store, PasswordEncoder passwordEncoder, OnnoAuthProperties properties) {
+        UserAccounts onnoUserAccounts(UserStore store, PasswordEncoder passwordEncoder, OnnoAuthProperties properties,
+                                      org.springframework.beans.factory.ObjectProvider<su.onno.access.RoleGrants> grants) {
             return new UserAccounts(store, passwordEncoder,
-                    new PasswordPolicy(properties.getDatabase().getPasswordMinLength()));
+                    new PasswordPolicy(properties.getDatabase().getPasswordMinLength()),
+                    grants.getIfAvailable(su.onno.access.RoleGrants::open));
         }
 
         @Bean
@@ -264,21 +263,7 @@ public class OnnoAuthAutoConfiguration {
         @ConditionalOnMissingBean
         @ConditionalOnProperty(prefix = "onno.auth", name = "mode", havingValue = "in-memory", matchIfMissing = true)
         UserDetailsService onnoUserDetailsService(OnnoAuthProperties properties, PasswordEncoder passwordEncoder) {
-            List<UserDetails> users = properties.getUsers().stream()
-                    .map(u -> {
-                        if (u.getUsername() == null || u.getPassword() == null) {
-                            throw new IllegalStateException(
-                                    "onno.auth.users entry is missing username or password");
-                        }
-                        String[] roles = u.getRoles() == null ? new String[0]
-                                : u.getRoles().toArray(String[]::new);
-                        return User.withUsername(u.getUsername())
-                                .password(passwordEncoder.encode(u.getPassword()))
-                                .roles(roles)
-                                .build();
-                    })
-                    .toList();
-            return new InMemoryUserDetailsManager(users);
+            return new ConfiguredInMemoryUsers(properties, passwordEncoder);
         }
 
         @Bean
@@ -308,7 +293,8 @@ public class OnnoAuthAutoConfiguration {
                                                             ObjectProvider<UserStore> userStore) {
             OnnoAuthProperties.RememberMe config = properties.getSession().getRememberMe();
             String key = config.getKey();
-            if (key == null || key.isBlank()) {
+            boolean configuredKey = key != null && !key.isBlank();
+            if (!configuredKey) {
                 if (!config.isAllowEphemeralKey()) {
                     throw new IllegalStateException(
                             "onno.auth.session.remember-me.key must be set: a blank key makes the "
@@ -318,8 +304,7 @@ public class OnnoAuthAutoConfiguration {
                                     + "for single-node/dev, or disable remember-me with "
                                     + "onno.auth.session.remember-me.enabled=false.");
                 }
-                // Single-node/dev opt-in: a fixed (non-secret) key so cookies survive restarts —
-                // not random, which would invalidate them on every boot.
+                // Single-node/dev opt-in; the built-in key is public.
                 key = EPHEMERAL_REMEMBER_ME_KEY;
                 log.warn("onno.auth.session.remember-me.key is not set; using a built-in non-secret dev "
                         + "key (allow-ephemeral-key=true). Set a stable secret for production.");
@@ -327,10 +312,22 @@ public class OnnoAuthAutoConfiguration {
             // Database mode binds the cookie to the account's security stamp, so "sign out
             // everywhere", a disable or a role change also voids outstanding remember-me cookies.
             UserStore store = userStore.getIfAvailable();
-            TokenBasedRememberMeServices services = store != null
-                    ? new AccountRememberMeServices(key, userDetailsService, store)
-                    : new TokenBasedRememberMeServices(
-                            key, userDetailsService, TokenBasedRememberMeServices.RememberMeTokenAlgorithm.SHA256);
+            TokenBasedRememberMeServices services;
+            if (store != null) {
+                services = new AccountRememberMeServices(key, userDetailsService, store);
+            } else if (configuredKey && userDetailsService instanceof ConfiguredInMemoryUsers users) {
+                services = new TokenBasedRememberMeServices(key, users,
+                        TokenBasedRememberMeServices.RememberMeTokenAlgorithm.SHA256) {
+                    @Override
+                    protected String makeTokenSignature(long expires, String username, String password,
+                                                        RememberMeTokenAlgorithm algorithm) {
+                        return super.makeTokenSignature(expires, username, users.signingCredential(username, password), algorithm);
+                    }
+                };
+            } else {
+                services = new TokenBasedRememberMeServices(
+                        key, userDetailsService, TokenBasedRememberMeServices.RememberMeTokenAlgorithm.SHA256);
+            }
             services.setTokenValiditySeconds((int) config.getValidity().toSeconds());
             services.setAlwaysRemember(true);
             return services;

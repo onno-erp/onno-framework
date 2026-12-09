@@ -1,0 +1,609 @@
+{
+  "count=exact&dir=asc&limit=50&sort=book": {
+    "rows": [
+      {
+        "book": "01219bf9-d3b9-4a7f-82ae-14e794113c32",
+        "quantity": 139,
+        "book_display": "The Great Gatsby",
+        "book_code": "B-000000001",
+        "book_ref": {
+          "id": "01219bf9-d3b9-4a7f-82ae-14e794113c32",
+          "type": "Books",
+          "display": "The Great Gatsby",
+          "code": "B-000000001"
+        }
+      },
+      {
+        "book": "0d8daeae-56db-41f9-a700-ffef8547899a",
+        "quantity": 144,
+        "book_display": "Leaves of Grass",
+        "book_code": "B-000000080",
+        "book_ref": {
+          "id": "0d8daeae-56db-41f9-a700-ffef8547899a",
+          "type": "Books",
+          "display": "Leaves of Grass",
+          "code": "B-000000080"
+        }
+      },
+      {
+        "book": "0ee6a22d-aeeb-438d-b0b2-4c3b752e7848",
+        "quantity": 149,
+        "book_display": "Milk and Honey",
+        "book_code": "B-000000078",
+        "book_ref": {
+          "id": "0ee6a22d-aeeb-438d-b0b2-4c3b752e7848",
+          "type": "Books",
+          "display": "Milk and Honey",
+          "code": "B-000000078"
+        }
+      },
+      {
+        "book": "0feac28e-cd62-4cc2-a548-31f492b331ab",
+        "quantity": 144,
+        "book_display": "The Joy of Cooking",
+        "book_code": "B-000000072",
+        "book_ref": {
+          "id": "0feac28e-cd62-4cc2-a548-31f492b331ab",
+          "type": "Books",
+          "display": "The Joy of Cooking",
+          "code": "B-000000072"
+        }
+      },
+      {
+        "book": "13efdf6f-fdb7-4ce4-b826-bd10c625e160",
+        "quantity": 150,
+        "book_display": "The Gene",
+        "book_code": "B-000000018",
+        "book_ref": {
+          "id": "13efdf6f-fdb7-4ce4-b826-bd10c625e160",
+          "type": "Books",
+          "display": "The Gene",
+          "code": "B-000000018"
+        }
+      },
+      {
+        "book": "19334147-79ec-45df-9b6c-a33948e035ea",
+        "quantity": 146,
+        "book_display": "The Power of Now",
+        "book_code": "B-000000060",
+        "book_ref": {
+          "id": "19334147-79ec-45df-9b6c-a33948e035ea",
+          "type": "Books",
+          "display": "The Power of Now",
+          "code": "B-000000060"
+        }
+      },
+      {
+        "book": "1a49e300-9a35-415d-bc3e-2e10bde531f1",
+        "quantity": 150,
+        "book_display": "Mastering the Art of French Cooking",
+        "book_code": "B-000000073",
+        "book_ref": {
+          "id": "1a49e300-9a35-415d-bc3e-2e10bde531f1",
+          "type": "Books",
+          "display": "Mastering the Art of French Cooking",
+          "code": "B-000000073"
+        }
+      },
+      {
+        "book": "1c3a6eda-8ebf-45be-a44b-5d6150c3dfbd",
+        "quantity": 146,
+        "book_display": "Charlotte's Web",
+        "book_code": "B-000000011",
+        "book_ref": {
+          "id": "1c3a6eda-8ebf-45be-a44b-5d6150c3dfbd",
+          "type": "Books",
+          "display": "Charlotte's Web",
+          "code": "B-000000011"
+        }
+      },
+      {
+        "book": "1cb44a49-efde-4d3a-9d62-c8272bf586cf",
+        "quantity": 146,
+        "book_display": "The Lion, the Witch and the Wardrobe",
+        "book_code": "B-000000056",
+        "book_ref": {
+          "id": "1cb44a49-efde-4d3a-9d62-c8272bf586cf",
+          "type": "Books",
+          "display": "The Lion, the Witch and the Wardrobe",
+          "code": "B-000000056"
+        }
+      },
+      {
+        "book": "1df1000b-8dab-48e4-9196-6000a83ef5bb",
+        "quantity": 146,
+        "book_display": "Citizen",
+        "book_code": "B-000000084",
+        "book_ref": {
+          "id": "1df1000b-8dab-48e4-9196-6000a83ef5bb",
+          "type": "Books",
+          "display": "Citizen",
+          "code": "B-000000084"
+        }
+      },
+      {
+        "book": "1f423049-d430-48ab-8837-7b74e1fe3701",
+        "quantity": 147,
+        "book_display": "A Game of Thrones",
+        "book_code": "B-000000051",
+        "book_ref": {
+          "id": "1f423049-d430-48ab-8837-7b74e1fe3701",
+          "type": "Books",
+          "display": "A Game of Thrones",
+          "code": "B-000000051"
+        }
+      },
+      {
+        "book": "220dc2ae-762c-43ab-b14f-6e0ad1a79b37",
+        "quantity": 150,
+        "book_display": "1776",
+        "book_code": "B-000000028",
+        "book_ref": {
+          "id": "220dc2ae-762c-43ab-b14f-6e0ad1a79b37",
+          "type": "Books",
+          "display": "1776",
+          "code": "B-000000028"
+        }
+      },
+      {
+        "book": "2b12f8e7-b664-4a31-a82e-b590fc32aa4f",
+        "quantity": 149,
+        "book_display": "The Sun and Her Flowers",
+        "book_code": "B-000000079",
+        "book_ref": {
+          "id": "2b12f8e7-b664-4a31-a82e-b590fc32aa4f",
+          "type": "Books",
+          "display": "The Sun and Her Flowers",
+          "code": "B-000000079"
+        }
+      },
+      {
+        "book": "2e8f487d-1077-4c04-9e0d-390e59ba9c56",
+        "quantity": 144,
+        "book_display": "The 7 Habits of Highly Effective People",
+        "book_code": "B-000000058",
+        "book_ref": {
+          "id": "2e8f487d-1077-4c04-9e0d-390e59ba9c56",
+          "type": "Books",
+          "display": "The 7 Habits of Highly Effective People",
+          "code": "B-000000058"
+        }
+      },
+      {
+        "book": "307f91fa-1b3c-41a1-bcb8-4bc62a2f6b6d",
+        "quantity": 144,
+        "book_display": "Pride and Prejudice",
+        "book_code": "B-000000004",
+        "book_ref": {
+          "id": "307f91fa-1b3c-41a1-bcb8-4bc62a2f6b6d",
+          "type": "Books",
+          "display": "Pride and Prejudice",
+          "code": "B-000000004"
+        }
+      },
+      {
+        "book": "31183536-8523-4430-be46-452577719cfd",
+        "quantity": 147,
+        "book_display": "The Way of Kings",
+        "book_code": "B-000000054",
+        "book_ref": {
+          "id": "31183536-8523-4430-be46-452577719cfd",
+          "type": "Books",
+          "display": "The Way of Kings",
+          "code": "B-000000054"
+        }
+      },
+      {
+        "book": "343dda66-280d-476c-879d-0344c1b276b4",
+        "quantity": 145,
+        "book_display": "The Gruffalo",
+        "book_code": "B-000000012",
+        "book_ref": {
+          "id": "343dda66-280d-476c-879d-0344c1b276b4",
+          "type": "Books",
+          "display": "The Gruffalo",
+          "code": "B-000000012"
+        }
+      },
+      {
+        "book": "3fecae36-e1ac-4251-b498-50d4dab591f3",
+        "quantity": 145,
+        "book_display": "Mindset",
+        "book_code": "B-000000061",
+        "book_ref": {
+          "id": "3fecae36-e1ac-4251-b498-50d4dab591f3",
+          "type": "Books",
+          "display": "Mindset",
+          "code": "B-000000061"
+        }
+      },
+      {
+        "book": "4b2ef125-f4d7-4de9-a16e-019238b739f1",
+        "quantity": 149,
+        "book_display": "Snow Crash",
+        "book_code": "B-000000047",
+        "book_ref": {
+          "id": "4b2ef125-f4d7-4de9-a16e-019238b739f1",
+          "type": "Books",
+          "display": "Snow Crash",
+          "code": "B-000000047"
+        }
+      },
+      {
+        "book": "4d2de809-7ed9-4ff4-99db-59c15cdeed00",
+        "quantity": 145,
+        "book_display": "The Lean Startup",
+        "book_code": "B-000000066",
+        "book_ref": {
+          "id": "4d2de809-7ed9-4ff4-99db-59c15cdeed00",
+          "type": "Books",
+          "display": "The Lean Startup",
+          "code": "B-000000066"
+        }
+      },
+      {
+        "book": "4e021db8-657d-452e-afb9-d7f93f991599",
+        "quantity": 145,
+        "book_display": "Born a Crime",
+        "book_code": "B-000000034",
+        "book_ref": {
+          "id": "4e021db8-657d-452e-afb9-d7f93f991599",
+          "type": "Books",
+          "display": "Born a Crime",
+          "code": "B-000000034"
+        }
+      },
+      {
+        "book": "4e875528-8009-46a5-91ca-6197ac7deef1",
+        "quantity": 150,
+        "book_display": "The Waste Land",
+        "book_code": "B-000000082",
+        "book_ref": {
+          "id": "4e875528-8009-46a5-91ca-6197ac7deef1",
+          "type": "Books",
+          "display": "The Waste Land",
+          "code": "B-000000082"
+        }
+      },
+      {
+        "book": "59eb8744-9a28-4d03-8567-891509903373",
+        "quantity": 146,
+        "book_display": "Shoe Dog",
+        "book_code": "B-000000070",
+        "book_ref": {
+          "id": "59eb8744-9a28-4d03-8567-891509903373",
+          "type": "Books",
+          "display": "Shoe Dog",
+          "code": "B-000000070"
+        }
+      },
+      {
+        "book": "5b66cb6b-a61d-4c53-aeee-3c87166a971d",
+        "quantity": 146,
+        "book_display": "Devotions",
+        "book_code": "B-000000083",
+        "book_ref": {
+          "id": "5b66cb6b-a61d-4c53-aeee-3c87166a971d",
+          "type": "Books",
+          "display": "Devotions",
+          "code": "B-000000083"
+        }
+      },
+      {
+        "book": "60d149d5-19da-4526-8c31-4164b2f1c30f",
+        "quantity": 150,
+        "book_display": "Guns, Germs, and Steel",
+        "book_code": "B-000000023",
+        "book_ref": {
+          "id": "60d149d5-19da-4526-8c31-4164b2f1c30f",
+          "type": "Books",
+          "display": "Guns, Germs, and Steel",
+          "code": "B-000000023"
+        }
+      },
+      {
+        "book": "6349f0bb-b35e-44ed-9a74-f6ab3722ce29",
+        "quantity": 148,
+        "book_display": "Salt, Fat, Acid, Heat",
+        "book_code": "B-000000071",
+        "book_ref": {
+          "id": "6349f0bb-b35e-44ed-9a74-f6ab3722ce29",
+          "type": "Books",
+          "display": "Salt, Fat, Acid, Heat",
+          "code": "B-000000071"
+        }
+      },
+      {
+        "book": "655b30dc-9585-4d21-8839-c9e66a9b576a",
+        "quantity": 147,
+        "book_display": "American Gods",
+        "book_code": "B-000000055",
+        "book_ref": {
+          "id": "655b30dc-9585-4d21-8839-c9e66a9b576a",
+          "type": "Books",
+          "display": "American Gods",
+          "code": "B-000000055"
+        }
+      },
+      {
+        "book": "6686b25c-d9d8-4f76-9c57-d49836c194c2",
+        "quantity": 144,
+        "book_display": "Daring Greatly",
+        "book_code": "B-000000062",
+        "book_ref": {
+          "id": "6686b25c-d9d8-4f76-9c57-d49836c194c2",
+          "type": "Books",
+          "display": "Daring Greatly",
+          "code": "B-000000062"
+        }
+      },
+      {
+        "book": "69343bb1-efa9-40b3-a709-ff6febfbf10a",
+        "quantity": 145,
+        "book_display": "The Cat in the Hat",
+        "book_code": "B-000000014",
+        "book_ref": {
+          "id": "69343bb1-efa9-40b3-a709-ff6febfbf10a",
+          "type": "Books",
+          "display": "The Cat in the Hat",
+          "code": "B-000000014"
+        }
+      },
+      {
+        "book": "6ab22cd8-8fb8-42ad-90bb-491494169f0c",
+        "quantity": 150,
+        "book_display": "The Very Hungry Caterpillar",
+        "book_code": "B-000000010",
+        "book_ref": {
+          "id": "6ab22cd8-8fb8-42ad-90bb-491494169f0c",
+          "type": "Books",
+          "display": "The Very Hungry Caterpillar",
+          "code": "B-000000010"
+        }
+      },
+      {
+        "book": "701b1bee-849d-4ad5-a4fa-e8864209c496",
+        "quantity": 150,
+        "book_display": "The Diary of a Young Girl",
+        "book_code": "B-000000031",
+        "book_ref": {
+          "id": "701b1bee-849d-4ad5-a4fa-e8864209c496",
+          "type": "Books",
+          "display": "The Diary of a Young Girl",
+          "code": "B-000000031"
+        }
+      },
+      {
+        "book": "72ac386f-815d-4737-bb95-f404e991c487",
+        "quantity": 147,
+        "book_display": "The Hobbit",
+        "book_code": "B-000000050",
+        "book_ref": {
+          "id": "72ac386f-815d-4737-bb95-f404e991c487",
+          "type": "Books",
+          "display": "The Hobbit",
+          "code": "B-000000050"
+        }
+      },
+      {
+        "book": "815fe2b9-4c96-4c24-8905-2caef49e7dda",
+        "quantity": 150,
+        "book_display": "The Selfish Gene",
+        "book_code": "B-000000016",
+        "book_ref": {
+          "id": "815fe2b9-4c96-4c24-8905-2caef49e7dda",
+          "type": "Books",
+          "display": "The Selfish Gene",
+          "code": "B-000000016"
+        }
+      },
+      {
+        "book": "841fb4d9-65ac-4bbe-af57-ad9ed0f88fb3",
+        "quantity": 148,
+        "book_display": "Gone Girl",
+        "book_code": "B-000000037",
+        "book_ref": {
+          "id": "841fb4d9-65ac-4bbe-af57-ad9ed0f88fb3",
+          "type": "Books",
+          "display": "Gone Girl",
+          "code": "B-000000037"
+        }
+      },
+      {
+        "book": "8ba497b7-2040-46c2-b43f-dacc59c153f3",
+        "quantity": 149,
+        "book_display": "Big Little Lies",
+        "book_code": "B-000000041",
+        "book_ref": {
+          "id": "8ba497b7-2040-46c2-b43f-dacc59c153f3",
+          "type": "Books",
+          "display": "Big Little Lies",
+          "code": "B-000000041"
+        }
+      },
+      {
+        "book": "900293f8-9154-46da-b243-ffa45b79e713",
+        "quantity": 147,
+        "book_display": "Essentials of Classic Italian Cooking",
+        "book_code": "B-000000077",
+        "book_ref": {
+          "id": "900293f8-9154-46da-b243-ffa45b79e713",
+          "type": "Books",
+          "display": "Essentials of Classic Italian Cooking",
+          "code": "B-000000077"
+        }
+      },
+      {
+        "book": "905048b0-a087-4622-8295-77a0324eea6e",
+        "quantity": 147,
+        "book_display": "Foundation",
+        "book_code": "B-000000045",
+        "book_ref": {
+          "id": "905048b0-a087-4622-8295-77a0324eea6e",
+          "type": "Books",
+          "display": "Foundation",
+          "code": "B-000000045"
+        }
+      },
+      {
+        "book": "9130786e-3e57-48e6-91ed-78aea10590fb",
+        "quantity": 144,
+        "book_display": "Silent Spring",
+        "book_code": "B-000000019",
+        "book_ref": {
+          "id": "9130786e-3e57-48e6-91ed-78aea10590fb",
+          "type": "Books",
+          "display": "Silent Spring",
+          "code": "B-000000019"
+        }
+      },
+      {
+        "book": "91a50db6-bbd3-4a52-a173-b46c60a765dc",
+        "quantity": 147,
+        "book_display": "How to Cook Everything",
+        "book_code": "B-000000075",
+        "book_ref": {
+          "id": "91a50db6-bbd3-4a52-a173-b46c60a765dc",
+          "type": "Books",
+          "display": "How to Cook Everything",
+          "code": "B-000000075"
+        }
+      },
+      {
+        "book": "92f954d1-5714-44a5-8f85-8822baee4041",
+        "quantity": 146,
+        "book_display": "Cosmos",
+        "book_code": "B-000000017",
+        "book_ref": {
+          "id": "92f954d1-5714-44a5-8f85-8822baee4041",
+          "type": "Books",
+          "display": "Cosmos",
+          "code": "B-000000017"
+        }
+      },
+      {
+        "book": "94edcfd0-f726-40f6-a502-1effa3a67ed5",
+        "quantity": 146,
+        "book_display": "Clean Code",
+        "book_code": "B-000000067",
+        "book_ref": {
+          "id": "94edcfd0-f726-40f6-a502-1effa3a67ed5",
+          "type": "Books",
+          "display": "Clean Code",
+          "code": "B-000000067"
+        }
+      },
+      {
+        "book": "983f1cea-f1b3-4ceb-929d-cfaa427ad30c",
+        "quantity": 150,
+        "book_display": "Ariel",
+        "book_code": "B-000000081",
+        "book_ref": {
+          "id": "983f1cea-f1b3-4ceb-929d-cfaa427ad30c",
+          "type": "Books",
+          "display": "Ariel",
+          "code": "B-000000081"
+        }
+      },
+      {
+        "book": "9b442d2e-0451-4a3a-903e-d20fa7d460fa",
+        "quantity": 148,
+        "book_display": "Thinking, Fast and Slow",
+        "book_code": "B-000000059",
+        "book_ref": {
+          "id": "9b442d2e-0451-4a3a-903e-d20fa7d460fa",
+          "type": "Books",
+          "display": "Thinking, Fast and Slow",
+          "code": "B-000000059"
+        }
+      },
+      {
+        "book": "9f1b2b61-4840-4576-8f8a-7ccb35291b33",
+        "quantity": 146,
+        "book_display": "Becoming",
+        "book_code": "B-000000032",
+        "book_ref": {
+          "id": "9f1b2b61-4840-4576-8f8a-7ccb35291b33",
+          "type": "Books",
+          "display": "Becoming",
+          "code": "B-000000032"
+        }
+      },
+      {
+        "book": "a150cb31-4472-4614-ab64-21799f86322f",
+        "quantity": 147,
+        "book_display": "A Brief History of Time",
+        "book_code": "B-000000015",
+        "book_ref": {
+          "id": "a150cb31-4472-4614-ab64-21799f86322f",
+          "type": "Books",
+          "display": "A Brief History of Time",
+          "code": "B-000000015"
+        }
+      },
+      {
+        "book": "a2d1b4f8-9910-4cf4-bd34-06cfd2e18847",
+        "quantity": 140,
+        "book_display": "Dune",
+        "book_code": "B-000000043",
+        "book_ref": {
+          "id": "a2d1b4f8-9910-4cf4-bd34-06cfd2e18847",
+          "type": "Books",
+          "display": "Dune",
+          "code": "B-000000043"
+        }
+      },
+      {
+        "book": "a4130868-1dcd-45cc-b6a6-a3605988fbb9",
+        "quantity": 138,
+        "book_display": "To Kill a Mockingbird",
+        "book_code": "B-000000002",
+        "book_ref": {
+          "id": "a4130868-1dcd-45cc-b6a6-a3605988fbb9",
+          "type": "Books",
+          "display": "To Kill a Mockingbird",
+          "code": "B-000000002"
+        }
+      },
+      {
+        "book": "ab436b9c-3dc0-43d9-875c-9cc682ac0b95",
+        "quantity": 144,
+        "book_display": "And Then There Were None",
+        "book_code": "B-000000039",
+        "book_ref": {
+          "id": "ab436b9c-3dc0-43d9-875c-9cc682ac0b95",
+          "type": "Books",
+          "display": "And Then There Were None",
+          "code": "B-000000039"
+        }
+      },
+      {
+        "book": "adfee3a9-1653-4a5e-9f03-d53ba2a031bc",
+        "quantity": 145,
+        "book_display": "Leonardo da Vinci",
+        "book_code": "B-000000035",
+        "book_ref": {
+          "id": "adfee3a9-1653-4a5e-9f03-d53ba2a031bc",
+          "type": "Books",
+          "display": "Leonardo da Vinci",
+          "code": "B-000000035"
+        }
+      },
+      {
+        "book": "aeab21c6-589e-4888-a726-538943e9820b",
+        "quantity": 148,
+        "book_display": "The Origin of Species",
+        "book_code": "B-000000020",
+        "book_ref": {
+          "id": "aeab21c6-589e-4888-a726-538943e9820b",
+          "type": "Books",
+          "display": "The Origin of Species",
+          "code": "B-000000020"
+        }
+      }
+    ],
+    "nextCursor": "djIfWW1KbU56SmtZMkpqTmpVeE5qUXhNelUwTW1NeU1UZzBNVFF5TVRFMU4yRTJPRFJrT1dJMFpHWmhOemhoWW1FMllqWm1NRGhsT1RObU5XVXpNV1EwWkEfVR9ZV1ZoWWpJeFl6WXROVGc1WlMwME9EZzRMV0UzTWpZdE5UTTRPVFF6WlRrNE1qQmk",
+    "hasMore": true,
+    "total": 84
+  }
+}

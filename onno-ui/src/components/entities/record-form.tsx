@@ -1,3 +1,4 @@
+import { shortRecordNumber } from "../../lib/record-number";
 import { CommentThread } from "../collaboration/comments";
 import { RecordHistory } from "../collaboration/record-history";
 import { findEntity, useModel } from "../../lib/model-store";
@@ -848,7 +849,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   // always knows *which* supplier/order they're deep inside of. A posted document shows its
   // status pill — re-posting an already-posted document is a different mental act than posting.
   const subtitleParts = isEdit
-    ? [record?.code, record?.number, record?.description].filter(
+    ? [shortRecordNumber(record?.code), shortRecordNumber(record?.number), record?.description].filter(
         (v): v is string =>
           typeof v === "string" &&
           v.trim() !== "" &&
@@ -863,7 +864,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   const isHalf = (f: Field) => f.kind === "attr" && f.attr.width === "half";
 
   // The form's entity, naming the reference fields' owner so the server applies their PickerOptions.
-  const owner: PickerOwner = { ownerKind: kind === "documents" ? "document" : "catalog", ownerName: meta.name };
+  const owner: PickerOwner = { ownerKind: kind === "documents" ? "document" : "catalog", ownerName: meta.name, ownerId: isEdit ? id ?? undefined : undefined };
   const extensionContext: ExtensionContext = {surface:"entity-form",kind,name,recordId:isEdit ? id : undefined,record:record ?? undefined,permissions:{canWrite:!readOnly},openRecord:(kind,name,id)=>openRoute(`onno://${kind}/${name}/${id}`)};
   const renderFieldRow = (field: Field) => <FormFieldRow
     field={field}
@@ -899,7 +900,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
           className={cn("rounded-card border border-border bg-card p-5", gi > 0 && "mt-4")}
         >
           {g.title ? (
-            <h2 className="mb-4 text-sm font-semibold text-foreground">{g.title}</h2>
+            <h2 className="mb-4 text-sm font-medium text-foreground">{g.title}</h2>
           ) : null}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {g.fields.map((f) => (
@@ -954,9 +955,9 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       <div data-onno-page-header="" className="mb-5 flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
-            <h1 className="truncate text-xl font-semibold text-foreground">{title}</h1>
+            <h1 className="truncate text-xl font-medium text-foreground">{title}</h1>
             {postable && wasPosted ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600/15 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+              <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-xs font-medium text-success-text">
                 <CircleCheck className="size-3" aria-hidden="true" />
                 {t("status.posted")}
               </span>
@@ -975,14 +976,14 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
           reload rather than silently overwriting their input (#244). Reload re-seeds from the
           stored record, discarding the in-progress edits the user chose to abandon. */}
       {staleExternal ? (
-        <div className="mb-4 flex items-center justify-between gap-3 rounded-card border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-sm">
-          <span className="flex min-w-0 items-center gap-2 text-amber-800 dark:text-amber-300">
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-card border border-warning/30 bg-warning/10 px-4 py-2.5 text-sm">
+          <span className="flex min-w-0 items-center gap-2 text-warning-text">
             <RefreshCw className="size-4 shrink-0" aria-hidden="true" />
             <span className="truncate">{t("form.staleChanged")}</span>
           </span>
           <button
             type="button"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-control bg-amber-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-amber-600/90"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-control bg-warning-solid px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-warning-solid/90"
             onClick={() => void refetch()}
           >
             {t("form.reload")}
@@ -1043,7 +1044,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
               type="button"
               className={cn(
                 actionBtn,
-                "bg-emerald-600 text-white hover:bg-emerald-600/90 hover:text-white"
+                "bg-success-solid text-white hover:bg-success-solid/90 hover:text-white"
               )}
               onClick={() => save(true)}
               disabled={saving}
@@ -1304,7 +1305,7 @@ export function TabularSectionEditor({
                   {!readOnly && <td className="px-1 py-2 align-top">
                     <div className="flex">
                       <Button type="button" variant="ghost" size="icon" className="size-9 text-muted-foreground hover:text-destructive" onClick={() => remove(idx)}
-                        aria-label={t("form.removeRow", { row: idx + 1 })} title={t("form.removeRow", { row: idx + 1 })}>
+                        aria-label={t("form.removeRow", { row: idx + 1 })} tooltip={t("form.removeRow", { row: idx + 1 })}>
                         <Trash2 className="size-4" />
                       </Button>
                     </div>
@@ -1316,12 +1317,12 @@ export function TabularSectionEditor({
         </div>
       )}
       {!readOnly && <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-        <Button ref={addButton} type="button" variant="subtle" size="toolbar" onClick={add}>
+        <Button ref={addButton} type="button" variant="subtle" size="toolbar" tooltip={t("tooltip.form.addRow")} onClick={add}>
           <Plus className="size-4" />{t("action.addRow")}
         </Button>
         {removed && <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span role="status">{t("form.rowRemoved")}</span>
-          <Button type="button" variant="ghost" size="toolbar" onClick={undo}><Undo2 className="size-4" />{t("form.undoRemoveRow")}</Button>
+          <Button type="button" variant="ghost" size="toolbar" tooltip={t("tooltip.form.undoRemoveRow")} onClick={undo}><Undo2 className="size-4" />{t("form.undoRemoveRow")}</Button>
         </div>}
       </div>}
     </div>
@@ -1452,8 +1453,8 @@ function FeedbackMessages({ feedback }: { feedback: FormFeedback[] }) {
           className={cn(
             "mt-1 text-xs",
             item.severity === "ERROR" && "text-destructive",
-            item.severity === "WARNING" && "text-amber-700 dark:text-amber-300",
-            item.severity === "INFO" && "text-sky-700 dark:text-sky-300"
+            item.severity === "WARNING" && "text-warning-text",
+            item.severity === "INFO" && "text-info-text"
           )}
         >
           {item.message}
@@ -1521,17 +1522,19 @@ function AttrControl({
   // Media inputs stream the chosen file to POST /api/media and store only the returned reference
   // URL — so a plain String attribute holds it (no base64-sized TEXT). "avatar" is a small round
   // image variant; "images" stores several URLs newline-joined; "file" takes any type.
+  const mediaInput = ["images", "image", "avatar", "file"].includes(attr.input ?? "");
+  const mediaOwner = optionContext?.ownerId && optionContext.ownerKind && optionContext.ownerName
+    ? { kind: optionContext.ownerKind === "document" ? "documents" as const : "catalogs" as const,
+        name: optionContext.ownerName, id: optionContext.ownerId } : undefined;
+  if (mediaInput && !mediaOwner) return <p className="text-sm text-muted-foreground">{t("form.saveBeforeUpload")}</p>;
   if (attr.input === "images") {
-    return <GalleryPicker value={value as string | undefined} onChange={onChange} />;
+    return <GalleryPicker owner={mediaOwner!} value={value as string | undefined} onChange={onChange} />;
   }
-  if (attr.input === "image") {
-    return <ImagePicker value={value as string | undefined} onChange={onChange} />;
-  }
-  if (attr.input === "avatar") {
-    return <ImagePicker variant="avatar" value={value as string | undefined} onChange={onChange} />;
+  if (attr.input === "image" || attr.input === "avatar") {
+    return <ImagePicker owner={mediaOwner!} variant={attr.input === "avatar" ? "avatar" : "image"} value={value as string | undefined} onChange={onChange} />;
   }
   if (attr.input === "file") {
-    return <FilePicker value={value as string | undefined} onChange={onChange} />;
+    return <FilePicker owner={mediaOwner!} value={value as string | undefined} onChange={onChange} />;
   }
   if (attr.input === "color") {
     return (
@@ -1564,7 +1567,7 @@ function AttrControl({
 
   if (attr.isRef && attr.refTarget) {
     return (
-      <RefSelect {...referenceProps(attr, value, onChange, filterValues, optionContext, excludedIds)} />
+      <RefSelect {...referenceProps(attr, value, onChange, filterValues, optionContext, excludedIds)} invalid={invalid} />
     );
   }
 
@@ -1759,7 +1762,7 @@ function PolymorphicRefInput({
  * buttons, the rest (`menu`, `row`) in the overflow menu. A per-record icon reads the saved record.
  */
 /** The entity whose form holds a reference field (see RefOptionSearch). */
-type PickerOwner = { ownerKind: "catalog" | "document"; ownerName: string };
+type PickerOwner = { ownerKind: "catalog" | "document"; ownerName: string; ownerId?: string };
 
 function commandItems(
   kind: string,
@@ -1794,6 +1797,6 @@ export function formTitle(form: FormDescriptor, t: Translate, values: EntityReco
   if (form.duplicate) return t("form.duplicateTitle", { name: entity });
   if (!form.id) return t("form.newTitle", { name: entity });
   const text = (v: unknown) => (typeof v === "string" ? v.trim() : v == null ? "" : String(v));
-  if (form.kind === "catalogs") return text(values?.description) || text(values?.code) || entity;
-  return [entity, text(values?.number)].filter(Boolean).join(" ");
+  if (form.kind === "catalogs") return text(values?.description) || shortRecordNumber(text(values?.code)) || entity;
+  return [entity, shortRecordNumber(text(values?.number))].filter(Boolean).join(" ");
 }

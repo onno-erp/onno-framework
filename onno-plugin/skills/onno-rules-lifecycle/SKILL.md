@@ -24,7 +24,7 @@ Lifecycle hooks run on domain objects, not Spring beans. Do not `@Autowired` ins
 | validate invariants across fields / business logic | `HasBusinessRules` and `BusinessRule` |
 | validate immediately before posting | `BeforePostHandler` or `HasBusinessRules` |
 | veto an unpost by document state | `BeforeUnpostHandler` |
-| restrict who may post/unpost | `@AccessControl(postRoles, unpostRoles)` |
+| restrict who may post/unpost | `RoleGrants` `post(...)` / `unpost(...)` |
 | write register movements | `Postable` |
 | call Spring services after post | `@EventListener DocumentPostedEvent` |
 | react immediately after a successful entity persist | `AfterWriteHandler` |
@@ -39,6 +39,10 @@ pattern/email)` flags in new code. `HasBusinessRules` replaces the deprecated `V
 
 There is no framework `BusinessRuleSet` type. Share rules with an ordinary Java factory returning
 `List<BusinessRule>`.
+
+`BeforeWriteHandler` belongs to saving (and write-validation previews), never posting. Save and
+commit derived fields before posting. Post, repost, posting preview and chronological restoration
+run posting hooks/rules but do not save document attributes or tabular sections.
 
 Repository saves and generic UI/API/import/MCP commands invoke `AfterWriteHandler` after a
 successful persist. Validation previews skip it. It is an immediate lifecycle hook, not a universal

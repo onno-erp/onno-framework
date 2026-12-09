@@ -1,0 +1,35 @@
+{
+  "": {
+    "id": "0feac28e-cd62-4cc2-a548-31f492b331ab",
+    "code": "B-000000072",
+    "description": "The Joy of Cooking",
+    "deletionMark": false,
+    "folder": false,
+    "parent": null,
+    "version": 0,
+    "author": "Irma Rombauer",
+    "isbn": "9780001000071",
+    "category": "e85953de-b07c-40f8-8949-08ea9441dde3",
+    "supplier": "d06490fc-899e-46a3-a4b4-6132ddae8e6b",
+    "price": 20,
+    "coverUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1379313627i/327847.jpg",
+    "categoryDisplay": "Cooking",
+    "categoryCode": "CAT-000000013",
+    "categoryColor": "#EA580C",
+    "categoryRef": {
+      "id": "e85953de-b07c-40f8-8949-08ea9441dde3",
+      "type": "Categories",
+      "display": "Cooking",
+      "code": "CAT-000000013",
+      "color": "#EA580C"
+    },
+    "supplierDisplay": "Oxford University Press",
+    "supplierCode": "SUP-000000008",
+    "supplierRef": {
+      "id": "d06490fc-899e-46a3-a4b4-6132ddae8e6b",
+      "type": "Suppliers",
+      "display": "Oxford University Press",
+      "code": "SUP-000000008"
+    }
+  }
+}

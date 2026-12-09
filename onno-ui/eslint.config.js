@@ -8,7 +8,7 @@ import globals from "globals";
 import onno from "./eslint-plugin/index.js";
 
 export default tseslint.config(
-  { ignores: ["dist", "node_modules"] },
+  { ignores: ["dist", "node_modules", "storybook-static", ".storybook/public"] },
   { linterOptions: { reportUnusedDisableDirectives: "error" } },
   {
     files: ["**/*.{js,ts,tsx}"],
@@ -29,6 +29,16 @@ export default tseslint.config(
       // One failed request, one toast (#505).
       "onno/notify-caught-error": "error",
     },
+  },
+  {
+    // Semantic colours and the 400/500 weights, so themes and dark mode apply (DESIGN.md).
+    files: ["src/**/*.{ts,tsx}", "stories/**/*.{ts,tsx}"],
+    rules: { "onno/design-tokens": "error" },
+  },
+  {
+    // Every Button says what it does, or opts out explicitly with tooltip={false}.
+    files: ["src/**/*.tsx"],
+    rules: { "onno/button-tooltip": "warn" },
   },
   {
     // Tests fake browser APIs and data with loose shapes.

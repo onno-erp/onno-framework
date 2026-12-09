@@ -41,12 +41,15 @@ val typecheckFrontend by tasks.registering(com.github.gradle.node.npm.task.NpmTa
     workingDir.set(file(frontend))
     inputs.dir("$frontend/src")
     inputs.dir("$frontend/tests")
+    inputs.dir("$frontend/stories")
+    inputs.dir("$frontend/.storybook")
     inputs.dir("../onno-crm-starter/src/main/ui")
     inputs.dir("../onno-crm-channels-starter/src/main/ui")
     inputs.file("$frontend/tsconfig.json")
     inputs.file("$frontend/tsconfig.app.json")
     inputs.file("$frontend/tsconfig.test.json")
     inputs.file("$frontend/tsconfig.types.json")
+    inputs.file("$frontend/tsconfig.storybook.json")
     // The app onnoUiInit seeds, type-checked against the current public API (tsconfig.template.json).
     inputs.dir("../onno-ui-gradle-plugin/src/main/resources/su/onno/ui/template")
     inputs.file("$frontend/tsconfig.template.json")
@@ -77,6 +80,8 @@ val lintFrontend by tasks.registering(com.github.gradle.node.npm.task.NpmTask::c
     workingDir.set(file(frontend))
     inputs.dir("$frontend/src")
     inputs.dir("$frontend/tests")
+    inputs.dir("$frontend/stories")
+    inputs.dir("$frontend/.storybook")
     inputs.dir("$frontend/eslint-plugin")
     inputs.file("$frontend/eslint.config.js")
     inputs.file("$frontend/vite.config.ts")
@@ -119,6 +124,8 @@ dependencies {
     implementation(libs.spring.boot.autoconfigure)
     implementation(libs.spring.boot.starter.web)
     implementation(libs.jdbi3.core)
+    implementation(libs.commons.csv)
+    implementation(libs.poi.ooxml)
     // @TransactionalEventListener (assignment notifications fire AFTER_COMMIT so the producer's
     // read-back sees the committed row). Present at runtime via onno-framework-starter's data-jdbc,
     // but that's an `implementation` dep so it isn't on this module's compile classpath. Pin an
@@ -146,6 +153,7 @@ dependencies {
     // In-memory engine for the read-path query-service tests (e.g. information-register
     // related-list rows) — same lightweight pattern the framework module uses.
     testImplementation(libs.spring.jdbc) // Verify SSE observes only committed JDBC changes.
+    testImplementation(libs.jdbi3.spring5) // Export reads share the repeatable-read Spring transaction.
     testImplementation(libs.h2)
     // Jakarta constraints on entities flow through /validate and the generic write path.
     testImplementation(libs.hibernate.validator)

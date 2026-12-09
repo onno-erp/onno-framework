@@ -11,7 +11,7 @@ vi.mock("@/components/lists/entity-list", () => ({
     <div>{headerExtra}<output data-testid="query">{JSON.stringify({ filters: list.filters, queryParams })}</output></div>,
 }));
 const model: AppModel = {
-  user: { username: "u", displayName: "User", avatarUrl: "", roles: [] },
+  user: { username: "u", displayName: "User", avatarUrl: "", roles: [], permissions: [], unrestricted: false }, roles: [],
   features: { comments: false, notifications: false }, entities: [], constants: [],
   informationRegisters: [{ logicalName: "Rates", name: "rates", route: "/information-registers/rates", title: "Rates", context: "Finance", periodic: true }],
 };
@@ -42,7 +42,46 @@ describe("information-register surfaces", () => {
     expect(screen.getByTestId("query").textContent).toContain('"_period"');
   });
   it("shows no slice controls for non-periodic registers", () => {
-    render(<InformationRegisterSurface register={{ periodic: false, list }} />);
+    render(<InformationRegisterSurface register={{ periodic: false, list }} route={{ path: "/information-registers/rates?mode=latest&at=2026-11-16", change: vi.fn() }} />);
     expect(screen.queryByText("Latest values")).toBeNull();
+    expect(JSON.parse(screen.getByTestId("query").textContent!).queryParams).toBeUndefined();
+  });
+  it("restores a copied slice link and responds to route history changes", () => {
+    const change = vi.fn();
+    const path = "/information-registers/rates?mode=latest&at=2026-11-16&sort=rate&f.book=b7";
+    const view = render(<InformationRegisterSurface register={{ periodic: true, list }} route={{ path, change }} />);
+    expect(screen.getByLabelText("Date")).toHaveValue("2026-11-16");
+    expect(JSON.parse(screen.getByTestId("query").textContent!).queryParams).toEqual({ at: ["2026-11-16T23:59:59.999999"] });
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-11-17" } });
+    const next = new URL(change.mock.calls[0][0], "http://localhost");
+    expect(next.searchParams.get("at")).toBe("2026-11-17");
+    expect(next.searchParams.get("sort")).toBe("rate");
+    expect(next.searchParams.get("f.book")).toBe("b7");
+    expect(change.mock.calls[0][1]).toBe(false);
+    view.rerender(<InformationRegisterSurface register={{ periodic: true, list }} route={{ path: "/information-registers/rates", change }} />);
+    expect(screen.queryByLabelText("Date")).toBeNull();
+    view.rerender(<InformationRegisterSurface register={{ periodic: true, list }} route={{ path, change }} />);
+    expect(screen.getByLabelText("Date")).toHaveValue("2026-11-16");
+    fireEvent.click(screen.getByText("History"));
+    const history = new URL(change.mock.calls.at(-1)![0], "http://localhost");
+    expect(history.searchParams.has("mode")).toBe(false);
+    expect(history.searchParams.has("at")).toBe(false);
+    expect(history.searchParams.get("f.book")).toBe("b7");
+  });
+  it.each(["2026-02-29", "2026-11-31", "2026-13-01", "0000-01-01", "not-a-date", "2026-11-16T12:00:00", ""])("falls back to history for invalid date %s", at => {
+    render(<InformationRegisterSurface register={{ periodic: true, list }} route={{ path: `/information-registers/rates?mode=latest&at=${at}`, change: vi.fn() }} />);
+    expect(screen.queryByLabelText("Date")).toBeNull();
+    expect(JSON.parse(screen.getByTestId("query").textContent!).queryParams).toBeUndefined();
+  });
+  it("uses today's local date when a latest link has no date, and accepts leap days", () => {
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const change = vi.fn();
+    const view = render(<InformationRegisterSurface register={{ periodic: true, list }} route={{ path: "/information-registers/rates?mode=latest", change }} />);
+    expect(screen.getByLabelText("Date")).toHaveValue(today);
+    view.rerender(<InformationRegisterSurface register={{ periodic: true, list }} route={{ path: "/information-registers/rates?mode=latest&at=2028-02-29", change }} />);
+    expect(screen.getByLabelText("Date")).toHaveValue("2028-02-29");
+    view.rerender(<InformationRegisterSurface register={{ periodic: true, list }} route={{ path: "/information-registers/rates?mode=unknown&at=2028-02-29", change }} />);
+    expect(screen.queryByLabelText("Date")).toBeNull();
   });
 });

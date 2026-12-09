@@ -135,11 +135,12 @@ Catalog/document list/get responses default to logical values and display compan
   "status": "7f4...",
   "statusDisplay": "Confirmed",
   "statusColor": "#2563EB",
+  "statusName": "CONFIRMED",
   "apiKey": "__SECRET_SET__"
 }
 ```
 
-Use raw values for writes and `*Display` / `*Color` for headless UI rendering. Writable values from
+Use raw values for writes and `*Display` / `*Color` / `*Name` for headless UI rendering and status checks. Writable values from
 the default response can be submitted to `PUT` without renaming. Add `?representation=storage` for
 the legacy `_description` / `customer_display` response; storage aliases are also accepted on
 writes, and conflicting logical/storage values return `400`.

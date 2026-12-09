@@ -279,9 +279,14 @@ export interface StoredMedia {
  * CSRF header rides along since this is a mutating request. Callers persist the returned {@code url}
  * instead of base64-ing the bytes through a field.
  */
-export async function uploadMedia(file: File): Promise<StoredMedia> {
+export interface MediaOwner { kind: "catalogs" | "documents" | "crm"; name: string; id: string }
+
+export async function uploadMedia(file: File, owner: MediaOwner): Promise<StoredMedia> {
   const form = new FormData();
   form.append("file", file);
+  form.append("ownerKind", owner.kind);
+  form.append("ownerName", owner.name);
+  form.append("ownerId", owner.id);
   const headers: Record<string, string> = {};
   const csrf = readCsrfToken();
   if (csrf) headers[CSRF_HEADER] = csrf;
@@ -311,6 +316,10 @@ export async function uploadMedia(file: File): Promise<StoredMedia> {
  * {@code filename*} preferred), falling back to {@code fallbackName}.
  */
 export async function downloadSelection(url: string, ids: string[], fallbackName: string): Promise<void> {
+  return downloadJson(url, { ids }, fallbackName);
+}
+
+export async function downloadJson(url: string, body: object, fallbackName: string): Promise<void> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   const csrf = readCsrfToken();
   if (csrf) headers[CSRF_HEADER] = csrf;
@@ -318,7 +327,7 @@ export async function downloadSelection(url: string, ids: string[], fallbackName
     method: "POST",
     credentials: "same-origin",
     headers,
-    body: JSON.stringify({ ids }),
+    body: JSON.stringify(body),
   });
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`;
@@ -481,7 +490,7 @@ export interface CommentView {
   editedAt: string | null;
   /** True when the current user authored this comment. */
   mine: boolean;
-  /** True when the current user may delete it (author or ADMIN). */
+  /** True when the current user may delete it (author, or a holder of `comments.moderate`). */
   canDelete: boolean;
 }
 

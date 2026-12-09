@@ -74,6 +74,8 @@ public class UiViewController {
     private List<SelectionDownloadContributor> selectionDownloadContributors = List.of();
     private su.onno.history.RecordHistory recordHistory;
     private boolean periodCloseEnabled;
+    // Absent when onno.media.enabled=false; then no attribute holds an uploaded-file reference.
+    private ObjectProvider<su.onno.web.media.MediaProperties> mediaProperties;
 
     public UiViewController(MetadataRegistry registry,
                             AccessService access,
@@ -101,6 +103,11 @@ public class UiViewController {
         this.messages = messages;
         this.commentProperties = commentProperties;
         this.notificationProperties = notificationProperties;
+    }
+
+    /** Wire the media settings, so a duplicate draft can drop the source's uploaded files. */
+    public void setMediaProperties(ObjectProvider<su.onno.web.media.MediaProperties> mediaProperties) {
+        this.mediaProperties = mediaProperties;
     }
 
     /** Wire the subject resolver (set by the auto-configuration). */
@@ -182,7 +189,10 @@ public class UiViewController {
      * by context), default screens and permissions from this; no navigation is authored server-side.
      * {@code informationRegisters} lists the readable information registers (read through
      * {@code /api/information-registers}); {@code constants} the {@code @Constant} settings with
-     * their value type, for administrators only (as {@code /api/settings} is).
+     * their value type, only for holders of {@code settings.edit} (as {@code /api/settings} is).
+     * {@code user.permissions} lists the granted permission keys and {@code user.unrestricted} is
+     * true in an application without grants; {@code roles} lists the role names the application
+     * declares.
      */
     @GetMapping("/model")
     public Map<String, Object> model(Principal principal) {
@@ -225,6 +235,11 @@ public class UiViewController {
         me.put("displayName", user.displayName());
         me.put("avatarUrl", Objects.requireNonNullElse(user.avatarUrl(), ""));
         me.put("roles", access.roles(principal));
+        su.onno.access.EffectiveAccess effective = access.access(principal);
+        // Granted permission keys, and whether the app runs without grants (every user holds every
+        // permission except the explicit-only ones, which the server checks itself).
+        me.put("permissions", effective.permissions().stream().map(su.onno.access.Permission::key).sorted().toList());
+        me.put("unrestricted", effective.unrestricted());
 
         Map<String, Object> features = new LinkedHashMap<>();
         features.put("comments", commentsEnabled());
@@ -233,6 +248,8 @@ public class UiViewController {
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("user", me);
+        // Every role the app declares (RoleKey enum), for role pickers; empty without grants.
+        out.put("roles", access.grants().roleNames().stream().map(su.onno.access.AccessSubject::normalizeRole).toList());
         out.put("features", features);
         out.put("entities", entities);
         out.put("informationRegisters", registry.allInformationRegisters().stream()
@@ -249,8 +266,8 @@ public class UiViewController {
                     return e;
                 })
                 .toList());
-        // Settings (@Constant values) are administrator-only, like their endpoint.
-        out.put("constants", !access.roles(principal).contains("ADMIN") ? List.of()
+        // Settings (@Constant values) need settings.edit, like their endpoint.
+        out.put("constants", !effective.has(su.onno.access.CorePermissions.EDIT_SETTINGS) ? List.of()
                 : registry.allConstants().stream()
                 .sorted(Comparator.comparing(su.onno.metadata.ConstantDescriptor::logicalName))
                 .map(d -> Map.<String, Object>of("name", d.logicalName(), "type", d.valueType().getSimpleName()))
@@ -439,7 +456,7 @@ public class UiViewController {
         boolean posted = Boolean.TRUE.equals(row.get("_posted"));
 
         List<ViewDescriptors.RecordAction> actions = new ArrayList<>();
-        // Posting rights can be narrower than write access (@AccessControl postRoles/unpostRoles, #546).
+        // Posting rights can be narrower than write access (RoleGrants post/unpost, #546).
         boolean canPost = canWrite && postable && access.canPost(principal, desc);
         boolean canUnpost = canWrite && access.canUnpost(principal, desc);
         if (canUnpost && postable && posted) {
@@ -634,11 +651,36 @@ public class UiViewController {
         Map<String, Object> draft = new LinkedHashMap<>(row);
         draft.keySet().removeIf(UiViewController::isIdentityColumn);
         for (AttributeDescriptor attr : attributes) {
-            if (attr.secret()) {
+            if (attr.secret() || isMediaReference(draft.get(attr.columnName()))) {
                 draft.remove(attr.columnName());
             }
         }
+        // Line items: same rule, on copies so the loaded record is left untouched.
+        for (var entry : draft.entrySet()) {
+            if (!(entry.getValue() instanceof List<?> rows)) continue;
+            List<Object> copies = new ArrayList<>();
+            for (Object row0 : rows) {
+                if (row0 instanceof Map<?, ?> line) {
+                    Map<Object, Object> copy = new LinkedHashMap<>(line);
+                    copy.values().removeIf(this::isMediaReference);
+                    copies.add(copy);
+                } else {
+                    copies.add(row0);
+                }
+            }
+            entry.setValue(copies);
+        }
         return draft;
+    }
+
+    /**
+     * An uploaded file belongs to the record it was uploaded for: its permissions follow that
+     * record, and deleting the record takes the file with it. A copy must not point at the
+     * source's file, so the duplicate starts without it.
+     */
+    private boolean isMediaReference(Object value) {
+        var media = mediaProperties == null ? null : mediaProperties.getIfAvailable();
+        return media != null && media.holdsReference(value);
     }
 
     private static boolean isIdentityColumn(String column) {

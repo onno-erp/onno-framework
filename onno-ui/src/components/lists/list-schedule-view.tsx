@@ -161,14 +161,14 @@ function ScheduleHeader({ title, onStep, onToday, loading, children }: {
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2">
       <div className="flex items-center">
-        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onStep(-1)} aria-label={t("calendar.previous")}>
+        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onStep(-1)} tooltip={t("calendar.previous")}>
           <ChevronLeft className="h-3.5 w-3.5" />
         </Button>
-        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onStep(1)} aria-label={t("calendar.next")}>
+        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onStep(1)} tooltip={t("calendar.next")}>
           <ChevronRight className="h-3.5 w-3.5" />
         </Button>
       </div>
-      <Button variant="outline" size="sm" className="h-7 px-2" onClick={onToday}>{t("calendar.today")}</Button>
+      <Button variant="outline" size="sm" className="h-7 px-2" tooltip={t("tooltip.calendar.today")} onClick={onToday}>{t("calendar.today")}</Button>
       <h3 className="min-w-0 truncate text-sm font-medium capitalize" aria-live="polite">{title}</h3>
       {loading && <Loader2 className="size-3.5 animate-spin text-muted-foreground" aria-label={t("loading.generic")} />}
       <div className="ml-auto flex items-center gap-2">{children}</div>

@@ -8,7 +8,6 @@ import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import su.onno.access.AccessSubject;
-import su.onno.annotations.AccessControl;
 import su.onno.annotations.Attribute;
 import su.onno.annotations.Catalog;
 import su.onno.annotations.TabularSection;
@@ -45,7 +44,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class JakartaValidationWriteTest {
 
     @Catalog(name = "Bv Contacts")
-    @AccessControl(readRoles = "ADMIN")
     @SuppressWarnings("unused") // Attribute values are populated through reflection.
     public static class Contact extends CatalogObject {
         @Attribute @NotBlank(message = "Name is mandatory") private String name;
