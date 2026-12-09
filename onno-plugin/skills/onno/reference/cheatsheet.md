@@ -38,7 +38,7 @@ reuse across documents/sections. Share implementation through a base row class.
 | `previousNames` | String[] | `{}` | Former field/column names for rename. |
 | `length` | int | `255` | Column (storage) length; validate a shorter limit with `@Size(max)`. |
 | `precision` / `scale` | int | `15` / `2` | Decimal precision/scale. |
-| `required`, `min`, `max`, `minLength`, `pattern`, `email` | — | — | **Deprecated** validation flags: use the Jakarta annotations below. A flag contradicting a Jakarta annotation on the same field fails startup. |
+| `required`, `min`, `max`, `minLength`, `pattern`, `email` | — | — | **Deprecated** validation flags: use the Jakarta annotations below. A flag contradicting a Jakarta annotation on the same field fails startup. `required = true` is still the only way to a `NOT NULL` column. |
 | `secret` | boolean | `false` | Encrypted at rest (needs `onno.security.secret-key`), masked as `__SECRET_SET__` on read. |
 | `searchIndex` | boolean | `false` | PostgreSQL trigram index for substring search on this String attribute. Opt in only for fields users search by on large tables. |
 
@@ -49,11 +49,11 @@ provider (`spring-boot-starter-validation`); without `jakarta.validation` nothin
 
 | Annotation | Metadata (form mirror) | Notes |
 | --- | --- | --- |
-| `@NotNull`, `@NotBlank`, `@NotEmpty` | `required` | `@NotBlank` for Strings (rejects blank). |
+| `@NotNull`, `@NotBlank`, `@NotEmpty` | `required` | `@NotBlank` for Strings (rejects blank). Validation only: the column stays nullable. Beside `@Attribute(required = true)` on a String only `@NotBlank` is allowed. |
 | `@Size(min, max)` | `minLength` / `maxLength` | `max` must not exceed `@Attribute(length)` (startup check). |
 | `@Min`, `@Max`, `@DecimalMin`/`@DecimalMax` (inclusive), `@PositiveOrZero`, `@NegativeOrZero` | `min` / `max` | Exclusive bounds (`@Positive`, `inclusive = false`) are server-only. |
 | `@Pattern(regexp)` | `pattern` | With `flags`, server-only. |
-| `@Email` | `email` | |
+| `@Email` | `email` | Accepts `user@localhost` (no dot needed in the domain), unlike the deprecated `@Attribute(email)`. |
 | `@Past`, `@Future`, `@Digits`, custom `@Constraint` + `ConstraintValidator` | — | Server-only; Spring injects beans into validators. |
 
 Violations land in `fieldErrors` under the field (`email`, `items[0].quantity`), class-level ones in

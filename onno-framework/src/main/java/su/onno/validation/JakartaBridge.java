@@ -152,8 +152,9 @@ final class JakartaBridge {
 
     static Optional<BeanValidation.FieldRules> rulesOf(Field field) {
         boolean text = CharSequence.class.isAssignableFrom(field.getType());
-        boolean required = active(field.getAnnotation(NotNull.class))
-                || active(field.getAnnotation(NotBlank.class))
+        boolean notBlank = active(field.getAnnotation(NotBlank.class));
+        boolean required = notBlank
+                || active(field.getAnnotation(NotNull.class))
                 || active(field.getAnnotation(NotEmpty.class));
         boolean mustBeNull = active(field.getAnnotation(Null.class));
 
@@ -184,7 +185,7 @@ final class JakartaBridge {
         boolean email = text && active(field.getAnnotation(Email.class));
 
         BeanValidation.FieldRules rules = new BeanValidation.FieldRules(
-                required, mustBeNull, min, max, minLength, maxLength, pattern, email);
+                required, notBlank, mustBeNull, min, max, minLength, maxLength, pattern, email);
         return rules.any() ? Optional.of(rules) : Optional.empty();
     }
 

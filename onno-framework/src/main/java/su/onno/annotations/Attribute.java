@@ -40,7 +40,11 @@ public @interface Attribute {
     int length() default 255;
 
     /**
-     * The attribute must have a value (a String must not be blank).
+     * The attribute must have a value (a String must not be blank), and its column is {@code NOT NULL}.
+     * Jakarta constraints never change the schema: a field that declares only {@code @NotNull} or
+     * {@code @NotBlank} keeps a nullable column, so replacing this flag with them relaxes the column
+     * on the next schema upgrade. On a String, combine the flag only with {@code @NotBlank}:
+     * {@code @NotNull} and {@code @NotEmpty} accept blank text, and startup fails on that mix.
      *
      * @deprecated use {@code @jakarta.validation.constraints.NotNull} or {@code @NotBlank} (Strings).
      */
@@ -86,7 +90,9 @@ public @interface Attribute {
     String pattern() default "";
 
     /**
-     * The String value must be a valid email address.
+     * The String value must be a valid email address: no spaces, one {@code @}, and a dot in the domain.
+     * {@code @Email} is not the same shape: it accepts {@code user@localhost}. Declared together,
+     * {@code @Email} is the one enforced.
      *
      * @deprecated use {@code @jakarta.validation.constraints.Email}.
      */

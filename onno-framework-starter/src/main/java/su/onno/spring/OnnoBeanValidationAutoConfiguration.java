@@ -3,6 +3,7 @@ package su.onno.spring;
 import jakarta.validation.Validator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -31,10 +32,31 @@ public class OnnoBeanValidationAutoConfiguration {
     private static final Logger log = LoggerFactory.getLogger(OnnoBeanValidationAutoConfiguration.class);
 
     @Bean
-    SmartInitializingSingleton onnoBeanValidationInitializer(ObjectProvider<Validator> validators,
-                                                             ObjectProvider<MetadataRegistry> registry) {
-        return () -> {
-            BeanValidation.use(validators.getIfUnique());
+    OnnoBeanValidationInitializer onnoBeanValidationInitializer(ObjectProvider<Validator> validators,
+                                                                ObjectProvider<MetadataRegistry> registry) {
+        return new OnnoBeanValidationInitializer(validators, registry);
+    }
+
+    /**
+     * Installs the context's validator once every singleton exists, and releases it when the context
+     * closes: {@link BeanValidation} is static, so a closed context's validator must not stay in use.
+     */
+    static final class OnnoBeanValidationInitializer implements SmartInitializingSingleton, DisposableBean {
+
+        private final ObjectProvider<Validator> validators;
+        private final ObjectProvider<MetadataRegistry> registry;
+        private Validator installed;
+
+        OnnoBeanValidationInitializer(ObjectProvider<Validator> validators,
+                                      ObjectProvider<MetadataRegistry> registry) {
+            this.validators = validators;
+            this.registry = registry;
+        }
+
+        @Override
+        public void afterSingletonsInstantiated() {
+            installed = validators.getIfUnique();
+            BeanValidation.use(installed);
             MetadataRegistry metadata = registry.getIfAvailable();
             if (metadata != null && !BeanValidation.isActive()) {
                 List<String> constrained = constrainedEntities(metadata);
@@ -44,7 +66,12 @@ public class OnnoBeanValidationAutoConfiguration {
                             + "on the classpath. Add spring-boot-starter-validation.", constrained);
                 }
             }
-        };
+        }
+
+        @Override
+        public void destroy() {
+            BeanValidation.release(installed);
+        }
     }
 
     private static List<String> constrainedEntities(MetadataRegistry metadata) {

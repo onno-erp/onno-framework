@@ -340,7 +340,8 @@ public class MetadataScanner {
                         constraints.constraints(),
                         attr.secret(),
                         List.of(attr.previousNames()),
-                        attr.searchIndex()
+                        attr.searchIndex(),
+                        constraints.notNull()
                 ));
             }
             current = current.getSuperclass();
@@ -352,7 +353,12 @@ public class MetadataScanner {
     /** Above this a String column is TEXT (unbounded), so its length is no limit to compare against. */
     private static final int MAX_VARCHAR = 65_535;
 
-    private record FieldConstraints(boolean required, AttributeDescriptor.Constraints constraints) {
+    /**
+     * {@code required}: a value must be present (the flag or a Jakarta annotation). {@code notNull}:
+     * the column is {@code NOT NULL}, from the flag only — Jakarta constraints validate writes and
+     * never change the schema.
+     */
+    private record FieldConstraints(boolean required, boolean notNull, AttributeDescriptor.Constraints constraints) {
     }
 
     /**
@@ -366,11 +372,18 @@ public class MetadataScanner {
                 attr.min(), attr.max(), attr.minLength(), attr.pattern(), attr.email());
         BeanValidation.FieldRules jakarta = BeanValidation.rulesOf(field).orElse(null);
         if (jakarta == null) {
-            return new FieldConstraints(attr.required(), onno);
+            return new FieldConstraints(attr.required(), attr.required(), onno);
         }
         String where = owner.getName() + "." + field.getName();
         if (attr.required() && jakarta.mustBeNull()) {
             throw conflict(where, "@Attribute(required = true) contradicts @Null");
+        }
+        if (attr.required() && jakarta.required() && !jakarta.notBlank()
+                && CharSequence.class.isAssignableFrom(field.getType())) {
+            // The flag rejects whitespace-only text; @NotNull/@NotEmpty accept it, and the provider
+            // enforcing them would silently let "   " through where the flag used to reject it.
+            throw conflict(where, "@Attribute(required = true) rejects blank text, @NotNull/@NotEmpty accept it;"
+                    + " replace them with @NotBlank");
         }
         if (onno.hasMin() && jakarta.min() != null && onno.min() != jakarta.min()) {
             throw conflict(where, "@Attribute(min = " + onno.min() + ") contradicts the Jakarta minimum "
@@ -405,8 +418,9 @@ public class MetadataScanner {
         String pattern = onno.pattern();
         if (jakarta.pattern() != null) { pattern = jakarta.pattern(); beanValidated.add(Rule.PATTERN); }
         if (jakarta.email()) beanValidated.add(Rule.EMAIL);
-        return new FieldConstraints(attr.required() || jakarta.required(), new AttributeDescriptor.Constraints(
-                min, max, minLength, maxLength, pattern, onno.email() || jakarta.email(), beanValidated));
+        return new FieldConstraints(attr.required() || jakarta.required(), attr.required(),
+                new AttributeDescriptor.Constraints(
+                        min, max, minLength, maxLength, pattern, onno.email() || jakarta.email(), beanValidated));
     }
 
     private static IllegalStateException conflict(String where, String detail) {

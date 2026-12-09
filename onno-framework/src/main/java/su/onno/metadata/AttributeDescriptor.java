@@ -7,6 +7,13 @@ import java.util.Set;
  * One attribute (or register dimension/resource) as the model declares it: name, storage, type,
  * reference target and validation constraints. Presentation (order, grouping, widths, widgets,
  * visibility) is not part of the model — clients decide it.
+ *
+ * <p>{@code required} and {@code notNull} answer different questions. {@code required} is the
+ * validation view: a value must be present on write, whether {@code @Attribute(required = true)} or a
+ * Jakarta {@code @NotNull}/{@code @NotBlank}/{@code @NotEmpty} declares it; clients and validators
+ * read it. {@code notNull} is storage: the column is {@code NOT NULL}. Only
+ * {@code @Attribute(required = true)} sets it, so adding a Jakarta annotation never changes the
+ * schema of an existing table.</p>
  */
 public record AttributeDescriptor(
         String fieldName,
@@ -23,8 +30,19 @@ public record AttributeDescriptor(
         Constraints constraints,
         boolean secret,
         List<String> previousNames,
-        boolean searchIndex
+        boolean searchIndex,
+        boolean notNull
 ) {
+
+    /** An attribute whose column is {@code NOT NULL} exactly when it is {@code required}. */
+    public AttributeDescriptor(
+            String fieldName, String displayName, String columnName, Class<?> javaType,
+            int length, boolean required, boolean isRef, String refTarget,
+            List<ReferenceTargetDescriptor> refTargets, int precision, int scale,
+            Constraints constraints, boolean secret, List<String> previousNames, boolean searchIndex) {
+        this(fieldName, displayName, columnName, javaType, length, required, isRef, refTarget,
+                refTargets, precision, scale, constraints, secret, previousNames, searchIndex, required);
+    }
 
     /** A single-target (or non-reference) attribute without rename history or search index. */
     public AttributeDescriptor(
@@ -32,7 +50,7 @@ public record AttributeDescriptor(
             int length, boolean required, boolean isRef, String refTarget,
             int precision, int scale, Constraints constraints, boolean secret) {
         this(fieldName, displayName, columnName, javaType, length, required, isRef, refTarget,
-                List.of(), precision, scale, constraints, secret, List.of(), false);
+                List.of(), precision, scale, constraints, secret, List.of(), false, required);
     }
 
     public boolean isPolymorphicRef() {

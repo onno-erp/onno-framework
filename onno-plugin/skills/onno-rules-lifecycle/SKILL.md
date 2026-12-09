@@ -30,12 +30,14 @@ Lifecycle hooks run on domain objects, not Spring beans. Do not `@Autowired` ins
 | react immediately after a successful entity persist | `AfterWriteHandler` |
 | prevent deletion | `BeforeDeleteHandler` |
 | advisory as-you-type feedback (conflicts, warnings) | a `Checks<E>` bean (`onno-commands`) |
+| an action beyond create/update/delete | a `Commands<E>` bean (`onno-commands`) |
 
 Single-field constraints are Jakarta Bean Validation (needs `spring-boot-starter-validation`); onno
 runs them on every write and in `/validate`, keyed by field (`items[0].quantity`), and mirrors the
 representable ones to the form. Do not use the deprecated `@Attribute(required/min/max/minLength/
-pattern/email)` flags in new code. `HasBusinessRules` replaces the deprecated `Validated`.
-| an action beyond create/update/delete | a `Commands<E>` bean (`onno-commands`) |
+pattern/email)` flags in new code — except `required = true` where the column itself must be
+`NOT NULL`: Jakarta annotations validate writes and never change the schema. Beside that flag a
+String takes `@NotBlank`, not `@NotNull`. `HasBusinessRules` replaces the deprecated `Validated`.
 
 There is no framework `BusinessRuleSet` type. Share rules with an ordinary Java factory returning
 `List<BusinessRule>`.

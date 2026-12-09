@@ -546,7 +546,12 @@ representable constraints into `AttributeDescriptor.required`/`Constraints` (`mi
 Jakarta are marked `beanValidated`, and `AttributeValidator` leaves them to the provider so each
 failure is reported once, keeping only the column-length check and the deprecated `@Attribute`
 flags. A flag that contradicts a Jakarta annotation, or `@Size(max)` above the column `length`,
-fails startup. `jakarta.validation` is `compileOnly`; only `su.onno.validation.JakartaBridge`
+fails startup; so does `@Attribute(required = true)` beside `@NotNull`/`@NotEmpty` on a String,
+which would let blank text through where the flag rejected it (use `@NotBlank`). Jakarta constraints
+never reach the schema: `AttributeDescriptor.required` is the validation view, while
+`AttributeDescriptor.notNull` — set only by `@Attribute(required = true)` — drives the `NOT NULL`
+column and the keyset sort's non-null assumption, so a Jakarta-only `@NotNull` leaves the column
+nullable. `jakarta.validation` is `compileOnly`; only `su.onno.validation.JakartaBridge`
 references it (guarded by `CoreArchitectureTest`), so applications without it are unaffected.
 
 ## UI layer

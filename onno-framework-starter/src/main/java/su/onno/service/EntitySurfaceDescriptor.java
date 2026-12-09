@@ -123,7 +123,9 @@ record EntitySurfaceDescriptor(
         if (nonNullableSystemSorts.contains(column)) {
             return true;
         }
-        return attributes.stream().anyMatch(a -> a.columnName().equals(column) && a.required());
+        // The column's storage nullability, not the validation view: a Jakarta @NotNull leaves the
+        // column nullable, and older rows may still hold NULL there.
+        return attributes.stream().anyMatch(a -> a.columnName().equals(column) && a.notNull());
     }
 
     /** Resolve a preferred logical API field or a legacy storage column to the SQL column. */

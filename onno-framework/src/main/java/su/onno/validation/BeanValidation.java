@@ -67,6 +67,20 @@ public final class BeanValidation {
     }
 
     /**
+     * Stop using {@code jakartaValidator} if it is still the one in use, returning to the default
+     * provider. The Spring context that passed it to {@link #use(Object)} calls this on close, so a
+     * closed context's validator is never kept; one installed since by another context stays.
+     */
+    public static void release(Object jakartaValidator) {
+        synchronized (BeanValidation.class) {
+            if (jakartaValidator != null && validator == jakartaValidator) {
+                validator = null;
+                defaultResolved = false;
+            }
+        }
+    }
+
+    /**
      * Validate a catalog/document (or any object) and its {@code @TabularSection} rows, recording each
      * violation under its field. Rows are validated even without {@code @Valid} on the section; their
      * violations are keyed {@code section[index].field}, the same paths the request-body checks use.
@@ -128,10 +142,11 @@ public final class BeanValidation {
      * left to the validator so the client never states a bound the server disagrees with.
      *
      * @param required  {@code @NotNull}, {@code @NotBlank} or {@code @NotEmpty}
+     * @param notBlank  {@code @NotBlank}: the only one of them that also rejects whitespace-only text
      * @param mustBeNull {@code @Null}
      * @param maxLength {@code @Size(max)} when bounded
      */
-    public record FieldRules(boolean required, boolean mustBeNull, Double min, Double max,
+    public record FieldRules(boolean required, boolean notBlank, boolean mustBeNull, Double min, Double max,
                              Integer minLength, Integer maxLength, String pattern, boolean email) {
 
         /** Whether any rule is declared. */

@@ -1248,6 +1248,13 @@ Constraints run on writes, not on posting.
 `searchIndex`, `displayName`, `previousNames`. Its validation flags (`required`, `min`, `max`,
 `minLength`, `pattern`, `email`) are deprecated; startup fails when one contradicts a Jakarta
 annotation on the same field, and when `@Size(max)` exceeds the column `length` (raise `length`).
+`required = true` on a String accepts only `@NotBlank` beside it: `@NotNull`/`@NotEmpty` let
+whitespace-only text through, so that mix fails startup.
+
+Jakarta constraints validate writes; they never change the schema. A `NOT NULL` column still comes
+only from `@Attribute(required = true)`: a field with just `@NotNull`/`@NotBlank` keeps a nullable
+column, so replacing the flag with them relaxes the column (`DROP NOT NULL`) on the next schema
+upgrade. Keep the flag beside the annotation when the column itself must stay `NOT NULL`.
 
 Business rules are typed Java, not string expressions. Implement `HasBusinessRules` and return
 named `BusinessRule`s whose condition is a `BooleanSupplier` over the entity's fields. Rules run

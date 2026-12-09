@@ -210,7 +210,10 @@ function seedRowsFrom(
   return seed;
 }
 
-const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+// A client error blocks Save, so this stays loose and the server reports anything stricter on save.
+// No dot is required in the domain: the deprecated @Attribute(email) wants one, but Jakarta @Email
+// accepts user@localhost. Quoted local parts that @Email allows ("john doe"@example.com) still fail here.
+const EMAIL_RE = /^[^@\s]+@[^@\s]+$/;
 const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
 const MAX_VARCHAR = 65535;
 

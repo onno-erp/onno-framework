@@ -21,17 +21,12 @@ public final class ValidationErrors {
             form(message);
             return;
         }
-        List<String> messages = fieldErrors.computeIfAbsent(field, k -> new ArrayList<>());
-        if (!messages.contains(message)) { // two sources stating the same failure read as one
-            messages.add(message);
-        }
+        fieldErrors.computeIfAbsent(field, k -> new ArrayList<>()).add(message);
     }
 
     /** Record a cross-field / form-level message. */
     public void form(String message) {
-        if (!formErrors.contains(message)) {
-            formErrors.add(message);
-        }
+        formErrors.add(message);
     }
 
     public boolean isEmpty() {
