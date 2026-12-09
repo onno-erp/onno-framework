@@ -35,6 +35,7 @@ class ListSortQueryTest {
     @Catalog(name = "SortClients")
     static class Client extends CatalogObject {
         @Attribute private String tier;
+        @Attribute(required = true) private Integer rank = 0;
     }
     @Enumeration(name = "SortStatus")
     enum Status { @EnumLabel("Zulu") FIRST, @EnumLabel("Alpha") SECOND,
@@ -88,7 +89,7 @@ class ListSortQueryTest {
     UUID client(String code, String name, String tier) {
         UUID id = UUID.randomUUID();
         jdbi.useHandle(h -> h.createUpdate("INSERT INTO " + clients.tableName()
-                + " (_id, _code, _description, tier) VALUES (:id, :code, :name, :tier)")
+                + " (_id, _code, _description, tier, rank) VALUES (:id, :code, :name, :tier, 0)")
                 .bind("id", id).bind("code", code).bind("name", name).bind("tier", tier).execute());
         return id;
     }
@@ -436,5 +437,45 @@ class ListSortQueryTest {
         client("C1", "Beta", "a"); client("C2", "Alpha", "a");
         assertThat(codes(clients(null, null, null, 10, "tier,tier,description;DROP TABLE x,description")))
                 .containsExactly("C2", "C1");
+    }
+
+    @Test void polymorphicMalformedLegacyReferenceFallsBackWithoutUuidCastError() {
+        UUID alpha = client("C1", "Alpha", null);
+        order("O1", alpha, Status.FIRST, 10);
+        order("O2", alpha, Status.FIRST, 20);
+        jdbi.useHandle(h -> {
+            h.createUpdate("UPDATE " + orders.tableName() + " SET target = :v WHERE _number = 'O1'")
+                    .bind("v", Client.class.getName() + "|not-a-uuid").execute();
+            h.createUpdate("UPDATE " + orders.tableName() + " SET target = :v WHERE _number = 'O2'")
+                    .bind("v", PolyRef.of(Client.class, alpha).externalForm()).execute();
+        });
+        assertThat(numbers(orderRows(documents, AccessSubject.system(), "target,price")))
+                .containsExactly("O2", "O1");
+    }
+
+    @Test void requiredAttributeWithMigratedNullsKeepsNullsLastAcrossPages() {
+        UUID a = client("C1", "Alpha", null), b = client("C2", "Beta", null), c = client("C3", "Gamma", null);
+        jdbi.useHandle(h -> {
+            h.execute("ALTER TABLE " + clients.tableName() + " ALTER COLUMN rank DROP NOT NULL");
+            h.createUpdate("UPDATE " + clients.tableName() + " SET rank = 2 WHERE _id = :id").bind("id", a).execute();
+            h.createUpdate("UPDATE " + clients.tableName() + " SET rank = 1 WHERE _id = :id").bind("id", b).execute();
+            h.createUpdate("UPDATE " + clients.tableName() + " SET rank = NULL WHERE _id = :id").bind("id", c).execute();
+        });
+        List<String> asc = new ArrayList<>();
+        String cursor = null;
+        do {
+            var page = clients(cursor, null, null, 1, "rank");
+            asc.addAll(codes(page));
+            cursor = page.nextCursor();
+        } while (cursor != null);
+        assertThat(asc).containsExactly("C2", "C1", "C3");
+        List<String> desc = new ArrayList<>();
+        cursor = null;
+        do {
+            var page = clients(cursor, null, null, 1, "-rank");
+            desc.addAll(codes(page));
+            cursor = page.nextCursor();
+        } while (cursor != null);
+        assertThat(desc).containsExactly("C1", "C2", "C3");
     }
 }

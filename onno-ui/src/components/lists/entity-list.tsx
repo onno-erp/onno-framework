@@ -1992,8 +1992,8 @@ export function EntityListView({
     for (const k of new Set([...params.keys()].filter(managed))) params.delete(k);
     if (debounced) params.set("q", debounced);
     if (sortKey !== serializeSort(list.sort, sortColumnForQuery)) {
-      // Keep an explicit empty sort when the viewer removed a configured default.
-      writeSortParams(params, sort, sortColumnForQuery);
+      // Keep an explicit empty sort when the viewer removed a configured default, without leaking :day@zone into browser URLs.
+      writeSortParams(params, sort);
     }
     const defaultViewName = defaultViewOf(list);
     const currentViewName: ListView =
@@ -2942,9 +2942,10 @@ export function EntityListView({
   };
 
   const renderColumnHeader = (c: ListColumn) => {
-    const priority = sortColumns(sort).findIndex(s => s.column === c.columnName);
+    const criteria = sortColumns(sort);
+    const priority = criteria.findIndex(s => s.column === c.columnName);
     const active = priority >= 0;
-    const criterion = sortColumns(sort)[priority];
+    const criterion = criteria[priority];
     if (c.sortable === false) {
       return (
         <div key={c.columnName} className="flex min-w-0 items-center gap-1">
@@ -2980,7 +2981,7 @@ export function EntityListView({
           ) : (
             <ChevronsUpDown className="size-3 shrink-0 opacity-30" />
           )}
-          {active ? <span className="tabular-nums" aria-label={t("list.sortPriority", { priority: String(priority + 1) })}>{priority + 1}</span> : null}
+          {active && criteria.length > 1 ? <span className="tabular-nums" aria-label={t("list.sortPriority", { priority: String(priority + 1) })}>{priority + 1}</span> : null}
         </button>
         <HintIcon text={c.hint} size={13} />
       </div>

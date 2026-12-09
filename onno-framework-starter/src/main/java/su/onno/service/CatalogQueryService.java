@@ -238,13 +238,13 @@ public class CatalogQueryService {
         var order = sorting.order(List.of("_id"), terms.getFirst().descending());
         String context = sorting.context(fingerprint);
         if (group != null) {
-            KeysetPage grouped = group.page(jdbi, source, where, bind, order, cursorToken, limit, context);
+            KeysetPage grouped = group.page(jdbi, source, where, bind, order, sorting.collations(), cursorToken, limit, context);
             sorting.clean(grouped.rows());
             if (desc.hierarchical()) EntityQuerySupport.maskParents(jdbi, desc.tableName(), grouped.rows(), scope);
             EntityQuerySupport.decorateRows(refResolver, desc.attributes(), grouped.rows(), subject);
             return grouped;
         }
-        KeysetWindow.Raw window = KeysetWindow.fetch(jdbi, source, where, bind, order,
+        KeysetWindow.Raw window = KeysetWindow.fetch(jdbi, source, where, bind, order, sorting.collations(),
                 new KeysetWindow.Position(cursorToken, beforeToken, focus), limit, context);
 
         sorting.clean(window.rows());

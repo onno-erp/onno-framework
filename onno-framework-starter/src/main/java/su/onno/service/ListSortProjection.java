@@ -10,12 +10,16 @@ import su.onno.metadata.MetadataRegistry;
 import su.onno.query.KeysetWindow.Order;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 
 /** SQL sort values use visible labels before LIMIT; private projection keys never leave the service. */
 final class ListSortProjection {
+    private static final Map<Jdbi, String> TEXT_COLLATIONS = Collections.synchronizedMap(new WeakHashMap<>());
+
     private final MetadataRegistry registry;
     private final Jdbi jdbi;
     private String textCollation;
@@ -23,6 +27,7 @@ final class ListSortProjection {
     private final AccessService access;
     private final AccessSubject subject;
     private final Map<String, Object> bindings = new LinkedHashMap<>();
+    private final Map<String, String> collations = new LinkedHashMap<>();
     private final List<String> projections = new ArrayList<>();
     private final List<Order> order = new ArrayList<>();
 
@@ -37,6 +42,7 @@ final class ListSortProjection {
             String column = term.column();
             AttributeDescriptor attribute = attributes.stream().filter(a -> a.columnName().equals(column)).findFirst().orElse(null);
             String expression = "sort_row." + column;
+            boolean text = false;
             if (term.day() && attribute != null && attribute.javaType() == java.time.Instant.class) {
                 String bind = "ls_zone_" + order.size();
                 var zone = java.time.ZoneId.of(term.timeZone());
@@ -68,23 +74,28 @@ final class ListSortProjection {
                         sql.append(" WHEN :").append(bind).append(" THEN ").append(literal(value.label()));
                     }
                     expression = textKey(sql.append(" ELSE CAST(").append(expression).append(" AS VARCHAR) END").toString());
+                    text = true;
                 }
             } else if (attribute != null && attribute.isPolymorphicRef()) {
                 expression = polymorphicReference(attribute, expression);
+                text = true;
             } else if (attribute != null && attribute.isRef() && attribute.refTarget() != null) {
                 expression = textKey(reference(attribute.refTarget(), null, expression,
                         "sort_ref_" + order.size(), null));
+                text = true;
             } else if ((attribute != null && attribute.javaType() == String.class) || column.equals("_description")) {
                 expression = textKey(expression);
+                text = true;
             }
-            // Native numeric/date/id/code order stays indexable; labels get a separate cursor key.
+            // Native numeric/date/id/code/period order stays indexable; labels get a separate cursor key.
+            // Only guaranteed non-null system keys use notNull: register/migrated attributes may contain NULLs.
             if (expression.equals("sort_row." + column)) {
-                boolean notNull = List.of("_id", "_code", "_number", "_date", "_posted").contains(column)
-                        || attribute != null && attribute.required();
+                boolean notNull = List.of("_id", "_code", "_number", "_date", "_posted", "_period").contains(column);
                 order.add(new Order(column, term.descending(), notNull));
             } else {
                 String alias = "_onno_sort_" + order.size();
                 projections.add(expression + " AS " + alias);
+                if (text && !textCollation().isEmpty()) collations.put(alias, textCollation());
                 order.add(new Order(alias, term.descending()));
             }
         }
@@ -121,11 +132,19 @@ final class ListSortProjection {
         String label = catalog.isPresent()
                 ? "COALESCE(NULLIF(TRIM(" + alias + "._description), ''), " + alias + "._code)"
                 : alias + "._number";
-        // Compare the encoded reference as text, so malformed legacy ids never require a UUID cast.
-        String id = prefix == null ? alias + "._id"
-                : literal(prefix) + " || CAST(" + alias + "._id AS VARCHAR)";
-        String query = "(SELECT " + label + " FROM " + table + " " + alias + " WHERE " + id
-                + " = " + value + visible.and() + ")";
+        // Match PolyRef targets without wrapping the target PK so indexes still serve the lookup;
+        // malformed legacy tails fail the UUID-shape check and fall back to raw text without throwing.
+        String idMatch;
+        if (prefix == null) {
+            idMatch = alias + "._id = " + value;
+        } else {
+            String tail = "SUBSTRING(" + value + ", " + (prefix.length() + 1) + ")";
+            String validUuid = "TRANSLATE(LOWER(" + tail
+                    + "), '0123456789abcdef', '0000000000000000') = '00000000-0000-0000-0000-000000000000'";
+            idMatch = alias + "._id = CASE WHEN " + validUuid + " THEN CAST(" + tail + " AS UUID) END";
+        }
+        String query = "(SELECT " + label + " FROM " + table + " " + alias + " WHERE " + idMatch
+                + visible.and() + ")";
         String fallback = prefix == null ? "CAST(" + value + " AS VARCHAR)"
                 : "SUBSTRING(" + value + ", " + (prefix.length() + 1) + ")";
         // A missing/unreadable scoped target has a constant key, just as its masked UI label does.
@@ -149,6 +168,8 @@ final class ListSortProjection {
         return result;
     }
 
+    Map<String, String> collations() { return Map.copyOf(collations); }
+
     void bind(Query query) { bindings.forEach(query::bind); }
 
     void clean(List<Map<String, Object>> rows) {
@@ -156,18 +177,29 @@ final class ListSortProjection {
     }
 
     private String textKey(String expression) {
-        if (textCollation == null) {
-            textCollation = jdbi.withHandle(handle -> {
-                if (SqlDialect.detect(handle.getConnection()) != SqlDialect.POSTGRESQL) return "";
-                boolean icu = handle.createQuery("SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_collation"
-                                + " WHERE collname = 'und-x-icu' AND collnamespace = 'pg_catalog'::regnamespace)")
-                        .mapTo(Boolean.class).one();
-                return icu ? " COLLATE pg_catalog.\"und-x-icu\"" : "";
-            });
-        }
-        String folded = "TRANSLATE((" + expression + ")" + textCollation
+        String collation = textCollation();
+        String folded = "TRANSLATE((" + expression + ")" + collation
                 + ", 'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ', 'абвгдеёжзийклмнопрстуфхцчшщъыьэюя')";
         return "REPLACE(REPLACE(LOWER(" + folded + "), 'ё', 'е'), 'ё', 'е')";
+    }
+
+    private String textCollation() {
+        if (textCollation != null) return textCollation;
+        synchronized (TEXT_COLLATIONS) {
+            String cached = TEXT_COLLATIONS.get(jdbi);
+            if (cached == null) {
+                cached = jdbi.withHandle(handle -> {
+                    if (SqlDialect.detect(handle.getConnection()) != SqlDialect.POSTGRESQL) return "";
+                    boolean icu = handle.createQuery("SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_collation"
+                                    + " WHERE collname = 'und-x-icu' AND collnamespace = 'pg_catalog'::regnamespace)")
+                            .mapTo(Boolean.class).one();
+                    return icu ? " COLLATE pg_catalog.\"und-x-icu\"" : "";
+                });
+                TEXT_COLLATIONS.put(jdbi, cached);
+            }
+            textCollation = cached;
+        }
+        return textCollation;
     }
 
     private static String literal(String value) { return "'" + value.replace("'", "''") + "'"; }

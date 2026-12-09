@@ -23,7 +23,9 @@ class EntitySurfaceDescriptorTest {
         assertThat(surface.storageColumn("_description")).isEqualTo("_description");
         assertThat(surface.storageColumn("taxId")).isEqualTo("tax_id");
         assertThat(surface.storageColumn("tax_id")).isEqualTo("tax_id");
-        assertThat(surface.safeSort("taxId")).isEqualTo("tax_id");
+        assertThat(ListSort.parse("taxId", false, surface::storageColumn, surface.sortableColumns(),
+                surface.defaultSortColumn(), surface.defaultDescending()))
+                .containsExactly(new ListSort.Term("tax_id", false));
     }
 
     @Test
@@ -35,8 +37,9 @@ class EntitySurfaceDescriptorTest {
         assertThat(surface.storageColumn("_date")).isEqualTo("_date");
         assertThat(surface.storageColumn("customer")).isEqualTo("customer_id");
         assertThat(surface.storageColumn("customer_id")).isEqualTo("customer_id");
-        assertThat(surface.safeSort("date")).isEqualTo("_date");
-        assertThat(surface.isDefaultSort("date")).isFalse();
+        assertThat(ListSort.parse("date", false, surface::storageColumn, surface.sortableColumns(),
+                surface.defaultSortColumn(), surface.defaultDescending()))
+                .containsExactly(new ListSort.Term("_date", false));
     }
 
     @Test
@@ -52,7 +55,9 @@ class EntitySurfaceDescriptorTest {
         assertThat(surface.columnNames()).contains("public_name").doesNotContain("api_key");
         assertThat(surface.filterableColumns()).doesNotContain("api_key");
         assertThat(surface.sortableColumns()).doesNotContain("api_key");
-        assertThat(surface.safeSort("api_key")).isEqualTo("_description");
+        assertThat(ListSort.parse("api_key", false, surface::storageColumn, surface.sortableColumns(),
+                surface.defaultSortColumn(), surface.defaultDescending()))
+                .containsExactly(new ListSort.Term("_description", false));
     }
 
     private static AttributeDescriptor attribute(String name, boolean secret) {

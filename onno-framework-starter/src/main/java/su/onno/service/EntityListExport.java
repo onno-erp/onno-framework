@@ -78,8 +78,9 @@ public final class EntityListExport {
                 .forEach(allowed::add);
         if (terms.sort() != null) {
             for (String token : terms.sort().split(",")) {
-                String column = token.trim().replaceFirst("^[-+]", "").replaceFirst(":day(?:@.*)?$", "");
-                if (!column.isEmpty() && !allowed.contains(column)) {
+                String raw = token.trim().replaceFirst("^[-+]", "").replaceFirst(":day(?:@.*)?$", "");
+                String column = RegisterQueryService.storageColumn(register, raw);
+                if (!raw.isEmpty() && !allowed.contains(column)) {
                     throw new ServiceException(ServiceException.Status.BAD_REQUEST, "Invalid export sort column");
                 }
             }
@@ -198,7 +199,8 @@ public final class EntityListExport {
         }
 
         KeysetPage page(Jdbi jdbi, String table, String where, Consumer<org.jdbi.v3.core.statement.Query> bind,
-                        List<KeysetWindow.Order> sorting, String cursor, int limit, String fingerprint) {
+                        List<KeysetWindow.Order> sorting, Map<String, String> collations,
+                        String cursor, int limit, String fingerprint) {
             String source = "(SELECT *, " + ListGroups.groupExpression(column, date, granularity) + " AS "
                     + GROUP_KEY + " FROM " + table + " WHERE " + where + ") export_rows";
             var order = new ArrayList<KeysetWindow.Order>();
@@ -206,8 +208,8 @@ public final class EntityListExport {
             for (var term : sorting) {
                 if (!term.column().equals(GROUP_KEY)) order.add(term);
             }
-            var page = su.onno.service.KeysetWindow.collection(jdbi, source, "*", "1=1", bind, order, cursor,
-                    limit, su.onno.query.Cursor.context(fingerprint, "export", this));
+            var page = su.onno.service.KeysetWindow.collection(jdbi, source, "*", "1=1", bind, order, collations,
+                    cursor, limit, su.onno.query.Cursor.context(fingerprint, "export", this));
             return new KeysetPage(page.rows(), page.nextCursor(), page.hasMore());
         }
 

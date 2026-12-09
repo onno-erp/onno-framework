@@ -128,10 +128,11 @@ public class InformationRegisterQueryService {
         SqlPredicate predicate = listPredicate(subject, desc, filters, whereJson);
         var schema = whereSchema(desc);
         var terms = ListSort.parse(sort, descending, field -> {
-            if (!schema.columns().containsKey(field)) {
+            String column = schema.resolver().apply(field);
+            if (!schema.columns().containsKey(column)) {
                 throw new ServiceException(ServiceException.Status.BAD_REQUEST, "Unknown sort column: " + field);
             }
-            return field;
+            return column;
         }, schema.columns().keySet(), desc.periodicity() != Periodicity.NONE ? "_period" : "_id", descending);
         var attributes = allFields(desc).stream()
                 .filter(field -> !field.isRef() && !field.isPolymorphicRef()).toList();
@@ -141,7 +142,7 @@ public class InformationRegisterQueryService {
             sorting.bind(q);
             predicate.bindings().forEach(q::bind);
             if (at != null) q.bind("infoAt", at);
-        }, sorting.order(List.of("_id"), descending), cursor, limit,
+        }, sorting.order(List.of("_id"), descending), sorting.collations(), cursor, limit,
                 sorting.context(su.onno.query.Cursor.context("information-list", desc.tableName(),
                         at, terms, predicate.sql(), predicate.bindings(), EntityQuerySupport.cursorSubject(subject))));
         sorting.clean(page.rows());

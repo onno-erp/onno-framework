@@ -267,6 +267,9 @@ class InformationRegisterControllerTest {
         }
         assertThat(rows(page(subject, get("/api/list/information-registers/current_prices")
                 .param("sort", "amount,_id")))).hasSize(1);
+        assertThat(rows(page(subject, get(url).param("sort", "period,-amount").param("dir", "asc").param("limit", "5"))))
+                .extracting(row -> row.get("amount"))
+                .containsExactly(60.0, 20.0, 10.0, 30.0, 40.0);
     }
 
     @Test

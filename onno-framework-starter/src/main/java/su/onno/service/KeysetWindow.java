@@ -80,8 +80,16 @@ public final class KeysetWindow {
     /** Fetch using a validated, unique tuple, with the same forward/backward/focus contract. */
     public static Raw fetch(Jdbi jdbi, String table, String where, Consumer<Query> binder,
                             List<Order> order, Position position, int limit, String fingerprint) {
+        return fetch(jdbi, table, where, binder, order, Map.of(), position, limit, fingerprint);
+    }
+
+    /** As {@link #fetch(Jdbi, String, String, Consumer, List, Position, int, String)} with per-column seek collations. */
+    public static Raw fetch(Jdbi jdbi, String table, String where, Consumer<Query> binder,
+                            List<Order> order, Map<String, String> collations, Position position,
+                            int limit, String fingerprint) {
         int lim = Keyset.clampLimit(limit);
-        Seek seek = new Seek(jdbi, table, where, binder, order, fingerprint);
+        Map<String, String> safeCollations = collations == null ? Map.of() : collations;
+        Seek seek = new Seek(jdbi, table, where, binder, order, safeCollations, fingerprint);
         if (present(position.cursorToken())) {
             return seek.forward(seek.decode(position.cursorToken()), lim);
         }
@@ -103,9 +111,17 @@ public final class KeysetWindow {
     public static su.onno.query.KeysetWindow.Page<Map<String, Object>> collection(
             Jdbi jdbi, String source, String projection, String where, Consumer<Query> binder,
             List<su.onno.query.KeysetWindow.Order> order, String token, int limit, String context) {
+        return collection(jdbi, source, projection, where, binder, order, Map.of(), token, limit, context);
+    }
+
+    /** Forward collection window with optional per-column seek collations. */
+    public static su.onno.query.KeysetWindow.Page<Map<String, Object>> collection(
+            Jdbi jdbi, String source, String projection, String where, Consumer<Query> binder,
+            List<su.onno.query.KeysetWindow.Order> order, Map<String, String> collations,
+            String token, int limit, String context) {
         try {
             return su.onno.query.KeysetWindow.fetch(jdbi, source, projection, where, binder,
-                    order, token, limit, context);
+                    order, collations, token, limit, context);
         } catch (Cursor.ScopeMismatchException e) {
             throw new ServiceException(
                     ServiceException.Status.BAD_REQUEST, "Cursor belongs to a different feed or access scope", e);
@@ -127,7 +143,7 @@ public final class KeysetWindow {
 
     /** One window request's query context. */
     private record Seek(Jdbi jdbi, String table, String where, Consumer<Query> binder,
-                        List<Order> order, String fingerprint) {
+                        List<Order> order, Map<String, String> collations, String fingerprint) {
 
         List<Object> decode(String token) {
             try {
@@ -181,48 +197,20 @@ public final class KeysetWindow {
                     hasPrevious ? seal(rows.getFirst()) : null, hasPrevious, id);
         }
 
-        private String cursorContext() { return Cursor.context("entity", table, fingerprint, order); }
+        private String cursorContext() {
+            return collations.isEmpty() ? Cursor.context("entity", table, fingerprint, order)
+                    : Cursor.context("entity", table, fingerprint, order, collations);
+        }
         private List<Object> values(Map<String, Object> row) { return order.stream().map(o -> row.get(o.column())).toList(); }
         private String seal(Map<String, Object> row) { return Cursor.encodeWindow(cursorContext(), values(row)); }
 
         private List<Map<String, Object>> select(List<Object> position, boolean before, int limit) {
-            List<String> ordering = new ArrayList<>();
-            List<String> alternatives = new ArrayList<>();
-            List<String> prefix = new ArrayList<>();
-            for (int i = 0; i < order.size(); i++) {
-                Order key = order.get(i);
-                String col = key.column();
-                if (!key.notNull()) ordering.add("CASE WHEN " + col + " IS NULL THEN 1 ELSE 0 END " + (before ? "DESC" : "ASC"));
-                ordering.add(col + (key.descending() != before ? " DESC" : " ASC"));
-                if (position == null) continue;
-                Object value = position.get(i);
-                String comparison;
-                if (value == null) comparison = before ? col + " IS NOT NULL" : "1 = 0";
-                else {
-                    comparison = col + (key.descending() != before ? " < " : " > ") + ":ks" + i;
-                    if (!before && !key.notNull()) comparison = "(" + col + " IS NULL OR " + comparison + ")";
-                }
-                List<String> branch = new ArrayList<>(prefix);
-                branch.add(comparison);
-                alternatives.add("(" + String.join(" AND ", branch) + ")");
-                prefix.add(value == null ? col + " IS NULL" : col + " = :ks" + i);
-            }
-            String comparison = String.join(" OR ", alternatives);
-            if (position != null && order.stream().allMatch(o -> o.notNull() && o.descending() == order.getFirst().descending())
-                    && position.stream().noneMatch(java.util.Objects::isNull)) {
-                List<String> binds = new ArrayList<>();
-                for (int i = 0; i < order.size(); i++) binds.add(":ks" + i);
-                comparison = "(" + String.join(", ", order.stream().map(Order::column).toList()) + ")"
-                        + (order.getFirst().descending() != before ? " < " : " > ") + "(" + String.join(", ", binds) + ")";
-            }
-            String seek = position == null ? "" : " AND (" + comparison + ")";
+            var sql = su.onno.query.KeysetWindow.seekSql(order, collations, position, before, "ks");
             return jdbi.withHandle(h -> {
-                Query q = h.createQuery("SELECT * FROM " + table + " WHERE (" + where + ")" + seek
-                        + " ORDER BY " + String.join(", ", ordering) + " LIMIT :ksLimit").bind("ksLimit", limit);
+                Query q = h.createQuery("SELECT * FROM " + table + " WHERE (" + where + ")" + sql.predicate()
+                        + " ORDER BY " + sql.orderBy() + " LIMIT :ksLimit").bind("ksLimit", limit);
                 binder.accept(q);
-                if (position != null) for (int i = 0; i < position.size(); i++) {
-                    if (position.get(i) != null) q.bind("ks" + i, position.get(i));
-                }
+                sql.bind(q);
                 return new ArrayList<>(q.mapToMap().list());
             });
         }

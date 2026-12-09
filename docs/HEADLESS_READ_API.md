@@ -1009,7 +1009,7 @@ catalog/document target, applying target RBAC and record policies before looking
 `GET /api/ui/view/information-registers/{name}` returns `{informationRegister: {periodic, list}}`.
 `GET /api/list/information-registers/{name}` supplies `{rows, nextCursor, hasMore, total?}` in the
 same logical vocabulary as the information-register REST API. It accepts `cursor`, `limit`,
-`sort` (comma-separated non-secret storage columns, with optional `+`/`-` directions
+`sort` (comma-separated logical or non-secret storage columns, with optional `+`/`-` directions
 and `:day` for date-only ordering), `dir`, `where`, the standard list `eq/in/like/prefix/ge/le`
 filters and `count=exact`. Optional `at` selects the latest record per dimension tuple on a periodic
 register; value filters apply after slicing. The slice is paged and does not use the legacy

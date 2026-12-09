@@ -19,7 +19,6 @@ record EntitySurfaceDescriptor(
         List<String> searchSystemColumns,
         String defaultSortColumn,
         boolean defaultDescending,
-        Set<String> nonNullableSystemSorts,
         Class<?> javaClass
 ) {
 
@@ -38,7 +37,6 @@ record EntitySurfaceDescriptor(
                 List.of("_code", "_description"),
                 "_description",
                 false,
-                Set.of("_code"),
                 desc.javaClass()
         );
     }
@@ -58,7 +56,6 @@ record EntitySurfaceDescriptor(
                 List.of("_number"),
                 "_date",
                 true,
-                Set.of("_date", "_number", "_posted"),
                 desc.javaClass()
         );
     }
@@ -107,23 +104,6 @@ record EntitySurfaceDescriptor(
             default -> java.util.Map.of();
         };
         return Where.Schema.of(attributes, system, this::storageColumn);
-    }
-
-    String safeSort(String sortColumn) {
-        String storage = storageColumn(sortColumn);
-        return storage != null && sortableColumns.contains(storage) ? storage : defaultSortColumn;
-    }
-
-    boolean isDefaultSort(String sortColumn) {
-        String storage = storageColumn(sortColumn);
-        return storage == null || !sortableColumns.contains(storage);
-    }
-
-    boolean isNonNullableSort(String column) {
-        if (nonNullableSystemSorts.contains(column)) {
-            return true;
-        }
-        return attributes.stream().anyMatch(a -> a.columnName().equals(column) && a.required());
     }
 
     /** Resolve a preferred logical API field or a legacy storage column to the SQL column. */

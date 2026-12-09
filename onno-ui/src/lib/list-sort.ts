@@ -1,5 +1,5 @@
 import type { ValueFormat } from "./cell-format";
-import { displayTimeZone } from "./time-zone";
+import { configuredTimeZone, displayTimeZone } from "./time-zone";
 
 /** Ordered list sort state; the primary pair remains compatible with existing descriptors. */
 export type SortColumn = { column: string; descending: boolean };
@@ -61,7 +61,8 @@ export function dateOnlySort(format: ValueFormat | undefined): boolean {
 /** Match Instant day boundaries to the zone used by the column's date formatter. */
 export function daySortColumn(column: string, format: ValueFormat | undefined): string {
   if (!dateOnlySort(format)) return column;
-  const zone = format && "date" in format && typeof format.date !== "string"
-    ? format.date.timeZone ?? displayTimeZone() : displayTimeZone();
+  const zone = configuredTimeZone()
+    ?? (format && "date" in format && typeof format.date !== "string" ? format.date.timeZone : undefined)
+    ?? displayTimeZone();
   return `${column}:day@${zone}`;
 }

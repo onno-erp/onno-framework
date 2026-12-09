@@ -111,4 +111,16 @@ class KeysetWindowTest {
         assertThat(KeysetWindow.clampLimit(0)).isEqualTo(100);
         assertThat(KeysetWindow.clampLimit(10000)).isEqualTo(500);
     }
+
+    @Test void seekSqlAppliesExplicitCollationsAndDisablesRowValueSeek() {
+        var order = List.of(KeysetWindow.Order.notNull("label", false), KeysetWindow.Order.notNull("id", false));
+        var sql = KeysetWindow.seekSql(order, Map.of("label", " COLLATE \"und-x-icu\""), List.of("a", 1), false, "kw");
+        assertThat(sql.orderBy()).isEqualTo("label ASC, id ASC");
+        assertThat(sql.predicate()).contains("label > :kw0 COLLATE \"und-x-icu\"")
+                .contains("label = :kw0 COLLATE \"und-x-icu\"")
+                .doesNotContain("(label, id)");
+        var backward = KeysetWindow.seekSql(order, Map.of("label", " COLLATE \"und-x-icu\""), List.of("a", 1), true, "ks");
+        assertThat(backward.orderBy()).isEqualTo("label DESC, id DESC");
+        assertThat(backward.predicate()).contains("label < :ks0 COLLATE \"und-x-icu\"");
+    }
 }

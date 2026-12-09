@@ -38,6 +38,7 @@ describe("list sorting by header click order", () => {
       await waitFor(() => expect(serializeSort(parseSort(urls.at(-1)?.searchParams.get("sort") ?? "", urls.at(-1)?.searchParams.get("dir") === "desc"))).toBe(sort));
     };
     await click("status", "status", false); // replaces the default date sort
+    expect(screen.getByRole("button", { name: /^status/ })).not.toHaveTextContent("1");
     await click("price", "status,price");
     expect(screen.getByRole("button", { name: /^status/ })).toHaveTextContent("1");
     expect(screen.getByRole("button", { name: /^price/ })).toHaveTextContent("2");
@@ -97,7 +98,7 @@ describe("list sorting by header click order", () => {
       urls.push(new URL(url, "http://localhost"));
       return new Response(JSON.stringify({ rows: [], hasMore: false }));
     }));
-    const dated: ListDescriptor = { ...list, sort: { column: null, descending: false }, columns: [
+    const dated: ListDescriptor = { ...list, embedded: false, sort: { column: null, descending: false }, columns: [
       { columnName: "_date", fieldName: "date", label: "Date", width: "", type: "date", format: { date: "medium" } },
       list.columns[1],
     ] };
@@ -105,9 +106,13 @@ describe("list sorting by header click order", () => {
     await waitFor(() => expect(urls).toHaveLength(1));
     fireEvent.click(screen.getByRole("button", { name: "Date" }));
     await waitFor(() => expect(urls.at(-1)?.searchParams.get("sort")).toBe("_date:day@Europe/Moscow"));
+    expect(new URLSearchParams(window.location.search).get("sort")).toBe("_date");
     fireEvent.click(screen.getByRole("button", { name: "price" }), { shiftKey: true });
     await waitFor(() => expect(urls.at(-1)?.searchParams.get("sort")).toBe("_date:day@Europe/Moscow,price"));
+    expect(new URLSearchParams(window.location.search).get("sort")).toBe("_date,price");
     expect(serializeSort(parseSort("_date:day@Europe/Moscow,price"))).toBe("_date,price");
+    expect(daySortColumn("starts_at", { date: { dateStyle: "medium", timeZone: "America/New_York" } })).toBe("starts_at:day@Europe/Moscow");
+    publishDisplayTimeZone(undefined);
     expect(daySortColumn("starts_at", { date: { dateStyle: "medium", timeZone: "America/New_York" } })).toBe("starts_at:day@America/New_York");
     expect(dateOnlySort({ date: { dateStyle: "medium", timeStyle: "short" } })).toBe(false);
   });
