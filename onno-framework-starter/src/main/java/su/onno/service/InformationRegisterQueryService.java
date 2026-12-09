@@ -26,6 +26,7 @@ public class InformationRegisterQueryService {
     private final Jdbi jdbi;
     private final RefResolver refResolver;
     private final RecordScopeCompiler scopes;
+    private final AccessService access;
 
     /** A service without record policies (every subject unscoped) — for tests and tools. */
     public InformationRegisterQueryService(MetadataRegistry registry, Jdbi jdbi) {
@@ -37,6 +38,7 @@ public class InformationRegisterQueryService {
         this.registry = registry;
         this.jdbi = jdbi;
         this.scopes = scopes;
+        this.access = access;
         this.refResolver = new RefResolver(registry, jdbi, scopes, access);
     }
 
@@ -124,22 +126,26 @@ public class InformationRegisterQueryService {
             InformationRegisterDescriptor desc, ListFilter.Result filters, String whereJson,
             String sort, boolean descending, LocalDateTime at, String cursor, int limit) {
         SqlPredicate predicate = listPredicate(subject, desc, filters, whereJson);
-        String column = sort == null || sort.isBlank()
-                ? (desc.periodicity() != Periodicity.NONE ? "_period" : "_id") : sort;
-        if (!whereSchema(desc).columns().containsKey(column)) {
-            throw new ServiceException(ServiceException.Status.BAD_REQUEST, "Unknown sort column: " + column);
-        }
+        var schema = whereSchema(desc);
+        var terms = ListSort.parse(sort, descending, field -> {
+            String column = schema.resolver().apply(field);
+            if (!schema.columns().containsKey(column)) {
+                throw new ServiceException(ServiceException.Status.BAD_REQUEST, "Unknown sort column: " + field);
+            }
+            return column;
+        }, schema.columns().keySet(), desc.periodicity() != Periodicity.NONE ? "_period" : "_id", descending);
+        var attributes = allFields(desc).stream()
+                .filter(field -> !field.isRef() && !field.isPolymorphicRef()).toList();
+        var sorting = new ListSortProjection(jdbi, registry, scopes, access, subject, attributes, terms);
         String where = listWhere(desc, predicate, at);
-        var order = new ArrayList<su.onno.query.KeysetWindow.Order>();
-        order.add(column.equals("_period") || column.equals("_id")
-                ? su.onno.query.KeysetWindow.Order.notNull(column, descending)
-                : new su.onno.query.KeysetWindow.Order(column, descending));
-        if (!"_id".equals(column)) order.add(su.onno.query.KeysetWindow.Order.notNull("_id", descending));
-        var page = KeysetWindow.collection(jdbi, desc.tableName(), "*", where, q -> {
+        var page = KeysetWindow.collection(jdbi, sorting.source(desc.tableName(), desc.tableName()), "*", where, q -> {
+            sorting.bind(q);
             predicate.bindings().forEach(q::bind);
             if (at != null) q.bind("infoAt", at);
-        }, order, cursor, limit, su.onno.query.Cursor.context("information-list", desc.tableName(),
-                at, predicate.sql(), predicate.bindings(), EntityQuerySupport.cursorSubject(subject)));
+        }, sorting.order(List.of("_id"), descending), sorting.collations(), cursor, limit,
+                sorting.context(su.onno.query.Cursor.context("information-list", desc.tableName(),
+                        at, terms, predicate.sql(), predicate.bindings(), EntityQuerySupport.cursorSubject(subject))));
+        sorting.clean(page.rows());
         EntityQuerySupport.decorateRows(refResolver, allFields(desc), page.rows(), subject);
         return page;
     }

@@ -1795,6 +1795,17 @@ its feed context must include only filter values, never transport params (`curso
 The cursor-only collection contract
 and bounded-selector exceptions are specified only in docs/HEADLESS_READ_API.md.
 
+Table header sorting cycles ascending → descending → removed. An ordinary click replaces the
+other criteria; Shift+click adds or changes a criterion while preserving the others. Numbered
+arrows expose priority in addition order. List sort strings may contain comma-separated fields with individual `-`
+prefixes. Keep all criteria in route/controlled state and server cursors. Catalog default order
+is description ascending; reference/enum sorting uses readable labels before SQL LIMIT, with
+target authorization applied to label lookup. Never sort only the loaded browser window.
+
+Date-only Instant sorting passes the column's display time zone with the day criterion
+(`field:day@Zone/Name`). Local calendar dates are never shifted. PolyRef sorting resolves all
+declared target types under their own read permissions rather than ordering encoded ids.
+
 Standard information-register UI: readable `informationRegisters` model entries expose `name` and
 `route`. The React shell resolves default and authored navigation at `/information-registers/{name}`.
 The read-only surface reuses EntityListView with its explicit `/api/list/information-registers/{name}`

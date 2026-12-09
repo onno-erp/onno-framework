@@ -19,13 +19,12 @@ record EntitySurfaceDescriptor(
         List<String> searchSystemColumns,
         String defaultSortColumn,
         boolean defaultDescending,
-        Set<String> nonNullableSystemSorts,
         Class<?> javaClass,
         boolean hierarchical
 ) {
 
     static EntitySurfaceDescriptor catalog(CatalogDescriptor desc) {
-        Set<String> sortable = new LinkedHashSet<>(Set.of("_code", "_description"));
+        Set<String> sortable = new LinkedHashSet<>(Set.of("_id", "_code", "_description"));
         desc.attributes().stream()
                 .filter(a -> !a.secret())
                 .forEach(a -> sortable.add(a.columnName()));
@@ -38,16 +37,15 @@ record EntitySurfaceDescriptor(
                 desc.hierarchical() ? AggregateBuckets.HIERARCHICAL_CATALOG_SYSTEM_COLUMNS
                         : AggregateBuckets.CATALOG_SYSTEM_COLUMNS,
                 List.of("_code", "_description"),
-                "_code",
+                "_description",
                 false,
-                Set.of("_code"),
                 desc.javaClass(),
                 desc.hierarchical()
         );
     }
 
     static EntitySurfaceDescriptor document(DocumentDescriptor desc) {
-        Set<String> sortable = new LinkedHashSet<>(Set.of("_number", "_date", "_posted"));
+        Set<String> sortable = new LinkedHashSet<>(Set.of("_id", "_number", "_date", "_posted"));
         desc.attributes().stream()
                 .filter(a -> !a.secret())
                 .forEach(a -> sortable.add(a.columnName()));
@@ -61,7 +59,6 @@ record EntitySurfaceDescriptor(
                 List.of("_number"),
                 "_date",
                 true,
-                Set.of("_date", "_number", "_posted"),
                 desc.javaClass(),
                 false
         );
@@ -118,25 +115,6 @@ record EntitySurfaceDescriptor(
             system.remove("_is_folder");
         }
         return Where.Schema.of(attributes, system, this::storageColumn);
-    }
-
-    String safeSort(String sortColumn) {
-        String storage = storageColumn(sortColumn);
-        return storage != null && sortableColumns.contains(storage) ? storage : defaultSortColumn;
-    }
-
-    boolean isDefaultSort(String sortColumn) {
-        String storage = storageColumn(sortColumn);
-        return storage == null || !sortableColumns.contains(storage);
-    }
-
-    boolean isNonNullableSort(String column) {
-        if (nonNullableSystemSorts.contains(column)) {
-            return true;
-        }
-        // The column's storage nullability, not the validation view: a Jakarta @NotNull leaves the
-        // column nullable, and older rows may still hold NULL there.
-        return attributes.stream().anyMatch(a -> a.columnName().equals(column) && a.notNull());
     }
 
     /** Resolve a preferred logical API field or a legacy storage column to the SQL column. */

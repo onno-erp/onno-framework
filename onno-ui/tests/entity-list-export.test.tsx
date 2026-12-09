@@ -227,3 +227,21 @@ it.each(["XLSX", "CSV"])("closes the menu and blocks duplicate downloads while %
   await act(async () => { finish(new Response(null, { status: 422 })); });
   await waitFor(() => expect(trigger).not.toBeDisabled());
 });
+
+
+it("exports the full mixed-direction sort selected with Shift+click", async () => {
+  const fetchMock = mockFeed();
+  render(<EntityListView list={{ ...plainList, columns: [
+    ...plainList.columns, { columnName: "price", label: "Price", width: "" },
+  ] }} />, { wrapper });
+  const exportButton = await screen.findByRole("button", { name: "Export" });
+  fireEvent.click(screen.getByRole("button", { name: "Price" }));
+  fireEvent.click(screen.getByRole("button", { name: "Price" }));
+  fireEvent.click(screen.getByRole("button", { name: "Code" }), { shiftKey: true });
+  fireEvent.click(exportButton);
+  fireEvent.click(await screen.findByRole("menuitem", { name: "CSV" }));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/list/export/catalogs/Books",
+    expect.objectContaining({ method: "POST" })));
+  const call = fetchMock.mock.calls.find(([url]) => url.startsWith("/api/list/export/"));
+  expect(JSON.parse(String(call?.[1]?.body)).query).toMatchObject({ sort: ["-price,_code"], dir: ["asc"] });
+});

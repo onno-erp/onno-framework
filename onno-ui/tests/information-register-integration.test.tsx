@@ -129,7 +129,7 @@ it("searches book titles, sends the selected ID and keeps it when switching to d
   expect(new URLSearchParams(window.location.search).get("f.book")).toBe("b7");
   fireEvent.keyDown(document, { key: "Escape" });
   fireEvent.click(screen.getByText("Latest values"));
-  fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-11-10" } });
+  fireEvent.change(screen.getByLabelText("Date", { selector: "input" }), { target: { value: "2026-11-10" } });
   await waitFor(() => expect(requests.some(url => url.searchParams.has("at") && url.searchParams.getAll("in").includes("book,b7"))).toBe(true));
   await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 50)); });
   const latestRequests = requests.filter(url => url.searchParams.has("at"));
