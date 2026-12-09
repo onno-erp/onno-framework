@@ -112,6 +112,18 @@ describe("list sorting by header click order", () => {
     expect(dateOnlySort({ date: { dateStyle: "medium", timeStyle: "short" } })).toBe(false);
   });
 
+  it("persists secondary sort changes to the workspace tab route", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ rows: [], hasMore: false }))));
+    const change = vi.fn();
+    render(<EntityListView list={{ ...list, embedded: false }} route={{ path: "/documents/orders?sort=status&dir=asc", change }} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: /^status/ })).toHaveAttribute("aria-description", "Sort priority 1"));
+    expect(change).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /^price/ }), { shiftKey: true });
+    await waitFor(() => expect(change).toHaveBeenCalledWith("/documents/orders?sort=status%2Cprice&dir=asc", true));
+    fireEvent.click(screen.getByRole("button", { name: /^price/ }), { shiftKey: true });
+    await waitFor(() => expect(change).toHaveBeenLastCalledWith("/documents/orders?sort=status%2C-price&dir=asc", true));
+  });
+
   it("round-trips legacy directions, skips duplicates, and toggles a secondary key independently", () => {
     expect(serializeSort(parseSort("price", true))).toBe("-price");
     expect(serializeSort(parseSort("status,-price,status"))).toBe("status,-price");

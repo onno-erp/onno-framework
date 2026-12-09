@@ -279,9 +279,14 @@ export interface StoredMedia {
  * CSRF header rides along since this is a mutating request. Callers persist the returned {@code url}
  * instead of base64-ing the bytes through a field.
  */
-export async function uploadMedia(file: File): Promise<StoredMedia> {
+export interface MediaOwner { kind: "catalogs" | "documents" | "crm"; name: string; id: string }
+
+export async function uploadMedia(file: File, owner: MediaOwner): Promise<StoredMedia> {
   const form = new FormData();
   form.append("file", file);
+  form.append("ownerKind", owner.kind);
+  form.append("ownerName", owner.name);
+  form.append("ownerId", owner.id);
   const headers: Record<string, string> = {};
   const csrf = readCsrfToken();
   if (csrf) headers[CSRF_HEADER] = csrf;

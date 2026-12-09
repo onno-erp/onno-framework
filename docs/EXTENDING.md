@@ -235,7 +235,7 @@ ownership of the entire standard list header, filtering, sorting and table/custo
 
 ### Packaged CRM channel adapters
 
-`onno-crm-channels-starter` is an optional Apache-2.0 module depending on `onno-crm-starter`. It supplies provider clients plus CRM-specific mapping/transport adapters through auto-configuration, with all providers disabled by default. Adopters configure credentials and workspace predicates instead of copying example classes. See [the module guide](../onno-crm-channels-starter/README.md). Its current single-account/single-worker constraints are explicit; third-party connectors can still implement `CrmMessageTransport` and `CrmChannelConnection`.
+`onno-crm-channels-starter` is an optional AGPL-3.0 module depending on `onno-crm-starter`. It supplies provider clients plus CRM-specific mapping/transport adapters through auto-configuration, with all providers disabled by default. Adopters configure credentials and workspace predicates instead of copying example classes. See [the module guide](../onno-crm-channels-starter/README.md). Its current single-account/single-worker constraints are explicit; third-party connectors can still implement `CrmMessageTransport` and `CrmChannelConnection`.
 
 Selection toolbar extensions: an entity's `list.selection` component (React) is mounted when rows are
 selected and the viewer has write access. It receives `ids` and `complete()` (clear selection and
@@ -397,3 +397,7 @@ projections. Facet resolvers now receive bounded batches (maximum 500) and must 
 per conversation independently of batch membership. Avoid global ranking inside the callback.
 See [the pagination contract](HEADLESS_READ_API.md#collection-pagination) and
 [CRM pagination](../onno-crm-starter/README.md#conversation-pagination) for performance limits.
+
+Media uploads are bound to persisted records. Custom upload controls supply an owner; private storage
+implements `MediaStorage.load`. Dedicated record APIs may contribute `MediaOwnerPolicy`. See
+[media ownership and migration](MEDIA_UPLOADS.md#record-ownership-and-migration).

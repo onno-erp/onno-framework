@@ -74,7 +74,7 @@
     "vitest": "^4.1.12"
   },
   "description": "The onno UI: the React shell, default screens and everything an app builds its own UI from.",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "exports": {
     ".": {
       "types": "./src/index.ts",

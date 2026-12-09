@@ -35,21 +35,27 @@ async function settle() {
 
 /** Choose `file` in the picker's file input; the upload answers `answer`, then wait for it to settle. */
 async function upload(picker: ReactElement, file: File, answer: () => Response) {
-  const fetchMock = vi.fn(async () => answer());
+  const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => answer());
   vi.stubGlobal("fetch", fetchMock);
   const { container } = render(picker);
   fireEvent.change(container.querySelector("input[type=file]")!, { target: { files: [file] } });
   await waitFor(() => expect(fetchMock).toHaveBeenCalled());
   await settle();
   await settle();
+  const body = fetchMock.mock.calls[0]?.[1]?.body as FormData;
+  expect(body.get("ownerKind")).toBe("catalogs");
+  expect(body.get("ownerName")).toBe("Books");
+  expect(body.get("ownerId")).toBe("book-1");
 }
+
+const owner = { kind: "catalogs" as const, name: "Books", id: "book-1" };
 
 const unauthenticated = () => response(401, { error: "unauthenticated" });
 const failed = () => response(500, { message: "Storage is down" });
 
 describe.each([
-  ["FilePicker", () => <FilePicker onChange={() => {}} />, new File(["x"], "report.pdf", { type: "application/pdf" })],
-  ["ImagePicker", () => <ImagePicker onChange={() => {}} />, new File(["x"], "photo.png", { type: "image/png" })],
+  ["FilePicker", () => <FilePicker owner={owner} onChange={() => {}} />, new File(["x"], "report.pdf", { type: "application/pdf" })],
+  ["ImagePicker", () => <ImagePicker owner={owner} onChange={() => {}} />, new File(["x"], "photo.png", { type: "image/png" })],
 ])("%s upload", (_, picker, file) => {
   it("does not toast a lapsed session (401): the auth recovery takes over", async () => {
     await upload(picker(), file, unauthenticated);

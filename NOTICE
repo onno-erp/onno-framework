@@ -1,19 +1,40 @@
 onno-framework
-Copyright 2026 onno-erp
+Copyright 2026 onno-erp and contributors
 
 This product includes software developed at onno-erp.
 
-Licensed under the Apache License, Version 2.0. See the LICENSE file in the
-root of this repository for the full license text.
+This program is free software: you can redistribute it and/or modify it
+under the terms of the GNU Affero General Public License, version 3 only,
+as published by the Free Software Foundation, with the onno Linking
+Exception, version 1.0 (see the LICENSE and LICENSE-EXCEPTION files in the
+root of this repository).
+
+SPDX-License-Identifier: AGPL-3.0-only WITH LicenseRef-onno-linking-exception
+
+What this means in practice
+---------------------------
+- Changes to the framework itself (any file in this repository) must stay
+  open: if you distribute a modified framework, or let users interact with
+  a modified framework over a network (SaaS, hosted ERP), you must offer
+  them the source of your modified framework under the AGPL.
+- Applications, connectors and extensions that only use the framework
+  (depend on its artifacts, extend its classes, implement its SPIs, import
+  its npm packages) may be licensed however their authors choose,
+  including under a proprietary license. See LICENSE-EXCEPTION for the
+  exact terms.
+
+Earlier releases
+----------------
+Releases published before the switch to the AGPL were published under the
+Apache License, Version 2.0, and remain available under those terms.
+Contributions made under Apache-2.0 are redistributed here under the AGPL
+together with their original Apache-2.0 notices, as Apache-2.0 permits.
 
 ------------------------------------------------------------------------------
 Open-core boundary
 ------------------------------------------------------------------------------
-The modules published from this repository under the `su.onno` group are
-licensed under Apache-2.0.
-
 Separately licensed commercial modules (published under the `su.onno.enterprise`
 group from a different repository — e.g. onno-enterprise-auth-starter,
 onno-tochka-starter, onno-yookassa-starter) are NOT covered by this license
 and are governed by the onno Commercial License. They are not part of this
-distribution.
+distribution; they use the framework as Independent Modules.

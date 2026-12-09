@@ -450,6 +450,14 @@ writes use the same field name:
 }
 ```
 
+Hierarchical catalog writes validate `parent` after the entity's filling/before-write hooks. The
+parent must be an existing folder in the same catalog, not marked for deletion, and its ancestor
+chain must not contain a cycle. `parent: null` moves a record to the root. A folder with active
+children cannot be turned into an item or soft-deleted. Invalid hierarchy writes return HTTP 400
+with `error: "validation"`, `field: "parent"` and `fieldErrors.parent`; an inaccessible parent still
+uses the existing record-access response. Catalog `/validate` reports these rules in its normal
+HTTP 200 validation payload without saving. Typed repository saves enforce the same invariants.
+
 ### Document row
 
 ```jsonc
@@ -1011,3 +1019,13 @@ cursors are bound to filters, date, sort and caller. No write or record-detail s
 The canonical `/api/information-registers/{name}/records` and `/slice-last` contracts are unchanged.
 
 Information-register reference columns retain the standard storage-ID sort order.
+
+### Media owner authorization
+
+`POST /api/media` requires multipart `file`, `ownerKind`, `ownerName`, and `ownerId` for a persisted
+record. Uploads check WRITE; `GET /api/media/{key}` and HEAD recheck READ before opening bytes.
+Inaccessible, deleted, missing and unbound owners return 404; read-only mode rejects uploads.
+Responses use `Cache-Control: no-store`. The `onno_media_owners` table stores immutable bindings.
+New record forms require saving before uploading. CRM attachments follow conversation workspace
+and personal-account permissions. See [media ownership and migration](MEDIA_UPLOADS.md#record-ownership-and-migration)
+for legacy files, custom storage and the `MediaOwnerPolicy` extension.

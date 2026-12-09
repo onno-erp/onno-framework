@@ -2,6 +2,7 @@ import { daySortColumn, parseSort, serializeSort, sortColumns, toggleListSort, w
 
 import { shortRecordNumber } from "../../lib/record-number";
 import { openRoute } from "../../lib/navigation";
+import type { ListRoute } from "../../lib/list-route";
 import { notifyError } from "../../lib/notify-error";
 import { ResponsiveActionPanel } from "../ui/responsive-action-panel";
 import { nearestScrollAncestor, trailingPaddingTo } from "../../lib/fill-height";
@@ -1583,6 +1584,7 @@ export function EntityListView({
   toolbarPlacement = "header",
   toolbarOptions,
   queryParams,
+  route,
   renderer,
   refreshKey,
   initialPage,
@@ -1603,6 +1605,8 @@ export function EntityListView({
   initialPage?: { feed: string; query: string; rows: EntityRecord[]; total?: number; nextCursor: string | null; hasMore: boolean };
   /** Additional server-validated constraints supplied by a composed workspace. */
   queryParams?: Record<string, string[]>;
+  /** Internal: persist this list's query in its own workspace tab. */
+  route?: ListRoute;
   // Host-provided control rendered in the toolbar right after the title — the register
   // surface parks its Balance/Movements toggle here so the view switch lives with the list's own
   // controls instead of floating above the card.
@@ -1689,9 +1693,12 @@ export function EntityListView({
   // bookmarkable link. Embedded lists (dashboard cards, master-detail panes) keep purely local state
   // — several of them on one page would collide on the single shared URL.
   const urlSynced = !list.embedded;
+  const routeRef = useRef(route);
+  routeRef.current = route;
+  const persistedRouteState = useRef<string | null>(null);
   // Captured once at mount; used only to seed the initial state below.
   const initialParams = useMemo(
-    () => new URLSearchParams(urlSynced ? window.location.search : ""),
+    () => new URLSearchParams(urlSynced ? route ? route.path.split("?")[1] ?? "" : window.location.search : ""),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
@@ -1918,9 +1925,9 @@ export function EntityListView({
   // Rebuild filter state from the URL (each filter's `f.<key>` param, mirroring the write below).
   // Unknown/blank params yield an empty {} for that filter, i.e. no constraint.
   const readFiltersFromUrl = useCallback(
-    (params: URLSearchParams) =>
+    (params: URLSearchParams, targetFilters: ListFilterControl[] = filters) =>
       Object.fromEntries(
-        filters.map((f) => {
+        targetFilters.map((f) => {
           const p = `f.${f.key}`;
           if (f.type === "dateRange" || f.type === "numberRange") {
             const raw = (bound: string) => params.get(`${p}.${bound}`) ?? "";
@@ -1950,6 +1957,14 @@ export function EntityListView({
   const [filterState, setFilterState] = useState<FilterState>(() =>
     urlSynced ? readFiltersFromUrl(initialParams) : initialFilterState(filters, list.defaultFilters)
   );
+  // Restore any URL-backed filter that was hidden at mount (e.g. _period while a register opened
+  // on a dated slice) the moment that facet becomes active again.
+  const missingUrlFilters = urlSynced ? filters.filter((f) => !(f.key in filterState)) : [];
+  if (missingUrlFilters.length) {
+    const currentParams = new URLSearchParams(route ? route.path.split("?")[1] ?? "" : window.location.search);
+    const restored = readFiltersFromUrl(currentParams, missingUrlFilters);
+    setFilterState((prev) => ({ ...restored, ...prev }));
+  }
   const filterSig = JSON.stringify(filterState);
   const filterStateRef = useRef(filterState);
   filterStateRef.current = filterState;
@@ -1961,9 +1976,19 @@ export function EntityListView({
   // not the raw box, so the URL reflects what's actually queried.
   useEffect(() => {
     if (!urlSynced) return;
-    const params = new URLSearchParams(window.location.search);
+    const tabRoute = routeRef.current;
+    // The initial state was just read from this tab. Persist subsequent edits only, avoiding
+    // a navigation while the shell is mounting/restoring its route, including StrictMode's
+    // repeated mount effect. Only a change to the applied list state needs persistence.
+    const routeState = JSON.stringify([filterSig, debounced, sortKey, mapMode, customMode, calendarMode, timelineMode]);
+    const previousRouteState = persistedRouteState.current;
+    persistedRouteState.current = routeState;
+    if (tabRoute && (previousRouteState === null || previousRouteState === routeState)) return;
+    const params = new URLSearchParams(tabRoute ? tabRoute.path.split("?")[1] : window.location.search);
+    // A slice temporarily hides the period facet. Retain its route value for a return to History.
     const managed = (k: string) =>
-      k === "q" || k === "sort" || k === "dir" || k === "view" || k.startsWith("f.");
+      k === "q" || k === "sort" || k === "dir" || k === "view"
+        || (k.startsWith("f.") && (!tabRoute || filters.some(f => k === `f.${f.key}` || k === `f.${f.key}.from` || k === `f.${f.key}.to`)));
     for (const k of new Set([...params.keys()].filter(managed))) params.delete(k);
     if (debounced) params.set("q", debounced);
     if (sortKey !== serializeSort(list.sort, sortColumnForQuery)) {
@@ -1990,6 +2015,12 @@ export function EntityListView({
       }
     }
     const qs = params.toString();
+    if (tabRoute) {
+      const path = tabRoute.path.split("?")[0];
+      const next = qs ? `${path}?${qs}` : path;
+      if (next !== tabRoute.path) tabRoute.change(next, true);
+      return;
+    }
     window.history.replaceState(
       window.history.state,
       "",

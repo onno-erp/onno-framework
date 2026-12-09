@@ -698,6 +698,7 @@ public final class UiMessages {
         d.put("form.reload", "Reload");
         d.put("form.newTitle", "New {name}");
         d.put("form.duplicateTitle", "Duplicate {name}");
+        d.put("form.saveBeforeUpload", "Save the record before uploading files.");
         d.put("form.tabularEmptyHint", "Add the first row to start filling this section.");
         d.put("ref.new", "New {name}");
         d.put("ref.recent", "Recent");

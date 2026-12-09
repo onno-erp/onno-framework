@@ -213,6 +213,11 @@ Opening `/ui/ops` instead stops at step 3: the app's pages (in context) have `Sa
 
 ## 7. Where to change things
 
+The shared `useViewport()` hook in `src/lib/viewport.ts` uses mobile below 768 CSS px, tablet
+from 768 px to below 1024 px, and desktop from 1024 px. AppShell follows those widths and uses
+the desktop workspace at tablet widths when the primary pointer is a mouse or trackpad. Other
+responsive surfaces keep the shared device class.
+
 | To… | Edit |
 | --- | --- |
 | add a page or nav entry in an app | `src/main/ui/main.tsx` |
@@ -347,3 +352,7 @@ registers, and authored navigation resolves them by logical name. Entity list cu
 (columns, formats, filters and initial sort) apply to the read-only table. Periodic registers offer
 a History view and a Latest values view at the end of a selected local calendar date.
 The latter selects the last stored value per dimension tuple before applying value filters.
+Its workspace tab stores `mode=latest&at=YYYY-MM-DD` in the route, preserving filters and sort
+across reloads, copied links and Back/Forward. The feed receives the selected day's end
+(`T23:59:59.999999`). Invalid dates or unknown modes fall back to History; a latest link without
+a date uses the current local day. Non-periodic registers ignore slice parameters.

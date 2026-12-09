@@ -290,7 +290,7 @@ class SoftDeleteFinderIT {
                                            Dialect dialect) {
             var arrayColumns = dialect instanceof org.springframework.data.jdbc.core.dialect.JdbcDialect jdbcDialect
                     ? jdbcDialect.getArraySupport()
-                    : org.springframework.data.jdbc.core.convert.JdbcArrayColumns.DefaultSupport.INSTANCE;
+                    : org.springframework.data.jdbc.core.dialect.JdbcArrayColumns.DefaultSupport.INSTANCE;
             var jdbcTypeFactory = new org.springframework.data.jdbc.core.convert.DefaultJdbcTypeFactory(
                     operations.getJdbcOperations(), arrayColumns);
             return new OnnoJdbcConverter(mappingContext, relationResolver, conversions, jdbcTypeFactory);

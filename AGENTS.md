@@ -14,7 +14,7 @@ to future agents that may not have the full conversation context.
 
 ### Current Status
 
-- The framework is **open-core**. The modules in this repo are Apache-2.0 (see [`LICENSE`](LICENSE)
+- The framework is **open-core**. The modules in this repo are AGPL-3.0 (see [`LICENSE`](LICENSE)
   and [`NOTICE`](NOTICE)); commercial vertical connectors live in the separate `onno-enterprise` repo.
 - Published Maven coordinates use `group = "su.onno"` (Maven Central). The Java packages
   are still `su.onno.*` and the UI Gradle plugin id is `su.onno.ui` — only the publish
@@ -276,6 +276,16 @@ public class ProductGroup extends CatalogObject {
 }
 ```
 
+For hierarchical catalogs, the shared save callback checks that `parent` is a live folder in the
+same catalog and that its ancestor chain is acyclic. This also applies to typed repository saves,
+after `beforeWrite`. A folder with active children cannot be demoted to an item or soft-deleted.
+Failures are `ValidationException`s on `parent` (HTTP 400); live validation previews the same rules.
+The hierarchy validator reads the complete chain as a trusted integrity check and returns no
+records. Writes touch ancestor rows without changing their public versions, so a concurrent child
+insert invalidates a stale repeatable-read delete/demotion instead of leaving an active orphan.
+Caller-facing commands/previews still check a supplied parent's record scope first;
+unknown and inaccessible parents must not be distinguishable in validation previews.
+
 ### Documents
 
 Documents are business events or transactions. They usually have a date, number, lifecycle, and line items.
@@ -396,10 +406,18 @@ JDBI handle as the posting mutation, so both commit or roll back together. Repos
 outbox rows likewise join the active Spring JDBC transaction. Unposting a draft or deleted
 document is rejected.
 
+Posting, re-posting, posting previews and chronological restoration never call `beforeWrite` or
+save document attributes/tabular sections. Save derived fields through the ordinary write pipeline
+and let it commit first. Compute movement inputs in local variables inside `handlePosting` (or
+non-persisted helper fields) instead of mutating `@Attribute`/`@TabularSection` fields: posting
+never writes them back — including during chronological restoration — while `AfterPostHandler`
+and `DocumentPostedEvent` still receive that same in-memory instance.
+
 Catalog/document deletes are soft and run one command, `EntityDeleteService`, for typed repository
 deletes (`delete(...)`, `deleteById(...)`, bulk) and the generic REST/UI/import/MCP delete alike: it
 runs `BeforeDeleteHandler`, saves `deletionMark = true` (bumping the version) and publishes delete
-events in one transaction, without `beforeWrite`, validation or `afterWrite`. A posted document is
+events in one transaction, without `beforeWrite`, validation or `afterWrite` (the hierarchy rule
+that a folder with active children cannot be deleted still applies). A posted document is
 rejected on every path (`PostedDocumentDeletionException`, HTTP 409): unpost it explicitly first.
 Ordinary non-onno Spring
 Data aggregates retain physical deletes. Generic REST/import/MCP creates and updates run
@@ -1618,7 +1636,7 @@ per-thread watermarks/cursors/checkpoint advance only after message inserts comm
 are queued transactionally and enforce a 24-hour reply window; uncertain sends require explicit
 retry. This adapter does not configure public webhooks or publish the Meta app.
 
-Packaged channels now live in `onno-crm-channels-starter` (Apache-2.0). Use canonical `onno.crm.channels.<provider>.*` keys and preserve private external credentials during migration. WhatsApp accepts only signed raw-body webhooks, scopes them to its WABA/number, deduplicates message IDs and queues replies after commit. `DeliveryStatus.READ` is additive. Adopter guidance lives in the three `onno-crm-*` skills.
+Packaged channels now live in `onno-crm-channels-starter` (AGPL-3.0 with the onno Linking Exception). Use canonical `onno.crm.channels.<provider>.*` keys and preserve private external credentials during migration. WhatsApp accepts only signed raw-body webhooks, scopes them to its WABA/number, deduplicates message IDs and queues replies after commit. `DeliveryStatus.READ` is additive. Adopter guidance lives in the three `onno-crm-*` skills.
 
 Selection toolbar extensions: an entity's `list.selection` component (React) is mounted when rows are
 selected and the viewer has write access. It receives `ids` and `complete()` (clear selection and
@@ -1727,3 +1745,7 @@ Standard information-register UI: readable `informationRegisters` model entries 
 The read-only surface reuses EntityListView with its explicit `/api/list/information-registers/{name}`
 feed; periodic registers offer history and a dated, keyset-paged latest-values slice. Apply read
 roles and dimension scopes to every window and count; select the last row before value filtering.
+
+### Media ownership
+
+HTTP media uploads require a saved owner and its write permission. Reads recheck the owner's read permission and return `Cache-Control: no-store`. The `onno_media_owners` table stores immutable key/owner bindings. Unbound legacy files fail closed: after an upgrade the application runs `MediaAccessService.bindReferencedRecords()` once (it binds keys exactly one record refers to and reports the ambiguous ones) and settles the rest through `MediaAccessService.bind`. Duplicating a record never copies its uploaded-file references. CRM resolves trusted inbound attachments through the indexed `onno_crm_media_refs` projection of persisted conversation messages plus inbox access; keep it written in the message save callback, never replace it with a scan of message bodies. See [docs/MEDIA_UPLOADS.md](docs/MEDIA_UPLOADS.md) for the contract and `MediaOwnerPolicy` extension.
