@@ -212,7 +212,7 @@ public class SchemaModelBuilder {
         columns.add(ColumnModel.of("_parent", "UUID"));
         columns.add(ColumnModel.withDefault("_version", "INTEGER", "0"));
         for (AttributeDescriptor attr : catalog.attributes()) {
-            columns.add(attributeColumn(attr, attr.required()));
+            columns.add(attributeColumn(attr, attr.notNull()));
         }
         List<String> previousTables = new ArrayList<>();
         for (String previous : catalog.previousNames()) {
@@ -233,7 +233,7 @@ public class SchemaModelBuilder {
         columns.add(ColumnModel.withDefault("_deletion_mark", "BOOLEAN", "FALSE"));
         columns.add(ColumnModel.withDefault("_version", "INTEGER", "0"));
         for (AttributeDescriptor attr : document.attributes()) {
-            columns.add(attributeColumn(attr, attr.required()));
+            columns.add(attributeColumn(attr, attr.notNull()));
         }
         List<String> previousTables = new ArrayList<>();
         for (String previous : document.previousNames()) {
@@ -251,7 +251,7 @@ public class SchemaModelBuilder {
                 ownerTable + "(_id)", List.of()));
         columns.add(ColumnModel.of("_line_number", "INTEGER"));
         for (AttributeDescriptor attr : section.attributes()) {
-            columns.add(attributeColumn(attr, attr.required()));
+            columns.add(attributeColumn(attr, attr.notNull()));
         }
         // Renaming the owner also renames its tabular-section tables.
         List<String> previousTables = new ArrayList<>();
