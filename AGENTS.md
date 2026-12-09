@@ -272,9 +272,23 @@ Use hierarchical catalogs when users organize entities into folders or parent-ch
 
 ```java
 @Catalog(name = "Product Groups", hierarchical = true)
-public class ProductGroup extends CatalogObject {
+public class ProductGroup extends HierarchicalCatalogObject<ProductGroup> {
 }
 ```
+
+`HierarchicalCatalogObject<E>` adds `boolean folder` and `Ref<E> parent` (`null` means root).
+Use the concrete entity itself as `E`, e.g. `group.setParent(Ref.of(ProductGroup.class, parentId))`.
+Metadata scanning rejects a missing hierarchy base, a mismatched `hierarchical` flag, or a wrong self type.
+Flat `CatalogObject` has neither property, and fresh flat tables have neither `_is_folder` nor `_parent`.
+The names `parent`/`folder` and the hierarchy's storage names are reserved for all catalogs.
+Hierarchical catalogs also reserve `parentRestricted` and `hasChildFolders`. The same logical names
+are reserved for tabular sections, including explicit aliases. Flat catalogs can use
+`parentRestricted` and `hasChildFolders` as ordinary business fields.
+The UUID storage format is unchanged, so existing hierarchy links need no data conversion.
+Old flat hierarchy columns remain in the database with destructive changes disabled. They do
+not block schema validation or snapshots for other changes. Plan mode still reports optional
+cleanup of previously managed columns. Back up or migrate any meaningful values before applying
+destructive changes.
 
 For hierarchical catalogs, the shared save callback checks that `parent` is a live folder in the
 same catalog and that its ancestor chain is acyclic. This also applies to typed repository saves,

@@ -80,7 +80,18 @@ In brief:
 
 - **`@Catalog`** — stable reference data (Products, Customers). `codeLength`, `codePrefix`,
   `autoNumber`, `hierarchical`, `previousNames`, `context`. Base class `CatalogObject`
-  (`id`, `code`, `description`, `deletionMark`, `folder`, `parent`, `@Version version`, `isNew`).
+  (`id`, `code`, `description`, `deletionMark`, `@Version version`, `isNew`). A hierarchical catalog
+  extends `HierarchicalCatalogObject<Self>` instead, adding `boolean folder` and `Ref<Self> parent`.
+  Catalog attributes and tabular sections reserve `parent`/`folder` and the hierarchy's system names.
+  Hierarchical catalogs also reserve `parentRestricted`/`hasChildFolders`, which flat catalogs can
+  use for business data.
+  The scanner checks the hierarchy flag and concrete self type. Only hierarchical desired tables
+  contain `_is_folder` and `_parent`; parent storage remains UUID, preserving existing links.
+  Old flat hierarchy columns remain by default, while validation and schema history continue to
+  reflect current metadata and other applied changes. Plan mode reports optional cleanup of
+  previously managed columns. Preserve or migrate meaningful values before opting into destructive
+  changes. Enabling hierarchy on a fresh flat catalog adds nullable parent and false-default folder
+  columns without rewriting existing rows.
 - **`@Document`** — business events (Sales Order, Invoice). `numberPrefix`, `numberLength`,
   `autoNumber`, `previousNames`, `context`. Base class `DocumentObject`
   (`id`, `number`, `date`, `posted`, `deletionMark`, `version`, `isNew`).

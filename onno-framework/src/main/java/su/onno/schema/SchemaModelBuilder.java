@@ -200,6 +200,9 @@ public class SchemaModelBuilder {
         ), List.of(), List.of());
     }
 
+    static final ColumnModel CATALOG_FOLDER = ColumnModel.withDefault("_is_folder", "BOOLEAN", "FALSE");
+    static final ColumnModel CATALOG_PARENT = ColumnModel.of("_parent", "UUID");
+
     private TableModel catalogTable(CatalogDescriptor catalog) {
         List<ColumnModel> columns = new ArrayList<>();
         int codeLength = catalog.codeLength()
@@ -208,8 +211,10 @@ public class SchemaModelBuilder {
         columns.add(ColumnModel.of("_code", "VARCHAR(" + codeLength + ")"));
         columns.add(ColumnModel.of("_description", "VARCHAR(255)"));
         columns.add(ColumnModel.withDefault("_deletion_mark", "BOOLEAN", "FALSE"));
-        columns.add(ColumnModel.withDefault("_is_folder", "BOOLEAN", "FALSE"));
-        columns.add(ColumnModel.of("_parent", "UUID"));
+        if (catalog.hierarchical()) {
+            columns.add(CATALOG_FOLDER);
+            columns.add(CATALOG_PARENT);
+        }
         columns.add(ColumnModel.withDefault("_version", "INTEGER", "0"));
         for (AttributeDescriptor attr : catalog.attributes()) {
             columns.add(attributeColumn(attr, attr.notNull()));

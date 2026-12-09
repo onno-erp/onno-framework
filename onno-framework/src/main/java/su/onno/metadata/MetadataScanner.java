@@ -4,6 +4,7 @@ import su.onno.annotations.*;
 import su.onno.model.AccumulationRecord;
 import su.onno.model.AccumulationType;
 import su.onno.model.CatalogObject;
+import su.onno.model.HierarchicalCatalogObject;
 import su.onno.model.DocumentObject;
 import su.onno.model.InformationRecord;
 import su.onno.model.Periodicity;
@@ -19,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.lang.reflect.Field;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
+import java.lang.reflect.TypeVariable;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -29,6 +31,11 @@ import java.util.Set;
 import java.util.UUID;
 
 public class MetadataScanner {
+
+    private static final Set<String> HIERARCHY_ATTRIBUTE_NAMES = Set.of("parent", "folder");
+    private static final Set<String> HIERARCHY_READ_NAMES = Set.of("parentrestricted", "haschildfolders");
+    private static final Set<String> HIERARCHY_COLUMN_NAMES = Set.of(
+            "_parent", "_is_folder", "_parent_restricted", "_has_child_folders");
 
     private final DefaultNamingStrategy naming;
 
@@ -59,6 +66,17 @@ public class MetadataScanner {
             throw new IllegalArgumentException(clazz.getName() + " must extend CatalogObject");
         }
 
+        boolean hierarchyBase = HierarchicalCatalogObject.class.isAssignableFrom(clazz);
+        if (catalog.hierarchical() != hierarchyBase) {
+            throw new IllegalArgumentException(clazz.getName() + (catalog.hierarchical()
+                    ? " must extend HierarchicalCatalogObject<Self> when hierarchical = true"
+                    : " must extend CatalogObject without HierarchicalCatalogObject when hierarchical = false"));
+        }
+        if (hierarchyBase && hierarchySelfType(clazz) != clazz) {
+            throw new IllegalArgumentException(clazz.getName()
+                    + " must use its own entity type in HierarchicalCatalogObject<Self>");
+        }
+
         String logicalName = catalog.name();
         String displayTitle = catalog.title().isEmpty() ? logicalName : catalog.title();
         String storageKey = catalog.tableName().isEmpty() ? logicalName : catalog.tableName();
@@ -68,12 +86,53 @@ public class MetadataScanner {
 
         List<AttributeDescriptor> attributes = scanAttributes(clazz, CatalogObject.class);
         List<TabularSectionDescriptor> tabularSections = scanTabularSections(clazz, storageKey);
+        for (AttributeDescriptor attribute : attributes) {
+            validateCatalogHierarchyName(clazz, attribute.fieldName(), attribute.fieldName(), hierarchyBase);
+            validateCatalogHierarchyName(clazz, attribute.fieldName(), attribute.columnName(), hierarchyBase);
+        }
+        for (TabularSectionDescriptor section : tabularSections) {
+            validateCatalogHierarchyName(clazz, section.fieldName(), section.fieldName(), hierarchyBase);
+            validateCatalogHierarchyName(clazz, section.fieldName(), section.name(), hierarchyBase);
+        }
         validateSidecarConflicts(clazz, attributes, tabularSections);
 
         return new CatalogDescriptor(logicalName, displayTitle, tableName, clazz, codeLength,
                 catalog.hierarchical(), catalog.autoNumber(), catalog.codePrefix(),
                 catalog.context(), attributes,
                 List.of(catalog.previousNames()), tabularSections);
+    }
+
+    private static void validateCatalogHierarchyName(Class<?> catalog, String field, String name, boolean hierarchical) {
+        String key = name.toLowerCase(Locale.ROOT);
+        if (HIERARCHY_ATTRIBUTE_NAMES.contains(key) || HIERARCHY_COLUMN_NAMES.contains(key)
+                || (hierarchical && HIERARCHY_READ_NAMES.contains(key))) {
+            throw reservedHierarchyName(catalog, field, name);
+        }
+    }
+
+    private static IllegalArgumentException reservedHierarchyName(Class<?> catalog, String field, String name) {
+        return new IllegalArgumentException(catalog.getName() + "." + field
+                + " uses a reserved catalog hierarchy name '" + name + "'");
+    }
+
+    /** Resolve Self through intermediate generic bases without a Spring runtime dependency. */
+    private static Type hierarchySelfType(Class<?> clazz) {
+        var arguments = new HashMap<TypeVariable<?>, Type>();
+        for (Class<?> current = clazz; current != null; current = current.getSuperclass()) {
+            if (!(current.getGenericSuperclass() instanceof ParameterizedType base)) continue;
+            Class<?> raw = (Class<?>) base.getRawType();
+            TypeVariable<?>[] variables = raw.getTypeParameters();
+            Type[] values = base.getActualTypeArguments();
+            for (int i = 0; i < variables.length; i++) {
+                Type value = values[i];
+                while (value instanceof TypeVariable<?> variable && arguments.containsKey(variable)) {
+                    value = arguments.get(variable);
+                }
+                arguments.put(variables[i], value);
+            }
+            if (raw == HierarchicalCatalogObject.class) return arguments.get(variables[0]);
+        }
+        return null;
     }
 
     public DocumentDescriptor scanDocument(Class<?> clazz) {
