@@ -222,8 +222,9 @@ public final class OnnoRules {
         return new DescribedPredicate<>("are onno domain classes") {
             @Override
             public boolean test(JavaClass javaClass) {
+                if (DOMAIN_BASE_TYPES.contains(javaClass.getName())) return false;
                 for (String base : DOMAIN_BASE_TYPES) {
-                    if (javaClass.isAssignableTo(base) && !javaClass.getName().equals(base)) return true;
+                    if (javaClass.isAssignableTo(base)) return true;
                 }
                 for (String annotation : DOMAIN_ANNOTATIONS) {
                     if (javaClass.isAnnotatedWith(annotation)) return true;

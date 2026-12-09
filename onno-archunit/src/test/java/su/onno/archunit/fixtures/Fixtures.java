@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 import su.onno.model.CatalogObject;
 import su.onno.model.DocumentObject;
+import su.onno.model.HierarchicalCatalogObject;
 import su.onno.model.TabularSectionRow;
 import su.onno.posting.PostingService;
 import su.onno.query.KeysetWindow;
@@ -28,6 +29,13 @@ public final class Fixtures {
     // --- domain --------------------------------------------------------------------------------
 
     public static class Product extends CatalogObject {
+    }
+
+    public static class Category extends HierarchicalCatalogObject<Category> {
+    }
+
+    public static class SpringAwareCategory extends HierarchicalCatalogObject<SpringAwareCategory> {
+        ApplicationContext context;
     }
 
     public interface ProductRepository extends CatalogRepository<Product> {

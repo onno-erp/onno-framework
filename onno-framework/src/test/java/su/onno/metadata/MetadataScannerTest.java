@@ -46,9 +46,15 @@ class MetadataScannerTest {
         @su.onno.annotations.Attribute(name = "_parent") private String relation;
     }
 
+    @Catalog(name = "FlatWithParentColumnAlias")
+    static class FlatWithParentColumnAlias extends CatalogObject {
+        @Attribute(name = "parent") private String groupKey;
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(classes = {
-            FlatWithParent.class, FlatWithFolder.class, FlatWithHierarchyColumn.class})
+            FlatWithParent.class, FlatWithFolder.class, FlatWithHierarchyColumn.class,
+            FlatWithParentColumnAlias.class})
     void flatCatalogsRejectReservedHierarchyAttributeNames(Class<?> type) {
         assertThatThrownBy(() -> scanner.scan(type)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("reserved").hasMessageContaining(type.getName());
@@ -62,6 +68,11 @@ class MetadataScannerTest {
     @Catalog(name = "TreeWithFolderColumn", hierarchical = true)
     static class TreeWithFolderColumn extends HierarchicalCatalogObject<TreeWithFolderColumn> {
         @Attribute(name = "_is_folder") private String classification;
+    }
+
+    @Catalog(name = "TreeWithFolderColumnAlias", hierarchical = true)
+    static class TreeWithFolderColumnAlias extends HierarchicalCatalogObject<TreeWithFolderColumnAlias> {
+        @Attribute(name = "folder") private String directory;
     }
 
     @Catalog(name = "TreeWithRestrictedMarker", hierarchical = true)
@@ -97,11 +108,17 @@ class MetadataScannerTest {
         @TabularSection(name = "hasChildFolders") private List<Line> lines;
     }
 
+    @Catalog(name = "FlatWithSystemColumnSectionAlias")
+    static class FlatWithSystemColumnSectionAlias extends CatalogObject {
+        @TabularSection(name = "_parent") private List<Line> lines;
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(classes = {
-            TreeWithParent.class, TreeWithFolderColumn.class, TreeWithRestrictedMarker.class,
-            TreeWithChildFolderMarker.class, FlatWithFolderSection.class, FlatWithParentSectionAlias.class,
-            TreeWithFolderMarkerSection.class})
+            TreeWithParent.class, TreeWithFolderColumn.class, TreeWithFolderColumnAlias.class,
+            TreeWithRestrictedMarker.class, TreeWithChildFolderMarker.class,
+            FlatWithFolderSection.class, FlatWithParentSectionAlias.class,
+            TreeWithFolderMarkerSection.class, FlatWithSystemColumnSectionAlias.class})
     void rejectsHierarchyCollisionsInAttributesAndTabularSections(Class<?> type) {
         assertThatThrownBy(() -> scanner.scan(type)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("reserved").hasMessageContaining(type.getName());

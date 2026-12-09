@@ -123,6 +123,8 @@ export type CatalogRecord = {
 export type HierarchicalCatalogRecord = CatalogRecord & {
   folder: boolean;
   parent: string | null;
+  parentRestricted?: boolean;
+  hasChildFolders?: boolean;
 };
 /** Common keys of every document row. */
 export type DocumentRecord = {

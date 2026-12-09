@@ -85,9 +85,7 @@ public class MetadataScanner {
         List<TabularSectionDescriptor> tabularSections = scanTabularSections(clazz, storageKey);
         for (AttributeDescriptor attribute : attributes) {
             validateCatalogHierarchyName(clazz, attribute.fieldName(), attribute.fieldName(), hierarchyBase);
-            if (HIERARCHY_COLUMN_NAMES.contains(attribute.columnName().toLowerCase(Locale.ROOT))) {
-                throw reservedHierarchyName(clazz, attribute.fieldName(), attribute.columnName());
-            }
+            validateCatalogHierarchyName(clazz, attribute.fieldName(), attribute.columnName(), hierarchyBase);
         }
         for (TabularSectionDescriptor section : tabularSections) {
             validateCatalogHierarchyName(clazz, section.fieldName(), section.fieldName(), hierarchyBase);
