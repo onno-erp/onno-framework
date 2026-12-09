@@ -43,6 +43,7 @@ import {
   seriesFromBuckets,
   SINGLE_SERIES,
   type AggregateBuckets,
+  type LoadStatus,
   type GroupByDate,
   type Metric,
   type ScaleMode,
@@ -58,6 +59,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { HintIcon } from "../ui/hint-icon";
 import { TimeRangeFacet } from "../lists/date-range-facet";
 import { Boundary } from "../pages/boundary";
+import { WidgetError, WidgetSkeleton } from "./widget-state";
 import { useMessages } from "../../providers/messages-provider";
 import { logicalEntityKey } from "../../lib/entity-keys";
 import { rowsAreDated, seriesFromRows, type ChartRow } from "../../lib/row-series";
@@ -580,32 +582,32 @@ export function mergeSeries(parts: SeriesData[], keys: string[]): SeriesData {
 
 const requestKey = (r: ChartRequest) => queryKeys.aggregate(r.entityName, r.params);
 
-async function fetchChartResult(r: ChartRequest): Promise<AggregateBuckets> {
-  try {
-    return await api.aggregate(`${r.entityType}s`, r.entityName, r.params);
-  } catch {
-    // A failed fetch shows "no data" rather than stale data.
-    return NO_BUCKETS;
-  }
-}
+/** Every series' buckets, with the state of the reads behind them. */
+type ChartResults = { data: Array<AggregateBuckets | null>; status: LoadStatus; truncated: boolean; retry: () => void };
 
-// Module-level so TanStack keeps the combined array stable while no query's data changed.
-const combineResults = (results: Array<{ data?: AggregateBuckets }>): Array<AggregateBuckets | null> => results.map((r) => r.data ?? null);
+// Module-level so TanStack keeps the combined value stable while no query changed.
+const combineResults = (results: Array<{ data?: AggregateBuckets; isError: boolean; refetch: () => unknown }>): ChartResults => ({
+  data: results.map((r) => r.data ?? null),
+  // A read that failed with nothing to show is an error; a background refresh that fails keeps the
+  // chart it had. Until every series has answered, the chart is loading — not "No data yet".
+  status: results.some((r) => r.isError && !r.data) ? "error" : results.some((r) => !r.data) ? "loading" : "ready",
+  truncated: results.some((r) => r.data?.truncated === true),
+  retry: () => results.forEach((r) => { if (r.isError) void r.refetch(); }),
+});
 
 /**
  * Fetch every series' data, live: one TanStack query per request on the shell's client, keyed under
- * the entity so the server's change events refetch it.
+ * the entity so the server's change events refetch it. Silent: the chart shows a failure in place.
  */
-function useChartResults(requests: ChartRequest[]): Array<AggregateBuckets | null> {
-  const results = useQueries({
+function useChartResults(requests: ChartRequest[]): ChartResults {
+  return useQueries({
     queries: requests.map((r) => ({
       queryKey: requestKey(r),
-      queryFn: () => fetchChartResult(r),
+      queryFn: () => api.aggregate(`${r.entityType}s`, r.entityName, r.params, { silent: true }),
       placeholderData: (previous: AggregateBuckets | undefined) => previous,
     })),
     combine: combineResults,
   }, queryClient);
-  return results;
 }
 
 // ----- interactive controls -------------------------------------------------------------------
@@ -794,7 +796,10 @@ function ChartBody({ props, config, resolved, rows }: { props: ChartProps; confi
       chartRequest(r.series, config, r.entityType, r.entityName, { granularity: effGranularity, splitBy: effSplitBy, window: windowRange })),
     [resolved, config, effGranularity, effSplitBy, windowRange],
   );
-  const results = useChartResults(requests);
+  const chartResults = useChartResults(requests);
+  const results = chartResults.data;
+  // An authored `rows` chart reads nothing.
+  const status: LoadStatus = rows ? "ready" : chartResults.status;
 
   // Granularity auto-follows the span of the data actually inside the window (not the nominal range
   // length), which every bucket response carries as `span`. A granularity change is
@@ -918,7 +923,14 @@ function ChartBody({ props, config, resolved, rows }: { props: ChartProps; confi
         </div>
       </CardHeader>
       <CardContent className="p-4 pt-2">
-        {data.rows.length === 0 ? (
+        {!rows && chartResults.truncated && status === "ready" ? (
+          <p role="status" className="mb-2 text-xs text-muted-foreground">{t("widget.chart.truncated")}</p>
+        ) : null}
+        {status === "loading" ? (
+          <WidgetSkeleton className="h-[210px] w-full" />
+        ) : status === "error" ? (
+          <WidgetError onRetry={chartResults.retry} className="h-[210px]" />
+        ) : data.rows.length === 0 ? (
           <div className="flex h-[210px] items-center justify-center text-xs text-muted-foreground">{t("empty.noData")}</div>
         ) : (
           <ResponsiveChart height={round && props.height == null ? 230 : config.height}>

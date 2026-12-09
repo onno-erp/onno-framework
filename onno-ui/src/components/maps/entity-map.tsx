@@ -11,7 +11,9 @@ import { MapView } from "./map-view";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { recordTitle } from "../../lib/record-presentation";
 import { RecordsTruncated } from "../widgets/records-truncated";
+import { WidgetError, WidgetSkeleton } from "../widgets/widget-state";
 import { HintIcon } from "../ui/hint-icon";
+import { useMessages } from "../../providers/messages-provider";
 
 /**
  * Plots an entity's records on a themed MapLibre map. Each record contributes a marker from
@@ -58,7 +60,8 @@ export function EntityMap(props: EntityMapProps) {
 
 function EntityMapCard({ title, hint, entity, where, limit, lat, lng, geoJson, label }: EntityMapProps) {
   const entitySource = useEntitySource(entity, { where });
-  const { rows, hasMore } = useEntityRows(entitySource);
+  const t = useMessages();
+  const { rows, hasMore, status = "ready", retry } = useEntityRows(entitySource);
   const visibleRows = useMemo(() => limit ? rows.slice(0, limit) : rows, [rows, limit]);
   const source = useMemo<GeoSource>(
     () => ({ latField: lat || undefined, lngField: lng || undefined, geoJsonField: geoJson || undefined }),
@@ -104,9 +107,13 @@ function EntityMapCard({ title, hint, entity, where, limit, lat, lng, geoJson, l
             <code className="font-mono">lng</code> pair or a
             <code className="ml-1 font-mono">geoJson</code> field.
           </div>
+        ) : status === "loading" ? (
+          <WidgetSkeleton className="h-[210px] w-full" />
+        ) : status === "error" ? (
+          <WidgetError onRetry={retry} className="h-[210px]" />
         ) : features.length === 0 ? (
           <div className="flex h-[210px] items-center justify-center text-xs text-muted-foreground">
-            No locations yet
+            {t("widget.map.empty")}
           </div>
         ) : (
           <MapView features={features} height={MAP_HEIGHT} interactive />

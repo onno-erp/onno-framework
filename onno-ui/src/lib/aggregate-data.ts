@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient, useEntityChanges } from "./query";
 import type { EntitySource } from "./entity-source";
@@ -33,26 +33,40 @@ const NO_ROWS: EntityRecord[] = [];
 const EMPTY_PAGE: CollectionPage<EntityRecord> = { rows: NO_ROWS, hasMore: false, nextCursor: null };
 
 /**
+ * How a data component's read stands: `loading` (no answer yet), `error` (the read failed — offer
+ * `retry`), `ready`, or `idle` (nothing to read: no source). A component draws a skeleton, an
+ * inline error and its real empty state from these, never "no data" for all three.
+ */
+export type LoadStatus = "idle" | "loading" | "error" | "ready";
+
+/** The rows of {@link useEntityRows} with the state of the read that produced them. */
+export type EntityRowsPage = CollectionPage<EntityRecord> & { status?: LoadStatus; retry?: () => void };
+
+/**
  * The records backing a row-shaped component (calendar, kanban, map, recent records): a document or
  * catalog list, narrowed by the source's `where`. A TanStack query on the shell's client, so the
  * server's live events refresh it like any entity query. A register has no records — no rows.
+ * The read is silent (no toast): the component shows the failure in place from `status`.
  */
-export function useEntityRows(source: EntitySource | null): CollectionPage<EntityRecord> {
+export function useEntityRows(source: EntitySource | null): EntityRowsPage {
+  const enabled = !!source && source.entityType !== "register";
   const query = useQuery({
     queryKey: ["onno", source?.entityName ?? "", "source-rows", source?.where ?? null],
-    enabled: !!source && source.entityType !== "register",
-    queryFn: async () => {
+    enabled,
+    queryFn: () => {
       const s = source!;
       const name = toSnakeCase(s.entityName);
-      try {
-        if (s.entityType === "document") return await api.listDocumentsPage(name, undefined, undefined, s.where, { limit: 500 });
-        return await api.listCatalogPage(name, s.where, { limit: 500 });
-      } catch {
-        return EMPTY_PAGE;
-      }
+      return s.entityType === "document"
+        ? api.listDocumentsPage(name, undefined, undefined, s.where, { limit: 500 }, { silent: true })
+        : api.listCatalogPage(name, s.where, { limit: 500 }, { silent: true });
     },
   }, queryClient);
-  return query.data ?? EMPTY_PAGE;
+  const { data, isError, refetch } = query;
+  return useMemo(() => ({
+    ...(data ?? EMPTY_PAGE),
+    status: !enabled ? "idle" as const : data ? "ready" as const : isError ? "error" as const : "loading" as const,
+    retry: () => { void refetch(); },
+  }), [data, enabled, isError, refetch]);
 }
 
 /** A label for one bucket value — formatted dates for time buckets, else the raw value. */
@@ -300,29 +314,34 @@ export interface AggregateBuckets {
   span?: { min: string; max: string };
 }
 
+/** Buckets whose read failed: empty, marked, with a way to try again. */
+export type AggregateResult = AggregateBuckets & { failed?: boolean; retry?: () => void };
+
 /**
  * A source's server-aggregated buckets (catalog, document or register). `params` is the query map;
- * null skips the fetch. A failed fetch resolves to empty buckets, so the component shows "no data"
- * rather than stale buckets.
+ * null skips the fetch. `null` while the first answer is on its way; a failed read is empty buckets
+ * marked `failed` with a `retry` — never plain empty buckets, which would read as "no data". The
+ * read is silent (no toast): the component shows the failure in place.
  */
 export function useAggregateBuckets(
   source: EntitySource | null,
   params: Record<string, string> | null
-): AggregateBuckets | null {
+): AggregateResult | null {
   const query = useQuery({
     queryKey: ["onno", source?.entityName ?? "", "aggregate", params ?? {}],
     enabled: !!source && params != null,
-    queryFn: async () => {
+    queryFn: () => {
       const s = source!;
-      try {
-        return await api.aggregate(`${s.entityType}s`, s.entityName, params!);
-      } catch {
-        return { buckets: [], truncated: false } as AggregateBuckets;
-      }
+      return api.aggregate(`${s.entityType}s`, s.entityName, params!, { silent: true });
     },
     placeholderData: (previous) => previous,
   }, queryClient);
-  return query.data ?? null;
+  const { data, isError, refetch } = query;
+  return useMemo(
+    // A background refresh that fails keeps the last good answer; only a read with nothing to
+    // show is a failure the component must surface.
+    () => isError && !data ? { buckets: [], truncated: false, failed: true, retry: () => { void refetch(); } } : data ?? null,
+    [data, isError, refetch]);
 }
 
 // The sort/display identity of one server bucket: date buckets go through bucketKey so they key,
