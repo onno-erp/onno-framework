@@ -223,6 +223,9 @@ roles (offered by `<UserAccounts />`). The server still enforces access on every
 without role grants every `permission` gate passes in the UI, including `periodClose.override`,
 `processes.administer` and `crm.administer`, which the server honours only when granted explicitly.
 
+Map widgets, map views and map fields use [OpenFreeMap](https://openfreemap.org/) by default. The
+basemap loads from the network and requires no API key.
+
 ## Custom login page
 
 `defineApp({ login: MyLogin })` replaces the framework's `/login` screen. The page receives

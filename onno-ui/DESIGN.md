@@ -155,7 +155,7 @@ of the row keeps the full context menu. Flat table view only.
 | `Popover`, `Tooltip`, `HintIcon` | `components/ui/*` | Anchored overlays; `HintIcon` is the authored "?" help glyph. |
 | `Button`, `Input`, `Textarea`, `Checkbox`, `Switch`, `Label`, `Badge` | `components/ui/*` | Form controls & pills. |
 | `ColorPicker` | `components/fields/color-picker.tsx` | Hex color fields: canonical text input plus `react-colorful` popover, or a compact swatch (`compact`) with `onCommit` for dense rows; exported to applications. |
-| `Select` | `components/ui/select.tsx` | No-search dropdown: bottom sheet on phones, centred list over a backdrop on tablets, anchored popover on desktop. |
+| `Select` | `components/ui/select.tsx` | Single-choice dropdown with a radio indicator, text labels for enum values, and an accent highlight on focus. Bottom sheet on phones, centred list over a backdrop on tablets, anchored popover on desktop. |
 | `RefSelect` | `components/fields/ref-select.tsx` | Searchable ref picker: server typeahead, avatars, cascading `filterBy`, quick-create, and an accessible clear choice for nullable fields. A server-flagged `_recent` head of the options sits under a muted "Recent" label, ruled off from the rest. Entity forms add inline icon buttons (`size-6`, muted, `hover:bg-accent`) left of the chevron: open the selected record (`ExternalLink`, `onno://` hand-off) and clear (`X`); they sit beside the trigger, never inside it (#409). Exported from `@onno/ui` with `allowCreate`, `disabled`, `placeholder`, `valueLabel`, `id`/`aria-*` and a trigger `className`. |
 | `Card` | `components/ui/card.tsx` | Island surface (no shadow). |
 | `Avatar` / `PresenceAvatars` | `components/ui/avatar.tsx`, `components/collaboration/presence-avatars.tsx` | Avatar primitive; face-pile + dicebear default. |
@@ -194,6 +194,8 @@ unavailable. An icon-only button uses a text tooltip as its accessible name, so 
 separate `aria-label` or `title`. Where the label already says everything (Cancel, Close, OK, a
 choice in a list) write `tooltip={false}`: the opt-out is explicit, and `onno/button-tooltip` warns
 on a Button with neither. Tooltip text is chrome, so it goes through `useMessages()`.
+
+Maps use the keyless OpenFreeMap Positron and Dark basemaps with visible source attribution.
 
 ### Radius mapping
 
@@ -388,9 +390,11 @@ trigger on desktop, uses a tablet modal and a phone sheet. Use it for compact fi
 workspace action menus; container width selects control density, viewport selects overlay type.
 It is exported from `@onno/ui`.
 
-For command menus, use `ResponsiveActionPanel presentation="actions"`: consistent 44px,
-left-aligned icon rows and no confirmation footer. The default `controls` presentation keeps
-Done for filter/configuration sheets. Both retain the shared close button and swipe dismissal.
+For command menus, use `ResponsiveActionPanel presentation="actions"`. Desktop menus match the
+context menu with compact, left-aligned icon rows, field-radius corners and accent highlights.
+Touch menus keep a minimum 44px target and omit the confirmation footer. The default `controls`
+presentation keeps Done for filter/configuration sheets. Both retain the shared close button and
+swipe dismissal.
 
 FacetSheet supplies DialogPortalContext to its contents, as DialogShell does. Nested popovers
 and selects must portal into that modal subtree so editing their forms is not treated as an

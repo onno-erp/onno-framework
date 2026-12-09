@@ -628,8 +628,8 @@ header/footer. Custom links share model/page gates and the shell dispatcher. See
   prefill.
   `<RouteLink to>` and `openRoute(route, { newTab: true })` open app paths or `onno://` links in the
   workspace; a command's `navigateTo` goes through the same dispatcher.
-- **Feature panels.** Record pages show `<RecordHistory />` for entities the model marks
-  `history: true`; an entity's `list` customization (or `EntityList` props) takes `calendar`/`timeline` for date-ranged records (read from
+- **Feature panels.** Record pages offer a History drawer from the header for entities the model
+  marks `history: true`. An entity's `list` customization (or `EntityList` props) takes `calendar`/`timeline` for date-ranged records (read from
   the list feed, drag saved as an ordinary record update); `<PeriodClose />` is the period-close
   admin screen. `LocalTime` fields edit with `TimePicker`, `Instant` fields with `InstantPicker`, and
   instants display in the zone `/api/config` reports (`onno.ui.time-zone`, else the browser's).
@@ -816,9 +816,10 @@ the request's authenticated user and identity record), else `system`.
 under the record's own read rules: entity read grant (403), history opted in (404), record inside
 the caller's `RecordAccessPolicy` read scope (404). Reference and enumeration values are resolved
 through `RefResolver` for the caller, so a reference they may not read is masked. The UI model marks
-opted-in entities `history: true`, and the default record page then shows `@onno/ui`'s
-`<RecordHistory />` panel (an authored `<RecordPage history={false}>` hides it). `onno.history.enabled=false` swaps in an
-inert recorder: no table, no panel, endpoint 404.
+opted-in entities `history: true`. The record header then offers a History button that opens a
+right-side drawer. An authored `<RecordPage history={false}>` hides the button.
+`onno.history.enabled=false` disables recording and the default history access in the UI. The
+history endpoint returns 404.
 
 Not covered yet: retention/purge, restoring an earlier version, a user-action journal (logins,
 reads), an MCP read tool, and history for registers and constants. Hand-written SQL against an

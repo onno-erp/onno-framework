@@ -2,46 +2,20 @@ import { useEffect, useState } from "react";
 import type { StyleSpecification } from "maplibre-gl";
 
 /**
- * Theme glue for the MapLibre surfaces: a minimal monochrome basemap that flips light/dark with the
+ * Theme glue for the MapLibre surfaces: a keyless basemap that flips light/dark with the
  * app theme, and a reader that resolves the app's CSS theme tokens to concrete colors the map's
  * paint properties (and our overlay layers) can use. Keeping it here means every map — widget, list,
  * detail, editor — is tinted from the same palette and reacts to a theme toggle identically.
  */
 
-// A keyless, minimal monochrome raster basemap (CARTO light/dark). Vector tiles aren't required for
-// a clean monochrome look, and a raster source has no schema to track. Apps that want a fully
-// recolored vector basemap (or an offline self-hosted Protomaps style) can pass `styleOverride` to
-// the map components instead — both accept a style URL or a full MapLibre style object.
-const SUBDOMAINS = ["a", "b", "c"];
-const ATTRIBUTION =
-  '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>, ' +
-  '<a href="https://carto.com/attributions" target="_blank" rel="noopener">© CARTO</a>';
-
-/** The built-in monochrome basemap style for the given mode. */
-export function basemapStyle(dark: boolean): StyleSpecification {
-  const variant = dark ? "dark_all" : "light_all";
-  return {
-    version: 8,
-    sources: {
-      basemap: {
-        type: "raster",
-        // @2x (512px) tiles at tileSize 256 → rendered at 2× density, so the basemap stays crisp on
-        // hi-dpi/retina screens instead of the soft look of plain 256px raster.
-        tiles: SUBDOMAINS.map((s) => `https://${s}.basemaps.cartocdn.com/${variant}/{z}/{x}/{y}@2x.png`),
-        tileSize: 256,
-        attribution: ATTRIBUTION,
-      },
-    },
-    layers: [{ id: "basemap", type: "raster", source: "basemap" }],
-  };
-}
+const OPEN_FREE_MAP_STYLES = "https://tiles.openfreemap.org/styles";
 
 /** Resolve a basemap style input to a value MapLibre accepts (a URL string or a style object). */
 export function resolveBasemap(
   dark: boolean,
   override?: string | StyleSpecification
 ): string | StyleSpecification {
-  return override ?? basemapStyle(dark);
+  return override ?? `${OPEN_FREE_MAP_STYLES}/${dark ? "dark" : "positron"}`;
 }
 
 /** Whether the app is currently in dark mode (the theme provider toggles `dark` on <html>). */

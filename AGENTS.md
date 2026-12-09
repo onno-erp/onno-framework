@@ -552,9 +552,8 @@ public enum OrderStatus {
 Give the type a display `title` and each value a human/localized label with `@EnumLabel` — surfaced
 in list cells, the dropdown, and `FieldDisplay` — **without** renaming the constants (their names
 key the stored UUIDs and any importers/filters that map to them). An optional `color` paints the
-value as a **status pill** (the colour of the spreadsheet cell it replaces) in list cells and the
-form dropdown; it rides the logical read API as `FieldColor` and `enumValues[].color`, and
-the client derives a readable dark/light text colour from it:
+value as a **status pill** in list cells and read-only displays. It rides the logical read API as
+`FieldColor` and `enumValues[].color`. The form dropdown uses the text label and a radio indicator.
 
 ```java
 @Enumeration(name = "Order Statuses", title = "Статусы заказов")
@@ -885,8 +884,9 @@ acting for someone else binds the actor explicitly:
 HistoryActors.runAs(HistoryActor.named("lab-import"), () -> visits.save(visit));
 ```
 
-The default record page shows a collapsed **History** panel (`@onno/ui`'s `<RecordHistory />`;
-an authored `<RecordPage form={form} history={false}>` overrides it), and
+The default record page has a **History** button beside its overflow menu. The button opens a
+right-side drawer and loads the log. An authored `<RecordPage form={form} history={false}>` hides
+the button. The standalone `<RecordHistory />` can still be placed in a custom layout.
 `GET /api/history/{kind}/{name}/{id}?cursor=&limit=` returns the entries. Reading history needs exactly what reading the record needs (the `RoleGrants` read grant
 plus `RecordAccessPolicy`); references the viewer may not read are masked. Trusted Java reads the
 raw entries with `RecordHistory.list(recordId, before, limit)`. Writes that bypass both paths
