@@ -564,3 +564,10 @@ the list feed still receives the existing end-of-day timestamp `at` parameter.
 
 Media uploads require a persisted owner (`ownerKind`, `ownerName`, `ownerId`); reads recheck its ACL
 and send `Cache-Control: no-store`. See [ownership and migration](../docs/MEDIA_UPLOADS.md#record-ownership-and-migration).
+
+### ChatGPT connection window
+
+Applications with the auth starter can enable the experimental ChatGPT connection using
+`onno.auth.chatgpt.host-id`. The floating ChatGPT window is available after Onno login and
+uses the current Onno session. See the [auth starter guide](../onno-auth-starter/README.md#experimental-chatgpt-connection)
+for the browser and callback steps.
