@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Accumulates validation failures across all sources (declarative attribute constraints, custom
+ * Accumulates validation failures across all sources (Jakarta Bean Validation and attribute constraints, custom
  * {@link su.onno.rules.BusinessRule}s) so the user sees every problem at once rather than one at a
  * time. {@link #throwIfAny()} raises a {@link ValidationException} when anything was collected.
  */

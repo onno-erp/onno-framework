@@ -9,10 +9,28 @@ import su.onno.metadata.MetadataScanner;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class EntitySurfaceDescriptorTest {
 
     private final MetadataScanner scanner = new MetadataScanner(new DefaultNamingStrategy());
+
+    @Test
+    void hierarchyColumnsAreOnlyExposedOnHierarchicalCatalogs() {
+        var flat = EntitySurfaceDescriptor.catalog(scanner.scan(EntityJsonRepresentationTest.Customer.class));
+        assertThatThrownBy(() -> flat.whereSchema().resolve("folder")).isInstanceOf(ServiceException.class);
+        assertThatThrownBy(() -> flat.whereSchema().resolve("parent")).isInstanceOf(ServiceException.class);
+        assertThat(flat.whereSchema().columns()).doesNotContainKeys("_is_folder", "_parent");
+        assertThat(flat.widgetSystemColumns()).doesNotContain("_is_folder");
+        assertThat(flat.filterableColumns()).doesNotContain("_is_folder");
+
+        var tree = EntitySurfaceDescriptor.catalog(scanner.scan(CatalogHierarchyWriteTest.Node.class));
+        assertThat(tree.storageColumn("folder")).isEqualTo("_is_folder");
+        assertThat(tree.storageColumn("parent")).isEqualTo("_parent");
+        assertThat(tree.whereSchema().columns()).containsKey("_is_folder");
+        assertThat(tree.widgetSystemColumns()).contains("_is_folder");
+        assertThat(tree.filterableColumns()).contains("_is_folder");
+    }
 
     @Test
     void catalogQueryFieldsAcceptLogicalAndStorageNames() {
@@ -58,6 +76,26 @@ class EntitySurfaceDescriptorTest {
         assertThat(ListSort.parse("api_key", false, surface::storageColumn, surface.sortableColumns(),
                 surface.defaultSortColumn(), surface.defaultDescending()))
                 .containsExactly(new ListSort.Term("_description", false));
+    }
+
+    @Test
+    void keysetSortTrustsTheColumnNullabilityNotTheValidationRule() {
+        // Required by a Jakarta annotation only: the column stays nullable and may hold old NULLs.
+        AttributeDescriptor validatedOnly = new AttributeDescriptor(
+                "title", "title", "title", String.class, 255, true, false, null, List.of(),
+                0, 0, AttributeDescriptor.Constraints.NONE, false, List.of(), false, false);
+        // @Attribute(required = true): a NOT NULL column.
+        AttributeDescriptor notNullColumn = new AttributeDescriptor(
+                "code_value", "code_value", "code_value", String.class,
+                255, true, false, "", 0, 0, AttributeDescriptor.Constraints.NONE, false);
+        CatalogDescriptor catalog = new CatalogDescriptor(
+                "Accounts", "Accounts", "accounts", Object.class,
+                9, false, true, "", "", List.of(validatedOnly, notNullColumn));
+
+        EntitySurfaceDescriptor surface = EntitySurfaceDescriptor.catalog(catalog);
+
+        assertThat(surface.isNonNullableSort("title")).isFalse();
+        assertThat(surface.isNonNullableSort("code_value")).isTrue();
     }
 
     private static AttributeDescriptor attribute(String name, boolean secret) {

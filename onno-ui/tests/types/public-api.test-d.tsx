@@ -252,3 +252,26 @@ defineAppTyped({ entities: { Rates: { list: {
   // @ts-expect-error information-register columns must exist
   columns: ["missing"],
 } } } });
+
+// ---- Flat vs hierarchical catalog typing -------------------------------------------------------
+expectTypeOf<{ parent: null; folder: true }>().toMatchTypeOf<Where<"Categories">>();
+openRoute(links.newRecord("Categories", { parent: "cat-1" }));
+// @ts-expect-error flat catalogs do not expose hierarchy parent filters
+const badFlatParentWhere: Where<"Customers"> = { parent: null };
+// @ts-expect-error flat catalogs do not expose hierarchy folder filters
+const badFlatFolderWhere: Where<"Customers"> = { folder: false };
+// @ts-expect-error flat catalogs do not accept parent prefill
+links.newRecord("Customers", { parent: "c-1" });
+void [badFlatParentWhere, badFlatFolderWhere];
+
+function useCategoryRow() {
+  const { data } = useRecords("Categories", { where: { parent: null } });
+  const row = data?.[0];
+  if (row) {
+    expectTypeOf(row.folder).toEqualTypeOf<boolean>();
+    expectTypeOf(row.parent).toEqualTypeOf<string | null>();
+    expectTypeOf(row.parentRestricted).toEqualTypeOf<boolean | undefined>();
+    expectTypeOf(row.hasChildFolders).toEqualTypeOf<boolean | undefined>();
+  }
+}
+void useCategoryRow;
