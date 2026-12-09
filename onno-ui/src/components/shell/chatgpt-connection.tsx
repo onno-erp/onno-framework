@@ -1,14 +1,16 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { MessageCircle, MousePointer2 } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { MessageCircle } from "lucide-react";
 import { api, ApiError, type ChatGptConnectionStatus } from "../../lib/api";
 import { useMessages } from "../../providers/messages-provider";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { FloatingWindow } from "../ui/window-manager";
+import { ChatGptBar } from "./chatgpt-bar";
 import { ChatGptChat } from "./chatgpt-chat";
 
 export function ChatGptConnection() {
   const t = useMessages();
+  const barRef = useRef<HTMLElement>(null);
   const [status, setStatus] = useState<ChatGptConnectionStatus | null>(null);
   const [open, setOpen] = useState(false);
   const [authorizeUrl, setAuthorizeUrl] = useState("");
@@ -80,20 +82,14 @@ export function ChatGptConnection() {
     }
   }
 
+  if (status.connected) return <ChatGptChat open={open} onOpenChange={setOpen}
+    onReconnect={() => setStatus({ connected: false })} onDisconnect={disconnect}
+    disconnecting={busy} connectionError={error} />;
+
   return <>
-    <footer className="flex shrink-0 justify-end border-t border-border/60 bg-background px-2.5 pb-[env(safe-area-inset-bottom)]">
-      <Button type="button" variant="ghost" size="toolbar" tooltip={false}
-        className={`h-10 gap-1.5 px-2 font-normal text-muted-foreground [&_svg]:size-3.5 md:h-7 ${open ? "invisible" : ""}`}
-        onClick={() => setOpen(true)}>
-        <MousePointer2 aria-hidden />{t("chatgpt.agent")}
-      </Button>
-    </footer>
-    {status.connected ? <ChatGptChat open={open} onOpenChange={setOpen}
-      onReconnect={() => setStatus({ connected: false })} onDisconnect={disconnect}
-      disconnecting={busy} connectionError={error} />
-    : <FloatingWindow open={open} onOpenChange={setOpen} title={t("chatgpt.title")}
-      icon={<MessageCircle className="size-4" />} width={440} height={390} persist="chatgpt"
-      x={Math.max(0, window.innerWidth - 456)} y={Math.max(0, window.innerHeight - 406)}>
+    <ChatGptBar barRef={barRef} agentOpen={open} onAgent={() => setOpen(previous => !previous)} />
+    <FloatingWindow open={open} onOpenChange={setOpen} onMinimize={() => setOpen(false)} title={t("chatgpt.title")}
+      icon={<MessageCircle className="size-4" />} width={440} height={390} anchorRef={barRef} persist="chatgpt-connection-height">
       <div className="space-y-4">
         {authorizeUrl ? <>
           <form onSubmit={finish} className="space-y-3">
@@ -109,6 +105,6 @@ export function ChatGptConnection() {
         </> : <Button tooltip={false} disabled={busy} onClick={() => void connect()}>{t("chatgpt.connect")}</Button>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </div>
-    </FloatingWindow>}
+    </FloatingWindow>
   </>;
 }

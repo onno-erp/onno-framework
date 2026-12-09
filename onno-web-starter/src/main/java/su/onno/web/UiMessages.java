@@ -373,7 +373,14 @@ public final class UiMessages {
         d.put("chatgpt.error.models", "Could not load the ChatGPT models.");
         d.put("chatgpt.error.modelUnavailable", "This model is unavailable for your account. Choose another model.");
         d.put("chatgpt.error.mode", "Choose a supported chat mode.");
-        d.put("chatgpt.historyTitle", "Chat history: {title}");
+        d.put("chatgpt.history", "Chat history");
+        d.put("chatgpt.history.today", "Today");
+        d.put("chatgpt.history.yesterday", "Yesterday");
+        d.put("chatgpt.history.thisWeek", "This week");
+        d.put("chatgpt.history.older", "Older");
+        d.put("chatgpt.openChats", "Open chats");
+        d.put("chatgpt.closeTab", "Close tab {title}");
+        d.put("chatgpt.unreadReply", "Unread reply");
         d.put("chatgpt.deleteChat", "Delete chat");
         d.put("chatgpt.deleteNamed", "Delete chat {title}");
         d.put("chatgpt.deleteConfirm", "Delete “{title}” and its messages from your history?");

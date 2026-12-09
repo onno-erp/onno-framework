@@ -571,3 +571,10 @@ Applications with the auth starter can enable the experimental ChatGPT connectio
 `onno.auth.chatgpt.host-id`. The floating ChatGPT window is available after Onno login and
 uses the current Onno session. See the [auth starter guide](../onno-auth-starter/README.md#experimental-chatgpt-connection)
 for the browser and callback steps.
+
+After connecting, **Agent** opens a fresh draft. Click it again to hide that draft.
+Sending the first message opens a tab immediately, with an indicator while the reply is pending
+and a dot when a background reply is unread. Minimize to keep the tab, or close it from the
+window or the bottom bar.
+The history button beside **Agent** opens searchable history and can restore a closed tab.
+The desktop window opens above the bottom bar and can be resized vertically from its top edge.
