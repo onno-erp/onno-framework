@@ -276,3 +276,16 @@ it("removes its resize listener once the last window unmounts, whichever unmount
   second.unmount();
   expect(added.size).toBe(0);
 });
+
+it("names the minimise and close buttons after what they do for the owner", () => {
+  const onMinimize = vi.fn();
+  const onOpenChange = vi.fn();
+  render(<FloatingWindow title="Chat" minimizeLabel="Hide" closeLabel="Close chat"
+    onMinimize={onMinimize} onOpenChange={onOpenChange}>x</FloatingWindow>);
+  const chat = frame("Chat");
+  expect(within(chat).queryByRole("button", { name: "Minimize" })).toBeNull();
+  fireEvent.click(within(chat).getByRole("button", { name: "Hide" }));
+  expect(onMinimize).toHaveBeenCalledOnce();
+  fireEvent.click(within(chat).getByRole("button", { name: "Close chat" }));
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+});

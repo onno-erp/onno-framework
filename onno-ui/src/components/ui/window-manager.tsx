@@ -66,6 +66,9 @@ export interface WindowSpec {
   minimizable?: boolean;
   /** Override minimizing when the caller provides its own restore control. */
   onMinimize?: () => void;
+  /** Names for the minimise and close buttons when they mean something narrower ("Hide", "Close chat"). */
+  minimizeLabel?: string;
+  closeLabel?: string;
   dockable?: boolean;
   maximizable?: boolean;
   /** Show the close button (default true). */
@@ -605,7 +608,7 @@ function WindowFrame({ id, spec, onClose, children }: {
           {!minimized && spec.headerActions}
           <div className="flex shrink-0 items-center">
             {spec.minimizable !== false ? (
-              <WindowButton label={minimized ? t("window.restore") : t("window.minimize")}
+              <WindowButton label={minimized ? t("window.restore") : spec.minimizeLabel ?? t("window.minimize")}
                 onClick={() => {
                   if (!minimized && spec.onMinimize) spec.onMinimize();
                   else setWindowState(id, minimized ? entry.restore : "minimized");
@@ -625,7 +628,7 @@ function WindowFrame({ id, spec, onClose, children }: {
               </WindowButton>
             ) : null}
             {spec.closable !== false ? (
-              <WindowButton label={t("action.close")} onClick={onClose}>
+              <WindowButton label={spec.closeLabel ?? t("action.close")} onClick={onClose}>
                 <X className="size-4" />
               </WindowButton>
             ) : null}

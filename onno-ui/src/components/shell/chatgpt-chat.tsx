@@ -1,12 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ArrowUp, Ellipsis, LoaderCircle, MessageCircle, X } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowUp, Ellipsis, MessageCircle } from "lucide-react";
 import { api, ApiError, type ChatGptConversation, type ChatGptConversationSummary, type ChatGptModel, type ChatGptMode } from "../../lib/api";
+import { useViewport } from "../../lib/viewport";
 import { useMessages } from "../../providers/messages-provider";
 import { Button } from "../ui/button";
 import { DialogShell } from "../ui/dialog-shell";
 import { Textarea } from "../ui/textarea";
 import { FloatingWindow } from "../ui/window-manager";
-import { ChatGptBar } from "./chatgpt-bar";
+import { ChatGptBar, ChatGptTabs, chatTabId, type ChatGptTab } from "./chatgpt-bar";
 import { ChatGptHistory } from "./chatgpt-history";
 import { ChatGptComposerOptions } from "./chatgpt-composer-options";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
@@ -31,7 +32,16 @@ function withoutEntry<T>(entries: Record<string, T>, id: string) {
 
 export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, disconnecting, connectionError }: Props) {
   const t = useMessages();
+  const phone = useViewport() === "mobile";
+  const idPrefix = useId();
+  const panelId = `${idPrefix}panel`;
   const barRef = useRef<HTMLElement>(null);
+  const newChatRef = useRef<HTMLButtonElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  // Opening a chat puts the caret in its composer; arrowing through the tab strip does not.
+  const wantFocus = useRef(true);
+  const [focusRequest, setFocusRequest] = useState(0);
+  const [localTitles, setLocalTitles] = useState<Record<string, string>>({});
   const [chats, setChats] = useState<ChatGptConversationSummary[]>([]);
   const [details, setDetails] = useState<Record<string, ChatGptConversation>>({});
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -51,8 +61,6 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
   const [mode, setMode] = useState<ChatGptMode>("guided");
   const [modelsUnavailable, setModelsUnavailable] = useState(false);
   const end = useRef<HTMLDivElement>(null);
-  const [activeTab, setActiveTab] = useState<HTMLDivElement | null>(null);
-  const windowAnchor = useMemo(() => activeTab ? { current: activeTab } : barRef, [activeTab]);
 
   useEffect(() => {
     let living = true;
@@ -102,9 +110,27 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
     if (open) end.current?.scrollIntoView?.({ block: "end" });
   }, [open, selected, pending]);
 
-  useLayoutEffect(() => {
-    activeTab?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [activeTab]);
+  useEffect(() => {
+    if (!open || !wantFocus.current) return;
+    // The window mounts in the same commit; wait a frame so its own focus handling sees the composer.
+    const frame = requestAnimationFrame(() => {
+      wantFocus.current = false;
+      composer.current?.focus({ preventScroll: true });
+    });
+    // A dialog closing at the same moment (sign-in, history) hands focus back afterwards: if that
+    // left it on nothing, or on the window frame, the composer takes it again.
+    const settle = window.setTimeout(() => {
+      const field = composer.current;
+      const focused = document.activeElement;
+      if (field && (!focused || focused === document.body || focused === field.closest("[data-onno-window]"))) {
+        field.focus({ preventScroll: true });
+      }
+    }, 200);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(settle);
+    };
+  }, [open, activeId, focusRequest]);
 
   function remember(chat: ChatGptConversation) {
     setDetails(previous => ({ ...previous, [chat.id]: chat }));
@@ -122,7 +148,9 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
     }
   }
 
-  function openChat(id: string) {
+  function openChat(id: string, focus = true) {
+    wantFocus.current = focus;
+    if (focus) setFocusRequest(previous => previous + 1);
     if (id) {
       setTabIds(previous => previous.includes(id) ? previous : [...previous, id]);
       setUnreadIds(previous => {
@@ -134,6 +162,12 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
     }
     setActiveId(id);
     onOpenChange(true);
+  }
+
+  /** Hides the window and leaves focus on the control that brings it back. */
+  function hide() {
+    onOpenChange(false);
+    (document.getElementById(chatTabId(idPrefix, activeId)) ?? newChatRef.current)?.focus();
   }
 
   function toggleChat(id: string) {
@@ -150,6 +184,7 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
     if (isLocalChat(id)) {
       setDrafts(previous => withoutEntry(previous, id));
       setErrors(previous => withoutEntry(previous, id));
+      setLocalTitles(previous => withoutEntry(previous, id));
     }
   }
 
@@ -179,10 +214,10 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
 
     const id = activeId || `${localChatPrefix}${++draftCount.current}`;
     const local = isLocalChat(id);
-    if (!activeId) {
-      openChat(id);
-      setDrafts(previous => ({ ...withoutEntry(previous, ""), [id]: text }));
-    }
+    if (!activeId) openChat(id);
+    // The tab is named after the first message right away; the composer is free for the next one.
+    if (local) setLocalTitles(previous => previous[id] ? previous : { ...previous, [id]: text });
+    setDrafts(previous => withoutEntry(withoutEntry(previous, ""), id));
     setErrors(previous => withoutEntry(previous, id));
     setPendingMessages(previous => ({ ...previous, [id]: text }));
     try {
@@ -192,16 +227,30 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
       if (local) {
         setTabIds(previous => previous.map(tabId => tabId === id ? chat.id : tabId));
         setActiveId(previous => previous === id ? chat.id : previous);
+        setLocalTitles(previous => withoutEntry(previous, id));
+        // Whatever was typed while waiting follows the chat to its saved id.
+        setDrafts(previous => previous[id] ? { ...withoutEntry(previous, id), [chat.id]: previous[id] } : previous);
       }
-      setDrafts(previous => withoutEntry(previous, id));
+      if (visibleId.current === id) {
+        const field = composer.current;
+        const focused = document.activeElement;
+        if (field && (!focused || focused === document.body || field.closest("[data-onno-window]")?.contains(focused))) {
+          field.focus({ preventScroll: true });
+        }
+      }
     } catch (reason) {
+      // The message was not delivered: hand it back, unless the user has typed the next one.
+      setDrafts(previous => previous[id] ? previous : { ...previous, [id]: text });
       showError(reason, id);
     } finally {
       setPendingMessages(previous => withoutEntry(previous, id));
     }
   }
 
-  const title = chats.find(chat => chat.id === activeId)?.title || t("chatgpt.newChat");
+  const labelOf = (id: string) => chats.find(chat => chat.id === id)?.title || localTitles[id] || t("chatgpt.newChat");
+  const title = labelOf(activeId);
+  const tabs: ChatGptTab[] = tabIds.map(id => ({ id, label: labelOf(id), loading: busyIds.has(id), unread: unreadIds.has(id) }));
+  const hasTab = !phone && tabIds.includes(activeId);
   const actions =
     <Popover>
       <PopoverTrigger asChild>
@@ -216,85 +265,67 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
     </Popover>;
 
   return <>
-    <ChatGptBar barRef={barRef} agentOpen={open && !activeId} onAgent={() => toggleChat("")}
+    <ChatGptBar barRef={barRef} newChatRef={newChatRef} newChatActive={open && !activeId} onNewChat={() => toggleChat("")}
       history={<ChatGptHistory chats={chats} activeId={open ? activeId : ""} busyIds={busyIds} unreadIds={unreadIds}
-        ready={ready} onSelect={openChat} onRequestDelete={setToDelete} />}
-      tabs={tabIds.length > 0 && <div role="group" aria-label={t("chatgpt.openChats")}
-        className="flex min-w-0 gap-1 overflow-x-auto p-0.5 [scrollbar-width:none]">
-        {tabIds.map(id => {
-          const label = chats.find(chat => chat.id === id)?.title || t("chatgpt.newChat");
-          const current = open && id === activeId;
-          const loading = busyIds.has(id);
-          const unread = unreadIds.has(id);
-          return <div key={id} ref={current ? setActiveTab : undefined} className="group flex shrink-0 items-center rounded-control hover:bg-accent"
-            data-active={current || undefined}>
-            <Button type="button" size="toolbar" variant="ghost"
-              aria-pressed={current} aria-busy={loading || undefined}
-              aria-description={unread ? t("chatgpt.unreadReply") : undefined} tooltip={label}
-              className="h-9 max-w-48 justify-start px-2 font-normal text-muted-foreground aria-pressed:text-foreground group-data-[active=true]:bg-accent md:h-6"
-              onClick={() => toggleChat(id)}>
-              {loading ? <LoaderCircle aria-hidden className="animate-spin text-primary motion-reduce:animate-none" />
-                : unread && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-primary" />}
-              <span className="truncate">{label}</span>
-            </Button>
-            <Button type="button" size="toolbar" variant="ghost" aria-label={t("chatgpt.closeTab", { title: label })}
-              tooltip={false}
-              className="h-9 w-7 px-0 text-muted-foreground [&_svg]:size-3 md:h-6 md:w-6 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
-              onClick={() => closeTab(id)}>
-              <X aria-hidden />
-            </Button>
-          </div>;
-        })}
-      </div>} />
-    <FloatingWindow open={open} onOpenChange={() => closeTab(activeId)} onMinimize={() => onOpenChange(false)}
+        ready={ready} openTabs={phone ? tabs : undefined} onCloseTab={closeTab} onSelect={openChat} onRequestDelete={setToDelete} />}
+      tabs={!phone && tabs.length > 0 && <ChatGptTabs tabs={tabs} activeId={activeId} selectedId={open ? activeId : ""}
+        idPrefix={idPrefix} panelId={panelId} onSelect={id => openChat(id, false)} onToggle={toggleChat} onClose={closeTab} />} />
+    <FloatingWindow open={open} onOpenChange={() => closeTab(activeId)} onMinimize={hide}
+      minimizeLabel={t("chatgpt.hide")} closeLabel={t("chatgpt.closeChat")}
       title={title} headerActions={actions}
-      width={480} height={540} minWidth={330} anchorRef={windowAnchor} persist="chatgpt-chat-height"
-      padded={false} bodyClassName="relative overflow-hidden"
-      footer={<form onSubmit={send} className="w-full space-y-2">
-        {(error || connectionError) && <p role="alert" className="text-sm text-destructive">{error ? t(error) : connectionError}</p>}
-        <div className="rounded-[18px] border border-border bg-background px-2 pb-1.5 pt-1">
-          <Textarea aria-label={t("chatgpt.message")} placeholder={t("chatgpt.message")} value={pending ? "" : drafts[activeId] ?? ""}
-            className="min-h-9 max-h-36 resize-none border-0 bg-transparent px-1 py-1.5 text-sm shadow-none [field-sizing:content] focus-visible:ring-0 focus-visible:ring-offset-0"
-            rows={1}
-            maxLength={8000} disabled={!ready || !!pending}
-            onChange={event => setDrafts(previous => ({ ...previous, [activeId]: event.target.value }))}
-            onKeyDown={event => {
-              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-                event.currentTarget.form?.requestSubmit();
-              }
-            }} />
-          <div className="flex min-w-0 items-center gap-1">
-            <ChatGptComposerOptions mode={mode} onMode={setMode} models={models} selected={selectedModel}
-              onModel={id => { setModel(id); setEffort(""); }} effort={effort} onEffort={setEffort}
-              modelsUnavailable={modelsUnavailable} />
-            <Button type="submit" size="icon" className="ml-auto size-8 shrink-0 rounded-full bg-foreground text-background hover:bg-foreground/85 disabled:opacity-50"
-              tooltip={t("chatgpt.send")} aria-label={t("chatgpt.send")}
-              disabled={!canSend || !drafts[activeId]?.trim()}>
-              <ArrowUp />
-            </Button>
+      width={480} height={540} minWidth={330} anchorRef={barRef} persist="chatgpt-chat-height"
+      padded={false} bodyClassName="relative overflow-hidden">
+      <div role="tabpanel" id={panelId} aria-labelledby={hasTab ? chatTabId(idPrefix, activeId) : undefined}
+        aria-label={hasTab ? undefined : title} className="flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4" aria-live="polite">
+          {!selected?.messages.length && !pending && <div className="grid min-h-full content-center justify-items-center gap-3 px-5 pb-8 text-center">
+            <span className="grid size-12 place-items-center rounded-panel bg-primary/10 text-primary">
+              <MessageCircle aria-hidden className="size-5" />
+            </span>
+            <p className="text-sm font-medium">{t("chatgpt.empty")}</p>
+          </div>}
+          <div className="space-y-4">
+            {selected?.messages.map((message, index) => <p key={index}
+              className={`whitespace-pre-wrap break-words text-sm leading-relaxed ${message.role === "user"
+                ? "ml-auto w-fit max-w-[85%] rounded-panel bg-accent px-3 py-2" : "pr-6"}`}>
+              {message.text}
+            </p>)}
+            {pending && <>
+              <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-panel bg-accent px-3 py-2 text-sm">{pending}</p>
+              <p role="status" className="text-sm text-muted-foreground">{t("chatgpt.thinking")}</p>
+            </>}
+            <div ref={end} />
           </div>
         </div>
-      </form>}>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4" aria-live="polite">
-        {!selected?.messages.length && !pending && <div className="grid min-h-full content-center justify-items-center gap-3 px-5 pb-8 text-center">
-          <span className="grid size-12 place-items-center rounded-panel bg-primary/10 text-primary">
-            <MessageCircle aria-hidden className="size-5" />
-          </span>
-          <p className="text-sm font-medium">{t("chatgpt.empty")}</p>
-        </div>}
-        <div className="space-y-4">
-          {selected?.messages.map((message, index) => <p key={index}
-            className={`whitespace-pre-wrap break-words text-sm leading-relaxed ${message.role === "user"
-              ? "ml-auto w-fit max-w-[85%] rounded-panel bg-accent px-3 py-2" : "pr-6"}`}>
-            {message.text}
-          </p>)}
-          {pending && <>
-            <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-panel bg-accent px-3 py-2 text-sm">{pending}</p>
-            <p role="status" className="text-sm text-muted-foreground">{t("chatgpt.thinking")}</p>
-          </>}
-          <div ref={end} />
-        </div>
+        <form onSubmit={send} className="shrink-0 space-y-2 border-t border-border bg-card px-4 py-3">
+          {(error || connectionError) && <p role="alert" className="text-sm text-destructive">{error ? t(error) : connectionError}</p>}
+          <div className="rounded-[18px] border border-border bg-background px-2 pb-1.5 pt-1">
+            <Textarea ref={composer} aria-label={t("chatgpt.message")} placeholder={t("chatgpt.message")} value={drafts[activeId] ?? ""}
+              className="min-h-9 max-h-36 resize-none border-0 bg-transparent px-1 py-1.5 text-sm shadow-none [field-sizing:content] focus-visible:ring-0 focus-visible:ring-offset-0"
+              rows={1} maxLength={8000}
+              onChange={event => setDrafts(previous => ({ ...previous, [activeId]: event.target.value }))}
+              onKeyDown={event => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault();
+                  event.currentTarget.form?.requestSubmit();
+                } else if (event.key === "Escape") {
+                  event.preventDefault();
+                  hide();
+                }
+              }} />
+            <div className="flex min-w-0 items-center gap-1">
+              <ChatGptComposerOptions mode={mode} onMode={setMode} models={models} selected={selectedModel}
+                onModel={id => { setModel(id); setEffort(""); }} effort={effort} onEffort={setEffort}
+                modelsUnavailable={modelsUnavailable} />
+              <Button type="submit" size="icon" className="ml-auto size-8 shrink-0 rounded-full bg-foreground text-background hover:bg-foreground/85 disabled:opacity-50"
+                tooltip={pending ? t("chatgpt.thinking") : t("chatgpt.send")} aria-label={t("chatgpt.send")}
+                disabled={!canSend || !drafts[activeId]?.trim()}>
+                <ArrowUp />
+              </Button>
+            </div>
+          </div>
+        </form>
       </div>
     </FloatingWindow>
     {toDelete && <DialogShell role="alertdialog" size="sm" tone="error"
