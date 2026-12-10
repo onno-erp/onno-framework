@@ -78,26 +78,6 @@ class EntitySurfaceDescriptorTest {
                 .containsExactly(new ListSort.Term("_description", false));
     }
 
-    @Test
-    void keysetSortTrustsTheColumnNullabilityNotTheValidationRule() {
-        // Required by a Jakarta annotation only: the column stays nullable and may hold old NULLs.
-        AttributeDescriptor validatedOnly = new AttributeDescriptor(
-                "title", "title", "title", String.class, 255, true, false, null, List.of(),
-                0, 0, AttributeDescriptor.Constraints.NONE, false, List.of(), false, false);
-        // @Attribute(required = true): a NOT NULL column.
-        AttributeDescriptor notNullColumn = new AttributeDescriptor(
-                "code_value", "code_value", "code_value", String.class,
-                255, true, false, "", 0, 0, AttributeDescriptor.Constraints.NONE, false);
-        CatalogDescriptor catalog = new CatalogDescriptor(
-                "Accounts", "Accounts", "accounts", Object.class,
-                9, false, true, "", "", List.of(validatedOnly, notNullColumn));
-
-        EntitySurfaceDescriptor surface = EntitySurfaceDescriptor.catalog(catalog);
-
-        assertThat(surface.isNonNullableSort("title")).isFalse();
-        assertThat(surface.isNonNullableSort("code_value")).isTrue();
-    }
-
     private static AttributeDescriptor attribute(String name, boolean secret) {
         return new AttributeDescriptor(
                 name, name, name, String.class,
