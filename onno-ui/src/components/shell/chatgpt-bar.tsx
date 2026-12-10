@@ -17,18 +17,21 @@ export function ChatGptBar({ tabs, history, newChatActive, onNewChat, barRef, ne
   const t = useMessages();
 
   return <footer ref={barRef}
-    className="mx-2 mb-[max(0.5rem,env(safe-area-inset-bottom))] flex h-10 shrink-0 items-center justify-end gap-1 rounded-panel border border-border bg-card px-1 md:h-8">
+    className="mx-2 mb-[max(0.5rem,env(safe-area-inset-bottom))] flex h-10 shrink-0 items-center justify-end gap-1 rounded-panel border border-border bg-card px-[3px] md:h-8">
     {tabs}
-    {tabs ? <span aria-hidden className="mx-0.5 h-4 w-px shrink-0 bg-border" /> : null}
+    {tabs ? <span aria-hidden className="h-4 w-px shrink-0 bg-border" /> : null}
     <Button ref={newChatRef} type="button" variant="ghost" size="toolbar" tooltip={t("chatgpt.newChat.tooltip")}
       aria-pressed={newChatActive}
-      className="h-8 gap-1 px-2 font-normal text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground [&_svg]:size-3.5 md:h-6"
+      className={cn(barItem, "gap-1.5 px-2 font-normal text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground")}
       onClick={onNewChat}>
       <Plus aria-hidden />{t("chatgpt.newChat")}
     </Button>
     {history}
   </footer>;
 }
+
+/** Every control in the bar: one height, one icon size, so they sit on one line with equal insets. */
+export const barItem = "h-8 md:h-6 [&_svg]:size-3.5";
 
 export interface ChatGptTab {
   id: string;
@@ -108,12 +111,13 @@ export function ChatGptTabs({ tabs, activeId, selectedId, idPrefix, panelId, onS
   return <div ref={strip} role="tablist" aria-label={t("chatgpt.openChats")} aria-orientation="horizontal"
     data-fade-start={fade.start || undefined} data-fade-end={fade.end || undefined}
     style={{ maskImage: mask, WebkitMaskImage: mask }}
-    className="flex min-w-0 gap-0.5 overflow-x-auto [scrollbar-width:none]">
+    className="flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]">
     {tabs.map((tab, index) => {
       const selected = tab.id === selectedId;
+      // The close button lies over the end of the label, so a tab is exactly as wide as its content.
       return <div key={tab.id} data-active={selected || undefined}
-        className={cn("group flex h-8 w-40 shrink-0 items-center rounded-control border border-transparent text-muted-foreground md:h-6",
-          "hover:bg-accent/60 data-[active=true]:border-border data-[active=true]:bg-accent data-[active=true]:text-foreground")}
+        className={cn(barItem, "group relative flex min-w-0 max-w-44 shrink-0 items-center rounded-control text-muted-foreground",
+          "hover:bg-accent hover:text-foreground data-[active=true]:bg-accent data-[active=true]:text-foreground")}
         onMouseDown={event => { if (event.button === 1) event.preventDefault(); }}
         onAuxClick={event => {
           if (event.button !== 1) return;
@@ -124,11 +128,11 @@ export function ChatGptTabs({ tabs, activeId, selectedId, idPrefix, panelId, onS
           aria-selected={selected} aria-controls={selected ? panelId : undefined} aria-busy={tab.loading || undefined}
           aria-description={tab.unread ? t("chatgpt.unreadReply") : undefined}
           tabIndex={tab.id === stopId ? 0 : -1} tooltip={tab.label}
-          className={cn("h-full min-w-0 flex-1 justify-start gap-1.5 rounded-[inherit] px-2 font-normal text-inherit hover:bg-transparent hover:text-foreground",
-            selected && "font-medium")}
+          className={cn("h-full min-w-0 flex-1 justify-start gap-1.5 rounded-[inherit] px-2 font-normal text-inherit hover:bg-transparent hover:text-inherit [&_svg]:size-3.5",
+            selected && "pr-7 font-medium")}
           onKeyDown={event => onKeyDown(event, index)}
           onClick={() => onToggle(tab.id)}>
-          <span aria-hidden className="grid size-3.5 shrink-0 place-items-center [&_svg]:size-3.5">
+          <span aria-hidden className="grid size-3.5 shrink-0 place-items-center">
             {tab.loading ? <LoaderCircle className="animate-spin text-primary motion-reduce:animate-none" />
               : tab.unread ? <span className="size-1.5 rounded-full bg-primary" />
               : <MessageCircle className={selected ? "text-primary" : undefined} />}
@@ -137,7 +141,9 @@ export function ChatGptTabs({ tabs, activeId, selectedId, idPrefix, panelId, onS
         </Button>
         <Button type="button" size="toolbar" variant="ghost" aria-label={t("chatgpt.closeTab", { title: tab.label })}
           tooltip={false} tabIndex={selected ? 0 : -1}
-          className="mr-0.5 h-7 w-7 px-0 text-muted-foreground hover:text-foreground [&_svg]:size-3 md:h-5 md:w-5 [@media(hover:hover)]:hidden [@media(hover:hover)]:group-hover:inline-flex [@media(hover:hover)]:group-focus-within:inline-flex [@media(hover:hover)]:group-data-[active=true]:inline-flex"
+          className={cn("absolute inset-y-0.5 right-0.5 aspect-square h-auto bg-accent px-0 text-muted-foreground shadow-[-6px_0_6px_hsl(var(--accent))] hover:bg-accent hover:text-foreground [&_svg]:size-3",
+            "hidden group-data-[active=true]:inline-flex [@media(hover:hover)]:group-hover:inline-flex [@media(hover:hover)]:group-focus-within:inline-flex",
+            selected && "shadow-none")}
           onClick={() => onClose(tab.id)}>
           <X aria-hidden />
         </Button>

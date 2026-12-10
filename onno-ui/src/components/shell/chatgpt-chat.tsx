@@ -22,6 +22,8 @@ interface Props {
 }
 
 const localChatPrefix = "draft:";
+/** Starters for an empty chat. The assistant sees no workspace data, so they ask for writing, not lookups. */
+const examplePrompts = ["chatgpt.prompt.reminder", "chatgpt.prompt.complaint", "chatgpt.prompt.checklist"];
 const isLocalChat = (id: string) => id.startsWith(localChatPrefix);
 
 function withoutEntry<T>(entries: Record<string, T>, id: string) {
@@ -254,7 +256,8 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
   const actions =
     <Popover>
       <PopoverTrigger asChild>
-        <Button size="toolbar" variant="ghost" tooltip={t("chatgpt.settings")} aria-label={t("chatgpt.settings")}>
+        <Button size="icon" variant="ghost" tooltip={t("chatgpt.settings")} aria-label={t("chatgpt.settings")}
+          className="size-8 text-muted-foreground hover:text-foreground">
           <Ellipsis />
         </Button>
       </PopoverTrigger>
@@ -273,16 +276,25 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
     <FloatingWindow open={open} onOpenChange={() => closeTab(activeId)} onMinimize={hide}
       minimizeLabel={t("chatgpt.hide")} closeLabel={t("chatgpt.closeChat")}
       title={title} headerActions={actions}
-      width={480} height={540} minWidth={330} anchorRef={barRef} persist="chatgpt-chat-height"
+      width={400} height={540} minWidth={330} anchorRef={barRef} persist="chatgpt-chat-height"
       padded={false} bodyClassName="relative overflow-hidden">
       <div role="tabpanel" id={panelId} aria-labelledby={hasTab ? chatTabId(idPrefix, activeId) : undefined}
         aria-label={hasTab ? undefined : title} className="flex min-h-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4" aria-live="polite">
-          {!selected?.messages.length && !pending && <div className="grid min-h-full content-center justify-items-center gap-3 px-5 pb-8 text-center">
-            <span className="grid size-12 place-items-center rounded-panel bg-primary/10 text-primary">
+          {!selected?.messages.length && !pending && <div className="grid min-h-full content-center justify-items-center gap-1.5 px-2 pb-4 text-center">
+            <span className="mb-2 grid size-10 place-items-center rounded-field bg-primary/10 text-primary">
               <MessageCircle aria-hidden className="size-5" />
             </span>
             <p className="text-sm font-medium">{t("chatgpt.empty")}</p>
+            <p className="text-sm text-muted-foreground">{t("chatgpt.empty.hint")}</p>
+            <div role="group" aria-label={t("chatgpt.examples")} className="mt-3 flex flex-wrap justify-center gap-1.5">
+              {examplePrompts.map(key => <Button key={key} type="button" variant="outline" size="toolbar" tooltip={false}
+                className="h-7 font-normal text-muted-foreground hover:text-foreground"
+                onClick={() => {
+                  setDrafts(previous => ({ ...previous, [activeId]: t(key) }));
+                  composer.current?.focus({ preventScroll: true });
+                }}>{t(key)}</Button>)}
+            </div>
           </div>}
           <div className="space-y-4">
             {selected?.messages.map((message, index) => <p key={index}
@@ -297,11 +309,12 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
             <div ref={end} />
           </div>
         </div>
-        <form onSubmit={send} className="shrink-0 space-y-2 border-t border-border bg-card px-4 py-3">
-          {(error || connectionError) && <p role="alert" className="text-sm text-destructive">{error ? t(error) : connectionError}</p>}
-          <div className="rounded-[18px] border border-border bg-background px-2 pb-1.5 pt-1">
+        {/* Concentric corners: the window's radius less this 8px inset (border included) is the composer's. */}
+        <form onSubmit={send} className="shrink-0 space-y-2 p-[7px] pt-0">
+          {(error || connectionError) && <p role="alert" className="px-2 text-sm text-destructive">{error ? t(error) : connectionError}</p>}
+          <div className="rounded-[calc(var(--radius-card)-0.5rem)] border border-border bg-background p-1 focus-within:border-ring/60">
             <Textarea ref={composer} aria-label={t("chatgpt.message")} placeholder={t("chatgpt.message")} value={drafts[activeId] ?? ""}
-              className="min-h-9 max-h-36 resize-none border-0 bg-transparent px-1 py-1.5 text-sm shadow-none [field-sizing:content] focus-visible:ring-0 focus-visible:ring-offset-0"
+              className="min-h-9 max-h-36 resize-none border-0 bg-transparent px-2 py-1.5 text-sm shadow-none [field-sizing:content] focus-visible:ring-0 focus-visible:ring-offset-0"
               rows={1} maxLength={8000}
               onChange={event => setDrafts(previous => ({ ...previous, [activeId]: event.target.value }))}
               onKeyDown={event => {
@@ -318,7 +331,7 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
               <ChatGptComposerOptions mode={mode} onMode={setMode} models={models} selected={selectedModel}
                 onModel={id => { setModel(id); setEffort(""); }} effort={effort} onEffort={setEffort}
                 modelsUnavailable={modelsUnavailable} />
-              <Button type="submit" size="icon" className="ml-auto size-8 shrink-0 rounded-full bg-foreground text-background hover:bg-foreground/85 disabled:opacity-50"
+              <Button type="submit" size="icon" className="ml-auto size-7 shrink-0 disabled:bg-transparent disabled:text-muted-foreground/70 disabled:opacity-100"
                 tooltip={pending ? t("chatgpt.thinking") : t("chatgpt.send")} aria-label={t("chatgpt.send")}
                 disabled={!canSend || !drafts[activeId]?.trim()}>
                 <ArrowUp />

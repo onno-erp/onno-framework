@@ -622,10 +622,12 @@ Every `EntityAccessPolicy` constrains every role — that is how privacy boundar
 ## Experimental ChatGPT connection
 
 Set `onno.auth.chatgpt.host-id` to a generated UUID and keep it stable for the installation.
-The authenticated UI will show a ChatGPT window. **Connect ChatGPT** opens the OpenAI sign-in page.
-After approving the connection, paste the full `http://127.0.0.1:1455/auth/callback?…` address into
-the Onno window. The address may appear on a browser error page because the callback is entered
-manually. Onno exchanges the code on the server and keeps the connection in the current Onno
+The authenticated UI then shows a chat bar at the bottom of the screen. **New chat** opens a
+sign-in dialog: **Continue in browser** opens the OpenAI sign-in page in a new tab and the dialog
+waits, listing the three steps. After approving the connection, copy the full
+`http://127.0.0.1:1455/auth/callback?…` address of the page the browser lands on and paste it into
+the dialog (or use its paste-from-clipboard button); a pasted address is submitted at once. That
+page does not load, because the address is entered manually. Onno exchanges the code on the server and keeps the connection in the current Onno
 session. The server refreshes expiring tokens before sending a message. The window supports
 new conversations, title search, switching and deletion within the current Onno session.
 The window starts a new conversation in history when its first message receives an answer. The composer exposes available models, each model’s supported reasoning levels, and three

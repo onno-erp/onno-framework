@@ -3,7 +3,8 @@ import { History, LoaderCircle, Search, Trash2, X } from "lucide-react";
 import type { ChatGptConversationSummary } from "../../lib/api";
 import { useMessages } from "../../providers/messages-provider";
 import { Button } from "../ui/button";
-import type { ChatGptTab } from "./chatgpt-bar";
+import { barItem, type ChatGptTab } from "./chatgpt-bar";
+import { cn } from "../../lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 
 interface Props {
@@ -85,7 +86,7 @@ export function ChatGptHistory({ chats, activeId, busyIds, unreadIds, ready, ope
     <PopoverTrigger asChild>
       <Button type="button" size="toolbar" variant="ghost" tooltip={buttonLabel} disabled={!ready}
         aria-label={buttonLabel}
-        className="h-8 min-w-8 gap-1 px-1.5 text-muted-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground md:h-6 md:min-w-6 md:px-1">
+        className={cn(barItem, "min-w-8 gap-1 px-1.5 md:px-[5px] text-muted-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground md:min-w-6")}>
         <History aria-hidden />
         {count > 0 && <span aria-hidden className="rounded-full bg-primary/10 px-1.5 text-[11px] tabular-nums leading-4 text-primary">{count}</span>}
       </Button>

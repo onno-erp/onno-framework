@@ -568,13 +568,17 @@ and send `Cache-Control: no-store`. See [ownership and migration](../docs/MEDIA_
 ### ChatGPT connection window
 
 Applications with the auth starter can enable the experimental ChatGPT connection using
-`onno.auth.chatgpt.host-id`. The floating ChatGPT window is available after Onno login and
+`onno.auth.chatgpt.host-id`. The chat bar is available after Onno login and
 uses the current Onno session. See the [auth starter guide](../onno-auth-starter/README.md#experimental-chatgpt-connection)
 for the browser and callback steps.
 
-After connecting, **Agent** opens a fresh draft. Click it again to hide that draft.
-Sending the first message opens a tab immediately, with an indicator while the reply is pending
-and a dot when a background reply is unread. Minimize to keep the tab, or close it from the
-window or the bottom bar.
-The history button beside **Agent** opens searchable history and can restore a closed tab.
-The desktop window opens above the bottom bar and can be resized vertically from its top edge.
+Until ChatGPT is connected, **New chat** opens the sign-in dialog. After connecting it opens a
+fresh draft with the composer focused; click it again to hide that draft.
+Sending the first message opens a tab immediately, titled from that message, with an indicator
+while the reply is pending and a dot when a background reply is unread. The composer stays
+editable while a reply is pending. **Hide** (or Escape in the composer) keeps the tab; **Close chat**,
+the tab's ×, a middle click or Delete closes it. Arrow keys move between tabs.
+The history button beside **New chat** opens searchable history and can restore a closed tab; on a
+phone it also lists the open chats, which replace the tab strip there.
+The desktop window opens above the bottom bar, flush with its right edge, and can be resized
+vertically from its top edge.

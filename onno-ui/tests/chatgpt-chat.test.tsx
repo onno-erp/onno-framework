@@ -225,7 +225,8 @@ it("keeps the window on the bar's corner whichever tab is active", async () => {
     return { left, top, width };
   };
   const anchored = place();
-  expect(anchored).toEqual({ left: "528px", top: "180px", width: "480px" });
+  // Flush with the bar's right edge, one shell gap above it.
+  expect(anchored).toEqual({ left: "616px", top: "180px", width: "400px" });
   await openFromHistory("Beta chat");
   expect(screen.getByRole("dialog", { name: "Beta chat" })).toBeTruthy();
   expect(place()).toEqual(anchored);
@@ -313,4 +314,16 @@ it("walks the tab strip with the arrow keys and closes tabs with Delete or a mid
   fireEvent.keyDown(tab("Gamma"), { key: "Delete" });
   expect(screen.getAllByRole("tab").map(each => each.textContent)).toEqual(["Beta chat"]);
   expect(document.activeElement).toBe(tab("Beta"));
+});
+
+it("offers example prompts in an empty chat that fill the composer", async () => {
+  stubChats();
+  render(<ChatHarness />);
+  fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+  const examples = within(screen.getByRole("group", { name: "Examples" })).getAllByRole("button");
+  expect(examples).toHaveLength(3);
+  fireEvent.click(examples[0]);
+  expect(composer()).toHaveProperty("value", "Write a polite payment reminder");
+  expect(document.activeElement).toBe(composer());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", false));
 });

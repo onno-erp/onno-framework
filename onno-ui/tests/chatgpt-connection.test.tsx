@@ -1,10 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ChatGptConnection } from "@/components/shell/chatgpt-connection";
 import { api, ApiError } from "@/lib/api";
 
 const authorizeUrl = "https://auth.openai.com/oauth/authorize?state=abc";
-const callback = "http://127.0.0.1:1455/auth/callback?code=xyz&state=abc";
+const address = "http://127.0.0.1:1455/auth/callback?code=xyz&state=abc";
 const emptyPage = { rows: [], nextCursor: null, hasMore: false };
 const tab = { opener: {} as unknown, close: vi.fn(), location: { replace: vi.fn() } };
 
@@ -18,9 +18,15 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.clearAllMocks();
 });
+
+const dialog = () => screen.getByRole("dialog", { name: "Connect ChatGPT" });
+const field = () => screen.getByRole("textbox", { name: "Address of the page you landed on" });
+const steps = () => screen.getAllByRole("listitem").map(step => step.getAttribute("data-state"));
+const paste = (text: string) => fireEvent.paste(field(), { clipboardData: { getData: () => text } });
 
 async function openSignIn() {
   render(<ChatGptConnection />);
@@ -28,74 +34,102 @@ async function openSignIn() {
   return screen.findByRole("dialog", { name: "Connect ChatGPT" });
 }
 
-async function toSecondStep(opened?: HTMLElement) {
-  const first = opened ?? await openSignIn();
-  fireEvent.click(screen.getAllByRole("button", { name: "Connect ChatGPT" }).find(button => first.contains(button))!);
-  await screen.findByRole("dialog", { name: "Finish signing in" });
-  return screen.getByRole("textbox", { name: "Address copied from the sign-in tab" });
+async function toBrowserStep() {
+  await openSignIn();
+  fireEvent.click(screen.getByRole("button", { name: "Continue in browser" }));
+  await screen.findByText("Waiting for you in the browser…");
 }
 
-const paste = (field: HTMLElement, text: string) => fireEvent.paste(field, { clipboardData: { getData: () => text } });
-
-it("explains the connection in a modal, then walks through the sign-in steps", async () => {
+it("explains the connection, then waits in the same dialog while the browser tab is open", async () => {
   const first = await openSignIn();
   expect(first.textContent).toContain("Your messages are sent to OpenAI.");
-  const field = await toSecondStep(first);
+  fireEvent.click(screen.getByRole("button", { name: "Continue in browser" }));
+  await screen.findByText("Waiting for you in the browser…");
   expect(tab.location.replace).toHaveBeenCalledWith(authorizeUrl);
   expect(tab.opener).toBeNull();
-  expect(screen.getAllByRole("listitem")).toHaveLength(3);
-  await waitFor(() => expect(document.activeElement).toBe(field));
-  expect(screen.getByRole("link", { name: "Open sign-in page again" }).getAttribute("href")).toBe(authorizeUrl);
-  expect(screen.getByRole("button", { name: "Finish connecting" })).toHaveProperty("disabled", true);
 
-  // "Start over" asks for a fresh attempt.
+  // The first two steps happen in the other tab; coming back moves on to pasting.
+  expect(steps()).toEqual(["current", "current", "upcoming"]);
+  expect(field().getAttribute("placeholder")).toBe("http://127.0.0.1:1455/auth/callback?code=…");
+  await waitFor(() => expect(document.activeElement).toBe(field()));
+  fireEvent.focus(window);
+  expect(steps()).toEqual(["done", "done", "current"]);
+  expect(screen.getAllByRole("listitem")[2].getAttribute("aria-current")).toBe("step");
+  expect(screen.getByRole("link", { name: "Open it again" }).getAttribute("href")).toBe(authorizeUrl);
+  expect(screen.getByRole("button", { name: "Connect" })).toHaveProperty("disabled", true);
+
   fireEvent.click(screen.getByRole("button", { name: "Start over" }));
   await waitFor(() => expect(api.startChatGptConnection).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(steps()).toEqual(["current", "current", "upcoming"]));
 });
 
-it("shows the sign-in link when the browser blocks the new tab", async () => {
+it("puts the sign-in link in the first step when the browser blocks the new tab", async () => {
   vi.mocked(window.open).mockReturnValue(null);
-  await toSecondStep();
-  expect(screen.getByText("Your browser blocked the sign-in tab. Open it from here.")).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Open ChatGPT sign-in" }).getAttribute("href")).toBe(authorizeUrl);
+  await toBrowserStep();
+  const first = within(screen.getAllByRole("listitem")[0]);
+  expect(first.getByText("Your browser blocked the new tab. Open the sign-in page and approve access.")).toBeTruthy();
+  expect(first.getByRole("link", { name: "Open sign-in page" }).getAttribute("href")).toBe(authorizeUrl);
 });
 
-it("finishes as soon as a callback address is pasted and opens a chat with the composer focused", async () => {
-  const finish = vi.spyOn(api, "finishChatGptConnection").mockResolvedValue({ connected: true });
-  const field = await toSecondStep();
-  paste(field, "not an address");
+it("connects as soon as the address is pasted, confirms, and opens a chat with the composer focused", async () => {
+  let connected!: (value: { connected: boolean }) => void;
+  const finish = vi.spyOn(api, "finishChatGptConnection").mockImplementation(() => new Promise(resolve => { connected = resolve; }));
+  await toBrowserStep();
+  paste("just some text");
   expect(finish).not.toHaveBeenCalled();
-  paste(field, `  ${callback}\n`);
-  expect(finish).toHaveBeenCalledWith(callback);
-  const composer = await screen.findByRole("textbox", { name: "Write a message" });
-  expect(screen.queryByRole("dialog", { name: "Finish signing in" })).toBeNull();
+  paste(`  ${address}\n`);
+  expect(finish).toHaveBeenCalledWith(address);
+  expect(await screen.findByText("Connecting…")).toBeTruthy();
+  expect(steps()).toEqual(["done", "done", "done"]);
+  expect(field()).toHaveProperty("disabled", true);
+
+  connected({ connected: true });
+  expect(await screen.findByRole("dialog", { name: "ChatGPT is connected" })).toBeTruthy();
+  const composer = await screen.findByRole("textbox", { name: "Write a message" }, { timeout: 3000 });
+  expect(screen.queryByRole("dialog", { name: "ChatGPT is connected" })).toBeNull();
   await waitFor(() => expect(document.activeElement).toBe(composer));
 });
 
-it("keeps the pasted address and reports the failure under it", async () => {
-  vi.spyOn(api, "finishChatGptConnection").mockRejectedValue(new ApiError("chatgpt.error.state", 400));
-  const field = await toSecondStep();
-  fireEvent.change(field, { target: { value: "http://127.0.0.1:1455/auth/callback?code=old" } });
-  fireEvent.click(screen.getByRole("button", { name: "Finish connecting" }));
-  const alert = await screen.findByRole("alert");
-  expect(alert.textContent).toBe("This link belongs to a different attempt. Use the latest sign-in link.");
-  expect(field).toHaveProperty("value", "http://127.0.0.1:1455/auth/callback?code=old");
-  expect(field.getAttribute("aria-describedby")).toBe(alert.id);
+it("reads the address from the clipboard when the browser allows it", async () => {
+  const finish = vi.spyOn(api, "finishChatGptConnection").mockResolvedValue({ connected: true });
+  const readText = vi.fn().mockResolvedValueOnce("meeting notes").mockResolvedValueOnce(address);
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { readText } });
+  await toBrowserStep();
+  fireEvent.click(screen.getByRole("button", { name: "Paste from clipboard" }));
+  // Something else was on the clipboard: it is shown, with what to copy instead.
+  expect((await screen.findByRole("alert")).textContent).toContain("That is not the right address.");
+  expect(field()).toHaveProperty("value", "meeting notes");
+  expect(finish).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Paste from clipboard" }));
+  await waitFor(() => expect(finish).toHaveBeenCalledWith(address));
 });
 
-it("drops the attempt when the modal closes", async () => {
+it("keeps the pasted address and reports the failure in the step it belongs to", async () => {
+  vi.spyOn(api, "finishChatGptConnection").mockRejectedValue(new ApiError("chatgpt.error.state", 400));
+  await toBrowserStep();
+  fireEvent.change(field(), { target: { value: "http://127.0.0.1:1455/auth/callback?code=old" } });
+  fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toBe("This address is from an earlier sign-in. Copy it again from the tab that just opened.");
+  expect(screen.getAllByRole("listitem")[2].contains(alert)).toBe(true);
+  expect(steps()).toEqual(["done", "done", "current"]);
+  expect(field()).toHaveProperty("value", "http://127.0.0.1:1455/auth/callback?code=old");
+  expect(field().getAttribute("aria-describedby")).toBe(alert.id);
+});
+
+it("drops the sign-in when the dialog closes", async () => {
   let started!: (value: { authorizeUrl: string }) => void;
   vi.mocked(api.startChatGptConnection).mockImplementation(() => new Promise(resolve => { started = resolve; }));
-  const first = await openSignIn();
-  fireEvent.click(screen.getAllByRole("button", { name: "Connect ChatGPT" }).find(button => first.contains(button))!);
+  await openSignIn();
+  fireEvent.click(screen.getByRole("button", { name: "Continue in browser" }));
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   started({ authorizeUrl });
   await waitFor(() => expect(tab.close).toHaveBeenCalled());
-  // Reopening starts at the first step, not in the middle of the abandoned attempt.
+  // Reopening starts from the beginning, not in the middle of the abandoned sign-in.
   fireEvent.click(screen.getByRole("button", { name: "New chat" }));
-  expect(await screen.findByRole("dialog", { name: "Connect ChatGPT" })).toBeTruthy();
-  expect(screen.queryByRole("dialog", { name: "Finish signing in" })).toBeNull();
+  expect(within(dialog()).getByRole("button", { name: "Continue in browser" })).toBeTruthy();
+  expect(screen.queryByText("Waiting for you in the browser…")).toBeNull();
 
   fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
