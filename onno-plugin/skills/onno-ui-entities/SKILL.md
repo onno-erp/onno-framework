@@ -214,9 +214,9 @@ The component receives `{ record: RecordContext<E>; title? }` — `record.kind`,
 ## Record history
 
 An entity with `history = true` on its `@Catalog`/`@Document` is marked `history: true` in the UI
-model, and the default record page shows a collapsed **History** panel under a saved record (who
-changed which field, old → new, tabular rows and post/unpost). On an authored page,
-`<RecordPage form={form} history={false}>` hides it and `history` forces it on. Place the panel
+model, and the saved record's **History** button opens a right-side drawer with field changes,
+tabular rows and post/unpost events. On an authored page,
+`<RecordPage form={form} history={false}>` hides the button and `history` forces it on. Place a collapsible panel
 yourself with `<RecordHistory target={{ kind: "documents", name: "Orders", id }} />`. It reads
 `GET /api/history/{kind}/{name}/{id}` with the record's own read rules. Opting in is a Java model
 decision (it records on every write path), never a UI one.

@@ -2,6 +2,7 @@ import { useState, cloneElement, type MouseEvent, type ReactElement, type ReactN
 import { Popover, PopoverTrigger, PopoverContent } from "./popover";
 import { FacetSheet, SheetDoneButton, useFacetOverlay } from "./facet-sheet";
 import { useMessages } from "../../providers/messages-provider";
+import { cn } from "../../lib/utils";
 
 /** One action surface: anchored on desktop, modal on tablet, sheet on phone. */
 export function ResponsiveActionPanel({label, trigger, children, open: controlledOpen, onOpenChange, align = "end", presentation = "controls"}: {
@@ -15,10 +16,23 @@ export function ResponsiveActionPanel({label, trigger, children, open: controlle
   const setOpen = (next: boolean) => {setLocalOpen(next);onOpenChange?.(next);};
   const overlay = useFacetOverlay();
   const t = useMessages();
-  const content = presentation === "actions" ? <div className="flex min-w-56 flex-col gap-1 [&>button]:h-11 [&>button]:w-full [&>button]:justify-start [&>button]:gap-3 [&>button]:rounded-field [&>button]:border-0 [&>button]:bg-transparent [&>button]:px-3 [&>button]:text-sm [&>button]:text-foreground [&>button:hover]:bg-muted [&>button_svg]:size-5">{children}</div> : children;
+  const actions = presentation === "actions";
+  const content = actions ? (
+    <div className={cn(
+      "flex flex-col [&>button]:h-auto [&>button]:w-full [&>button]:justify-start [&>button]:gap-2 [&>button]:px-2 [&>button]:py-1.5 [&>button_svg]:size-4",
+      "[&>button]:rounded-field [&>button]:border-0 [&>button]:bg-transparent [&>button]:text-left [&>button]:text-sm [&>button]:font-normal [&>button]:text-popover-foreground",
+      "[&>button:hover]:bg-accent [&>button:hover]:text-accent-foreground [&>button:focus-visible]:bg-accent [&>button:focus-visible]:text-accent-foreground [&>button:focus-visible]:ring-0",
+      overlay !== "popover" && "[&>button]:min-h-11"
+    )}>
+      {children}
+    </div>
+  ) : children;
   if (overlay === "popover") return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-    <PopoverContent align={align} aria-label={label} className="flex w-auto max-w-[calc(100vw-2rem)] flex-col gap-2 p-2">{content}</PopoverContent>
+    <PopoverContent align={align} aria-label={label} className={cn(
+      "flex w-auto max-w-[calc(100vw-2rem)] flex-col",
+      actions ? "min-w-48 p-1 shadow-lg" : "gap-2 p-2"
+    )}>{content}</PopoverContent>
   </Popover>;
   return <>
     {cloneElement(trigger, {
@@ -26,7 +40,7 @@ export function ResponsiveActionPanel({label, trigger, children, open: controlle
       onClick: (e: MouseEvent) => { trigger.props.onClick?.(e); if (!e.defaultPrevented) setOpen(true); },
       "aria-expanded": open, "aria-haspopup": "dialog",
     })}
-    <FacetSheet label={label} open={open} onClose={()=>setOpen(false)} footer={presentation === "controls" ? <SheetDoneButton onClick={()=>setOpen(false)}>{t("list.done")}</SheetDoneButton> : undefined}>
+    <FacetSheet label={label} open={open} onClose={()=>setOpen(false)} footer={!actions ? <SheetDoneButton onClick={()=>setOpen(false)}>{t("list.done")}</SheetDoneButton> : undefined}>
       <div className="flex flex-col gap-2 p-3">{content}</div>
     </FacetSheet>
   </>;

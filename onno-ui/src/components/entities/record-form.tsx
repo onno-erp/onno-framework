@@ -1,6 +1,6 @@
 import { shortRecordNumber } from "../../lib/record-number";
 import { CommentThread } from "../collaboration/comments";
-import { RecordHistory } from "../collaboration/record-history";
+import { RecordHistoryButton } from "../collaboration/record-history";
 import { findEntity, useModel } from "../../lib/model-store";
 import { closeRoute, openRoute } from "../../lib/navigation";
 import { ExtensionSlot } from "../../lib/ui-extensions";
@@ -22,7 +22,7 @@ import {
   type RecordActionDescriptor,
 } from "../../lib/commands";
 import { notifyError } from "../../lib/notify-error";
-import { cn, enumPillStyle } from "../../lib/utils";
+import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
@@ -952,6 +952,10 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       ...(isEdit && id ? commandItems(kind, name, id, refreshedHeader?.commands ?? form.commands ?? [], options.commands as Record<string, CommandPresentation>, refreshedHeader?.record ?? initial) : []),
     ] : headerActions;
     const pagePanels = options.panels ?? panels;
+    const showHistory = options.history ?? (form.history === true || findEntity(model, `${kind}/${name}`)?.history === true);
+    const historyButton = showHistory && isEdit && id
+      ? <RecordHistoryButton key={id} target={{ kind, name, id }} />
+      : null;
     return (
     <div className={cn("mx-auto flex w-full flex-wrap justify-center gap-5", grids === 0 && "max-w-5xl")}>
       <div className={cn("w-full min-w-0 flex-1", grids === 0 && "max-w-2xl")}>
@@ -972,7 +976,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
         </div>
         {/* Record-level actions (unpost / duplicate / delete / record commands) — the same
             cluster the old read-only detail header rendered, now pinned beside the form title. */}
-        {actions?.length ? <RecordActions items={actions} /> : null}
+        {actions?.length || historyButton ? <RecordActions items={actions ?? []} beforeMenu={historyButton} /> : null}
         <ExtensionSlot name="entity.form.actions" context={extensionContext} className="flex items-center gap-2" />
       </div>
       {/* The record changed elsewhere while the user has unsaved edits — offer a non-destructive
@@ -1058,7 +1062,6 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
           ) : null}
         </div>
       )}
-      {(options.history ?? (form.history === true || findEntity(model, `${kind}/${name}`)?.history === true)) && isEdit && id ? <RecordHistory target={{ kind, name, id }} /> : null}
       {options.comments && model?.features.comments && isEdit && id ? <CommentThread target={{ kind, name, id }} /> : null}
     </div><ExtensionSlot name="entity.form.aside" context={extensionContext} className="w-72 max-w-full space-y-4" /></div>
   );
@@ -1587,26 +1590,9 @@ function AttrControl({
           {!attr.required ? (
             <SelectItem value={NO_SELECTION_VALUE}>{t("form.noSelection")}</SelectItem>
           ) : null}
-          {attr.enumValues.map((ev) => {
-            // A coloured value (from @EnumLabel(color = …)) gets a dot matching its list pill, shown
-            // in the option and — since Radix mirrors the chosen item — in the closed trigger too.
-            const pill = enumPillStyle(ev.color);
-            return (
-              <SelectItem key={ev.id} value={ev.id}>
-                {pill ? (
-                  <span className="flex items-center gap-2">
-                    <span
-                      className="size-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: pill.backgroundColor }}
-                    />
-                    {ev.label ?? ev.name}
-                  </span>
-                ) : (
-                  (ev.label ?? ev.name)
-                )}
-              </SelectItem>
-            );
-          })}
+          {attr.enumValues.map(({ id, label, name }) => (
+            <SelectItem key={id} value={id}>{label ?? name}</SelectItem>
+          ))}
         </SelectContent>
       </Select>
     );

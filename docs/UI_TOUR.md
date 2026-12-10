@@ -233,7 +233,7 @@ responsive surfaces keep the shared device class.
 | change how command feedback shows (toast vs dialog) | `feedbackNeedsDialog` in `lib/command-feedback.tsx` |
 | change how typed feedback looks as a toast, or the show-once rule | `lib/feedback-toast.tsx` |
 | change the calendar/timeline list views | `components/lists/list-schedule-view.tsx`, `lib/schedule.ts` |
-| change the record history panel | `components/collaboration/record-history.tsx` |
+| change the record history drawer or the standalone history panel | `components/collaboration/record-history.tsx` |
 | change the period-close admin screen | `components/widgets/period-close.tsx` |
 | change time-of-day / instant editing and the display zone | `components/fields/time-picker.tsx`, `instant-picker.tsx`, `lib/time-zone.ts` |
 
