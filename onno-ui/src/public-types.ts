@@ -13,6 +13,7 @@ import type { ListDescriptor, ListRendererProps } from "./components/lists/entit
 import type { ShellNavItem, ShellNavSection } from "./lib/view-types";
 import type { UiExtension } from "./lib/extension-types";
 import type { LoginPageProps } from "./components/auth/sign-in";
+import type { AppBackend } from "./lib/shell-backend";
 import type { StatProps as StatImpl } from "./components/widgets/stat";
 import type { SparklineProps as SparklineImpl } from "./components/widgets/sparkline";
 import type { GaugeProps as GaugeImpl } from "./components/widgets/gauge";
@@ -765,6 +766,12 @@ export interface AppDefinition<P extends PagePath = PagePath> {
    * It renders before sign-in, so it has no business model and must not use data hooks.
    */
   login?: ComponentType<LoginPageProps>;
+  /**
+   * The app's own server in place of onno's REST API, for a UI that `onno-web-starter` does not
+   * serve: how to sign in, and optionally the model, chrome strings and branding. The shell then
+   * renders the app's `pages` with no live events, notifications or presence. Omitted: onno's API.
+   */
+  backend?: AppBackend;
 }
 
 /** The saved record a record panel renders under. */

@@ -146,7 +146,7 @@ Everything an app can import is in [`src/index.ts`](src/index.ts); the types are
 
 | Area | Exports |
 | --- | --- |
-| The app | `defineApp(app)` — `entities` (one `EntityCustomization<E>` per entity name), `pages` (`path` or `list` or `record`, `component`, `label`, `icon`, `roles`, `when`, `view`), `navigation` (sections of entity names and page paths, or a function of the model), `extensions` (components for named `ExtensionSlot` outlets), `login` (the app's own login page). |
+| The app | `defineApp(app)` — `entities` (one `EntityCustomization<E>` per entity name), `pages` (`path` or `list` or `record`, `component`, `label`, `icon`, `roles`, `when`, `view`), `navigation` (sections of entity names and page paths, or a function of the model), `extensions` (components for named `ExtensionSlot` outlets), `login` (the app's own login page), `backend` (an `AppBackend` for a server that is not onno's; see [Another server](#another-server)). |
 | Login | `useSignIn()` (`password`, `method(id, credentials)`, `challenge(id, input)`, `redirect(provider)`), `useLoginMethods()`, `LoginLayout`, `SignInMethods`, `PasswordLogin`, `SsoButtons`, `LoginButton`, `DefaultLogin`, `SignInError`; types `LoginPageProps`, `LoginMethods`, `SsoOption`. |
 | Navigation UI | `Navigation`, `NavigationSection`, `NavigationGroup`, `NavigationLink`, `DefaultNavigation`; section `actions`, nested `items`, optional `navigationComponent`. |
 | Navigation | `openRecord(entity, id?, prefill?)`, `openRoute(link \| path, { newWorkspaceTab?, newTab? })` (an open replaces the active tab's screen and its Back returns; `newWorkspaceTab` opens a new workspace tab, `newTab` a browser tab), `RouteLink` (an anchor that opens in the workspace), `links.record` / `newRecord` / `list` / `page` (typed `onno://` links). A command result's `navigateTo` is applied after its feedback and refresh. |
@@ -266,6 +266,48 @@ defineApp({ login: CodeLogin, pages: [/* … */] });
 starts an SSO provider (OIDC/Keycloak, a connector's own flow); `signIn.password` is the ordinary
 password login. A single "Sign in with Keycloak" page is
 `<LoginLayout><LoginButton primary label="Sign in" onClick={() => signIn.redirect(methods!.providers[0])} /></LoginLayout>`.
+
+## Another server
+
+The shell reads its bootstrap from `onno-web-starter`: the session (`/api/auth/*`), the login
+methods (`/api/ui/login`), the model (`/api/ui/model`), the chrome strings (`/api/config`), the
+branding and the live-event stream. `defineApp({ backend })` replaces those reads, so the shell —
+sidebar, workspace tabs, login screen, theme, toasts — runs on any server with a session of its own.
+
+```tsx
+import { ApiError, defineApp, type AppBackend, type AuthUser } from "@onno/ui";
+
+const json = async <T,>(url: string, init?: RequestInit): Promise<T> => {
+  const r = await fetch(url, { credentials: "include", ...init });
+  if (!r.ok) throw new ApiError((await r.json().catch(() => null))?.message ?? `${r.status}`, r.status);
+  return r.json() as Promise<T>;
+};
+
+const backend: AppBackend = {
+  auth: {
+    me: () => json<AuthUser>("/api/auth/me"),
+    login: (username, password) => json<AuthUser>("/api/auth/login", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, password }),
+    }),
+    logout: async () => { await fetch("/api/auth/logout", { method: "POST", credentials: "include" }); },
+    methods: () => json("/api/auth/methods"),   // LoginMethods: password form, SSO buttons, demo accounts
+  },
+  config: { locale: "ru", messages: { "login.title": "Вход" } },
+  branding: () => json("/api/branding"),
+};
+
+defineApp({ backend, pages: [{ path: "/", component: Home, label: "Home" }] });
+```
+
+Only `auth` is required. `me()` resolves `{ authenticated: false, … }` for no session; `login()`
+rejects with an `ApiError` — 401 shows `login.invalid`, any other status its own message.
+`loginWith`/`challenge` back `useSignIn().method`/`challenge` when the server has such methods.
+`model` describes entities for the default lists and forms; without it the model is empty, the
+user holds every permission and the shell shows the app's `pages`. `config` and `branding` are a
+value or a loader. Live events, notifications and presence are off. The app's own requests are
+its own: on a 401 from one, call `handleUnauthorized()` to send the shell back to the login screen.
+Controls, page blocks and widgets that read no entity data work unchanged; entity widgets and data
+hooks need onno's REST API.
 
 ## Replace built-in components
 

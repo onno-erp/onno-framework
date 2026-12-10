@@ -1361,6 +1361,10 @@ orders nothing. Logical entity names are checked against the generated model.
   `su.onno.auth.spi.LoginMethod` bean, `redirect(provider)` for SSO); compose `LoginLayout`,
   `SignInMethods`, `PasswordLogin`, `SsoButtons`, `LoginButton`. A `LoginMethod` only names the
   user; the framework creates the session. Do not hand-roll a login controller.
+- **Another server**: `defineApp({ backend })` (an `AppBackend`: `auth` required, `model`,
+  `config`, `branding` optional) runs the shell on a server that is not `onno-web-starter`; live
+  events, notifications and presence are off. Only for a UI whose server is not onno — an onno app
+  never sets it. See [onno-ui/README.md](onno-ui/README.md#another-server).
 - **Pages** are React components composed from `@onno/ui` exports: `Page`, `Row`, `EntityList`
   (controllable like an `<input>`: `where`, `defaultGroupBy`, `selection` + `onSelectionChange`, …),
   the widgets `Stat`, `Chart`, `Sparkline`, `Gauge`, `RecentRecords`, `Kanban`, `Calendar`,

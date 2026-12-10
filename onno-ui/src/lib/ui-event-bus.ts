@@ -1,4 +1,4 @@
-import { streamUiEvents } from "./api";
+import { shellBackend } from "./shell-backend";
 import type { UiEvent } from "./types";
 
 /**
@@ -84,7 +84,9 @@ function startStream(broadcast: boolean) {
       if (retry) window.clearTimeout(retry);
       controller.abort();
     };
-    streamUiEvents((event) => {
+    const stream = shellBackend().events;
+    if (!stream) return;
+    stream((event) => {
       deliver(event);
       if (broadcast) channel?.postMessage(event);
     }, controller.signal)
@@ -104,7 +106,8 @@ function startStream(broadcast: boolean) {
 }
 
 function start() {
-  if (running) return;
+  // A backend without live events: listeners stay registered and simply never fire.
+  if (running || !shellBackend().events) return;
   running = true;
 
   const canShare =
