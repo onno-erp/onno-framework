@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import { api } from "../lib/api";
+import { shellBackend } from "../lib/shell-backend";
 import { useTheme } from "./theme-provider";
 import type { BrandColors, Branding } from "../lib/types";
 
@@ -24,8 +24,8 @@ export function BrandingProvider({ children }: { children: React.ReactNode }) {
   const { resolvedTheme } = useTheme();
 
   useEffect(() => {
-    api
-      .getBranding()
+    shellBackend()
+      .branding()
       .then((b) => {
         setBranding(b);
         if (b.appName) {

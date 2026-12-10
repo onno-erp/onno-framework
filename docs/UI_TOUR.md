@@ -136,7 +136,11 @@ itself on import. Extension outlets (`ExtensionSlot`: a form's actions, a list's
 CRM chat header) render the app's `defineApp({ extensions })` contributions from context. The
 `/login` route renders `defineApp({ login })` when given (else `DefaultLogin`), handing it
 `LoginPageProps`; `useSignIn()` (`components/auth/sign-in.tsx`) is the one sign-in path for both,
-covering password, application `LoginMethod` beans (`/api/auth/login/{method}`) and SSO redirects. Every
+covering password, application `LoginMethod` beans (`/api/auth/login/{method}`) and SSO redirects.
+The shell's own bootstrap calls (session, login methods, model, config, branding, theme, events,
+notifications, presence) go through one seam, `lib/shell-backend.ts`: `onnoBackend` by default,
+or the app's `defineApp({ backend })` for a server that is not onno's (`configureBackend` in
+`start.tsx`/`App.tsx`). Every
 component is a plain one: the widgets (`Stat`, `Chart`, `Calendar`, …, one file each in `src/components/`) take
 typed props and read data through `useEntitySource(entity)` and the TanStack hooks in
 `lib/aggregate-data.ts`.
