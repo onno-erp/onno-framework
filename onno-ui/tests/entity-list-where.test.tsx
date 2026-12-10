@@ -5,7 +5,7 @@ import type { ListDescriptor } from "@/components/lists/entity-list";
 
 vi.mock("@/lib/presence-store", () => ({ useViewersById: () => new Map() }));
 vi.mock("@/components/maps/list-map-view", () => ({ ListMapView: () => null }));
-vi.mock("maplibre-gl", () => ({ default: {} }));
+vi.mock("maplibre-gl", () => ({ default: {}, setWorkerUrl: () => {} }));
 
 class ResizeObserverMock { observe() {} unobserve() {} disconnect() {} }
 

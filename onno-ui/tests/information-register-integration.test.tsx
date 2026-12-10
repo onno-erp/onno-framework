@@ -9,7 +9,7 @@ import { activeTab, changeTabRoute, tabForPath, type Workspace } from "@/views/w
 
 vi.mock("@/lib/presence-store", () => ({ useViewersById: () => new Map() }));
 vi.mock("@/components/maps/list-map-view", () => ({ ListMapView: () => null }));
-vi.mock("maplibre-gl", () => ({ default: {} }));
+vi.mock("maplibre-gl", () => ({ default: {}, setWorkerUrl: () => {} }));
 class ResizeObserverMock { observe() {} unobserve() {} disconnect() {} }
 const response = (body: unknown) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
 const list: ListDescriptor = {
