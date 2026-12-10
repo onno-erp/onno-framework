@@ -134,3 +134,14 @@ it("drops the sign-in when the dialog closes", async () => {
   fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
+
+it("stays out of the way on a phone, where the bottom navigation owns the bottom edge", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.startsWith("not all"), media: query,
+    addEventListener: () => {}, removeEventListener: () => {},
+  }));
+  render(<ChatGptConnection />);
+  await waitFor(() => expect(api.getChatGptConnection).toHaveBeenCalled());
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
+});

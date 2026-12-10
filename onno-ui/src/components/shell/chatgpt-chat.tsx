@@ -1,7 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUp, Ellipsis, MessageCircle } from "lucide-react";
 import { api, ApiError, type ChatGptConversation, type ChatGptConversationSummary, type ChatGptModel, type ChatGptMode } from "../../lib/api";
-import { useViewport } from "../../lib/viewport";
 import { useMessages } from "../../providers/messages-provider";
 import { Button } from "../ui/button";
 import { DialogShell } from "../ui/dialog-shell";
@@ -34,7 +33,6 @@ function withoutEntry<T>(entries: Record<string, T>, id: string) {
 
 export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, disconnecting, connectionError }: Props) {
   const t = useMessages();
-  const phone = useViewport() === "mobile";
   const idPrefix = useId();
   const panelId = `${idPrefix}panel`;
   const barRef = useRef<HTMLElement>(null);
@@ -252,7 +250,7 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
   const labelOf = (id: string) => chats.find(chat => chat.id === id)?.title || localTitles[id] || t("chatgpt.newChat");
   const title = labelOf(activeId);
   const tabs: ChatGptTab[] = tabIds.map(id => ({ id, label: labelOf(id), loading: busyIds.has(id), unread: unreadIds.has(id) }));
-  const hasTab = !phone && tabIds.includes(activeId);
+  const hasTab = tabIds.includes(activeId);
   const actions =
     <Popover>
       <PopoverTrigger asChild>
@@ -270,8 +268,8 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
   return <>
     <ChatGptBar barRef={barRef} newChatRef={newChatRef} newChatActive={open && !activeId} onNewChat={() => toggleChat("")}
       history={<ChatGptHistory chats={chats} activeId={open ? activeId : ""} busyIds={busyIds} unreadIds={unreadIds}
-        ready={ready} openTabs={phone ? tabs : undefined} onCloseTab={closeTab} onSelect={openChat} onRequestDelete={setToDelete} />}
-      tabs={!phone && tabs.length > 0 && <ChatGptTabs tabs={tabs} activeId={activeId} selectedId={open ? activeId : ""}
+        ready={ready} onSelect={openChat} onRequestDelete={setToDelete} />}
+      tabs={tabs.length > 0 && <ChatGptTabs tabs={tabs} activeId={activeId} selectedId={open ? activeId : ""}
         idPrefix={idPrefix} panelId={panelId} onSelect={id => openChat(id, false)} onToggle={toggleChat} onClose={closeTab} />} />
     <FloatingWindow open={open} onOpenChange={() => closeTab(activeId)} onMinimize={hide}
       minimizeLabel={t("chatgpt.hide")} closeLabel={t("chatgpt.closeChat")}

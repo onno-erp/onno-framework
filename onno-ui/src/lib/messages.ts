@@ -379,7 +379,6 @@ export const DEFAULT_MESSAGES: Record<string, string> = {
   "chatgpt.newChat.tooltip": "Start a new chat",
   "chatgpt.hide": "Hide",
   "chatgpt.closeChat": "Close chat",
-  "chatgpt.historyOpen": "Chat history, {count} open",
   "chatgpt.connect.description": "Chat with an assistant right here, on your own ChatGPT plan. Your messages are sent to OpenAI.",
   "chatgpt.step.approve": "Approve access in the tab that just opened.",
   "chatgpt.step.copy": "You will land on a page that does not load. That is expected. Copy its address.",

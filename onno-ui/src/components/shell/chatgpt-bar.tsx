@@ -17,7 +17,7 @@ export function ChatGptBar({ tabs, history, newChatActive, onNewChat, barRef, ne
   const t = useMessages();
 
   return <footer ref={barRef}
-    className="mx-2 mb-[max(0.5rem,env(safe-area-inset-bottom))] flex h-10 shrink-0 items-center justify-end gap-1 rounded-panel border border-border bg-card px-[3px] md:h-8">
+    className="mx-2 mb-[max(0.5rem,env(safe-area-inset-bottom))] flex h-8 shrink-0 items-center justify-end gap-1 rounded-panel border border-border bg-card px-[3px]">
     {tabs}
     {tabs ? <span aria-hidden className="h-4 w-px shrink-0 bg-border" /> : null}
     <Button ref={newChatRef} type="button" variant="ghost" size="toolbar" tooltip={t("chatgpt.newChat.tooltip")}
@@ -31,7 +31,7 @@ export function ChatGptBar({ tabs, history, newChatActive, onNewChat, barRef, ne
 }
 
 /** Every control in the bar: one height, one icon size, so they sit on one line with equal insets. */
-export const barItem = "h-8 md:h-6 [&_svg]:size-3.5";
+export const barItem = "h-6 [&_svg]:size-3.5";
 
 export interface ChatGptTab {
   id: string;

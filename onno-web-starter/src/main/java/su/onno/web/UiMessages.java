@@ -404,7 +404,6 @@ public final class UiMessages {
         d.put("chatgpt.newChat.tooltip", "Start a new chat");
         d.put("chatgpt.hide", "Hide");
         d.put("chatgpt.closeChat", "Close chat");
-        d.put("chatgpt.historyOpen", "Chat history, {count} open");
         d.put("chatgpt.connect.description", "Chat with an assistant right here, on your own ChatGPT plan. Your messages are sent to OpenAI.");
         d.put("chatgpt.step.approve", "Approve access in the tab that just opened.");
         d.put("chatgpt.step.copy", "You will land on a page that does not load. That is expected. Copy its address.");

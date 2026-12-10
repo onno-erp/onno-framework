@@ -3,6 +3,7 @@ import { Check, ClipboardPaste, ExternalLink, LoaderCircle, MessageCircle } from
 import { api, ApiError, type ChatGptConnectionStatus } from "../../lib/api";
 import { cn } from "../../lib/utils";
 import { useMessages } from "../../providers/messages-provider";
+import { useShellLayout } from "../../views/app-shell";
 import { Button } from "../ui/button";
 import { DialogShell } from "../ui/dialog-shell";
 import { Input } from "../ui/input";
@@ -34,6 +35,8 @@ function Step({ index, state, children }: { index: number; state: StepState; chi
 
 export function ChatGptConnection() {
   const t = useMessages();
+  // Phones and touch tablets already have the bottom navigation; the chat is a desktop surface.
+  const desktop = useShellLayout() === "desktop";
   const barRef = useRef<HTMLElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<ChatGptConnectionStatus | null>(null);
@@ -69,7 +72,7 @@ export function ChatGptConnection() {
     return () => window.removeEventListener("focus", onFocus);
   }, [waiting]);
 
-  if (!status) return null;
+  if (!status || !desktop) return null;
 
   function message(reason: unknown) {
     const key = reason instanceof ApiError && reason.message.startsWith("chatgpt.error.")

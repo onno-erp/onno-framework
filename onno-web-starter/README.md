@@ -578,7 +578,8 @@ Sending the first message opens a tab immediately, titled from that message, wit
 while the reply is pending and a dot when a background reply is unread. The composer stays
 editable while a reply is pending. **Hide** (or Escape in the composer) keeps the tab; **Close chat**,
 the tab's ×, a middle click or Delete closes it. Arrow keys move between tabs.
-The history button beside **New chat** opens searchable history and can restore a closed tab; on a
-phone it also lists the open chats, which replace the tab strip there.
+The history button beside **New chat** opens searchable history and can restore a closed tab.
+The chat is desktop-only: it is hidden where the shell uses the bottom navigation (phones and
+touch tablets).
 The desktop window opens above the bottom bar, flush with its right edge, and can be resized
 vertically from its top edge.
