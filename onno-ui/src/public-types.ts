@@ -358,6 +358,13 @@ export interface ListCustomization<E extends EntityName = EntityName> {
   selectionCheckboxes?: boolean;
   /** Open every group band expanded instead of collapsed when the list is grouped. */
   groupsExpanded?: boolean;
+  /** Default column widths in whole pixels (`{ total: 120 }`); the user may resize them. */
+  widths?: Partial<Record<TopField<E>, number>>;
+  /**
+   * False for a fixed layout: no column resizing, reordering or "Columns" menu, and the user's saved
+   * column state is ignored (default true).
+   */
+  configurable?: boolean;
 }
 
 /**

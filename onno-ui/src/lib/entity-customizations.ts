@@ -1,7 +1,7 @@
 import { parseSort } from "./list-sort";
 import type { IconSource } from "./icons";
 import type { ComponentType, ReactNode } from "react";
-import type { ListDescriptor, ListRendererProps } from "../components/lists/entity-list";
+import type { ListColumn, ListDescriptor, ListRendererProps } from "../components/lists/entity-list";
 import type { FormDescriptor } from "../components/entities/record-form";
 import type { AttributeMeta, EntityRecord } from "./types";
 import type { WhereClause } from "./measure";
@@ -175,6 +175,13 @@ export type ListCustomization = {
   selectionCheckboxes?: boolean;
   /** Open every group band expanded instead of collapsed when the list is grouped. */
   groupsExpanded?: boolean;
+  /** Default column widths in whole pixels by field name (`{ total: 120 }`); the user may resize. */
+  widths?: Record<string, number>;
+  /**
+   * False for a fixed layout: the table offers no column resizing, reordering or "Columns" menu and
+   * ignores the user's saved column state (default true).
+   */
+  configurable?: boolean;
 };
 
 /** A list's map view: the coordinate fields, and each marker's label (default: the record's name). */
@@ -256,15 +263,28 @@ export function applyList(list: ListDescriptor, customizations: EntityCustomizat
 export function applyListOptions(list: ListDescriptor, o: ListCustomization): ListDescriptor {
   const raw = { ...list } as unknown as Record<string, unknown>;
   let columns = list.columns;
+  // What the user may choose from: every column the server offered, whatever the visible default.
+  let available = list.availableColumns ?? list.columns;
   if (o.columns?.length) {
     columns = o.columns
       .map((f) => list.columns.find((c) => c.fieldName === f || c.columnName === f))
       .filter((c): c is ListDescriptor["columns"][number] => !!c);
   }
-  if (o.labels) {
-    columns = columns.map((c) => (c.fieldName && o.labels![c.fieldName] ? { ...c, label: o.labels![c.fieldName] } : c));
+  const present = (c: ListColumn): ListColumn => {
+    let out = c;
+    const label = c.fieldName ? o.labels?.[c.fieldName] : undefined;
+    if (label) out = { ...out, label };
+    const width = listWidthOption(o.widths, c);
+    if (width != null) out = { ...out, width: String(width) };
+    return out;
+  };
+  if (o.labels || o.widths) {
+    columns = columns.map(present);
+    available = available.map(present);
   }
   raw.columns = columns;
+  raw.availableColumns = available;
+  if (o.configurable !== undefined) raw.configurable = o.configurable;
   if (o.where && Object.keys(o.where).length) raw.baseWhere = list.baseWhere ? { and: [list.baseWhere, o.where] } : o.where;
   if (o.groupBy) raw.defaultGroupBy = columnFor(list, o.groupBy);
   if (o.sort) raw.sort = parseSort(o.sort, false, field => columnFor(list, field));
@@ -383,7 +403,7 @@ export function fieldFor(list: ListDescriptor, column: string): string {
 }
 
 function applyListFields(list: ListDescriptor, fields: Record<string, FieldCustomization>): ListDescriptor {
-  const columns = list.columns
+  const present = (cols: ListColumn[]) => cols
     .filter((c) => {
       const f = c.fieldName ? fields[c.fieldName] : undefined;
       return !(f?.hidden || f?.hideInList);
@@ -401,7 +421,15 @@ function applyListFields(list: ListDescriptor, fields: Record<string, FieldCusto
         cellMenu: f.commandGroup ?? c.cellMenu,
       };
     });
-  return { ...list, columns };
+  // A field hidden here leaves the "Columns" menu too: hiding it is the developer's decision.
+  return { ...list, columns: present(list.columns), availableColumns: present(list.availableColumns ?? list.columns) };
+}
+
+/** A column's `list.widths` entry as whole pixels, matched by field (else column) name. */
+function listWidthOption(widths: Record<string, number> | undefined, column: ListColumn): number | null {
+  if (!widths) return null;
+  const px = (column.fieldName ? widths[column.fieldName] : undefined) ?? widths[column.columnName];
+  return typeof px === "number" && Number.isFinite(px) && px > 0 ? Math.round(px) : null;
 }
 
 /** Apply customizations' field selection, presentation, command presentation and record panels to an entity's default record form. */
