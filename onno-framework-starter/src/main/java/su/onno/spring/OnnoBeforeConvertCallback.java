@@ -14,7 +14,9 @@ import su.onno.period.PeriodOperation;
 import su.onno.rules.BusinessRuleValidator;
 import su.onno.security.SecretCipher;
 import su.onno.security.SecretFields;
+import su.onno.service.CatalogHierarchyValidator;
 import su.onno.validation.AttributeValidator;
+import su.onno.validation.BeanValidation;
 import su.onno.validation.ValidationErrors;
 
 import org.jdbi.v3.core.Jdbi;
@@ -31,6 +33,7 @@ public class OnnoBeforeConvertCallback implements BeforeConvertCallback<Object> 
     private final SecretCipher secretCipher;
     private final OnnoMetrics metrics;
     private PeriodCloseService periodClose;
+    private CatalogHierarchyValidator catalogHierarchy;
     private Jdbi jdbi;
     private final BusinessRuleValidator businessRuleValidator = new BusinessRuleValidator();
     private final AttributeValidator attributeValidator = new AttributeValidator();
@@ -51,6 +54,11 @@ public class OnnoBeforeConvertCallback implements BeforeConvertCallback<Object> 
     /** Enables period-close enforcement on document saves (including the soft delete). */
     public void setPeriodCloseService(PeriodCloseService periodClose) {
         this.periodClose = periodClose;
+    }
+
+    /** Enables persisted hierarchy checks for catalog saves, including typed repositories. */
+    public void setCatalogHierarchyValidator(CatalogHierarchyValidator catalogHierarchy) {
+        this.catalogHierarchy = catalogHierarchy;
     }
 
     /**
@@ -120,21 +128,31 @@ public class OnnoBeforeConvertCallback implements BeforeConvertCallback<Object> 
         if (deleting && aggregate instanceof DocumentObject document) {
             requireUnpostedForDelete(document);
         }
+        if (deleting && aggregate instanceof CatalogObject catalog && catalogHierarchy != null) {
+            ValidationErrors errors = new ValidationErrors();
+            catalogHierarchy.collectForDelete(registry.getCatalogDescriptor(catalog.getClass()), catalog, errors);
+            errors.throwIfAny();
+        }
 
         if (!deleting && aggregate instanceof BeforeWriteHandler handler) {
             time(operationName("before-write", aggregate), aggregate, handler::beforeWrite);
         }
 
-        // Validate: declarative attribute constraints (required, length, min/max, pattern, email)
-        // and custom business rules, collected together so the user sees every problem at once.
+        // Validate: attribute constraints (column length plus rules a Bean Validation provider does
+        // not own), Jakarta Bean Validation on the entity and its rows, and the business rules,
+        // collected together so the user sees every problem at once. A soft delete skips it.
         if (!deleting) {
             time(operationName("validate", aggregate), aggregate, () -> {
                 ValidationErrors errors = new ValidationErrors();
                 List<AttributeDescriptor> attributes = attributesOf(aggregate);
                 if (attributes != null) {
                     attributeValidator.validate(aggregate, attributes, errors);
+                    BeanValidation.validate(aggregate, errors);
                 }
                 businessRuleValidator.collect(aggregate, errors);
+                if (aggregate instanceof CatalogObject catalog && catalogHierarchy != null) {
+                    catalogHierarchy.collectForWrite(registry.getCatalogDescriptor(catalog.getClass()), catalog, errors);
+                }
                 errors.throwIfAny();
             });
         }

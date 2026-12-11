@@ -36,15 +36,29 @@ reuse across documents/sections. Share implementation through a base row class.
 | `name` | String | `""` | Column name; derived from field. |
 | `displayName` | String | `""` | UI label. |
 | `previousNames` | String[] | `{}` | Former field/column names for rename. |
-| `length` | int | `255` | Max string length. |
-| `required` | boolean | `false` | NOT NULL. |
+| `length` | int | `255` | Column (storage) length; validate a shorter limit with `@Size(max)`. |
 | `precision` / `scale` | int | `15` / `2` | Decimal precision/scale. |
-| `min` / `max` | double | `NaN` | Numeric bounds. |
-| `minLength` | int | `0` | String min length. |
-| `pattern` | String | `""` | Regex validation. |
-| `email` | boolean | `false` | Email-format validator. |
+| `required`, `min`, `max`, `minLength`, `pattern`, `email` | — | — | **Deprecated** validation flags: use the Jakarta annotations below. A flag contradicting a Jakarta annotation on the same field fails startup. `required = true` is still the only way to a `NOT NULL` column. |
 | `secret` | boolean | `false` | Encrypted at rest (needs `onno.security.secret-key`), masked as `__SECRET_SET__` on read. |
 | `searchIndex` | boolean | `false` | PostgreSQL trigram index for substring search on this String attribute. Opt in only for fields users search by on large tables. |
+
+### Field constraints: Jakarta Bean Validation (on attribute and row fields)
+
+One field → a Jakarta annotation; several fields or business logic → `HasBusinessRules`. Needs a
+provider (`spring-boot-starter-validation`); without `jakarta.validation` nothing is enforced or read.
+
+| Annotation | Metadata (form mirror) | Notes |
+| --- | --- | --- |
+| `@NotNull`, `@NotBlank`, `@NotEmpty` | `required` | `@NotBlank` for Strings (rejects blank). Validation only: the column stays nullable. Beside `@Attribute(required = true)` on a String only `@NotBlank` is allowed. |
+| `@Size(min, max)` | `minLength` / `maxLength` | `max` must not exceed `@Attribute(length)` (startup check). |
+| `@Min`, `@Max`, `@DecimalMin`/`@DecimalMax` (inclusive), `@PositiveOrZero`, `@NegativeOrZero` | `min` / `max` | Exclusive bounds (`@Positive`, `inclusive = false`) are server-only. |
+| `@Pattern(regexp)` | `pattern` | With `flags`, server-only. |
+| `@Email` | `email` | Accepts `user@localhost` (no dot needed in the domain), unlike the deprecated `@Attribute(email)`. |
+| `@Past`, `@Future`, `@Digits`, custom `@Constraint` + `ConstraintValidator` | — | Server-only; Spring injects beans into validators. |
+
+Violations land in `fieldErrors` under the field (`email`, `items[0].quantity`), class-level ones in
+`formErrors`, on REST create/update, `/validate`, CSV import, MCP and `repository.save(...)`. Not on
+posting. Rows are validated without `@Valid`. Only the default group runs.
 
 **Supported attribute field types:** `String`, `int`/`Integer`, `long`/`Long`, `boolean`/`Boolean`,
 `double`/`Double`, `float`/`Float`, `BigDecimal`, `UUID`, `LocalDate`, `LocalDateTime`, `LocalTime`,
@@ -91,8 +105,8 @@ Persisted as a reference table; each value gets a stable UUID. Annotate a consta
 `@EnumLabel("…")` to give it a human/localized display label (surfaced in `FieldDisplay`, the
 `enumValues[].label` metadata, and the dropdown) without renaming the constant; unlabelled constants
 display as their name. `@EnumLabel(value="…", color="#RRGGBB")` additionally paints the value as a
-colored status pill in list cells and the form dropdown — the colour rides the read API
-as `FieldColor` and `enumValues[].color`; an uncoloured value renders as plain text. Reads also
+colored status pill in list cells and read-only displays. The form dropdown shows labels with a radio
+indicator. The colour rides the read API as `FieldColor` and `enumValues[].color`. Reads also
 emit `FieldName` with the Java constant name (e.g. `"NEW"`). Storage compatibility reads retain
 `{col}_display`, `{col}_name`, and `{col}_color`. Declaring another attribute or tabular section
 with a sidecar's name (like `statusName` alongside an enum `status`) fails at startup.
@@ -191,7 +205,8 @@ see the UI and commands sections below.
 
 | Type | Carries |
 | --- | --- |
-| `CatalogObject` | `UUID id`, `String code`, `String description`, `boolean deletionMark`, `boolean folder`, `UUID parent`, `@Version Integer version`, `@Transient boolean isNew=true`. |
+| `CatalogObject` | `UUID id`, `String code`, `String description`, `boolean deletionMark`, `@Version Integer version`, `@Transient boolean isNew=true`. Flat catalogs have no hierarchy columns. |
+| `HierarchicalCatalogObject<E>` | Extends `CatalogObject`, adding `boolean folder` and `Ref<E> parent` (`null` = root). Use `Category extends HierarchicalCatalogObject<Category>` with `@Catalog(hierarchical = true)`; set parents via `Ref.of(Category.class, id)`. UUID storage is unchanged. Legacy flat columns are retained unless destructive schema changes are explicitly enabled. |
 | `DocumentObject` | `UUID id`, `String number`, `LocalDateTime date`, `boolean posted`, `boolean deletionMark`, `@Version Integer version`, `isNew=true`. |
 | `TabularSectionRow` | `UUID id`, `@Transient int lineNumber` (1-based). |
 | `AccumulationRecord` | `UUID id`, `LocalDateTime period`, `boolean active=true`, `UUID documentRef`, `MovementType movementType=RECEIPT`, `isNew=true`. |
@@ -207,7 +222,7 @@ Enums: `AccumulationType{BALANCE,TURNOVER}`, `Periodicity{NONE,SECOND,MINUTE,HOU
 
 | Interface | Method | When |
 | --- | --- | --- |
-| `BeforeWriteHandler` | `beforeWrite()` | Before save and before post — compute derived fields. |
+| `BeforeWriteHandler` | `beforeWrite()` | Ordinary save/write-validation pipeline only — compute derived fields before saving. Never run by posting or posting previews. |
 | `AfterWriteHandler` | `afterWrite()` | After a successful repository or generic REST/import/MCP save; validation previews skip it. |
 | `OnFillingHandler` | `onFilling()` | Seed/normalize defaults on **create/save**. It does not populate the initially rendered blank New form; use Java field initializers for values that must appear there. It runs on every save of a new entity (`isNew==true`), so guard on null and keep it idempotent. |
 | `BeforePostHandler` | `beforePost()` | Before posting (validation) — **no Spring DI** (see below). |
@@ -215,7 +230,7 @@ Enums: `AccumulationType{BALANCE,TURNOVER}`, `Periodicity{NONE,SECOND,MINUTE,HOU
 | `BeforeUnpostHandler` | `beforeUnpost()` | Before an explicit unpost (a delete never unposts) — throw to veto; **no Spring DI**. Not run on re-post. |
 | `AfterPostHandler` | `afterPost()` | After post — **no Spring DI**; prefer `@EventListener` on `DocumentPostedEvent`. |
 | `BeforeDeleteHandler` | `beforeDelete()` | Before delete — runs on BOTH the repository path and the UI/REST DELETE; throw (e.g. `ValidationException`) to veto, which is how a catalog protects seeded system rows. |
-| `Validated` | `List<BusinessRule> rules()` | Rules checked before write and before post — **no Spring DI** (see below). |
+| `HasBusinessRules` | `List<BusinessRule> rules()` | Cross-field/business rules checked before write and before post — **no Spring DI** (see below). Former name `Validated` is deprecated (Spring's `@Validated` is unrelated). |
 
 ⚠️ **No Spring DI in any of these hooks.** They run on the domain object, which the framework creates
 by reflection (`new`), not as a Spring bean — so `@Autowired` fields are null in `beforeWrite`,
@@ -235,10 +250,14 @@ validation exception/payload.
 - `PostingContext` — `movements(Class<T extends AccumulationRecord>)` returns a `RegisterRepository<T>`;
   call `addReceipt(Consumer<T>)` / `addExpense(Consumer<T>)` to stage movements.
 - Events: `DocumentPostedEvent(document)`, `DocumentUnpostedEvent(document)` (Spring events, after commit).
-- `PostingEngine` runs `beforeWrite → beforePost → rules → handlePosting`. Normal posting stages
+- `PostingEngine` runs `beforePost → rules → handlePosting`. Normal posting stages
   movements before opening its JDBI persistence transaction, then atomically claims an existing
   unposted document, inserts movements, updates totals, rejects negative BALANCE results unless the
-  register declares `allowNegative=true`, writes back computed fields, and sets `_posted=true`.
+  register declares `allowNegative=true`, and sets `_posted=true`. Post, repost, preview and
+  chronological restoration never invoke `beforeWrite` or save document attributes/tabular
+  sections. Save and commit derived fields first; keep posting calculations in local variables
+  (or non-persisted fields) rather than mutating `@Attribute`/`@TabularSection` fields, as
+  posting never writes them back and passes the same instance to `DocumentPostedEvent`.
   Core `post` rejects an already-posted document; `repost` reverses old movements and writes the
   recalculated set in one transaction, preserving the old posting if recalculation fails. Unpost
   rejects drafts and deleted documents.
@@ -345,7 +364,7 @@ because they are not Java field references.
   .dependsOn(E::getA, E::getB).andDependsOn(E::getLines, Line::getX).debounce(Duration)`.
   `CheckContext`: `kind`, `name`, `entityType`, `id` (null on create), `values` (by field name).
   `Feedback.error|warning|info(field, msg)`, `Feedback.formError(msg)`. Advisory dry run
-  (`POST /api/checks/{kind}/{name}/{key}`); `Validated` stays authoritative.
+  (`POST /api/checks/{kind}/{name}/{key}`); `HasBusinessRules` stays authoritative.
 - `PickerOptions<E>` bean — `entity()`, `field()` (`"customer"` or `"section.field"`; one bean per
   field), `decorate(PickerContext, List<PickerCandidate>) → Map<UUID, PickerOption>`.
   `PickerContext`: `targetKind`, `targetName`, `fieldPath`, `formValues`, `section`, `rowIndex`,

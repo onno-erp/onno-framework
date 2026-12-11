@@ -558,6 +558,8 @@ public final class UiMessages {
         d.put("list.searchLabel", "Search");
         d.put("list.all", "All");
         d.put("list.sortBy", "Sort by {column}");
+        d.put("list.sortPriority", "Sort priority {priority}");
+        d.put("list.sortHint", "Click to replace sorting; Shift+click to add a column");
         d.put("list.tableView", "Table");
         d.put("list.mapView", "Map");
         // Fallback toggle label for a custom list view (`list.custom`) without a label.
@@ -696,6 +698,7 @@ public final class UiMessages {
         d.put("form.reload", "Reload");
         d.put("form.newTitle", "New {name}");
         d.put("form.duplicateTitle", "Duplicate {name}");
+        d.put("form.saveBeforeUpload", "Save the record before uploading files.");
         d.put("form.tabularEmptyHint", "Add the first row to start filling this section.");
         d.put("ref.new", "New {name}");
         d.put("ref.recent", "Recent");

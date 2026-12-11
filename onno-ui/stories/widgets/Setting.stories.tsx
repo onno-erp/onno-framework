@@ -7,6 +7,7 @@ import { Setting } from "@onno/ui";
  */
 const meta = {
   title: "Widgets/Setting",
+  tags: ["!dev"],
   component: Setting,
   decorators: [(Story) => <div style={{ maxWidth: 480 }}><Story /></div>],
   args: { constant: "Store Name", title: "Store name", hint: "The trading name of the shop, shown across the app." },

@@ -12,6 +12,7 @@ import { RecordForm, type RecordFormState, type FormDescriptor } from "../compon
 import type { NavigationProps } from "../components/shell/navigation";
 import type { UiExtension } from "./extension-types";
 import type { LoginPageProps } from "../components/auth/sign-in";
+import type { AppBackend } from "./shell-backend";
 
 /**
  * The whole app UI as one declaration: its pages, its navigation and how each entity's default
@@ -77,6 +78,8 @@ export type AppDefinition = {
   extensions?: UiExtension[];
   /** The app's own login page, replacing the framework's (`/login`). */
   login?: ComponentType<LoginPageProps>;
+  /** The app's own server in place of onno's REST API (see {@link AppBackend}). */
+  backend?: AppBackend;
 };
 
 type NavItem = ShellNavSection["items"][number];

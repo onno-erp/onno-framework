@@ -29,14 +29,14 @@ import type { CommandDescriptor, CommandState, RecordActionDescriptor } from "./
 /** How many records a records read returns (default 500, the server's cap) and in which order. */
 export type RecordsPage = { limit?: number; sort?: string };
 
-/** A records read's query: `where` as JSON, `limit`, and `sort` (a field name, `-` prefix descending). */
+/** A records read's query: `where` as JSON, `limit`, and `sort` (ordered comma-separated field names, `-` prefix descending). */
 function recordsParams(where: WhereClause | undefined, page: RecordsPage | undefined): URLSearchParams {
   const params = new URLSearchParams({ limit: String(page?.limit ?? 500) });
   const w = whereParam(where);
   if (w) params.set("where", w);
   if (page?.sort) {
-    params.set("sort", page.sort.replace(/^-/, ""));
-    params.set("dir", page.sort.startsWith("-") ? "desc" : "asc");
+    params.set("sort", page.sort.includes(",") ? page.sort : page.sort.replace(/^-/, ""));
+    params.set("dir", !page.sort.includes(",") && page.sort.startsWith("-") ? "desc" : "asc");
   }
   return params;
 }
@@ -279,9 +279,14 @@ export interface StoredMedia {
  * CSRF header rides along since this is a mutating request. Callers persist the returned {@code url}
  * instead of base64-ing the bytes through a field.
  */
-export async function uploadMedia(file: File): Promise<StoredMedia> {
+export interface MediaOwner { kind: "catalogs" | "documents" | "crm"; name: string; id: string }
+
+export async function uploadMedia(file: File, owner: MediaOwner): Promise<StoredMedia> {
   const form = new FormData();
   form.append("file", file);
+  form.append("ownerKind", owner.kind);
+  form.append("ownerName", owner.name);
+  form.append("ownerId", owner.id);
   const headers: Record<string, string> = {};
   const csrf = readCsrfToken();
   if (csrf) headers[CSRF_HEADER] = csrf;

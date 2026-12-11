@@ -28,6 +28,21 @@ public class GenericDocumentController {
     private final DocumentQueryService query;
     private final DocumentCommandService commands;
     private final BatchRunner batch;
+
+    // Absent when onno.media.enabled=false. A copy never points at the source's uploaded files:
+    // a file's permissions and lifetime follow the record it was uploaded for.
+    private org.springframework.beans.factory.ObjectProvider<su.onno.web.media.MediaProperties> mediaProperties;
+
+    public void setMediaProperties(
+            org.springframework.beans.factory.ObjectProvider<su.onno.web.media.MediaProperties> mediaProperties) {
+        this.mediaProperties = mediaProperties;
+    }
+
+    private boolean copied(AttributeDescriptor attr, Object value) {
+        if (attr.secret() || value == null) return false;
+        var media = mediaProperties == null ? null : mediaProperties.getIfAvailable();
+        return media == null || !media.holdsReference(value);
+    }
     private su.onno.service.RelationWriteService relations;
 
     public GenericDocumentController(DocumentQueryService query,
@@ -98,11 +113,8 @@ public class GenericDocumentController {
         Map<String, Object> row = query.get(subject, desc, id);
         Map<String, Object> body = new LinkedHashMap<>();
         for (AttributeDescriptor attr : desc.attributes()) {
-            if (attr.secret()) {
-                continue;
-            }
             Object v = row.get(attr.columnName());
-            if (v != null) {
+            if (copied(attr, v)) {
                 body.put(attr.fieldName(), v);
             }
         }
@@ -118,11 +130,8 @@ public class GenericDocumentController {
                 }
                 Map<String, Object> copy = new LinkedHashMap<>();
                 for (AttributeDescriptor attr : ts.attributes()) {
-                    if (attr.secret()) {
-                        continue;
-                    }
                     Object v = m.get(attr.columnName());
-                    if (v != null) {
+                    if (copied(attr, v)) {
                         copy.put(attr.fieldName(), v);
                     }
                 }
@@ -147,7 +156,7 @@ public class GenericDocumentController {
 
     /**
      * Dry-run validation for the form's live (as-you-type) feedback: runs the full write lifecycle —
-     * declarative constraints, hooks, {@code Validated} business rules (tabular rows included) —
+     * declarative constraints, hooks, {@code HasBusinessRules} business rules (tabular rows included) —
      * against the submitted values without persisting, and reports
      * {@code {valid, fieldErrors, formErrors}} with 200 either way. The id-less form validates a
      * create; with {@code id}, the changes are overlaid onto the stored document first, exactly

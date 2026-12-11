@@ -21,7 +21,7 @@
     <a href="https://github.com/onno-erp/onno-framework/actions/workflows/docs.yml"><img src="https://github.com/onno-erp/onno-framework/actions/workflows/docs.yml/badge.svg" alt="Documentation build" /></a>
     <img src="https://img.shields.io/badge/Java-21-238e85" alt="Java 21" />
     <img src="https://img.shields.io/badge/Spring%20Boot-3.4-6DB33F" alt="Spring Boot 3.4" />
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-171719" alt="Apache 2.0" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0%20%2B%20linking%20exception-171719" alt="AGPL-3.0 with linking exception" /></a>
   </p>
 
   <p>
@@ -60,13 +60,13 @@ language for the logic that makes the business unique.
 ```java
 @Catalog(name = "Customers", codePrefix = "C-", context = "Sales")
 public class Customer extends CatalogObject {
-    @Attribute(required = true, length = 200)
+    @Attribute(length = 200) @NotBlank
     private String name;
 }
 
 @Document(name = "Sales Orders", numberPrefix = "SO-", context = "Sales")
 public class SalesOrder extends DocumentObject implements Postable {
-    @Attribute(required = true)
+    @Attribute @NotNull
     private Ref<Customer> customer;
 
     @TabularSection(name = "items")
@@ -123,7 +123,7 @@ onno 2.0 requires Java 21 and Spring Boot 3.4.x. Released artifacts are on Maven
 ```kotlin
 plugins {
     java
-    id("org.springframework.boot") version "3.4.4"
+    id("org.springframework.boot") version "3.5.16"
     id("io.spring.dependency-management") version "1.1.7"
 }
 
@@ -242,7 +242,7 @@ Spring Boot starters expose auto-configuration through
 is enough to make its conditional beans available.
 
 Commercial vertical connectors are distributed separately from the private `onno-enterprise`
-repository. Authentication—including OIDC and SSO—remains in the Apache-2.0 open core.
+repository. Authentication—including OIDC and SSO—remains in the AGPL-3.0 open core.
 
 Applications add `implementation("su.onno:onno-crm-starter:$onnoVersion")` and explicitly bind
 their existing customer catalog with `CrmCustomerBinding`. The starter supplies messaging and the
@@ -416,7 +416,16 @@ tests followed by `./gradlew clean check`.
 ## License
 
 The framework modules in this repository are open source under the
-[Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attribution.
+[GNU Affero General Public License v3.0](LICENSE) with the
+[onno Linking Exception](LICENSE-EXCEPTION). See [NOTICE](NOTICE) for attribution.
+
+Changes to the framework itself must stay open: if you distribute a modified framework, or run one
+that users reach over a network (SaaS, a hosted ERP), you must offer them its source under the
+AGPL. The linking exception keeps your own code yours: applications, connectors and extensions that
+only use the framework (depend on its artifacts, extend its classes, implement its SPIs, import
+its npm packages) may use any license, including a proprietary one. Code that `onnoUiInit` and
+`generateUiModel` write into your project, and the samples in the docs and the example app, are
+yours to use too. Releases published before the switch remain available under Apache-2.0.
 
 Commercial vertical connectors live in `onno-enterprise`, use the `su.onno.enterprise` Maven group,
 and are governed by a separate commercial license. The
@@ -462,3 +471,7 @@ CRM status table or mirrored records. Channel keys and status UUIDs are breaking
 CRM Connections supports host-configured shared/personal sections, provider availability and
 account lifecycle controls. Gmail supports multiple mailboxes with owner-scoped personal inboxes;
 other bundled adapters currently remain shared-only. See [scoped connections](onno-crm-starter/README.md#scoped-connection-accounts).
+
+Media uploads are bound to persisted records. Custom upload controls supply an owner; private storage
+implements `MediaStorage.load`. Dedicated record APIs may contribute `MediaOwnerPolicy`. See
+[media ownership and migration](docs/MEDIA_UPLOADS.md#record-ownership-and-migration).

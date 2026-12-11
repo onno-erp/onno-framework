@@ -146,7 +146,7 @@ Everything an app can import is in [`src/index.ts`](src/index.ts); the types are
 
 | Area | Exports |
 | --- | --- |
-| The app | `defineApp(app)` — `entities` (one `EntityCustomization<E>` per entity name), `pages` (`path` or `list` or `record`, `component`, `label`, `icon`, `roles`, `when`, `view`), `navigation` (sections of entity names and page paths, or a function of the model), `extensions` (components for named `ExtensionSlot` outlets), `login` (the app's own login page). |
+| The app | `defineApp(app)` — `entities` (one `EntityCustomization<E>` per entity name), `pages` (`path` or `list` or `record`, `component`, `label`, `icon`, `roles`, `when`, `view`), `navigation` (sections of entity names and page paths, or a function of the model), `extensions` (components for named `ExtensionSlot` outlets), `login` (the app's own login page), `backend` (an `AppBackend` for a server that is not onno's; see [Another server](#another-server)). |
 | Login | `useSignIn()` (`password`, `method(id, credentials)`, `challenge(id, input)`, `redirect(provider)`), `useLoginMethods()`, `LoginLayout`, `SignInMethods`, `PasswordLogin`, `SsoButtons`, `LoginButton`, `DefaultLogin`, `SignInError`; types `LoginPageProps`, `LoginMethods`, `SsoOption`. |
 | Navigation UI | `Navigation`, `NavigationSection`, `NavigationGroup`, `NavigationLink`, `DefaultNavigation`; section `actions`, nested `items`, optional `navigationComponent`. |
 | Navigation | `openRecord(entity, id?, prefill?)`, `openRoute(link \| path, { newWorkspaceTab?, newTab? })` (an open replaces the active tab's screen and its Back returns; `newWorkspaceTab` opens a new workspace tab, `newTab` a browser tab), `RouteLink` (an anchor that opens in the workspace), `links.record` / `newRecord` / `list` / `page` (typed `onno://` links). A command result's `navigateTo` is applied after its feedback and refresh. |
@@ -244,6 +244,9 @@ roles (offered by `<UserAccounts />`). The server still enforces access on every
 without role grants every `permission` gate passes in the UI, including `periodClose.override`,
 `processes.administer` and `crm.administer`, which the server honours only when granted explicitly.
 
+Map widgets, map views and map fields use [OpenFreeMap](https://openfreemap.org/) by default. The
+basemap loads from the network and requires no API key.
+
 ## Custom login page
 
 `defineApp({ login: MyLogin })` replaces the framework's `/login` screen. The page receives
@@ -284,6 +287,48 @@ defineApp({ login: CodeLogin, pages: [/* … */] });
 starts an SSO provider (OIDC/Keycloak, a connector's own flow); `signIn.password` is the ordinary
 password login. A single "Sign in with Keycloak" page is
 `<LoginLayout><LoginButton primary label="Sign in" onClick={() => signIn.redirect(methods!.providers[0])} /></LoginLayout>`.
+
+## Another server
+
+The shell reads its bootstrap from `onno-web-starter`: the session (`/api/auth/*`), the login
+methods (`/api/ui/login`), the model (`/api/ui/model`), the chrome strings (`/api/config`), the
+branding and the live-event stream. `defineApp({ backend })` replaces those reads, so the shell —
+sidebar, workspace tabs, login screen, theme, toasts — runs on any server with a session of its own.
+
+```tsx
+import { ApiError, defineApp, type AppBackend, type AuthUser } from "@onno/ui";
+
+const json = async <T,>(url: string, init?: RequestInit): Promise<T> => {
+  const r = await fetch(url, { credentials: "include", ...init });
+  if (!r.ok) throw new ApiError((await r.json().catch(() => null))?.message ?? `${r.status}`, r.status);
+  return r.json() as Promise<T>;
+};
+
+const backend: AppBackend = {
+  auth: {
+    me: () => json<AuthUser>("/api/auth/me"),
+    login: (username, password) => json<AuthUser>("/api/auth/login", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, password }),
+    }),
+    logout: async () => { await fetch("/api/auth/logout", { method: "POST", credentials: "include" }); },
+    methods: () => json("/api/auth/methods"),   // LoginMethods: password form, SSO buttons, demo accounts
+  },
+  config: { locale: "ru", messages: { "login.title": "Вход" } },
+  branding: () => json("/api/branding"),
+};
+
+defineApp({ backend, pages: [{ path: "/", component: Home, label: "Home" }] });
+```
+
+Only `auth` is required. `me()` resolves `{ authenticated: false, … }` for no session; `login()`
+rejects with an `ApiError` — 401 shows `login.invalid`, any other status its own message.
+`loginWith`/`challenge` back `useSignIn().method`/`challenge` when the server has such methods.
+`model` describes entities for the default lists and forms; without it the model is empty, the
+user holds every permission and the shell shows the app's `pages`. `config` and `branding` are a
+value or a loader. Live events, notifications and presence are off. The app's own requests are
+its own: on a 401 from one, call `handleUnauthorized()` to send the shell back to the login screen.
+Controls, page blocks and widgets that read no entity data work unchanged; entity widgets and data
+hooks need onno's REST API.
 
 ## Replace built-in components
 
@@ -448,6 +493,38 @@ backend port 8080 unless configured; this repository's example explicitly defaul
 For framework contributors, the [component organization](DESIGN.md#component-organization) describes
 the internal folders. Application imports continue to use the public `@onno/ui` entry point.
 
+### Sorting table columns
+
+Click a column header to order ascending, click again for descending, and a third time to remove
+that criterion. An ordinary click replaces the other criteria; Shift+click adds a column at the
+next priority or changes an existing criterion without dropping the others. Header arrows show
+direction; header numbers show priority. Changing a direction keeps its priority; removing
+and re-adding a column with Shift places it last.
+The same headers work in flat and grouped lists, embedded lists and reference-picker tables.
+
+Catalogs without an explicit sort open alphabetically by description. Text comparison ignores
+case; reference columns use the viewer-visible target label and enumerations use their labels,
+rather than UUIDs. Numbers, dates and booleans keep their native ordering. Nulls come last.
+Sorting runs on the server before pagination, including backward and focused windows.
+
+List customizations, `EntityList`'s `sort`/`defaultSort`, and its `onSortChange` support ordered
+comma-separated fields, e.g. `sort: "status,-total"` (status ascending, total descending).
+The full criteria sequence survives URL sharing, refresh, grouping and controlled state.
+
+When a date column explicitly displays only a calendar day (`format: { date: "medium" }`),
+its sort also compares local calendar days: subsequent criteria order records within the day.
+Date-time columns retain timestamp precision.
+
+Date-only Instant sorting passes the column's display time zone with the day criterion
+(`field:day@Zone/Name`). Local calendar dates are never shifted. PolyRef sorting resolves all
+declared target types under their own read permissions rather than ordering encoded ids.
+
+Text sort keys ignore case and fold Russian `ё` (including its decomposed spelling) to `е`.
+Equal labels retain the following sort criteria and the unique row-id tiebreaker; this same SQL
+key is used for ordering and cursor comparisons on H2 and PostgreSQL.
+PostgreSQL uses the built-in ICU root collation (`pg_catalog."und-x-icu"`) when available.
+Russian case folding also works on databases created with the binary `C` locale.
+
 ### Record numbers
 
 Default UI lists and record labels omit leading zeros in codes and document numbers
@@ -467,3 +544,13 @@ Readable information registers appear in default navigation, grouped by context,
 is read-only: no record form, New, Edit, Delete, balance or turnover actions. Periodic registers
 offer History (with a period range) and Latest values as of the end of a selected local date.
 Both modes use a scoped keyset feed, including sorting and authored filters.
+The tab route stores a dated slice as `?mode=latest&at=2026-11-16` (a local calendar date).
+Reload, copied links and Back/Forward restore it alongside the list's filters and sort.
+History removes `mode`/`at`; non-periodic registers ignore them. Unknown modes and invalid dates
+fall back to History without sending `at`; `mode=latest` without a date uses today locally.
+
+Media uploads are bound to persisted records. Custom upload controls supply an owner with the exported
+`uploadMedia(file, { kind: "catalogs", name: "Books", id })` (it returns the `StoredMedia` whose
+`url` the field stores); a new record must be saved first, and Duplicate starts with its media
+fields empty. Private storage implements `MediaStorage.load`. Dedicated record APIs may contribute `MediaOwnerPolicy`. See
+[media ownership and migration](../docs/MEDIA_UPLOADS.md#record-ownership-and-migration).

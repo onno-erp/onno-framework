@@ -140,10 +140,10 @@ public class OnnoAutoConfiguration extends AbstractJdbcConfiguration {
             @NonNull @org.springframework.context.annotation.Lazy org.springframework.data.jdbc.core.convert.RelationResolver relationResolver,
             @NonNull org.springframework.data.jdbc.core.convert.JdbcCustomConversions conversions,
             @NonNull org.springframework.data.relational.core.dialect.Dialect dialect) {
-        org.springframework.data.jdbc.core.convert.JdbcArrayColumns arrayColumns =
+        org.springframework.data.jdbc.core.dialect.JdbcArrayColumns arrayColumns =
                 dialect instanceof org.springframework.data.jdbc.core.dialect.JdbcDialect jdbcDialect
                         ? jdbcDialect.getArraySupport()
-                        : org.springframework.data.jdbc.core.convert.JdbcArrayColumns.DefaultSupport.INSTANCE;
+                        : org.springframework.data.jdbc.core.dialect.JdbcArrayColumns.DefaultSupport.INSTANCE;
         org.springframework.data.jdbc.core.convert.DefaultJdbcTypeFactory jdbcTypeFactory =
                 new org.springframework.data.jdbc.core.convert.DefaultJdbcTypeFactory(
                         operations.getJdbcOperations(), arrayColumns);
@@ -194,6 +194,7 @@ public class OnnoAutoConfiguration extends AbstractJdbcConfiguration {
                 new OnnoBeforeConvertCallback(registry, numberGenerator, secretCipher, metrics);
         callback.setPeriodCloseService(periodClose.getIfAvailable());
         callback.setJdbi(jdbi);
+        callback.setCatalogHierarchyValidator(new su.onno.service.CatalogHierarchyValidator(jdbi));
         return callback;
     }
 

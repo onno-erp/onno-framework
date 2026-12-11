@@ -146,7 +146,11 @@ itself on import. Extension outlets (`ExtensionSlot`: a form's actions, a list's
 CRM chat header) render the app's `defineApp({ extensions })` contributions from context. The
 `/login` route renders `defineApp({ login })` when given (else `DefaultLogin`), handing it
 `LoginPageProps`; `useSignIn()` (`components/auth/sign-in.tsx`) is the one sign-in path for both,
-covering password, application `LoginMethod` beans (`/api/auth/login/{method}`) and SSO redirects. Every
+covering password, application `LoginMethod` beans (`/api/auth/login/{method}`) and SSO redirects.
+The shell's own bootstrap calls (session, login methods, model, config, branding, theme, events,
+notifications, presence) go through one seam, `lib/shell-backend.ts`: `onnoBackend` by default,
+or the app's `defineApp({ backend })` for a server that is not onno's (`configureBackend` in
+`start.tsx`/`App.tsx`). Every
 component is a plain one: the widgets (`Stat`, `Chart`, `Calendar`, …, one file each in `src/components/`) take
 typed props and read data through `useEntitySource(entity)` and the TanStack hooks in
 `lib/aggregate-data.ts`.
@@ -223,6 +227,11 @@ Opening `/ui/ops` instead stops at step 3: the app's pages (in context) have `Sa
 
 ## 7. Where to change things
 
+The shared `useViewport()` hook in `src/lib/viewport.ts` uses mobile below 768 CSS px, tablet
+from 768 px to below 1024 px, and desktop from 1024 px. AppShell follows those widths and uses
+the desktop workspace at tablet widths when the primary pointer is a mouse or trackpad. Other
+responsive surfaces keep the shared device class.
+
 | To… | Edit |
 | --- | --- |
 | add a page or nav entry in an app | `src/main/ui/main.tsx` |
@@ -238,7 +247,7 @@ Opening `/ui/ops` instead stops at step 3: the app's pages (in context) have `Sa
 | change how command feedback shows (toast vs dialog) | `feedbackNeedsDialog` in `lib/command-feedback.tsx` |
 | change how typed feedback looks as a toast, or the show-once rule | `lib/feedback-toast.tsx` |
 | change the calendar/timeline list views | `components/lists/list-schedule-view.tsx`, `lib/schedule.ts` |
-| change the record history panel | `components/collaboration/record-history.tsx` |
+| change the record history drawer or the standalone history panel | `components/collaboration/record-history.tsx` |
 | change the period-close admin screen | `components/widgets/period-close.tsx` |
 | change time-of-day / instant editing and the display zone | `components/fields/time-picker.tsx`, `instant-picker.tsx`, `lib/time-zone.ts` |
 
@@ -314,6 +323,30 @@ select-all callbacks in addition to the existing feed/pagination props. See [UI_
 for the supported replacement boundaries. New extension work should share controllers between
 standard and custom views rather than duplicate business or lifecycle behavior.
 
+### Table sort priority
+
+Use column headers directly: ascending → descending → removed. An ordinary click replaces the
+other criteria; Shift+click adds or changes one while preserving the others. Header numbers show priority. For example, `Status ↑ 1` and `Total ↓ 2` puts statuses
+in label order and sorts totals descending within an equal status. Removing and re-adding a
+criterion moves it last. No extra toolbar controls are required. Flat, grouped and picker tables
+share this behavior. An initial `sort: "status,-total"` uses the same ordered field format.
+Catalog defaults use alphabetical descriptions; references and enums sort by visible labels
+without exposing names of inaccessible targets. Numeric/date/boolean values keep their own types.
+
+When a date column explicitly displays only a calendar day (`format: { date: "medium" }`),
+its sort also compares local calendar days: subsequent criteria order records within the day.
+Date-time columns retain timestamp precision.
+
+Date-only Instant sorting passes the column's display time zone with the day criterion
+(`field:day@Zone/Name`). Local calendar dates are never shifted. PolyRef sorting resolves all
+declared target types under their own read permissions rather than ordering encoded ids.
+
+Text sort keys ignore case and fold Russian `ё` (including its decomposed spelling) to `е`.
+Equal labels retain the following sort criteria and the unique row-id tiebreaker; this same SQL
+key is used for ordering and cursor comparisons on H2 and PostgreSQL.
+PostgreSQL uses the built-in ICU root collation (`pg_catalog."und-x-icu"`) when available.
+Russian case folding also works on databases created with the binary `C` locale.
+
 ### Record numbers
 
 Default UI lists and record labels omit leading zeros in codes and document numbers
@@ -333,3 +366,7 @@ registers, and authored navigation resolves them by logical name. Entity list cu
 (columns, formats, filters and initial sort) apply to the read-only table. Periodic registers offer
 a History view and a Latest values view at the end of a selected local calendar date.
 The latter selects the last stored value per dimension tuple before applying value filters.
+Its workspace tab stores `mode=latest&at=YYYY-MM-DD` in the route, preserving filters and sort
+across reloads, copied links and Back/Forward. The feed receives the selected day's end
+(`T23:59:59.999999`). Invalid dates or unknown modes fall back to History; a latest link without
+a date uses the current local day. Non-periodic registers ignore slice parameters.

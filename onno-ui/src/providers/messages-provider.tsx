@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { I18nProvider } from "react-aria-components";
-import { api } from "../lib/api";
+import { shellBackend } from "../lib/shell-backend";
 import { DEFAULT_MESSAGES, makeTranslate, type Translate } from "../lib/messages";
 import { setMessagesOutsideReact } from "../lib/messages-outside-react";
 import { publishDisplayTimeZone } from "../lib/time-zone";
@@ -25,8 +25,8 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    api
-      .getConfig()
+    shellBackend()
+      .config()
       .then((cfg) => {
         if (cancelled || !cfg) return;
         setLocale(cfg.locale || undefined);

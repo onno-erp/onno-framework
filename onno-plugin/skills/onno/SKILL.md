@@ -23,7 +23,7 @@ controllers. Behaviour that *is* code — posting, validation, lifecycle hooks, 
 plain, compiler-checked Java; presentation is typed React in the app's `src/main/ui`, never
 string-mapped config.
 
-Java packages are `su.onno.*`. Maven group is `su.onno` (open core, Apache-2.0);
+Java packages are `su.onno.*`. Maven group is `su.onno` (open core, AGPL-3.0);
 commercial connectors are `su.onno.enterprise`. UI Gradle plugin id is `su.onno.ui`.
 Requires Java 21 and Spring Boot 3.4.x.
 
@@ -108,14 +108,14 @@ authenticated inbox, claim, delegate, complete, cancel, and migrate loop.
 @Catalog(name = "Customers", codePrefix = "C-", context = "Sales")
 @Getter @Setter
 public class Customer extends CatalogObject {
-    @Attribute(required = true, length = 200) private String name;
+    @Attribute(length = 200) @NotBlank private String name;
 }
 
 // 2. Document with lines, validation, and posting
 @Document(name = "Sales Orders", numberPrefix = "SO-", context = "Sales")
 @Getter @Setter
-public class SalesOrder extends DocumentObject implements BeforeWriteHandler, Validated, Postable {
-    @Attribute(required = true) private Ref<Customer> customer;
+public class SalesOrder extends DocumentObject implements BeforeWriteHandler, HasBusinessRules, Postable {
+    @Attribute @NotNull private Ref<Customer> customer;
     @Attribute(precision = 15, scale = 2) private BigDecimal total;
     @TabularSection(name = "items") private List<SalesOrderLine> items = new ArrayList<>();
 
@@ -188,8 +188,11 @@ Summarize what you modeled and your assumptions.
   }
   ```
 
-Validation is typed Java: implement `Validated`, return `BusinessRule`s whose condition is a
-`BooleanSupplier` over the entity's fields. Rules run before write and before posting. There is no
+Validation: a rule about one field is a Jakarta Bean Validation annotation (`@NotNull`, `@NotBlank`,
+`@Size`, `@Min`, `@Pattern`, `@Email`, custom `@Constraint`; add `spring-boot-starter-validation`),
+enforced on every write and mirrored to the form. Rules across fields are typed Java: implement
+`HasBusinessRules` (formerly `Validated`), return `BusinessRule`s whose condition is a
+`BooleanSupplier` over the entity's fields; they run before write and before posting. There is no
 string-mapped declarative posting or rule grammar — posting is `Postable.handlePosting`, rules are
 `BusinessRule`, both compiler-checked.
 

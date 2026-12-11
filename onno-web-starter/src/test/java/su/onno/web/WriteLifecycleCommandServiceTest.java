@@ -34,7 +34,7 @@ import su.onno.model.TabularSectionRow;
 import su.onno.numbering.NumberGenerator;
 import su.onno.posting.PostingService;
 import su.onno.rules.BusinessRule;
-import su.onno.rules.Validated;
+import su.onno.rules.HasBusinessRules;
 import su.onno.schema.SchemaGenerator;
 import su.onno.security.SecretCipher;
 import su.onno.validation.ValidationException;
@@ -60,7 +60,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Proves the generic command path runs the entity write lifecycle ({@code onFilling},
- * {@code beforeWrite}, {@link Validated} rules) and persists fields a hook derives — the divergence
+ * {@code beforeWrite}, {@link HasBusinessRules} rules) and persists fields a hook derives — the divergence
  * issue #158 reported between {@code repository.save(...)} (which ran the lifecycle) and
  * {@code POST/PUT /api/{catalogs,documents}}, which bound the body straight into SQL.
  */
@@ -78,7 +78,7 @@ class WriteLifecycleCommandServiceTest {
     @Document(name = "LifecycleOrders", numberPrefix = "LO-")
     @SuppressWarnings({"unused", "FieldMayBeFinal", "FieldCanBeLocal", "MismatchedQueryAndUpdateOfCollection"}) // Reflective model fixture.
     public static class LifecycleOrder extends DocumentObject
-            implements OnFillingHandler, BeforeWriteHandler, AfterWriteHandler, Validated {
+            implements OnFillingHandler, BeforeWriteHandler, AfterWriteHandler, HasBusinessRules {
         static final AtomicInteger AFTER_WRITES = new AtomicInteger();
         @Attribute(length = 60) private String title;
         @Attribute private LifecycleStatus status;
@@ -126,7 +126,7 @@ class WriteLifecycleCommandServiceTest {
     @Catalog(name = "LifecycleWidgets", codePrefix = "LW-")
     @SuppressWarnings({"unused", "FieldMayBeFinal", "FieldCanBeLocal", "MismatchedQueryAndUpdateOfCollection"}) // Reflective model fixture.
     public static class LifecycleWidget extends CatalogObject
-            implements BeforeWriteHandler, AfterWriteHandler, Validated {
+            implements BeforeWriteHandler, AfterWriteHandler, HasBusinessRules {
         static final AtomicInteger AFTER_WRITES = new AtomicInteger();
         @Attribute(length = 60) private String label;
         @Attribute(length = 60) private String slug; // derived from label
@@ -161,6 +161,7 @@ class WriteLifecycleCommandServiceTest {
         @Attribute(required = true, length = 20) private String property;
         @Attribute(secret = true) private String secret;
         @Attribute private LocalDateTime happensAt;
+        @Attribute private String photo;
     }
 
     private Jdbi database;
@@ -238,6 +239,26 @@ class WriteLifecycleCommandServiceTest {
         var cleared = catalogCommands.update(widgetDesc, id, Map.of("lines", List.of()), admin);
         assertThat((List<?>) cleared.get("lines")).isEmpty();
         assertThat(cleared.get("line_count")).isEqualTo(0);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void catalogDuplicate_leavesTheSourcesUploadedFilesBehind() {
+        var source = catalogCommands.create(widgetDesc, Map.of("label", "Profile", "lines", List.of(
+                Map.of("property", "event", "photo", "/api/media/2026/event.png"),
+                Map.of("property", "duration", "photo", "https://example.test/elsewhere.png"))), admin);
+        catalogController.setMediaProperties(new org.springframework.beans.factory.support.StaticListableBeanFactory(
+                Map.of("media", new su.onno.web.media.MediaProperties()))
+                .getBeanProvider(su.onno.web.media.MediaProperties.class));
+
+        var copy = catalogController.duplicate(widgetDesc.logicalName(), (UUID) source.get("_id"), "logical", admin);
+
+        // The file is bound to the source record, so the copy must not refer to it.
+        var copiedLines = (List<Map<String, Object>>) copy.get("lines");
+        assertThat(copiedLines).hasSize(2);
+        assertThat(copiedLines.getFirst()).containsEntry("property", "event");
+        assertThat(copiedLines.getFirst().get("photo")).isNull();
+        assertThat(copiedLines.get(1)).containsEntry("photo", "https://example.test/elsewhere.png");
     }
 
     @Test

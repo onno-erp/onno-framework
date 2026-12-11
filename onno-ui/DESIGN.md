@@ -47,24 +47,25 @@ The exports in `src/index.ts` remain the stable entry point for applications.
 - **Icons** — 14px in navigation and 20px as the standard card/dialog icon.
 - **Colors** — semantic vars (light + dark) plus `--chart-1..8`. Overridable at runtime through
   `onno.ui.theme.*` → `/api/theme` → CSS vars (`providers/theme-provider.tsx`). Never hardcode a
-  hex; widgets use `hsl(var(--primary))` etc.
-- **Light/dark mode** — read it from `useTheme().resolvedTheme` (`providers/theme-provider.tsx`),
-  which follows an OS change while the theme is `system`. Never query `prefers-color-scheme`
-  yourself: a private read misses the change.
-- **Breakpoints** — one device class for the whole UI: `useViewport()` (`lib/viewport.ts`) is
-  `mobile` below 768px, `tablet` from 768px, `desktop` from 1024px — Tailwind's `md` and `lg`.
-  The shell layout, page `Row`s, the calendar, facet overlays and windows all switch on it; never
-  classify the screen with your own width media query or a fixed screen-width comparison
-  (`innerWidth < 600`; measuring geometry against the screen edge is fine). CSS that changes with
-  the device class uses `md:`/`lg:` (or `max-md:`/`max-lg:`; a hand-written `@media` uses the same
-  `not all and (min-width: 768px)` form), which switch at the same widths. `sm:` (640px) is not a
-  device-class boundary: keep it to fitting content to the available width (padding, columns,
-  dialog widths), never to switching between phone and tablet behaviour.
   hex; widgets use `hsl(var(--primary))` etc. Status colours are tokens too: `success`,
   `warning`, `destructive` for tints (`bg-warning/10`, `border-success/30`), their `-text` shade for
   readable text on the page (`text-warning-text`, `text-success-text`, `text-destructive-text`,
   `text-info-text`) and `-solid` for filled buttons (`bg-success-solid`). Never a Tailwind palette
   class (`text-amber-700`) or `font-semibold`/`font-bold`: `onno/design-tokens` rejects both.
+- **Light/dark mode** — read it from `useTheme().resolvedTheme` (`providers/theme-provider.tsx`),
+  which follows an OS change while the theme is `system`. Never query `prefers-color-scheme`
+  yourself: a private read misses the change.
+- **Breakpoints** — one device class for the whole UI: `useViewport()` (`lib/viewport.ts`) is
+  `mobile` below 768px, `tablet` from 768px, `desktop` from 1024px — Tailwind's `md` and `lg`.
+  Page `Row`s, the calendar, facet overlays, windows, and the mobile boundary of `AppShell` all
+  switch on it (`useShellLayout()` in `views/app-shell.tsx` keeps the desktop workspace at `tablet`
+  widths when `(pointer: fine)` matches); never classify the screen with your own width media query
+  or a fixed screen-width comparison (`innerWidth < 600`; measuring geometry against the screen edge
+  is fine). CSS that changes with the device class uses `md:`/`lg:` (or `max-md:`/`max-lg:`; a
+  hand-written `@media` uses the same `not all and (min-width: 768px)` form), which switch at the
+  same widths. `sm:` (640px) is not a device-class boundary: keep it to fitting content to the
+  available width (padding, columns, dialog widths), never to switching between phone and tablet
+  behaviour.
 
 ## Islands
 
@@ -102,7 +103,7 @@ a static `ownsLoadingMore = true` on the view component (`ListRendererComponent`
 
 `EntityListView` props beyond `list`/`renderer`/`toolbarPlacement` — `initialPage`, `toolbarFooter`,
 `toolbarContent`, `headerExtra`, `queryParams`, `refreshKey` and `toolbarOptions` (including
-`filterSidebar`, the docked filter rail beside a custom workspace) — are **host-internal**: they serve
+`filterSidebar`, the docked filter rail beside a custom workspace), and the per-tab `route` — are **host-internal**: they serve
 first-party composed workspaces (the CRM inbox). They may change in any release; app components
 should not rely on them.
 
@@ -149,12 +150,12 @@ of the row keeps the full context menu. Flat table view only.
 | `NotificationBadgeMotion` | `components/ui/notification-badge-motion.tsx` | Unread dots/count pills that slide and pop when the unread count increases. |
 | `Toaster` / `toast` | `components/ui/toast.tsx` | The single shadcn-style Base UI toast host and global manager: large themed surfaces, typed title/message/detail hierarchy, semantic icon wells, actions, swipe dismissal, and an animated stack. |
 | `Drawer` | `components/ui/drawer.tsx` | The canonical shadcn-style Base UI drawer composition (portal, backdrop, viewport, popup, content); use it for notification and edge panels instead of hand-rolled fixed overlays. |
-| `useViewport` | `lib/viewport.ts` | The shared device class (`mobile` / `tablet` / `desktop`): the shell layout, page `Row`s, the calendar, facet overlays and windows switch on it. |
+| `useViewport` | `lib/viewport.ts` | The shared device class (`mobile` / `tablet` / `desktop`): page `Row`s, the calendar, facet overlays, windows, and the mobile boundary of `AppShell` (`useShellLayout` adds `(pointer: fine)` at `tablet` widths) switch on it. |
 | `FacetSheet` / `useFacetOverlay` | `components/ui/facet-sheet.tsx` | Responsive overlay: bottom sheet (phone) / modal (tablet) / popover (desktop), from `useViewport`. |
 | `Popover`, `Tooltip`, `HintIcon` | `components/ui/*` | Anchored overlays; `HintIcon` is the authored "?" help glyph. |
 | `Button`, `Input`, `Textarea`, `Checkbox`, `Switch`, `Label`, `Badge` | `components/ui/*` | Form controls & pills. |
 | `ColorPicker` | `components/fields/color-picker.tsx` | Hex color fields: canonical text input plus `react-colorful` popover, or a compact swatch (`compact`) with `onCommit` for dense rows; exported to applications. |
-| `Select` | `components/ui/select.tsx` | No-search dropdown: bottom sheet on phones, centred list over a backdrop on tablets, anchored popover on desktop. |
+| `Select` | `components/ui/select.tsx` | Single-choice dropdown with a radio indicator, text labels for enum values, and an accent highlight on focus. Bottom sheet on phones, centred list over a backdrop on tablets, anchored popover on desktop. |
 | `RefSelect` | `components/fields/ref-select.tsx` | Searchable ref picker: server typeahead, avatars, cascading `filterBy`, quick-create, and an accessible clear choice for nullable fields. A server-flagged `_recent` head of the options sits under a muted "Recent" label, ruled off from the rest. Entity forms add inline icon buttons (`size-6`, muted, `hover:bg-accent`) left of the chevron: open the selected record (`ExternalLink`, `onno://` hand-off) and clear (`X`); they sit beside the trigger, never inside it (#409). Exported from `@onno/ui` with `allowCreate`, `disabled`, `placeholder`, `valueLabel`, `id`/`aria-*` and a trigger `className`. |
 | `Card` | `components/ui/card.tsx` | Island surface (no shadow). |
 | `Avatar` / `PresenceAvatars` | `components/ui/avatar.tsx`, `components/collaboration/presence-avatars.tsx` | Avatar primitive; face-pile + dicebear default. |
@@ -193,6 +194,8 @@ unavailable. An icon-only button uses a text tooltip as its accessible name, so 
 separate `aria-label` or `title`. Where the label already says everything (Cancel, Close, OK, a
 choice in a list) write `tooltip={false}`: the opt-out is explicit, and `onno/button-tooltip` warns
 on a Button with neither. Tooltip text is chrome, so it goes through `useMessages()`.
+
+Maps use the keyless OpenFreeMap Positron and Dark basemaps with visible source attribution.
 
 ### Radius mapping
 
@@ -387,9 +390,11 @@ trigger on desktop, uses a tablet modal and a phone sheet. Use it for compact fi
 workspace action menus; container width selects control density, viewport selects overlay type.
 It is exported from `@onno/ui`.
 
-For command menus, use `ResponsiveActionPanel presentation="actions"`: consistent 44px,
-left-aligned icon rows and no confirmation footer. The default `controls` presentation keeps
-Done for filter/configuration sheets. Both retain the shared close button and swipe dismissal.
+For command menus, use `ResponsiveActionPanel presentation="actions"`. Desktop menus match the
+context menu with compact, left-aligned icon rows, field-radius corners and accent highlights.
+Touch menus keep a minimum 44px target and omit the confirmation footer. The default `controls`
+presentation keeps Done for filter/configuration sheets. Both retain the shared close button and
+swipe dismissal.
 
 FacetSheet supplies DialogPortalContext to its contents, as DialogShell does. Nested popovers
 and selects must portal into that modal subtree so editing their forms is not treated as an

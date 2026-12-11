@@ -6,7 +6,8 @@ import { mockApi } from "../../.storybook/msw";
 /**
  * Records with coordinates on a map: point markers from `lat`/`lng` numeric fields, or shapes from
  * a GeoJSON field. Use it when where something is matters (customers, sites, deliveries). The
- * bookstore's Customers carry `latitude`/`longitude`. Map tiles load from the network.
+ * bookstore's Customers carry `latitude`/`longitude`. The default OpenFreeMap basemap loads
+ * over the network and requires no API key.
  */
 const meta = {
   title: "Widgets/EntityMap",

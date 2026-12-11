@@ -7,11 +7,15 @@ import { BrandingProvider } from "./providers/branding-provider";
 import { MessagesProvider, useMessages } from "./providers/messages-provider";
 import { AuthProvider, useAuth } from "./providers/auth-provider";
 import { LoginView } from "./views/login";
-import { ChangePasswordView } from "./views/change-password";
 import { Toaster } from "./components/ui/toast";
 import { BASE_PATH } from "./lib/base-path";
 import { AppConfigProvider, type AppDefinition } from "./lib/app-config";
+import { configureBackend } from "./lib/shell-backend";
 import { lazyComponent } from "./lib/lazy-component";
+
+const ChangePasswordView = lazyComponent(async () => ({
+  default: (await import("./views/change-password")).ChangePasswordView,
+}), "Change password");
 
 const AuthenticatedWorkspace = lazyComponent(async () => ({ default: (await import("./views/authenticated-workspace")).AuthenticatedWorkspace }), "Workspace");
 
@@ -65,6 +69,7 @@ function WorkspaceProviders({ children }: { children: ReactNode }) {
 
 /** The whole UI: login, then the shell with the app's declaration (pages, navigation, entities). */
 export default function App({ app = {} }: { app?: AppDefinition }) {
+  configureBackend(app.backend);
   return (
     <BrowserRouter basename={BASE_PATH}>
       <Routes>

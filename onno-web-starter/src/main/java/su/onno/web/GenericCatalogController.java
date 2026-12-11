@@ -29,6 +29,21 @@ public class GenericCatalogController {
     private final CatalogCommandService commands;
     private final UiMessages messages;
     private final BatchRunner batch;
+
+    // Absent when onno.media.enabled=false. A copy never points at the source's uploaded files:
+    // a file's permissions and lifetime follow the record it was uploaded for.
+    private org.springframework.beans.factory.ObjectProvider<su.onno.web.media.MediaProperties> mediaProperties;
+
+    public void setMediaProperties(
+            org.springframework.beans.factory.ObjectProvider<su.onno.web.media.MediaProperties> mediaProperties) {
+        this.mediaProperties = mediaProperties;
+    }
+
+    private boolean copied(AttributeDescriptor attr, Object value) {
+        if (attr.secret() || value == null) return false;
+        var media = mediaProperties == null ? null : mediaProperties.getIfAvailable();
+        return media == null || !media.holdsReference(value);
+    }
     private su.onno.service.RelationWriteService relations;
 
     public GenericCatalogController(CatalogQueryService query,
@@ -156,15 +171,12 @@ public class GenericCatalogController {
             // (localizable via onno.ui.messages "duplicate.copySuffix"; blank disables).
             body.put("description", row.get("_description") + messages.get("duplicate.copySuffix"));
         }
-        if (row.get("_parent") != null) {
+        if (desc.hierarchical() && row.get("_parent") != null) {
             body.put("parent", row.get("_parent"));
         }
         for (AttributeDescriptor attr : desc.attributes()) {
-            if (attr.secret()) {
-                continue;
-            }
             Object v = row.get(attr.columnName());
-            if (v != null) {
+            if (copied(attr, v)) {
                 body.put(attr.fieldName(), v);
             }
         }
@@ -176,7 +188,7 @@ public class GenericCatalogController {
                 if (!(value instanceof Map<?, ?> source)) continue;
                 Map<String, Object> copy = new LinkedHashMap<>();
                 for (AttributeDescriptor attr : section.attributes()) {
-                    if (!attr.secret() && source.get(attr.columnName()) != null) {
+                    if (copied(attr, source.get(attr.columnName()))) {
                         copy.put(attr.fieldName(), source.get(attr.columnName()));
                     }
                 }
@@ -201,7 +213,7 @@ public class GenericCatalogController {
 
     /**
      * Dry-run validation for the form's live (as-you-type) feedback: runs the full write lifecycle —
-     * declarative constraints, hooks, {@code Validated} business rules — against the submitted
+     * declarative constraints, hooks, {@code HasBusinessRules} business rules — against the submitted
      * values without persisting, and reports {@code {valid, fieldErrors, formErrors}} with 200
      * either way. The id-less form validates a create; with {@code id}, the changes are overlaid
      * onto the stored record first, exactly like {@code PUT}.

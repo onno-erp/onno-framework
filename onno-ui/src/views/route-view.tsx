@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { ListRoute } from "../lib/list-route";
 import { useCustomizedForm, useCustomizedList, useEntityCustomizations } from "../lib/app-config";
 import { EntityListView, type ListDescriptor } from "../components/lists/entity-list";
 import { RecordForm, formTitle, type FormDescriptor } from "../components/entities/record-form";
@@ -22,9 +23,10 @@ import { useMessages } from "../providers/messages-provider";
  */
 export type RouteViewProps = {
   view: ViewModel;
+  route?: ListRoute;
 };
 
-export function RouteView({ view }: RouteViewProps) {
+export function RouteView({ view, route }: RouteViewProps) {
   // The app's entity customizations are keyed by logical name and resolved through the model, so
   // render once it is in: a list mounted before then would settle on its uncustomized defaults
   // (e.g. the table instead of the app's default view).
@@ -36,7 +38,7 @@ export function RouteView({ view }: RouteViewProps) {
       {"form" in view ? (
         <RecordView form={view.form as unknown as FormDescriptor} comments={model.features.comments} />
       ) : "informationRegister" in view ? (
-        <Boundary label="Information register"><InformationRegisterSurface register={view.informationRegister as never} /></Boundary>
+        <Boundary label="Information register"><InformationRegisterSurface register={view.informationRegister as never} route={route} /></Boundary>
       ) : "list" in view ? (
         <ViewNodeView node={{ type: "list", list: view.list }} />
       ) : (

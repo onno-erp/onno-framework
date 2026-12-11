@@ -8,7 +8,9 @@ bars:
   framework — your own published project, added to the catalog.
 
 By contributing you agree your contributions are licensed under the repository's
-[Apache License 2.0](LICENSE).
+[GNU Affero General Public License v3.0](LICENSE) with the
+[onno Linking Exception](LICENSE-EXCEPTION) (AGPL-3.0-only). Changes to existing files and new
+files you add stay under those terms.
 
 ## Contributing code
 
@@ -44,7 +46,7 @@ the code wins — fix the doc.
 
 ### Respect the open-core boundary
 
-This repository is the **open-core** (Apache-2.0, Maven group `su.onno`). Commercial
+This repository is the **open-core** (AGPL-3.0 with the onno Linking Exception, Maven group `su.onno`). Commercial
 vertical connectors live in the separate, commercially licensed
 [onno-enterprise](https://github.com/onno-erp/onno-enterprise) repo (`su.onno.enterprise`). Don't
 add commercial or proprietary code here. See the [License section](README.md#license).

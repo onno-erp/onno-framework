@@ -2,7 +2,7 @@ import { navigationLinks } from "../lib/navigation-tree";
 import { NavigationHost } from "../components/shell/navigation";
 import type { IconSource } from "../lib/icons";
 import { isAppRoute, listenForNavigation } from "../lib/navigation";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router";
 import { ArrowLeft, ArrowRight, Copy, ExternalLink, Link2, SquarePlus, Trash2, X, type LucideIcon } from "lucide-react";
 import { toast } from "../components/ui/toast";
@@ -15,11 +15,12 @@ import { api } from "../lib/api";
 import { cn, copyToClipboard } from "../lib/utils";
 import { stripBasePath, withBasePath } from "../lib/base-path";
 import { useDirtyForms } from "../lib/dirty-forms";
-import { useViewport } from "../lib/viewport";
+import { useViewport, type Viewport } from "../lib/viewport";
 import { MobileNavigationFrame } from "../components/shell/mobile-navigation-frame";
 import { ContentPane, type ContentAction } from "./content-pane";
 import {
   activeTab,
+  changeTabRoute,
   closeOtherTabs,
   decodeSegment,
   followBrowserHistory,
@@ -84,23 +85,29 @@ import { DesktopAccountDock } from "../components/shell/desktop-account-dock";
  * A live SSE channel (/api/events) refetches whichever islands show the changed surface.
  */
 
-// Phone-portrait gets the full-width bottom bar; large/landscape phones and tablets
-// share the "tablet" class (a compact bottom bar pinned bottom-right); desktop gets
-// the sidebar + islands.
-//
-// Legacy width/pointer classifier retained for callers of viewportFor. The shell itself uses
-// the shared useViewport subscription so its breakpoints agree with the rest of the UI.
-const MOBILE_MAX = 600;
-const TABLET_MAX = 1024;
-const DESKTOP_MIN = 720;
+const FINE_POINTER_QUERY = "(pointer: fine)";
 
-type Viewport = "mobile" | "tablet" | "desktop";
+function matchFinePointer(): MediaQueryList | null {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return null;
+  return window.matchMedia(FINE_POINTER_QUERY) ?? null;
+}
 
-// Classify a supplied width/pointer pair without reading the browser.
-export function viewportFor(width: number, touch: boolean): Viewport {
-  if (width < MOBILE_MAX) return "mobile";
-  if (width < (touch ? TABLET_MAX : DESKTOP_MIN)) return "tablet";
-  return "desktop";
+function subscribeFinePointer(onChange: () => void) {
+  const query = matchFinePointer();
+  if (!query) return () => {};
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+function hasFinePointer(): boolean {
+  return matchFinePointer()?.matches ?? false;
+}
+
+/** Keep the desktop shell on scaled laptops with a mouse or trackpad at tablet widths. */
+export function useShellLayout(): Viewport {
+  const viewport = useViewport();
+  const finePointer = useSyncExternalStore(subscribeFinePointer, hasFinePointer, () => false);
+  return viewport === "tablet" && finePointer ? "desktop" : viewport;
 }
 
 export type { Pane, Workspace, WorkspaceTab } from "./workspace-navigation";
@@ -277,7 +284,7 @@ function Shell() {
   const t = useMessages();
   const { openPanel: openNotificationPanel } = useNotifications();
   const dirtyForms = useDirtyForms();
-  const viewport = useViewport();
+  const shellLayout = useShellLayout();
   const [workspace, setWorkspace] = useState<Workspace>(initialWorkspace);
   const wsRef = useRef(workspace);
   wsRef.current = workspace;
@@ -290,6 +297,13 @@ function Shell() {
     setWorkspace(next);
     return next;
   }, []);
+  const changeListRoute = useCallback((from: string, path: string, replace: boolean) => {
+    const current = wsRef.current;
+    const focused = current.panes.find(pane => pane.id === current.focused) ?? current.panes[0];
+    const visible = focused?.activePath === from;
+    updateWorkspace(ws => changeTabRoute(ws, from, path, replace));
+    if (visible) navigate(path, { replace });
+  }, [navigate, updateWorkspace]);
   // A single, always-mounted presence driver for the focused pane's route. Feeding it by prop (not a
   // per-pane mounted component) means closing/opening/Esc-ing panes only changes its `path` — the hook
   // never remounts, so the "this tab's own route" marker moves old→new without flashing through null
@@ -339,15 +353,15 @@ function Shell() {
   const model = useModelLoader();
 
   // The shell is derived on the client: navigation from the model (or the app's override), the
-  // nav style from the viewport. Re-derived when an app registers routes/navigation late.
+  // nav style from the shell layout. Re-derived when an app registers routes/navigation late.
   const { routes } = useAppConfig();
   const navigation = useNavigation(model);
   const shell = useMemo<ShellData | null>(() => {
     if (!model || !navigation) return null;
-    const navStyle: NavStyle = viewport === "desktop" ? "sidebar" : "bottom_bar";
+    const navStyle: NavStyle = shellLayout === "desktop" ? "sidebar" : "bottom_bar";
     return shellFromModel(model, shellBrand(branding, resolvedTheme), navStyle,
       matchRoute(routes, "/") != null, navigation);
-  }, [model, branding, resolvedTheme, viewport, routes, navigation]);
+  }, [model, branding, resolvedTheme, shellLayout, routes, navigation]);
 
   // Resolve a tab's localized display title from its path. Memoized on the shell's title map and
   // the translator so every open tab re-titles the moment the shell loads or the language changes.
@@ -502,8 +516,8 @@ function Shell() {
       if (!paneId) return;
       const pane = wsRef.current.panes.find((candidate) => candidate.id === paneId);
       if (!pane) return;
-      setWorkspace((ws) => (ws.focused === paneId ? ws : { ...ws, focused: paneId }));
-      if (pane.activePath && window.location.pathname + window.location.search !== pane.activePath) {
+      updateWorkspace((ws) => (ws.focused === paneId ? ws : { ...ws, focused: paneId }));
+      if (pane.activePath && stripBasePath(window.location.pathname) + window.location.search !== pane.activePath) {
         navigate(pane.activePath);
       }
     };
@@ -517,7 +531,7 @@ function Shell() {
       document.removeEventListener("focusin", activateOwningPane, true);
       document.removeEventListener("click", activateOwningPane, true);
     };
-  }, [navigate]);
+  }, [navigate, updateWorkspace]);
 
   // Open a record beside the focused island, master-detail style — but cap auto-opened
   // columns at two so nested opens (a form, then "+ New" from a dropdown, then its edit…)
@@ -554,9 +568,9 @@ function Shell() {
         sizes.splice(idx + 1, 0, share);
         return { panes, sizes: normalizeSizes(sizes), focused: id };
       });
-      if (path !== location.pathname) navigate(path);
+      if (path !== routePath) navigate(path);
     },
-    [location.pathname, navigate, updateWorkspace, dirtyForms]
+    [routePath, navigate, updateWorkspace, dirtyForms]
   );
 
   // "Open in list" (#410): behaves like a navigation click on the list — see workspaceWithFocusedList.
@@ -580,11 +594,11 @@ function Shell() {
       if (!ws.panes.some((p) => p.tabs.some((t) => t.path === path))) return;
       const next = updateWorkspace((current) => leaveSurface(current, path) ?? detachTab(current, path));
       const focused = next.panes.find((p) => p.id === next.focused) ?? next.panes[0];
-      if (focused?.activePath && focused.activePath !== location.pathname) {
+      if (focused?.activePath && focused.activePath !== routePath) {
         navigate(focused.activePath, { replace: true });
       }
     },
-    [location.pathname, navigate, updateWorkspace, dirtyForms]
+    [routePath, navigate, updateWorkspace, dirtyForms]
   );
 
   // Copy the shareable deep link for a route path to the clipboard, with a toast. Used by the
@@ -742,8 +756,6 @@ function Shell() {
     },
     [
       navigate,
-      location.pathname,
-      routePath,
       logout,
       setTheme,
       resolvedTheme,
@@ -896,9 +908,9 @@ function Shell() {
   const activateTab = useCallback(
     (paneId: string, path: string) => {
       updateWorkspace((ws) => touchTab(ws, paneId, path));
-      if (path !== location.pathname) navigate(path);
+      if (path !== routePath) navigate(path);
     },
-    [location.pathname, navigate, updateWorkspace]
+    [routePath, navigate, updateWorkspace]
   );
 
   // Step an island's active tab through its own history (the strip's arrows, Alt+←/→, the mouse's
@@ -958,14 +970,14 @@ function Shell() {
   const newTabKeybindings = useMemo(
     () => [{
       ...NEW_TAB_SHORTCUT,
-      enabled: viewport === "desktop",
+      enabled: shellLayout === "desktop",
       run: () => {
         if (isInteractiveLayerOpen()) return;
         const ws = wsRef.current;
         setNewTabPane((ws.panes.find((p) => p.id === ws.focused) ?? ws.panes[0])?.id ?? null);
       },
     }],
-    [viewport]
+    [shellLayout]
   );
   useGlobalKeybindings(newTabKeybindings);
 
@@ -973,9 +985,9 @@ function Shell() {
   const closeOthers = useCallback(
     (paneId: string, keep: string) => {
       updateWorkspace((ws) => closeOtherTabs(ws, paneId, keep, dirtyForms.isDirty));
-      if (keep !== location.pathname) navigate(keep);
+      if (keep !== routePath) navigate(keep);
     },
-    [location.pathname, navigate, updateWorkspace, dirtyForms]
+    [routePath, navigate, updateWorkspace, dirtyForms]
   );
 
   // Self-reference so the discard-confirm can re-enter the (by then flag-cleared) close without
@@ -1008,7 +1020,7 @@ function Shell() {
       // the just-closed tab reappear instantly on dashboard-less apps).
       if (ws.panes.length === 1 && pane.tabs.length === 1) {
         setWorkspace({ panes: [{ ...pane, tabs: [], activePath: "" }], sizes: [1], focused: pane.id });
-        if (location.pathname !== "/") {
+        if (routePath !== "/") {
           suppressLandingRef.current = true;
           navigate("/", { replace: true });
         }
@@ -1017,14 +1029,14 @@ function Shell() {
       const next = detachTab(ws, path);
       setWorkspace(next);
       // If we closed the active tab of the focused island, follow it to the new active.
-      if (path === location.pathname) {
+      if (path === routePath) {
         const focused = next.panes.find((p) => p.id === next.focused) ?? next.panes[0];
-        if (focused.activePath && focused.activePath !== location.pathname) {
+        if (focused.activePath && focused.activePath !== routePath) {
           navigate(focused.activePath);
         }
       }
     },
-    [location.pathname, navigate, t]
+    [routePath, navigate, t]
   );
   closeTabRef.current = closeTab;
 
@@ -1068,9 +1080,9 @@ function Shell() {
         p.id === targetPaneId ? { ...p, tabs: [...p.tabs, tab], activePath: path } : p
       );
       setWorkspace({ panes, sizes: detached.sizes, focused: targetPaneId });
-      if (path !== location.pathname) navigate(path);
+      if (path !== routePath) navigate(path);
     },
-    [activateTab, location.pathname, navigate]
+    [activateTab, routePath, navigate]
   );
 
   // Split: drop the dragged tab to the right of an island as a brand-new island.
@@ -1102,9 +1114,9 @@ function Shell() {
       sizes[idx] = share;
       sizes.splice(idx + 1, 0, share);
       setWorkspace({ panes, sizes: normalizeSizes(sizes), focused: id });
-      if (path !== location.pathname) navigate(path);
+      if (path !== routePath) navigate(path);
     },
-    [activateTab, moveTabInto, location.pathname, navigate]
+    [activateTab, moveTabInto, routePath, navigate]
   );
 
   // Split: drop the dragged tab to the left of an island as a brand-new island inserted
@@ -1136,9 +1148,9 @@ function Shell() {
       sizes[idx] = share;
       sizes.splice(idx, 0, share);
       setWorkspace({ panes, sizes: normalizeSizes(sizes), focused: id });
-      if (path !== location.pathname) navigate(path);
+      if (path !== routePath) navigate(path);
     },
-    [activateTab, moveTabInto, location.pathname, navigate]
+    [activateTab, moveTabInto, routePath, navigate]
   );
 
   // Reorder within an island, or move a tab into one at a precise slot — the tab
@@ -1173,9 +1185,9 @@ function Shell() {
         return { ...p, tabs: [...p.tabs.slice(0, at), tab, ...p.tabs.slice(at)], activePath: path };
       });
       setWorkspace({ panes, sizes: detached.sizes, focused: targetPaneId });
-      if (path !== location.pathname) navigate(path);
+      if (path !== routePath) navigate(path);
     },
-    [location.pathname, navigate]
+    [routePath, navigate]
   );
 
   const onTabDragStart = useCallback((paneId: string, path: string, e: React.DragEvent) => {
@@ -1300,7 +1312,7 @@ function Shell() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
-      if (e.key !== "Escape" || viewport !== "desktop") return;
+      if (e.key !== "Escape" || shellLayout !== "desktop") return;
       if (dragRef.current || dragState) return;
       if (isInteractiveLayerOpen()) return;
       const ws = wsRef.current;
@@ -1309,13 +1321,13 @@ function Shell() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [closeTab, dragState, viewport]);
+  }, [closeTab, dragState, shellLayout]);
 
   // Alt+←/→ and the mouse's back/forward buttons step the focused tab's history instead of the
   // browser's, so they agree with the arrows on the tab strip. Alt+arrows inside a text field keep
   // their editing meaning (word navigation on macOS).
   useEffect(() => {
-    if (viewport !== "desktop") return;
+    if (shellLayout !== "desktop") return;
     const editable = (target: EventTarget | null) =>
       target instanceof HTMLElement
       && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
@@ -1341,7 +1353,7 @@ function Shell() {
       window.removeEventListener("mousedown", onMouse);
       window.removeEventListener("mouseup", onMouse);
     };
-  }, [stepHistory, viewport]);
+  }, [stepHistory, shellLayout]);
 
   // ----- resize between islands -----
 
@@ -1438,9 +1450,8 @@ function Shell() {
   const accent = brand.primary ?? (resolvedTheme === "dark" ? "#E5E5E5" : "#171717");
   const activeTabBg = brand.primarySoft ?? "hsl(var(--accent))";
   const activeTabText = brand.primary ?? "hsl(var(--accent-foreground))";
-  // The nav style is a function of the viewport alone, so pick the final layout before the model
-  // lands, so panes never remount (and refetch their view) once it does.
-  const navStyle: NavStyle = shell?.navStyle ?? (viewport === "desktop" ? "sidebar" : "bottom_bar");
+  // Pick the nav style before the model lands so panes do not remount once it does.
+  const navStyle: NavStyle = shell?.navStyle ?? (shellLayout === "desktop" ? "sidebar" : "bottom_bar");
 
   const desktopAccountEl = (compact: boolean) => shell?.accountInfo ? (
     <DesktopAccountDock
@@ -1769,7 +1780,7 @@ function Shell() {
             const activeText = commandTarget ? activeTabText : undefined;
             return (
               <div
-                key={tab.path}
+                key={tab.renderKey ?? tab.path}
                 data-tab={tab.path}
                 data-active={active ? "true" : "false"}
                 data-command-target={commandTarget ? "true" : "false"}
@@ -1857,7 +1868,7 @@ function Shell() {
           ) : (
             pane.tabs.map((tab) => (
               <div
-                key={tab.path}
+                key={tab.renderKey ?? tab.path}
                 // Inactive tabs stay laid out (visibility, not display:none) so widgets
                 // that measure on mount — e.g. @hello-pangea/dnd boards — keep working,
                 // and each tab holds its own scroll position.
@@ -1866,6 +1877,7 @@ function Shell() {
               >
                 <ContentPane
                   path={tab.path}
+                  onRouteChange={changeListRoute}
                   onAction={onCustomAction}
                   skeletonBg={skeletonBg}
                 />
@@ -1992,20 +2004,21 @@ function Shell() {
     <ShellContext.Provider value={shellContext}>
     <div className="h-[100dvh] w-full overflow-hidden" style={{ background: pageBg }}>
       <MobileNavigationFrame
-        path={focusedPane?.activePath || location.pathname}
+        path={focusedPane?.activePath || routePath}
+        pageKey={activeTab(focusedPane)?.renderKey}
         roots={(shell?.navigation ?? []).flatMap(section => navigationLinks(section.items).map(item => item.path))}
         backLabel={t("action.back")}
         back={path => {
-          const current = focusedPane?.activePath || location.pathname;
+          const current = focusedPane?.activePath || routePath;
           if (dirtyForms.isDirty(current)) setConfirm({title:t("confirm.discard.title"), message:t("confirm.discard.message"),
             confirmLabel:t("action.discard"), danger:true, onConfirm:() => {dirtyForms.clear(current); openPath(path);}});
           else openPath(path);
         }}
-        render={path => <ContentPane path={path}
+        render={path => <ContentPane path={path} onRouteChange={changeListRoute}
           onAction={onCustomAction} skeletonBg={skeletonBg} onNotFound={handleContentNotFound} />}
         navigation={<nav className="pointer-events-none bg-transparent">
-          <div className={viewport === "tablet" ? "pointer-events-auto ml-auto w-fit" : "pointer-events-auto mx-auto max-w-md"}>
-            <BottomTabBar compact={viewport === "tablet"} />
+          <div className={shellLayout === "tablet" ? "pointer-events-auto ml-auto w-fit" : "pointer-events-auto mx-auto max-w-md"}>
+            <BottomTabBar compact={shellLayout === "tablet"} />
           </div>
         </nav>}
       />

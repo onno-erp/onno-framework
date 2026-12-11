@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { api } from "../lib/api";
+import { shellBackend } from "../lib/shell-backend";
 
 type Theme = "light" | "dark" | "system";
 
@@ -42,9 +42,9 @@ function systemTheme(): ResolvedTheme {
 
 const serverSystemTheme = (): ResolvedTheme => "light";
 
-/** The saved choice; anything unknown (an edited or older value) falls back to the default, dark. */
+/** The saved choice; anything unknown (an edited or older value) falls back to the default, light. */
 function storedTheme(value: string | null): Theme {
-  return value === "light" || value === "dark" || value === "system" ? value : "dark";
+  return value === "light" || value === "dark" || value === "system" ? value : "light";
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
@@ -54,7 +54,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   // Apply backend theme CSS variables on mount
   useEffect(() => {
-    api.getTheme().then((vars) => {
+    shellBackend().theme().then((vars) => {
       const root = document.documentElement;
       Object.entries(vars).forEach(([key, value]) => {
         root.style.setProperty(`--${key}`, value);

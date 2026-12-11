@@ -13,6 +13,7 @@ import type { ListDescriptor, ListRendererProps } from "./components/lists/entit
 import type { ShellNavItem, ShellNavSection } from "./lib/view-types";
 import type { UiExtension } from "./lib/extension-types";
 import type { LoginPageProps } from "./components/auth/sign-in";
+import type { AppBackend } from "./lib/shell-backend";
 import type { StatProps as StatImpl } from "./components/widgets/stat";
 import type { SparklineProps as SparklineImpl } from "./components/widgets/sparkline";
 import type { GaugeProps as GaugeImpl } from "./components/widgets/gauge";
@@ -118,9 +119,14 @@ export type CatalogRecord = {
   code: string | null;
   description: string | null;
   deletionMark: boolean;
-  folder?: boolean;
-  parent?: string | null;
   version: number;
+};
+/** Catalog record with hierarchy enabled. */
+export type HierarchicalCatalogRecord = CatalogRecord & {
+  folder: boolean;
+  parent: string | null;
+  parentRestricted?: boolean;
+  hasChildFolders?: boolean;
 };
 /** Common keys of every document row. */
 export type DocumentRecord = {
@@ -185,14 +191,14 @@ interface EntityListOptions<E extends EntityName = EntityName> extends Omit<List
   defaultView?: ListView;
   defaultGroupBy?: TopField<E>;
   /** `-` prefix for descending. */
-  defaultSort?: TopField<E> | `-${TopField<E>}`;
+  defaultSort?: TopField<E> | `-${TopField<E>}` | `${TopField<E>},${string}` | `-${TopField<E>},${string}`;
 
   view?: ListView;
   onViewChange?: (view: ListView) => void;
   /** The grouping field (`""` = flat). */
   groupBy?: TopField<E> | "";
   onGroupByChange?: (field: string) => void;
-  sort?: TopField<E> | `-${TopField<E>}` | "";
+  sort?: TopField<E> | `-${TopField<E>}` | `${TopField<E>},${string}` | `-${TopField<E>},${string}` | "";
   onSortChange?: (sort: string) => void;
   search?: string;
   onSearchChange?: (search: string) => void;
@@ -333,8 +339,8 @@ export interface ListCustomization<E extends EntityName = EntityName> {
   /** Which records the list shows, always: `{ open: true }`. */
   where?: Where<E>;
   groupBy?: TopField<E>;
-  /** `-` prefix for descending. */
-  sort?: TopField<E> | `-${TopField<E>}`;
+  /** Ordered comma-separated fields; `-` reverses an individual criterion. */
+  sort?: TopField<E> | `-${TopField<E>}` | `${TopField<E>},${string}` | `-${TopField<E>},${string}`;
   title?: string;
   /** What the "Group by" picker offers: `["status", { date: "month" }]`. */
   groupable?: ListGrouping<E>[];
@@ -761,6 +767,12 @@ export interface AppDefinition<P extends PagePath = PagePath> {
    * It renders before sign-in, so it has no business model and must not use data hooks.
    */
   login?: ComponentType<LoginPageProps>;
+  /**
+   * The app's own server in place of onno's REST API, for a UI that `onno-web-starter` does not
+   * serve: how to sign in, and optionally the model, chrome strings and branding. The shell then
+   * renders the app's `pages` with no live events, notifications or presence. Omitted: onno's API.
+   */
+  backend?: AppBackend;
 }
 
 /** The saved record a record panel renders under. */

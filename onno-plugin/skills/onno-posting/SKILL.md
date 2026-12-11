@@ -3,7 +3,7 @@ name: onno-posting
 description: >-
   Implement onno-framework posting, validation, business rules, register movements, lifecycle
   hooks, and post/unpost side effects. Use when writing Postable.handlePosting, BeforeWriteHandler,
-  BeforePostHandler, Validated BusinessRule rules, accumulation register balance/turnover logic,
+  BeforePostHandler, HasBusinessRules BusinessRule rules, accumulation register balance/turnover logic,
   negative-balance checks, DocumentPostedEvent listeners, soft-delete-aware business logic, or
   debugging save/post transactional behavior.
 ---
@@ -16,6 +16,11 @@ Posting is typed Java. There is no string-mapped posting rule or validation expr
 
 - Save the document and let it commit, then post. Do not wrap save + post in one Spring
   `@Transactional` method.
+- Post, repost, preview and chronological restoration do not invoke `beforeWrite` or save
+  document attributes/tabular sections. Compute persisted derived fields in the ordinary save
+  pipeline, and keep posting-only calculations in local variables (or non-persisted fields)
+  rather than mutating persistent document fields, since `AfterPostHandler`/`DocumentPostedEvent`
+  receive the same instance and hooks may replay.
 - Posting atomically claims an existing live, unposted document. A repeated core `post(...)` is
   rejected before movements are persisted; use atomic `repost(...)` for an intentional recalculation.
 - Who may post is its own right: `RoleGrants` grants `post(Doc.class)` (post and re-post) and
@@ -38,7 +43,7 @@ Posting is typed Java. There is no string-mapped posting rule or validation expr
 
 ```java
 @Document(name = "Sales Orders", numberPrefix = "SO-", context = "Sales")
-public class SalesOrder extends DocumentObject implements BeforeWriteHandler, Validated, Postable {
+public class SalesOrder extends DocumentObject implements BeforeWriteHandler, HasBusinessRules, Postable {
     @TabularSection(name = "items")
     private List<SalesOrderLine> items = new ArrayList<>();
 
@@ -70,7 +75,8 @@ public class SalesOrder extends DocumentObject implements BeforeWriteHandler, Va
 Use `addReceipt` and `addExpense` on the typed register repository returned by
 `context.movements(RegisterClass.class)`.
 
-`PostingService.preview` runs hooks/rules and stages movements without persistence. It does not
+`PostingService.preview` runs `beforePost`, rules and `handlePosting` (never `beforeWrite`) and
+stages movements without persistence. Posting hooks must be safe to replay. It does not
 claim the document, run the final negative-balance guard, or simulate chronological restoration, so
 preview success is not a guarantee that post succeeds. Direct/core repeated `post` rejects;
 `PostingService.repost` reverses the old movements and writes the recalculated movements in one
@@ -135,7 +141,7 @@ do not re-emit `DocumentPostedEvent`.
 
 ## Rules And Defaults
 
-`Validated.rules()` runs before write and before posting. Use named `BusinessRule`s with clear user
+`HasBusinessRules.rules()` runs before write and before posting. Use named `BusinessRule`s with clear user
 messages. For field-specific errors use `BusinessRule.onField(field, message, condition)`.
 
 Use Java field initializers for defaults that must appear on the initially rendered New form.
