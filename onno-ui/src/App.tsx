@@ -15,7 +15,7 @@ import { NotificationsProvider } from "./lib/notification-store";
 import { PresenceProvider } from "./lib/presence-store";
 import { DirtyFormsProvider } from "./lib/dirty-forms";
 import { QuickCreateProvider } from "./lib/quick-create";
-import { ChatGptConnection } from "./components/shell/chatgpt-connection";
+import { AgentConnection } from "./components/shell/agent-connection";
 import { UpdateNotice } from "./components/shell/update-notice";
 import { Toaster } from "./components/ui/toast";
 import { WindowLayer } from "./components/ui/window-manager";
@@ -66,7 +66,7 @@ function ProtectedApp() {
                   <div className="min-h-0 flex-1">
                     <AppShell />
                   </div>
-                  <ChatGptConnection />
+                  <AgentConnection />
                 </div>
                 {/* Non-modal windows (docked composers, floating panels) stay open across pages. */}
                 <WindowLayer />

@@ -91,9 +91,9 @@ Standard Spring keys (`spring.datasource.*`, `spring.mail.*`,
 
 | Property | Type | Default | Meaning |
 | --- | --- | --- | --- |
+| `onno.agent.openai.host-id` | `UUID` | — | Stable UUID for this installation. Unset disables the experimental agent chat. |
 | `onno.auth.additional-csrf-ignored-paths` | `List<String>` | — | Additional CSRF-exempt Ant path patterns, combined with mandatory framework exemptions, legacy csrf-ignored-paths and AuthPathsContributor beans. Does not grant anonymous access; configure public paths separately. Ignored in resource-server mode. |
 | `onno.auth.additional-public-paths` | `List<String>` | — | Additional public Ant path patterns, combined with the mandatory framework paths and legacy public-paths. |
-| `onno.auth.chatgpt.host-id` | `UUID` | — | Stable UUID for this installation. Unset disables the experimental ChatGPT connection. |
 | `onno.auth.csrf-ignored-paths` | `List<String>` | — | Legacy CSRF-exempt Ant path patterns in the cookie-based modes (in-memory, database, OIDC). Combined with the mandatory `/api/auth/login` exemption and `additional-csrf-ignored-paths`; custom or empty values cannot remove the login exemption. Prefer `onno.auth.additional-csrf-ignored-paths` for new configurations. Does not grant anonymous access; configure public paths separately. Ignored in resource-server mode, where CSRF is already disabled. |
 | `onno.auth.database.password-min-length` | `Integer` | `8` | Minimum password length, in characters, for a password an account holder or an administrator chooses. Generated one-time passwords are never shorter than 16. |
 | `onno.auth.database.seed-password-change-required` | `Boolean` | `true` | Whether accounts seeded from `onno.auth.users` on first boot must set a new password at first sign-in. Keep it on: the configured password sits in a file. Turning it off requires every seed password to satisfy the password policy. |

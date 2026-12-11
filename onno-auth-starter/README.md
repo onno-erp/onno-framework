@@ -619,11 +619,15 @@ normalized name) and matched to the declared roles, or to other names through `f
 Every `EntityAccessPolicy` constrains every role — that is how privacy boundaries hold for everyone
 (for example, CRM personal-account records must use owner-scoped APIs).
 
-## Experimental ChatGPT connection
+## Experimental agent chat
 
-Set `onno.auth.chatgpt.host-id` to a generated UUID and keep it stable for the installation.
+The agent chat talks to an AI provider. Provider specifics live behind the package-private
+`AgentProvider` interface in `su.onno.auth.agent`; the bundled provider is OpenAI, where the user
+signs in with their ChatGPT account and replies run on that plan.
+
+Set `onno.agent.openai.host-id` to a generated UUID and keep it stable for the installation.
 The authenticated UI then shows a chat bar at the bottom of the screen. **New chat** opens a
-sign-in dialog: **Continue in browser** opens the OpenAI sign-in page in a new tab and the dialog
+sign-in dialog: **Continue in browser** opens the provider's sign-in page in a new tab and the dialog
 waits, listing the three steps. After approving the connection, copy the full
 `http://127.0.0.1:1455/auth/callback?…` address of the page the browser lands on and paste it into
 the dialog (or use its paste-from-clipboard button); a pasted address is submitted at once. That
@@ -633,20 +637,20 @@ new conversations, title search, switching and deletion within the current Onno 
 The window starts a new conversation in history when its first message receives an answer. The composer exposes available models, each model’s supported reasoning levels, and three
 response modes. Guided walks through the task, Plan outlines steps, and Builder produces a concrete text
 deliverable such as a draft or code. The chat has no workspace tools.
-The server sends the user's message and recent conversation context to OpenAI's Responses API
-and returns the completed answer. Conversation history lasts for the Onno session.
+The server sends the user's message and recent conversation context to the provider (OpenAI's
+Responses API) and returns the completed answer. Conversation history lasts for the Onno session.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/auth/chatgpt` | Read the current session’s connection status. |
-| POST | `/api/auth/chatgpt/attempt` | Start a connection attempt and return its authorization URL. |
-| POST | `/api/auth/chatgpt/callback` | Finish the current attempt with a JSON body containing `url`. |
-| DELETE | `/api/auth/chatgpt` | Cancel a pending attempt and disconnect the current session. |
-| GET | `/api/auth/chatgpt/models` | Read the connected account’s available models. |
-| GET / POST | `/api/auth/chatgpt/conversations` | List or create conversations. |
-| GET / DELETE | `/api/auth/chatgpt/conversations/{id}` | Read a conversation with its messages or delete it from the current session. |
-| POST | `/api/auth/chatgpt/conversations/messages` | Send the first message and save the conversation after a successful reply. |
-| POST | `/api/auth/chatgpt/conversations/{id}/messages` | Send `text` with optional `model`, supported `effort`, and `mode` (`guided`, `plan`, or `builder`). |
+| GET | `/api/agent/connection` | Read the current session’s connection status, the provider’s display name and its redirect address. |
+| POST | `/api/agent/connection/attempt` | Start a connection attempt and return its authorization URL. |
+| POST | `/api/agent/connection/callback` | Finish the current attempt with a JSON body containing `url`. |
+| DELETE | `/api/agent/connection` | Cancel a pending attempt and disconnect the current session. |
+| GET | `/api/agent/models` | Read the connected account’s available models. |
+| GET / POST | `/api/agent/conversations` | List or create conversations. |
+| GET / DELETE | `/api/agent/conversations/{id}` | Read a conversation with its messages or delete it from the current session. |
+| POST | `/api/agent/conversations/messages` | Send the first message and save the conversation after a successful reply. |
+| POST | `/api/agent/conversations/{id}/messages` | Send `text` with optional `model`, supported `effort`, and `mode` (`guided`, `plan`, or `builder`). |
 
 See the [Sign in with ChatGPT developer guide](https://developers.openai.com/siwc/token-sharing-open-source)
 for access to ChatGPT plans in remotely hosted apps.

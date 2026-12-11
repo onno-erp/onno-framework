@@ -1,18 +1,19 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ChatGptConnection } from "@/components/shell/chatgpt-connection";
-import { api, ApiError } from "@/lib/api";
+import { AgentConnection } from "@/components/shell/agent-connection";
+import { api, ApiError, type AgentConnectionStatus } from "@/lib/api";
 
 const authorizeUrl = "https://auth.openai.com/oauth/authorize?state=abc";
 const address = "http://127.0.0.1:1455/auth/callback?code=xyz&state=abc";
+const provider = { provider: "Acme AI", redirectUri: "http://127.0.0.1:1455/auth/callback" };
 const emptyPage = { rows: [], nextCursor: null, hasMore: false };
 const tab = { opener: {} as unknown, close: vi.fn(), location: { replace: vi.fn() } };
 
 beforeEach(() => {
-  vi.spyOn(api, "getChatGptConnection").mockResolvedValue({ connected: false });
-  vi.spyOn(api, "startChatGptConnection").mockResolvedValue({ authorizeUrl });
-  vi.spyOn(api, "listChatGptModels").mockResolvedValue(emptyPage);
-  vi.spyOn(api, "listChatGptConversations").mockResolvedValue(emptyPage);
+  vi.spyOn(api, "getAgentConnection").mockResolvedValue({ connected: false, ...provider });
+  vi.spyOn(api, "startAgentConnection").mockResolvedValue({ authorizeUrl });
+  vi.spyOn(api, "listAgentModels").mockResolvedValue(emptyPage);
+  vi.spyOn(api, "listAgentConversations").mockResolvedValue(emptyPage);
   vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
 });
 
@@ -23,15 +24,15 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const dialog = () => screen.getByRole("dialog", { name: "Connect ChatGPT" });
+const dialog = () => screen.getByRole("dialog", { name: "Connect Acme AI" });
 const field = () => screen.getByRole("textbox", { name: "Address of the page you landed on" });
 const steps = () => screen.getAllByRole("listitem").map(step => step.getAttribute("data-state"));
 const paste = (text: string) => fireEvent.paste(field(), { clipboardData: { getData: () => text } });
 
 async function openSignIn() {
-  render(<ChatGptConnection />);
+  render(<AgentConnection />);
   fireEvent.click(await screen.findByRole("button", { name: "New chat" }));
-  return screen.findByRole("dialog", { name: "Connect ChatGPT" });
+  return screen.findByRole("dialog", { name: "Connect Acme AI" });
 }
 
 async function toBrowserStep() {
@@ -42,7 +43,7 @@ async function toBrowserStep() {
 
 it("explains the connection, then waits in the same dialog while the browser tab is open", async () => {
   const first = await openSignIn();
-  expect(first.textContent).toContain("Your messages are sent to OpenAI.");
+  expect(first.textContent).toContain("Your messages are sent to Acme AI.");
   fireEvent.click(screen.getByRole("button", { name: "Continue in browser" }));
   await screen.findByText("Waiting for you in the browser…");
   expect(tab.location.replace).toHaveBeenCalledWith(authorizeUrl);
@@ -59,7 +60,7 @@ it("explains the connection, then waits in the same dialog while the browser tab
   expect(screen.getByRole("button", { name: "Connect" })).toHaveProperty("disabled", true);
 
   fireEvent.click(screen.getByRole("button", { name: "Start over" }));
-  await waitFor(() => expect(api.startChatGptConnection).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(api.startAgentConnection).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(steps()).toEqual(["current", "current", "upcoming"]));
 });
 
@@ -72,8 +73,8 @@ it("puts the sign-in link in the first step when the browser blocks the new tab"
 });
 
 it("connects as soon as the address is pasted, confirms, and opens a chat with the composer focused", async () => {
-  let connected!: (value: { connected: boolean }) => void;
-  const finish = vi.spyOn(api, "finishChatGptConnection").mockImplementation(() => new Promise(resolve => { connected = resolve; }));
+  let connected!: (value: AgentConnectionStatus) => void;
+  const finish = vi.spyOn(api, "finishAgentConnection").mockImplementation(() => new Promise(resolve => { connected = resolve; }));
   await toBrowserStep();
   paste("just some text");
   expect(finish).not.toHaveBeenCalled();
@@ -83,15 +84,15 @@ it("connects as soon as the address is pasted, confirms, and opens a chat with t
   expect(steps()).toEqual(["done", "done", "done"]);
   expect(field()).toHaveProperty("disabled", true);
 
-  connected({ connected: true });
-  expect(await screen.findByRole("dialog", { name: "ChatGPT is connected" })).toBeTruthy();
+  connected({ connected: true, ...provider });
+  expect(await screen.findByRole("dialog", { name: "Acme AI is connected" })).toBeTruthy();
   const composer = await screen.findByRole("textbox", { name: "Write a message" }, { timeout: 3000 });
-  expect(screen.queryByRole("dialog", { name: "ChatGPT is connected" })).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "Acme AI is connected" })).toBeNull();
   await waitFor(() => expect(document.activeElement).toBe(composer));
 });
 
 it("reads the address from the clipboard when the browser allows it", async () => {
-  const finish = vi.spyOn(api, "finishChatGptConnection").mockResolvedValue({ connected: true });
+  const finish = vi.spyOn(api, "finishAgentConnection").mockResolvedValue({ connected: true, ...provider });
   const readText = vi.fn().mockResolvedValueOnce("meeting notes").mockResolvedValueOnce(address);
   vi.stubGlobal("navigator", { ...navigator, clipboard: { readText } });
   await toBrowserStep();
@@ -105,7 +106,7 @@ it("reads the address from the clipboard when the browser allows it", async () =
 });
 
 it("keeps the pasted address and reports the failure in the step it belongs to", async () => {
-  vi.spyOn(api, "finishChatGptConnection").mockRejectedValue(new ApiError("chatgpt.error.state", 400));
+  vi.spyOn(api, "finishAgentConnection").mockRejectedValue(new ApiError("agent.error.state", 400));
   await toBrowserStep();
   fireEvent.change(field(), { target: { value: "http://127.0.0.1:1455/auth/callback?code=old" } });
   fireEvent.click(screen.getByRole("button", { name: "Connect" }));
@@ -119,7 +120,7 @@ it("keeps the pasted address and reports the failure in the step it belongs to",
 
 it("drops the sign-in when the dialog closes", async () => {
   let started!: (value: { authorizeUrl: string }) => void;
-  vi.mocked(api.startChatGptConnection).mockImplementation(() => new Promise(resolve => { started = resolve; }));
+  vi.mocked(api.startAgentConnection).mockImplementation(() => new Promise(resolve => { started = resolve; }));
   await openSignIn();
   fireEvent.click(screen.getByRole("button", { name: "Continue in browser" }));
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -140,8 +141,8 @@ it("stays out of the way on a phone, where the bottom navigation owns the bottom
     matches: query.startsWith("not all"), media: query,
     addEventListener: () => {}, removeEventListener: () => {},
   }));
-  render(<ChatGptConnection />);
-  await waitFor(() => expect(api.getChatGptConnection).toHaveBeenCalled());
+  render(<AgentConnection />);
+  await waitFor(() => expect(api.getAgentConnection).toHaveBeenCalled());
   await new Promise(resolve => setTimeout(resolve, 20));
   expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
 });

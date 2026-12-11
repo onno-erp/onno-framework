@@ -1337,16 +1337,21 @@ New record forms require saving before uploading. CRM attachments follow convers
 and personal-account permissions. See [media ownership and migration](MEDIA_UPLOADS.md#record-ownership-and-migration)
 for legacy files, custom storage and the `MediaOwnerPolicy` extension.
 
-### Experimental ChatGPT connection
+### Experimental agent chat
 
-The auth starter can expose a secondary OAuth connection in an existing Onno web session.
-`GET /api/auth/chatgpt` reports its status, `POST /api/auth/chatgpt/attempt` returns the OpenAI
-authorization URL, `POST /api/auth/chatgpt/callback` accepts the pasted URL as `{"url":"…"}`,
-and `DELETE /api/auth/chatgpt` removes the session's connection. The server validates the
-attempt's state and PKCE parameters, exchanges the code with OpenAI and validates the ID
+The auth starter can expose an agent chat backed by an AI provider, connected through a secondary
+OAuth sign-in in an existing Onno web session. Provider specifics sit behind the package-private
+`AgentProvider` interface (`su.onno.auth.agent`); the controllers own the session, the sign-in
+attempt and the history. The bundled provider is OpenAI (`OpenAiAgentProvider`, enabled by
+`onno.agent.openai.host-id`): the user signs in with a ChatGPT account.
+`GET /api/agent/connection` reports the status with the provider's display name and redirect
+address, `POST /api/agent/connection/attempt` returns the provider's authorization URL,
+`POST /api/agent/connection/callback` accepts the pasted URL as `{"url":"…"}`, and
+`DELETE /api/agent/connection` removes the session's connection. The server validates the
+attempt's state and PKCE parameters; the provider exchanges the code and validates the ID
 token. The browser receives connection status and the display email.
-Chat endpoints under `/api/auth/chatgpt/conversations` store conversations in the
+Chat endpoints under `/api/agent/conversations` store conversations in the
 current Onno HTTP session. The server refreshes the OAuth tokens when needed, validates the
 selected model and optional reasoning level against the account catalog, applies the response instructions for the chosen
-mode, and streams an OpenAI Responses request with `store: false`, and returns the
+mode, and (for OpenAI) streams a Responses request with `store: false`, and returns the
 completed answer. Existing conversations remain available when a reply fails. A new conversation appears in history after its first reply. An idle conversation can be deleted from the current session.

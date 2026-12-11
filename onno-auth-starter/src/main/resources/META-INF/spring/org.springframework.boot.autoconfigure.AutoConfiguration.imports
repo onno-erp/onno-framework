@@ -1,2 +1,2 @@
 su.onno.auth.OnnoAuthAutoConfiguration
-su.onno.auth.chatgpt.ChatGptConnectionConfiguration
+su.onno.auth.agent.AgentConfiguration

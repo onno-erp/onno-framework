@@ -626,9 +626,9 @@ export function normalizeExtensionApiPath(path: string): string {
   return url.pathname + url.search;
 }
 
-export type ChatGptMode = "guided" | "plan" | "builder";
+export type AgentMode = "guided" | "plan" | "builder";
 
-export interface ChatGptModel {
+export interface AgentModel {
   id: string;
   label: string;
   efforts: string[];
@@ -636,19 +636,23 @@ export interface ChatGptModel {
   preferred?: boolean;
 }
 
-export interface ChatGptConversationSummary {
+export interface AgentConversationSummary {
   id: string;
   title: string;
   updatedAt?: string;
 }
 
-export interface ChatGptConversation extends ChatGptConversationSummary {
+export interface AgentConversation extends AgentConversationSummary {
   messages: { role: "user" | "assistant"; text: string }[];
 }
 
-export interface ChatGptConnectionStatus {
+export interface AgentConnectionStatus {
   connected: boolean;
   email?: string | null;
+  /** The name users know the provider by, e.g. in "Connect {provider}". */
+  provider: string;
+  /** Where the provider sends the browser after sign-in; the user pastes that address back. */
+  redirectUri: string;
 }
 
 // Config & theme
@@ -667,15 +671,15 @@ export const api = {
     return fetchJson<T>(normalized, undefined, {silent:true});
   },
   getCurrentUser: () => fetchJson<AuthUser>(`${BASE}/auth/me`),
-  getChatGptConnection: () => fetchJson<ChatGptConnectionStatus>(`${BASE}/auth/chatgpt`, undefined, { silent: true }),
-  startChatGptConnection: () =>
-    fetchJson<{ authorizeUrl: string }>(`${BASE}/auth/chatgpt/attempt`, { method: "POST" }, { silent: true }),
-  finishChatGptConnection: (url: string) =>
-    fetchJson<ChatGptConnectionStatus>(`${BASE}/auth/chatgpt/callback`, {
+  getAgentConnection: () => fetchJson<AgentConnectionStatus>(`${BASE}/agent/connection`, undefined, { silent: true }),
+  startAgentConnection: () =>
+    fetchJson<{ authorizeUrl: string }>(`${BASE}/agent/connection/attempt`, { method: "POST" }, { silent: true }),
+  finishAgentConnection: (url: string) =>
+    fetchJson<AgentConnectionStatus>(`${BASE}/agent/connection/callback`, {
       method: "POST", body: JSON.stringify({ url }),
     }, { silent: true }),
-  disconnectChatGpt: () =>
-    fetchJson<void>(`${BASE}/auth/chatgpt`, { method: "DELETE" }, { silent: true }),
+  disconnectAgent: () =>
+    fetchJson<void>(`${BASE}/agent/connection`, { method: "DELETE" }, { silent: true }),
   login: (username: string, password: string, remember?: boolean) =>
     fetchJson<AuthUser>(`${BASE}/auth/login`, {
       method: "POST",
@@ -724,16 +728,16 @@ export const api = {
       method: "POST",
     }, { silent: true }),
 
-  listChatGptModels: () =>
-    fetchJson<CollectionPage<ChatGptModel>>(`${BASE}/auth/chatgpt/models`, undefined, { silent: true }),
-  listChatGptConversations: () =>
-    fetchJson<CollectionPage<ChatGptConversationSummary>>(`${BASE}/auth/chatgpt/conversations`, undefined, { silent: true }),
-  deleteChatGptConversation: (id: string) =>
-    fetchJson<void>(`${BASE}/auth/chatgpt/conversations/${encodeURIComponent(id)}`, { method: "DELETE" }, { silent: true }),
-  getChatGptConversation: (id: string) =>
-    fetchJson<ChatGptConversation>(`${BASE}/auth/chatgpt/conversations/${encodeURIComponent(id)}`, undefined, { silent: true }),
-  sendChatGptMessage: (id: string, text: string, model?: string, mode?: ChatGptMode, effort?: string) =>
-    fetchJson<ChatGptConversation>(`${BASE}/auth/chatgpt/conversations${id ? `/${encodeURIComponent(id)}` : ""}/messages`, {
+  listAgentModels: () =>
+    fetchJson<CollectionPage<AgentModel>>(`${BASE}/agent/models`, undefined, { silent: true }),
+  listAgentConversations: () =>
+    fetchJson<CollectionPage<AgentConversationSummary>>(`${BASE}/agent/conversations`, undefined, { silent: true }),
+  deleteAgentConversation: (id: string) =>
+    fetchJson<void>(`${BASE}/agent/conversations/${encodeURIComponent(id)}`, { method: "DELETE" }, { silent: true }),
+  getAgentConversation: (id: string) =>
+    fetchJson<AgentConversation>(`${BASE}/agent/conversations/${encodeURIComponent(id)}`, undefined, { silent: true }),
+  sendAgentMessage: (id: string, text: string, model?: string, mode?: AgentMode, effort?: string) =>
+    fetchJson<AgentConversation>(`${BASE}/agent/conversations${id ? `/${encodeURIComponent(id)}` : ""}/messages`, {
       method: "POST", body: JSON.stringify({ text, model, mode, effort }),
     }, { silent: true }),
 

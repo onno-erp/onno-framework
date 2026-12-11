@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { ChatGptChat } from "@/components/shell/chatgpt-chat";
-import { api, type ChatGptConversation } from "@/lib/api";
+import { AgentChat } from "@/components/shell/agent-chat";
+import { api, type AgentConversation } from "@/lib/api";
 
 afterEach(() => {
   cleanup();
@@ -12,7 +12,7 @@ afterEach(() => {
 
 function ChatHarness() {
   const [open, setOpen] = useState(false);
-  return <ChatGptChat open={open} onOpenChange={setOpen} onReconnect={vi.fn()} onDisconnect={vi.fn()}
+  return <AgentChat open={open} onOpenChange={setOpen} onReconnect={vi.fn()} onDisconnect={vi.fn()}
     disconnecting={false} connectionError="" />;
 }
 
@@ -27,10 +27,10 @@ it("switches chat tabs, distinguishes minimize and close, and can delete a chat 
   const send = vi.fn();
   const remove = vi.fn();
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
-    if (path === "/api/auth/chatgpt/models") {
+    if (path === "/api/agent/models") {
       return Response.json({ rows: [{ id: "listed-model", label: "Listed Model", efforts: ["medium", "high"], defaultEffort: "medium" }], nextCursor: null, hasMore: false });
     }
-    const suffix = path.replace("/api/auth/chatgpt/conversations", "");
+    const suffix = path.replace("/api/agent/conversations", "");
     if (suffix === "") return Response.json({ rows: [...chats.values()], nextCursor: null, hasMore: false });
     if (suffix === "/messages") {
       const payload = JSON.parse(String(init?.body)) as { text: string };
@@ -159,10 +159,10 @@ it("switches chat tabs, distinguishes minimize and close, and can delete a chat 
 
 it("allows two first messages in flight and keeps a closed tab closed when its reply arrives", async () => {
   const emptyPage = { rows: [], nextCursor: null, hasMore: false };
-  vi.spyOn(api, "listChatGptModels").mockResolvedValue(emptyPage);
-  vi.spyOn(api, "listChatGptConversations").mockResolvedValue(emptyPage);
-  const replies = new Map<string, (chat: ChatGptConversation) => void>();
-  vi.spyOn(api, "sendChatGptMessage").mockImplementation((_id, text) => (
+  vi.spyOn(api, "listAgentModels").mockResolvedValue(emptyPage);
+  vi.spyOn(api, "listAgentConversations").mockResolvedValue(emptyPage);
+  const replies = new Map<string, (chat: AgentConversation) => void>();
+  vi.spyOn(api, "sendAgentMessage").mockImplementation((_id, text) => (
     new Promise(resolve => { replies.set(text, resolve); })
   ));
   render(<ChatHarness />);
@@ -195,9 +195,9 @@ it("allows two first messages in flight and keeps a closed tab closed when its r
 
 function stubChats(...ids: string[]) {
   const rows = ids.map(id => ({ id, title: `${id} chat`, updatedAt: new Date().toISOString() }));
-  vi.spyOn(api, "listChatGptModels").mockResolvedValue({ rows: [], nextCursor: null, hasMore: false });
-  vi.spyOn(api, "listChatGptConversations").mockResolvedValue({ rows, nextCursor: null, hasMore: false });
-  vi.spyOn(api, "getChatGptConversation").mockImplementation(async id => (
+  vi.spyOn(api, "listAgentModels").mockResolvedValue({ rows: [], nextCursor: null, hasMore: false });
+  vi.spyOn(api, "listAgentConversations").mockResolvedValue({ rows, nextCursor: null, hasMore: false });
+  vi.spyOn(api, "getAgentConversation").mockImplementation(async id => (
     { id, title: `${id} chat`, messages: [{ role: "assistant", text: `${id} reply` }] }
   ));
 }
@@ -258,8 +258,8 @@ it("moves focus into the composer when a chat opens, and Escape there hides the 
 
 it("returns focus to the composer when the reply arrives", async () => {
   stubChats();
-  let reply!: (chat: ChatGptConversation) => void;
-  vi.spyOn(api, "sendChatGptMessage").mockImplementation(() => new Promise(resolve => { reply = resolve; }));
+  let reply!: (chat: AgentConversation) => void;
+  vi.spyOn(api, "sendAgentMessage").mockImplementation(() => new Promise(resolve => { reply = resolve; }));
   render(<ChatHarness />);
   await waitFor(() => expect(screen.getByRole("button", { name: "Chat history" })).toHaveProperty("disabled", false));
   fireEvent.click(screen.getByRole("button", { name: "New chat" }));
@@ -275,7 +275,7 @@ it("returns focus to the composer when the reply arrives", async () => {
 
 it("hands an undelivered message back to the composer", async () => {
   stubChats();
-  vi.spyOn(api, "sendChatGptMessage").mockRejectedValue(new Error("offline"));
+  vi.spyOn(api, "sendAgentMessage").mockRejectedValue(new Error("offline"));
   render(<ChatHarness />);
   await waitFor(() => expect(screen.getByRole("button", { name: "Chat history" })).toHaveProperty("disabled", false));
   fireEvent.click(screen.getByRole("button", { name: "New chat" }));

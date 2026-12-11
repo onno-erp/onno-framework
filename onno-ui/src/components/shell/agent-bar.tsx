@@ -5,7 +5,7 @@ import { useMessages } from "../../providers/messages-provider";
 import { Button } from "../ui/button";
 
 /** The bottom bar: open chats on the left of a divider, the new-chat and history controls on the right. */
-export function ChatGptBar({ tabs, history, newChatActive, onNewChat, barRef, newChatRef }: {
+export function AgentBar({ tabs, history, newChatActive, onNewChat, barRef, newChatRef }: {
   barRef: RefObject<HTMLElement | null>;
   newChatRef?: RefObject<HTMLButtonElement | null>;
   tabs?: ReactNode;
@@ -20,11 +20,11 @@ export function ChatGptBar({ tabs, history, newChatActive, onNewChat, barRef, ne
     className="mx-2 mb-[max(0.5rem,env(safe-area-inset-bottom))] flex h-8 shrink-0 items-center justify-end gap-1 rounded-panel border border-border bg-card px-[3px]">
     {tabs}
     {tabs ? <span aria-hidden className="h-4 w-px shrink-0 bg-border" /> : null}
-    <Button ref={newChatRef} type="button" variant="ghost" size="toolbar" tooltip={t("chatgpt.newChat.tooltip")}
+    <Button ref={newChatRef} type="button" variant="ghost" size="toolbar" tooltip={t("agent.newChat.tooltip")}
       aria-pressed={newChatActive}
       className={cn(barItem, "gap-1.5 px-2 font-normal text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground")}
       onClick={onNewChat}>
-      <MousePointer2 aria-hidden />{t("chatgpt.newChat")}
+      <MousePointer2 aria-hidden />{t("agent.newChat")}
     </Button>
     {history}
   </footer>;
@@ -33,7 +33,7 @@ export function ChatGptBar({ tabs, history, newChatActive, onNewChat, barRef, ne
 /** Every control in the bar: one height, one icon size, so they sit on one line with equal insets. */
 export const barItem = "h-6 [&_svg]:size-3.5";
 
-export interface ChatGptTab {
+export interface AgentTab {
   id: string;
   label: string;
   loading: boolean;
@@ -43,8 +43,8 @@ export interface ChatGptTab {
 export const chatTabId = (prefix: string, id: string) => `${prefix}tab-${id}`;
 
 /** The open chats as a tablist: arrow keys move between them, Delete or a middle click closes one. */
-export function ChatGptTabs({ tabs, activeId, selectedId, idPrefix, panelId, onSelect, onToggle, onClose }: {
-  tabs: ChatGptTab[];
+export function AgentTabs({ tabs, activeId, selectedId, idPrefix, panelId, onSelect, onToggle, onClose }: {
+  tabs: AgentTab[];
   /** The chat last shown; it stays the strip's tab stop while the window is hidden. */
   activeId: string;
   /** The chat showing in the window, or "" while it is hidden. */
@@ -108,7 +108,7 @@ export function ChatGptTabs({ tabs, activeId, selectedId, idPrefix, panelId, onS
     ? `linear-gradient(to right, ${fade.start ? edge : "black, black"}, ${fade.end ? "black calc(100% - 1.5rem), transparent" : "black"})`
     : undefined;
 
-  return <div ref={strip} role="tablist" aria-label={t("chatgpt.openChats")} aria-orientation="horizontal"
+  return <div ref={strip} role="tablist" aria-label={t("agent.openChats")} aria-orientation="horizontal"
     data-fade-start={fade.start || undefined} data-fade-end={fade.end || undefined}
     style={{ maskImage: mask, WebkitMaskImage: mask }}
     className="flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]">
@@ -126,7 +126,7 @@ export function ChatGptTabs({ tabs, activeId, selectedId, idPrefix, panelId, onS
         }}>
         <Button type="button" size="toolbar" variant="ghost" role="tab" id={chatTabId(idPrefix, tab.id)}
           aria-selected={selected} aria-controls={selected ? panelId : undefined} aria-busy={tab.loading || undefined}
-          aria-description={tab.unread ? t("chatgpt.unreadReply") : undefined}
+          aria-description={tab.unread ? t("agent.unreadReply") : undefined}
           tabIndex={tab.id === stopId ? 0 : -1} tooltip={tab.label}
           className={cn("h-full min-w-0 flex-1 justify-start gap-1.5 rounded-[inherit] px-2 font-normal text-inherit hover:bg-transparent hover:text-inherit [&_svg]:size-3.5",
             selected && "pr-7 font-medium")}
@@ -138,7 +138,7 @@ export function ChatGptTabs({ tabs, activeId, selectedId, idPrefix, panelId, onS
           </span>}
           <span className="truncate">{tab.label}</span>
         </Button>
-        <Button type="button" size="toolbar" variant="ghost" aria-label={t("chatgpt.closeTab", { title: tab.label })}
+        <Button type="button" size="toolbar" variant="ghost" aria-label={t("agent.closeTab", { title: tab.label })}
           tooltip={false} tabIndex={selected ? 0 : -1}
           className={cn("absolute inset-y-0.5 right-0.5 aspect-square h-auto bg-accent px-0 text-muted-foreground shadow-[-6px_0_6px_hsl(var(--accent))] hover:bg-accent hover:text-foreground [&_svg]:size-3",
             "hidden group-data-[active=true]:inline-flex [@media(hover:hover)]:group-hover:inline-flex [@media(hover:hover)]:group-focus-within:inline-flex",

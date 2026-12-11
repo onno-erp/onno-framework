@@ -565,14 +565,14 @@ the list feed still receives the existing end-of-day timestamp `at` parameter.
 Media uploads require a persisted owner (`ownerKind`, `ownerName`, `ownerId`); reads recheck its ACL
 and send `Cache-Control: no-store`. See [ownership and migration](../docs/MEDIA_UPLOADS.md#record-ownership-and-migration).
 
-### ChatGPT connection window
+### Agent chat window
 
-Applications with the auth starter can enable the experimental ChatGPT connection using
-`onno.auth.chatgpt.host-id`. The chat bar is available after Onno login and
-uses the current Onno session. See the [auth starter guide](../onno-auth-starter/README.md#experimental-chatgpt-connection)
+Applications with the auth starter can enable the experimental agent chat, for example with
+OpenAI through `onno.agent.openai.host-id`. The chat bar is available after Onno login and
+uses the current Onno session. See the [auth starter guide](../onno-auth-starter/README.md#experimental-agent-chat)
 for the browser and callback steps.
 
-Until ChatGPT is connected, **New chat** opens the sign-in dialog. After connecting it opens a
+Until the provider is connected, **New chat** opens the sign-in dialog. After connecting it opens a
 fresh draft with the composer focused; click it again to hide that draft.
 Sending the first message opens a tab immediately, titled from that message, with an indicator
 while the reply is pending and a dot when a background reply is unread. The composer stays

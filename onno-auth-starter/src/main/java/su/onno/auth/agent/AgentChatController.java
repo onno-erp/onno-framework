@@ -1,4 +1,4 @@
-package su.onno.auth.chatgpt;
+package su.onno.auth.agent;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -26,30 +26,31 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 
-import static su.onno.auth.chatgpt.ChatGptConnectionController.failure;
-import static su.onno.auth.chatgpt.ChatGptConnectionController.noStore;
-import static su.onno.auth.chatgpt.ChatGptConnectionController.owner;
+import static su.onno.auth.agent.AgentConnectionController.failure;
+import static su.onno.auth.agent.AgentConnectionController.noStore;
+import static su.onno.auth.agent.AgentConnectionController.owner;
 
+/** The agent chat: conversations kept in the browser session, answered by the connected provider. */
 @RestController
-@RequestMapping("/api/auth/chatgpt")
-final class ChatGptChatController {
-    private static final String HISTORY = ChatGptChatController.class.getName() + ".history";
+@RequestMapping("/api/agent")
+final class AgentChatController {
+    private static final String HISTORY = AgentChatController.class.getName() + ".history";
     private static final int MAX_CONVERSATIONS = 30;
     private static final int MAX_MESSAGES = 100;
     private static final int CONTEXT_MESSAGES = 24;
     private static final int MAX_INPUT_LENGTH = 8000;
 
-    private final ChatGptConnectionController connection;
-    private final ChatGptResponses responses;
+    private final AgentConnectionController connection;
+    private final AgentProvider provider;
 
-    ChatGptChatController(ChatGptConnectionController connection, ChatGptResponses responses) {
+    AgentChatController(AgentConnectionController connection, AgentProvider provider) {
         this.connection = connection;
-        this.responses = responses;
+        this.provider = provider;
     }
 
     @GetMapping("/models")
-    ResponseEntity<KeysetWindow.Page<ChatGptResponses.Model>> models(Principal principal, HttpServletRequest request) {
-        var rows = withAccess(session(request), owner(principal), responses::models);
+    ResponseEntity<KeysetWindow.Page<AgentProvider.Model>> models(Principal principal, HttpServletRequest request) {
+        var rows = withAccess(session(request), owner(principal), provider::models);
         return noStore(new KeysetWindow.Page<>(rows, null, false));
     }
 
@@ -93,7 +94,7 @@ final class ChatGptChatController {
         HttpSession session = session(request);
         synchronized (WebUtils.getSessionMutex(session)) {
             History history = history(session, owner);
-            if (find(history, id).sending()) throw failure(HttpStatus.CONFLICT, "chatgpt.error.sending");
+            if (find(history, id).sending()) throw failure(HttpStatus.CONFLICT, "agent.error.sending");
             remove(session, history, id);
         }
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
@@ -113,7 +114,7 @@ final class ChatGptChatController {
     private ResponseEntity<Details> sendMessage(HttpSession session, String owner, UUID id, Send input) {
         String text = input.text() == null ? "" : input.text().strip();
         if (text.isEmpty() || text.length() > MAX_INPUT_LENGTH) {
-            throw failure(HttpStatus.BAD_REQUEST, "chatgpt.error.message");
+            throw failure(HttpStatus.BAD_REQUEST, "agent.error.message");
         }
 
         String instructions = instructions(input.mode());
@@ -121,9 +122,9 @@ final class ChatGptChatController {
         synchronized (WebUtils.getSessionMutex(session)) {
             History history = history(session, owner);
             Conversation current = id == null ? newConversation(history) : find(history, id);
-            if (current.sending()) throw failure(HttpStatus.CONFLICT, "chatgpt.error.sending");
+            if (current.sending()) throw failure(HttpStatus.CONFLICT, "agent.error.sending");
             if (current.messages().size() >= MAX_MESSAGES) {
-                throw failure(HttpStatus.CONFLICT, "chatgpt.error.messageLimit");
+                throw failure(HttpStatus.CONFLICT, "agent.error.messageLimit");
             }
             pending = new Conversation(current.id(), current.title(), current.updatedAt(), current.messages(), true);
             save(session, history, pending);
@@ -131,16 +132,16 @@ final class ChatGptChatController {
 
         try {
             var messages = new ArrayList<>(pending.messages());
-            messages.add(new Message("user", text));
-            List<Message> context = messages.subList(Math.max(0, pending.messages().size() - CONTEXT_MESSAGES), messages.size());
-            String answer = withAccess(session, owner, token -> responses.reply(token, context, input.model(), input.effort(), instructions));
-            messages.add(new Message("assistant", answer));
+            messages.add(new AgentProvider.Message("user", text));
+            List<AgentProvider.Message> context = messages.subList(Math.max(0, pending.messages().size() - CONTEXT_MESSAGES), messages.size());
+            String answer = withAccess(session, owner, token -> provider.reply(token, context, input.model(), input.effort(), instructions));
+            messages.add(new AgentProvider.Message("assistant", answer));
             String title = pending.title().isEmpty() ? title(text) : pending.title();
             var completed = new Conversation(pending.id(), title, Instant.now(), List.copyOf(messages), false);
             synchronized (WebUtils.getSessionMutex(session)) {
                 History history = history(session, owner);
                 if (!pending.equals(history.conversations().get(pending.id()))) {
-                    throw failure(HttpStatus.CONFLICT, "chatgpt.error.conversation");
+                    throw failure(HttpStatus.CONFLICT, "agent.error.conversation");
                 }
                 save(session, history, completed);
             }
@@ -156,29 +157,29 @@ final class ChatGptChatController {
         }
     }
 
-    @ExceptionHandler(ChatGptConnectionController.ConnectionFailure.class)
-    ResponseEntity<Map<String, String>> reportFailure(ChatGptConnectionController.ConnectionFailure failure) {
-        return connection.reportFailure(failure);
+    @ExceptionHandler(AgentFailure.class)
+    ResponseEntity<Map<String, String>> reportFailure(AgentFailure failure) {
+        return AgentConnectionController.report(failure);
     }
 
     private <T> T withAccess(HttpSession session, String owner, Function<String, T> operation) {
         String token = connection.accessToken(session, owner, null);
         try {
             return operation.apply(token);
-        } catch (ChatGptResponses.RejectedToken rejected) {
+        } catch (AgentProvider.RejectedToken rejected) {
             String renewed = connection.accessToken(session, owner, token);
             try {
                 return operation.apply(renewed);
-            } catch (ChatGptResponses.RejectedToken rejectedAgain) {
+            } catch (AgentProvider.RejectedToken rejectedAgain) {
                 connection.forgetRejectedToken(session, owner, renewed);
-                throw failure(HttpStatus.CONFLICT, "chatgpt.error.reconnect");
+                throw failure(HttpStatus.CONFLICT, "agent.error.reconnect");
             }
         }
     }
 
     private static HttpSession session(HttpServletRequest request) {
         var session = request.getSession(false);
-        if (session == null) throw failure(HttpStatus.NOT_FOUND, "chatgpt.error.conversation");
+        if (session == null) throw failure(HttpStatus.NOT_FOUND, "agent.error.conversation");
         return session;
     }
 
@@ -190,13 +191,13 @@ final class ChatGptChatController {
 
     private static Conversation find(History history, UUID id) {
         Conversation chat = history.conversations().get(id);
-        if (chat == null) throw failure(HttpStatus.NOT_FOUND, "chatgpt.error.conversation");
+        if (chat == null) throw failure(HttpStatus.NOT_FOUND, "agent.error.conversation");
         return chat;
     }
 
     private static Conversation newConversation(History history) {
         if (history.conversations().size() >= MAX_CONVERSATIONS) {
-            throw failure(HttpStatus.CONFLICT, "chatgpt.error.conversationLimit");
+            throw failure(HttpStatus.CONFLICT, "agent.error.conversationLimit");
         }
         return new Conversation(UUID.randomUUID(), "", Instant.now(), List.of(), false);
     }
@@ -220,7 +221,7 @@ final class ChatGptChatController {
     }
 
     private record History(String owner, LinkedHashMap<UUID, Conversation> conversations) implements Serializable {}
-    private record Conversation(UUID id, String title, Instant updatedAt, List<Message> messages, boolean sending) implements Serializable {
+    private record Conversation(UUID id, String title, Instant updatedAt, List<AgentProvider.Message> messages, boolean sending) implements Serializable {
         Details details() { return new Details(id, title, updatedAt, messages); }
     }
 
@@ -229,13 +230,12 @@ final class ChatGptChatController {
             case "guided" -> "Guide the user step by step and ask concise clarifying questions when they would change the answer.";
             case "plan" -> "Propose a plan with concrete steps and verification. Keep the answer focused on planning.";
             case "builder" -> "Provide the requested concrete deliverable directly, such as a draft, instructions, or code.";
-            default -> throw failure(HttpStatus.BAD_REQUEST, "chatgpt.error.mode");
+            default -> throw failure(HttpStatus.BAD_REQUEST, "agent.error.mode");
         };
         return behavior + " You are a text assistant in Onno. You have no tools to read or change the workspace.";
     }
 
     record Send(String text, String model, String mode, String effort) {}
-    record Message(String role, String text) implements Serializable {}
     record Summary(UUID id, String title, Instant updatedAt) {}
-    record Details(UUID id, String title, Instant updatedAt, List<Message> messages) {}
+    record Details(UUID id, String title, Instant updatedAt, List<AgentProvider.Message> messages) {}
 }
