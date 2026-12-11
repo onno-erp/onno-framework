@@ -30,9 +30,11 @@ import org.objectweb.asm.tree.analysis.SourceValue;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** Operand and loop information that ArchUnit's access model does not expose. */
 final class MethodBytecode {
@@ -92,6 +94,42 @@ final class MethodBytecode {
         if (!(access instanceof JavaMethodCall)) return false;
         List<Site> sites = sites(access);
         return !sites.isEmpty() && sites.stream().allMatch(site -> site.body().advancesCursor(site));
+    }
+
+    boolean mayRunInline(JavaCodeUnitAccess<?> access) {
+        if (!access.isDeclaredInLambda() && !(access instanceof JavaMethodReference)) return true;
+        var bodies = classes.computeIfAbsent(access.getOriginOwner(), MethodBytecode::readClass);
+        var sites = sites(access);
+        return sites.isEmpty() || sites.stream()
+                .filter(site -> !access.isDeclaredInLambda() || mayRunLambda(site.body(), bodies))
+                .anyMatch(site -> !(access instanceof JavaMethodReference)
+                        || site.body().usesCallback(site.instruction(), bodies, new HashSet<>()));
+    }
+
+    private static boolean mayRunLambda(Body lambda, Map<String, Body> bodies) {
+        if (lambda.runsInline == null) {
+            lambda.runsInline = bodies.values().stream().anyMatch(enclosing -> {
+                for (AbstractInsnNode instruction : enclosing.method.instructions) {
+                    if (instruction instanceof InvokeDynamicInsnNode dynamic
+                            && lambdaHandle(dynamic).filter(handle -> handle.getOwner().equals(lambda.owner)
+                                    && handle.getName().equals(lambda.method.name)
+                                    && handle.getDesc().equals(lambda.method.desc)).isPresent()
+                            && enclosing.usesCallback(instruction, bodies, new HashSet<>())) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+        }
+        return lambda.runsInline;
+    }
+
+    private static Optional<Handle> lambdaHandle(InvokeDynamicInsnNode dynamic) {
+        if (dynamic.bsm.getOwner().equals("java/lang/invoke/LambdaMetafactory")
+                && dynamic.bsmArgs[1] instanceof Handle handle) {
+            return Optional.of(handle);
+        }
+        return Optional.empty();
     }
 
     private List<Site> sites(JavaCodeUnitAccess<?> access) {
@@ -171,6 +209,7 @@ final class MethodBytecode {
         private final String owner;
         private final MethodNode method;
         private Frame<SourceValue>[] frames;
+        private Boolean runsInline;
 
         Body(String owner, MethodNode method) {
             this.owner = owner;
@@ -184,10 +223,12 @@ final class MethodBytecode {
                 if (instruction instanceof LineNumberNode number) line = number.line;
                 if (line != access.getLineNumber()) continue;
                 if (access instanceof JavaMethodReference
-                        && instruction instanceof InvokeDynamicInsnNode dynamic
-                        && dynamic.bsm.getOwner().equals("java/lang/invoke/LambdaMetafactory")
-                        && dynamic.bsmArgs[1] instanceof Handle handle
-                        && matches(access, targetOwner, descriptor, handle.getOwner(), handle.getName(), handle.getDesc())) {
+                        && instruction instanceof InvokeDynamicInsnNode dynamic) {
+                    Handle handle = lambdaHandle(dynamic)
+                            .filter(candidate -> matches(access, targetOwner, descriptor,
+                                    candidate.getOwner(), candidate.getName(), candidate.getDesc()))
+                            .orElse(null);
+                    if (handle == null) continue;
                     int opcode = switch (handle.getTag()) {
                         case Opcodes.H_INVOKEVIRTUAL -> Opcodes.INVOKEVIRTUAL;
                         case Opcodes.H_INVOKEINTERFACE -> Opcodes.INVOKEINTERFACE;
@@ -206,6 +247,44 @@ final class MethodBytecode {
         private static boolean matches(JavaCodeUnitAccess<?> access, String targetOwner, String descriptor,
                 String owner, String name, String desc) {
             return owner.equals(targetOwner) && name.equals(access.getName()) && desc.equals(descriptor);
+        }
+
+        /** A callback can be invoked here, forwarded to a helper, or captured for later use. */
+        boolean usesCallback(AbstractInsnNode origin, Map<String, Body> bodies, Set<ParameterUse> visited) {
+            for (AbstractInsnNode instruction : method.instructions) {
+                if (!(instruction instanceof MethodInsnNode call)) continue;
+                Type[] arguments = Type.getArgumentTypes(call.desc);
+                boolean isStatic = call.getOpcode() == Opcodes.INVOKESTATIC;
+                if (!isStatic && comesFrom(operand(call, arguments.length), origin)) return true;
+                int local = isStatic ? 0 : 1;
+                for (int argument = 0; argument < arguments.length; argument++) {
+                    if (comesFrom(operand(call, arguments.length - 1 - argument), origin)) {
+                        Body helper = call.owner.equals(owner) ? bodies.get(call.name + call.desc) : null;
+                        if (helper == null || helper.mayInvokeParameter(local, bodies, visited)) return true;
+                    }
+                    local += arguments[argument].getSize();
+                }
+            }
+            return false;
+        }
+
+        private boolean mayInvokeParameter(int local, Map<String, Body> bodies, Set<ParameterUse> visited) {
+            if (method.instructions.size() == 0) return true;
+            if (!visited.add(new ParameterUse(this, local))) return false;
+            initializeFrames();
+            SourceValue parameter = frames[0].getLocal(local);
+            return parameter.insns.stream().anyMatch(origin -> {
+                for (AbstractInsnNode instruction : method.instructions) {
+                    if (instruction.getOpcode() == Opcodes.ARETURN && comesFrom(operand(instruction, 0), origin)) {
+                        return true;
+                    }
+                }
+                return usesCallback(origin, bodies, visited);
+            });
+        }
+
+        private static boolean comesFrom(SourceValue value, AbstractInsnNode origin) {
+            return value != null && value.insns.contains(origin);
         }
 
         boolean assignsFromConstructorParameter(JavaField field, JavaFieldAccess access) {
@@ -270,6 +349,13 @@ final class MethodBytecode {
         }
 
         private SourceValue operand(AbstractInsnNode instruction, int fromTop) {
+            initializeFrames();
+            Frame<SourceValue> frame = frames[method.instructions.indexOf(instruction)];
+            return frame == null || frame.getStackSize() <= fromTop
+                    ? null : frame.getStack(frame.getStackSize() - 1 - fromTop);
+        }
+
+        private void initializeFrames() {
             if (frames == null) {
                 try {
                     frames = new Analyzer<>(new Origins()).analyze(owner, method);
@@ -277,10 +363,10 @@ final class MethodBytecode {
                     throw new IllegalStateException("Cannot analyze " + owner + "." + method.name, e);
                 }
             }
-            Frame<SourceValue> frame = frames[method.instructions.indexOf(instruction)];
-            return frame == null || frame.getStackSize() <= fromTop
-                    ? null : frame.getStack(frame.getStackSize() - 1 - fromTop);
         }
+    }
+
+    private record ParameterUse(Body body, int local) {
     }
 
     /** Keep origins through local aliases and casts. Give each incoming parameter its own origin. */

@@ -422,6 +422,25 @@ public final class Fixtures {
             return Optional.of(lists.window(null)).map(KeysetWindow.Page::rows).orElseThrow();
         }
 
+        public List<String> throughInlineLambda() {
+            return Optional.of(lists.window(null)).map(page -> page.rows()).orElseThrow();
+        }
+
+        public List<Deferred> registersWindowReaders() {
+            return List.of(register(() -> lists.window(null).rows()), register(lists.window(null)::rows));
+        }
+
+        private Deferred register(Supplier<List<String>> reader) {
+            return wrap(reader);
+        }
+
+        private Deferred wrap(Supplier<List<String>> reader) {
+            return new Deferred(() -> reader.get());
+        }
+
+        record Deferred(Supplier<List<String>> read) {
+        }
+
         @SuppressWarnings("unchecked")
         public List<String> throughEnvelope() {
             return (List<String>) envelope().get("rows");

@@ -286,7 +286,7 @@ public final class OnnoRules {
             @Override
             public void check(JavaMethod method, ConditionEvents events) {
                 MethodCalls graph = calls.get();
-                for (var call : graph.reachable(method, OnnoRules::isPostingCall,
+                for (var call : graph.reachable(method, edge -> true, OnnoRules::isPostingCall,
                         (edge, target) -> !crossesSuspensionBoundary(graph.bytecode, edge, target))) {
                     events.add(SimpleConditionEvent.violated(call,
                             "@Transactional " + method.getFullName() + " posts: " + call.getDescription()));
@@ -360,7 +360,8 @@ public final class OnnoRules {
             public void check(JavaMethod method, ConditionEvents events) {
                 if (isDrain(method)) return;
                 MethodCalls graph = calls.get();
-                for (var call : graph.reachable(method, edge -> readsOneWindow(edge, graph.bytecode),
+                for (var call : graph.reachable(method, graph.bytecode::mayRunInline,
+                        edge -> readsOneWindow(edge, graph.bytecode),
                         (edge, target) -> !isDrain(target) && !target.getRawReturnType().getName().equals(KEYSET_PAGE))) {
                     events.add(SimpleConditionEvent.violated(call, method.getFullName()
                             + " returns a List but reads one window: " + call.getDescription()));

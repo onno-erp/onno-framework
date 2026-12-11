@@ -22,7 +22,8 @@ final class MethodCalls {
     final MethodBytecode bytecode = new MethodBytecode();
     private final Map<JavaCodeUnitAccess<?>, Set<JavaMethod>> targets = new HashMap<>();
 
-    Set<JavaCodeUnitAccess<?>> reachable(JavaMethod entry, Predicate<JavaCodeUnitAccess<?>> matches,
+    Set<JavaCodeUnitAccess<?>> reachable(JavaMethod entry, Predicate<JavaCodeUnitAccess<?>> visits,
+            Predicate<JavaCodeUnitAccess<?>> matches,
             BiPredicate<JavaCodeUnitAccess<?>, JavaMethod> canFollow) {
         var violations = new LinkedHashSet<JavaCodeUnitAccess<?>>();
         var visited = new HashSet<JavaMethod>();
@@ -33,7 +34,7 @@ final class MethodCalls {
             JavaMethod method = pending.removeFirst();
             Stream<JavaCodeUnitAccess<?>> edges = Stream.concat(method.getMethodCallsFromSelf().stream(),
                     method.getMethodReferencesFromSelf().stream());
-            edges.forEach(edge -> {
+            edges.filter(visits).forEach(edge -> {
                 if (matches.test(edge)) {
                     violations.add(edge);
                 } else {

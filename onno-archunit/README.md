@@ -60,6 +60,9 @@ The keyset rule checks each rows access. It accepts a direct cursor loop when th
 page's `nextCursor()` is passed to the next fetch in the same loop. A call to `drain()` covers
 the windows it consumes. Reading cursor metadata or independently draining another result
 leaves a separate first-window read visible to the rule.
+When building a list of registrations, creating a callback for later invocation does not
+count as reading its rows. The rule follows callbacks consumed inline and treats callbacks
+passed to an unknown callee as potentially invoked.
 
 The framework's `RecordScopeArchitectureTest` also audits direct entity-table readers. Its
 `CatalogHierarchyValidator` entry is a trusted save-time integrity check over the complete parent

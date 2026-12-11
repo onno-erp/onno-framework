@@ -160,10 +160,11 @@ class OnnoRulesTest {
                 Fixtures.ListPort.class, Fixtures.ListPortImpl.class, Fixtures.Lists.class,
                 su.onno.service.KeysetWindow.class).getFailureReport().getDetails();
 
-        assertThat(violations).hasSize(6)
+        assertThat(violations).hasSize(7)
                 .anySatisfy(detail -> assertThat(detail).contains("firstWindowOnly"))
                 .anySatisfy(detail -> assertThat(detail).contains("throughInterface", "ListPortImpl.fetch"))
                 .anySatisfy(detail -> assertThat(detail).contains("throughRowsReference", "Page.rows"))
+                .anySatisfy(detail -> assertThat(detail).contains("throughInlineLambda", "Page.rows"))
                 .anySatisfy(detail -> assertThat(detail).contains("throughEnvelope", "envelope"))
                 .anySatisfy(detail -> assertThat(detail).contains("throughMetadata", "checksMetadata"))
                 .anySatisfy(detail -> assertThat(detail).contains("throughUnusedDrain", "discardsDrain"));
