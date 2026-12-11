@@ -1,5 +1,6 @@
 package su.onno.archunit.fixtures;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
@@ -18,8 +19,12 @@ import su.onno.query.KeysetWindow;
 import su.onno.repository.CatalogRepository;
 import su.onno.types.Ref;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.Supplier;
 
 /** Small compliant and violating classes for {@code OnnoRulesTest}; never instantiated. */
 public final class Fixtures {
@@ -96,6 +101,195 @@ public final class Fixtures {
 
         public void postAll(List<DocumentObject> documents) {
             documents.forEach(d -> posting.unpost(d));
+        }
+    }
+
+    @Service
+    public static class DelegatesPosting {
+        @Autowired
+        PostingHelper helper;
+
+        @Transactional
+        public void saveAndPost(DocumentObject document) {
+            delegate(document);
+        }
+
+        private void delegate(DocumentObject document) {
+            helper.post(document);
+        }
+
+        @Transactional
+        public void postAcrossBoundary(DocumentObject document) {
+            helper.postSuspended(document);
+        }
+
+        @Transactional
+        public void postThroughNewObject(DocumentObject document) {
+            PostingHelper local = new PostingHelper();
+            local.posting = helper.posting;
+            local.postSuspended(document);
+        }
+    }
+
+    @Service
+    public static class PostingReceivers {
+        @Autowired
+        PostingHelper bean;
+        private final PostingHelper constructorBean;
+        private final PostingHelper constructed = new PostingHelper();
+
+        public PostingReceivers(PostingHelper constructorBean) {
+            this.constructorBean = constructorBean;
+        }
+
+        @Transactional
+        public void throughField(DocumentObject document) {
+            constructed.postSuspended(document);
+        }
+
+        @Transactional
+        public void throughFactory(DocumentObject document) {
+            makeHelper().postSuspended(document);
+        }
+
+        @Transactional
+        public void throughParameter(DocumentObject document) {
+            delegate(new PostingHelper(), document);
+        }
+
+        @Transactional
+        public void throughSupplier(DocumentObject document) {
+            Supplier<PostingHelper> supplier = PostingHelper::new;
+            supplier.get().postSuspended(document);
+        }
+
+        @Transactional
+        public void throughLocalAlias(DocumentObject document) {
+            new PostingHelper();
+            PostingHelper alias = bean;
+            alias.postSuspended(document);
+        }
+
+        @Transactional
+        public void throughBeanReference(List<DocumentObject> documents) {
+            documents.forEach(bean::postSuspended);
+        }
+
+        @Transactional
+        public void throughConstructorInjection(DocumentObject document) {
+            constructorBean.postSuspended(document);
+        }
+
+        private PostingHelper makeHelper() {
+            return new PostingHelper();
+        }
+
+        private void delegate(PostingHelper helper, DocumentObject document) {
+            helper.postSuspended(document);
+        }
+    }
+
+    public interface PostingPort {
+        void post(DocumentObject document);
+    }
+
+    public static class PostingPortImpl implements PostingPort {
+        PostingService posting;
+
+        @Override
+        public void post(DocumentObject document) {
+            posting.post(document);
+        }
+    }
+
+    public interface DefaultPostingPort extends PostingPort {
+        PostingService posting();
+
+        @Override
+        default void post(DocumentObject document) {
+            posting().post(document);
+        }
+    }
+
+    public static class DefaultPostingCaller {
+        PostingPort port;
+
+        @Transactional
+        public void throughDefault(DocumentObject document) {
+            port.post(document);
+        }
+    }
+
+    public static class BasePosting {
+        void post(DocumentObject document) {
+        }
+    }
+
+    public static class SubPosting extends BasePosting {
+        PostingService posting;
+
+        @Override
+        void post(DocumentObject document) {
+            posting.post(document);
+        }
+
+        @Transactional
+        public void explicitSuper(DocumentObject document) {
+            super.post(document);
+        }
+    }
+
+    public static class IndirectPosting {
+        PostingPort port;
+        BasePosting base;
+        PostingService posting;
+
+        @Transactional
+        public void throughInterface(DocumentObject document) {
+            port.post(document);
+        }
+
+        @Transactional
+        public void throughOverride(DocumentObject document) {
+            base.post(document);
+        }
+
+        @Transactional
+        public void throughHelperReference(List<DocumentObject> documents) {
+            documents.forEach(this::helperPost);
+        }
+
+        @Transactional
+        public void throughPostingReference(List<DocumentObject> documents) {
+            documents.forEach(posting::post);
+        }
+
+        private void helperPost(DocumentObject document) {
+            posting.post(document);
+        }
+    }
+
+    @Service
+    public static class PostingHelper {
+        PostingService posting;
+
+        public void post(DocumentObject document) {
+            posting.post(document);
+        }
+
+        @Transactional(propagation = Propagation.NOT_SUPPORTED)
+        public void postSuspended(DocumentObject document) {
+            post(document);
+        }
+
+        @Transactional
+        public void selfInvokesSuspension(DocumentObject document) {
+            postSuspended(document);
+        }
+
+        @Transactional
+        public void recursivelyChecks(int remaining) {
+            if (remaining > 0) recursivelyChecks(remaining - 1);
         }
     }
 
@@ -180,6 +374,129 @@ public final class Fixtures {
 
         public List<String> firstWindowOnly() {
             return page(null, KeysetWindow.MAX_LIMIT).rows();
+        }
+    }
+
+    public static class DelegatingLists {
+        Lists lists;
+
+        public List<String> all() {
+            return lists.all();
+        }
+
+        public List<String> followsCursorByHand() {
+            return lists.followsCursorByHand();
+        }
+
+        public List<String> incomplete() {
+            return List.copyOf(pageRows());
+        }
+
+        private java.util.Collection<String> pageRows() {
+            return lists.window(null).rows();
+        }
+    }
+
+    public interface ListPort {
+        Collection<String> fetch();
+    }
+
+    public static class ListPortImpl implements ListPort {
+        Lists lists;
+
+        @Override
+        public Collection<String> fetch() {
+            return lists.window(null).rows();
+        }
+    }
+
+    public static class IndirectLists {
+        Lists lists;
+        ListPort port;
+
+        public List<String> throughInterface() {
+            return List.copyOf(port.fetch());
+        }
+
+        public List<String> throughRowsReference() {
+            return Optional.of(lists.window(null)).map(KeysetWindow.Page::rows).orElseThrow();
+        }
+
+        public List<String> throughInlineLambda() {
+            return Optional.of(lists.window(null)).map(page -> page.rows()).orElseThrow();
+        }
+
+        public List<Deferred> registersWindowReaders() {
+            return List.of(register(() -> lists.window(null).rows()), register(lists.window(null)::rows));
+        }
+
+        private Deferred register(Supplier<List<String>> reader) {
+            return wrap(reader);
+        }
+
+        private Deferred wrap(Supplier<List<String>> reader) {
+            return new Deferred(() -> reader.get());
+        }
+
+        record Deferred(Supplier<List<String>> read) {
+        }
+
+        @SuppressWarnings("unchecked")
+        public List<String> throughEnvelope() {
+            return (List<String>) envelope().get("rows");
+        }
+
+        private Map<String, Object> envelope() {
+            return su.onno.service.KeysetWindow.envelope(lists.window(null));
+        }
+
+        public List<String> throughMetadata() {
+            return List.copyOf(checksMetadata());
+        }
+
+        private Collection<String> checksMetadata() {
+            var page = lists.window(null);
+            if (page.hasMore()) {
+                System.out.println(page.nextCursor());
+            }
+            return page.rows();
+        }
+
+        public List<String> throughUnusedDrain() {
+            return List.copyOf(discardsDrain());
+        }
+
+        private Collection<String> discardsDrain() {
+            KeysetWindow.drain(lists::window);
+            return lists.window(null).rows();
+        }
+
+        public List<String> throughCursorLoop() {
+            return List.copyOf(collectsPages());
+        }
+
+        public List<String> fetchesFirstPageBeforeLoop() {
+            List<String> result = new ArrayList<>();
+            var page = lists.window(null);
+            while (true) {
+                result.addAll(page.rows());
+                if (!page.hasMore()) return result;
+                page = lists.window(page.nextCursor());
+            }
+        }
+
+        private Collection<String> collectsPages() {
+            List<String> result = new ArrayList<>();
+            String cursor = null;
+            do {
+                var page = lists.window(cursor);
+                result.addAll(page.rows());
+                if (!page.hasMore()) {
+                    break;
+                }
+                cursor = page.nextCursor();
+            } while (cursor != null);
+            return result;
         }
     }
 }

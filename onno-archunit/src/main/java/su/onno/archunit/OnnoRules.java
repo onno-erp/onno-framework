@@ -1,13 +1,13 @@
 package su.onno.archunit;
 
 import com.tngtech.archunit.base.DescribedPredicate;
-import com.tngtech.archunit.core.domain.AccessTarget;
 import com.tngtech.archunit.core.domain.JavaAnnotation;
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaEnumConstant;
 import com.tngtech.archunit.core.domain.JavaField;
 import com.tngtech.archunit.core.domain.JavaMethod;
-import com.tngtech.archunit.core.domain.JavaMethodCall;
+import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.JavaParameterizedType;
 import com.tngtech.archunit.core.domain.JavaType;
 import com.tngtech.archunit.lang.ArchCondition;
@@ -16,6 +16,7 @@ import com.tngtech.archunit.lang.CompositeArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -97,6 +98,8 @@ public final class OnnoRules {
     static final String RESPONSE_ENTITY = "org.springframework.http.ResponseEntity";
     static final String KEYSET_PAGE = "su.onno.query.KeysetWindow$Page";
     static final String KEYSET_WINDOW = "su.onno.query.KeysetWindow";
+    private static final String KEYSET_SERVICE = "su.onno.service.KeysetWindow";
+    private static final DescribedPredicate<JavaClass> POSTING_OWNER = isAnyOf(POSTING_OWNERS);
 
     private OnnoRules() {
     }
@@ -239,13 +242,14 @@ public final class OnnoRules {
         return new DescribedPredicate<>("are @Transactional") {
             @Override
             public boolean test(JavaMethod method) {
-                Optional<JavaAnnotation<?>> annotation = transactionalAnnotation(method.getAnnotations());
-                if (annotation.isEmpty()) {
-                    annotation = transactionalAnnotation(method.getOwner().getAnnotations());
-                }
-                return annotation.isPresent() && joinsOrStartsTransaction(annotation.get());
+                return transactionalAnnotation(method).filter(OnnoRules::joinsOrStartsTransaction).isPresent();
             }
         };
+    }
+
+    private static Optional<JavaAnnotation<?>> transactionalAnnotation(JavaMethod method) {
+        return transactionalAnnotation(method.getAnnotations())
+                .or(() -> transactionalAnnotation(method.getOwner().getAnnotations()));
     }
 
     private static Optional<JavaAnnotation<?>> transactionalAnnotation(
@@ -272,17 +276,47 @@ public final class OnnoRules {
 
     private static ArchCondition<JavaMethod> notCallPosting() {
         return new ArchCondition<>("not post, repost or unpost documents") {
+            private final ThreadLocal<MethodCalls> calls = new ThreadLocal<>();
+
+            @Override
+            public void init(Collection<JavaMethod> methods) {
+                calls.set(new MethodCalls());
+            }
+
             @Override
             public void check(JavaMethod method, ConditionEvents events) {
-                for (JavaMethodCall call : method.getMethodCallsFromSelf()) {
-                    AccessTarget.MethodCallTarget target = call.getTarget();
-                    if (POSTING_METHODS.contains(target.getName()) && isAnyOf(POSTING_OWNERS).test(target.getOwner())) {
-                        events.add(SimpleConditionEvent.violated(call,
-                                "@Transactional " + method.getFullName() + " posts: " + call.getDescription()));
-                    }
+                MethodCalls graph = calls.get();
+                for (var call : graph.reachable(method, edge -> true, OnnoRules::isPostingCall,
+                        (edge, target) -> !crossesSuspensionBoundary(graph.bytecode, edge, target))) {
+                    events.add(SimpleConditionEvent.violated(call,
+                            "@Transactional " + method.getFullName() + " posts: " + call.getDescription()));
                 }
             }
+
+            @Override
+            public void finish(ConditionEvents events) {
+                calls.remove();
+            }
         };
+    }
+
+    private static boolean isPostingCall(JavaCodeUnitAccess<?> call) {
+        return POSTING_METHODS.contains(call.getName()) && POSTING_OWNER.test(call.getTargetOwner());
+    }
+
+    private static boolean crossesSuspensionBoundary(MethodBytecode bytecode, JavaCodeUnitAccess<?> call,
+            JavaMethod target) {
+        Set<JavaModifier> modifiers = target.getModifiers();
+        if (!modifiers.contains(JavaModifier.PUBLIC) || modifiers.contains(JavaModifier.STATIC)
+                || modifiers.contains(JavaModifier.FINAL) || target.getOwner().getModifiers().contains(JavaModifier.FINAL)) {
+            return false;
+        }
+        return transactionalAnnotation(target)
+                .or(() -> call.getTarget().resolveMember()
+                        .filter(JavaMethod.class::isInstance).map(JavaMethod.class::cast)
+                        .flatMap(OnnoRules::transactionalAnnotation))
+                .filter(annotation -> !joinsOrStartsTransaction(annotation)).isPresent()
+                && bytecode.hasInjectedReceiver(call);
     }
 
     private static ArchCondition<JavaField> notHoldRecordObjects() {
@@ -315,25 +349,40 @@ public final class OnnoRules {
 
     private static ArchCondition<JavaMethod> notTruncateToOneKeysetWindow() {
         return new ArchCondition<>("not return a single keyset window's rows") {
+            private final ThreadLocal<MethodCalls> calls = new ThreadLocal<>();
+
+            @Override
+            public void init(Collection<JavaMethod> methods) {
+                calls.set(new MethodCalls());
+            }
+
             @Override
             public void check(JavaMethod method, ConditionEvents events) {
-                if (method.getOwner().getName().equals(KEYSET_WINDOW)) return;
-                // Draining, or following nextCursor/hasMore by hand, reads every window.
-                boolean followsCursor = method.getMethodCallsFromSelf().stream().anyMatch(call ->
-                        (call.getTarget().getOwner().getName().equals(KEYSET_WINDOW)
-                                && call.getTarget().getName().equals("drain"))
-                                || (call.getTarget().getOwner().getName().equals(KEYSET_PAGE)
-                                && Set.of("nextCursor", "hasMore").contains(call.getTarget().getName())));
-                if (followsCursor) return;
-                for (JavaMethodCall call : method.getMethodCallsFromSelf()) {
-                    if (call.getTarget().getOwner().getName().equals(KEYSET_PAGE)
-                            && call.getTarget().getName().equals("rows")) {
-                        events.add(SimpleConditionEvent.violated(call, method.getFullName()
-                                + " returns a List but reads one window: " + call.getDescription()));
-                    }
+                if (isDrain(method)) return;
+                MethodCalls graph = calls.get();
+                for (var call : graph.reachable(method, graph.bytecode::mayRunInline,
+                        edge -> readsOneWindow(edge, graph.bytecode),
+                        (edge, target) -> !isDrain(target) && !target.getRawReturnType().getName().equals(KEYSET_PAGE))) {
+                    events.add(SimpleConditionEvent.violated(call, method.getFullName()
+                            + " returns a List but reads one window: " + call.getDescription()));
                 }
             }
+
+            @Override
+            public void finish(ConditionEvents events) {
+                calls.remove();
+            }
         };
+    }
+
+    private static boolean isDrain(JavaMethod method) {
+        return method.getOwner().getName().equals(KEYSET_WINDOW) && method.getName().equals("drain");
+    }
+
+    private static boolean readsOneWindow(JavaCodeUnitAccess<?> edge, MethodBytecode bytecode) {
+        String owner = edge.getTargetOwner().getName();
+        return owner.equals(KEYSET_PAGE) && edge.getName().equals("rows") && !bytecode.readsRowsInCursorLoop(edge)
+                || owner.equals(KEYSET_SERVICE) && edge.getName().equals("envelope");
     }
 
     private static DescribedPredicate<JavaMethod> areGetHandlers() {
