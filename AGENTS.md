@@ -262,7 +262,7 @@ Use:
 ```java
 @Catalog(name = "Products", codeLength = 9, codePrefix = "P-")
 public class Product extends CatalogObject {
-    @Attribute(required = true)
+    @Attribute @NotNull
     private String name;
 }
 ```
@@ -277,9 +277,23 @@ Use hierarchical catalogs when users organize entities into folders or parent-ch
 
 ```java
 @Catalog(name = "Product Groups", hierarchical = true)
-public class ProductGroup extends CatalogObject {
+public class ProductGroup extends HierarchicalCatalogObject<ProductGroup> {
 }
 ```
+
+`HierarchicalCatalogObject<E>` adds `boolean folder` and `Ref<E> parent` (`null` means root).
+Use the concrete entity itself as `E`, e.g. `group.setParent(Ref.of(ProductGroup.class, parentId))`.
+Metadata scanning rejects a missing hierarchy base, a mismatched `hierarchical` flag, or a wrong self type.
+Flat `CatalogObject` has neither property, and fresh flat tables have neither `_is_folder` nor `_parent`.
+The names `parent`/`folder` and the hierarchy's storage names are reserved for all catalogs.
+Hierarchical catalogs also reserve `parentRestricted` and `hasChildFolders`. The same logical names
+are reserved for tabular sections, including explicit aliases. Flat catalogs can use
+`parentRestricted` and `hasChildFolders` as ordinary business fields.
+The UUID storage format is unchanged, so existing hierarchy links need no data conversion.
+Old flat hierarchy columns remain in the database with destructive changes disabled. They do
+not block schema validation or snapshots for other changes. Plan mode still reports optional
+cleanup of previously managed columns. Back up or migrate any meaningful values before applying
+destructive changes.
 
 For hierarchical catalogs, the shared save callback checks that `parent` is a live folder in the
 same catalog and that its ancestor chain is acyclic. This also applies to typed repository saves,
@@ -309,7 +323,7 @@ Use:
 ```java
 @Document(name = "Sales Orders", numberPrefix = "SO-")
 public class SalesOrder extends DocumentObject implements BeforeWriteHandler, Postable {
-    @Attribute(required = true)
+    @Attribute @NotNull
     private Ref<Customer> customer;
 
     @TabularSection(name = "items")
@@ -344,7 +358,7 @@ Use:
 
 ```java
 public class SalesOrderLine extends TabularSectionRow {
-    @Attribute(required = true)
+    @Attribute @NotNull
     private Ref<Product> product;
 
     @Attribute(precision = 15, scale = 3)
@@ -482,7 +496,7 @@ Use `Ref<T>` when a field has one target type. If the business meaning genuinely
 catalog/document types in the same field, use `PolyRef` with an explicit target allowlist:
 
 ```java
-@Attribute(required = true)
+@Attribute @NotNull
 @RefTargets({BankAccount.class, CashAccount.class, Payment.class})
 private PolyRef settlementTarget;
 ```
@@ -543,9 +557,8 @@ public enum OrderStatus {
 Give the type a display `title` and each value a human/localized label with `@EnumLabel` — surfaced
 in list cells, the dropdown, and `FieldDisplay` — **without** renaming the constants (their names
 key the stored UUIDs and any importers/filters that map to them). An optional `color` paints the
-value as a **status pill** (the colour of the spreadsheet cell it replaces) in list cells and the
-form dropdown; it rides the logical read API as `FieldColor` and `enumValues[].color`, and
-the client derives a readable dark/light text colour from it:
+value as a **status pill** in list cells and read-only displays. It rides the logical read API as
+`FieldColor` and `enumValues[].color`. The form dropdown uses the text label and a radio indicator.
 
 ```java
 @Enumeration(name = "Order Statuses", title = "Статусы заказов")
@@ -876,8 +889,9 @@ acting for someone else binds the actor explicitly:
 HistoryActors.runAs(HistoryActor.named("lab-import"), () -> visits.save(visit));
 ```
 
-The default record page shows a collapsed **History** panel (`@onno/ui`'s `<RecordHistory />`;
-an authored `<RecordPage form={form} history={false}>` overrides it), and
+The default record page has a **History** button beside its overflow menu. The button opens a
+right-side drawer and loads the log. An authored `<RecordPage form={form} history={false}>` hides
+the button. The standalone `<RecordHistory />` can still be placed in a custom layout.
 `GET /api/history/{kind}/{name}/{id}?cursor=&limit=` returns the entries. Reading history needs exactly what reading the record needs (the `RoleGrants` read grant
 plus `RecordAccessPolicy`); references the viewer may not read are masked. Trusted Java reads the
 raw entries with `RecordHistory.list(recordId, before, limit)`. Writes that bypass both paths
@@ -988,6 +1002,8 @@ Ask:
 - What are common exceptions?
 
 Likely outputs:
+- Jakarta constraints on single fields (`@NotNull`, `@Size`, `@Min`, `@Pattern`, ...)
+- `HasBusinessRules` for cross-field invariants
 - `BeforeWriteHandler`
 - `BeforePostHandler` / `BeforeUnpostHandler`
 - validation in Java services
@@ -1089,7 +1105,7 @@ intentionally remain strings. On the React side, field names are typed from `mod
 @Getter
 @Setter
 public class Customer extends CatalogObject {
-    @Attribute(required = true, length = 200)
+    @Attribute(length = 200) @NotBlank
     private String name;
 
     @Attribute(length = 50)
@@ -1104,7 +1120,7 @@ public class Customer extends CatalogObject {
 @Getter
 @Setter
 public class SalesOrder extends DocumentObject implements BeforeWriteHandler, Postable {
-    @Attribute(required = true)
+    @Attribute @NotNull
     private Ref<Customer> customer;
 
     @Attribute(precision = 15, scale = 2)
@@ -1211,19 +1227,69 @@ class OrderInvoice extends PrintForm<Order> {
 }
 ```
 
-### Business Rules
+### Field Constraints And Business Rules
 
-Validation is typed Java, not string expressions. Implement `Validated` and return named `BusinessRule`s whose condition is a `BooleanSupplier` over the entity's fields. Rules run before write and before posting; the first failure throws with the rule's message (or `Business rule failed: {name}` if none).
+Spring and Jakarta own infrastructure; onno adds only business concepts and does not redefine what
+they already provide. One rule decides where validation goes:
+
+- **One field** (required, length, range, format) — a standard Jakarta Bean Validation annotation on
+  the field: `@NotNull`, `@NotBlank`, `@Size`, `@Min`/`@Max`, `@DecimalMin`/`@DecimalMax`,
+  `@Positive`, `@Pattern`, `@Email`, `@Past`/`@Future`, `@Digits`, or your own `@Constraint` with a
+  `ConstraintValidator`.
+- **Several fields or business logic** — `HasBusinessRules` returning typed `BusinessRule`s.
 
 ```java
-public class Invoice extends DocumentObject implements Validated {
+@Catalog(name = "Customers")
+public class Customer extends CatalogObject {
+    @Attribute(length = 200) @NotBlank
+    private String name;
+
+    @Attribute(length = 200) @Email
+    private String email;
+
+    @Attribute @Min(0) @Max(100)
+    private Integer discountPercent;
+}
+```
+
+Add `spring-boot-starter-validation` (any Jakarta Bean Validation provider). onno then runs the
+constraints on the entity and every tabular-section row (no `@Valid` needed) on each write path —
+REST create/update, the form's dry-run `POST /api/{catalogs|documents}/{name}/validate`, CSV
+import, MCP and typed `repository.save(...)` — and reports each violation inline under its field
+(`email`, `items[0].quantity`); a class-level constraint is a form-level error. The Spring context's
+`Validator` is used, so Spring's message source and injected `ConstraintValidator`s apply. The
+representable constraints also fill the model metadata (`required`, `minLength`, `maxLength`,
+`min`/`max`, `pattern`, `email`), so the form mirrors them instantly; exclusive bounds such as
+`@Positive` are left to the server. `jakarta.validation` is optional: without it nothing changes.
+Constraints run on writes, not on posting.
+
+`@Attribute` describes storage and display only: `length`, `precision`, `scale`, `secret`,
+`searchIndex`, `displayName`, `previousNames`. Its validation flags (`required`, `min`, `max`,
+`minLength`, `pattern`, `email`) are deprecated; startup fails when one contradicts a Jakarta
+annotation on the same field, and when `@Size(max)` exceeds the column `length` (raise `length`).
+`required = true` on a String accepts only `@NotBlank` beside it: `@NotNull`/`@NotEmpty` let
+whitespace-only text through, so that mix fails startup.
+
+Jakarta constraints validate writes; they never change the schema. A `NOT NULL` column still comes
+only from `@Attribute(required = true)`: a field with just `@NotNull`/`@NotBlank` keeps a nullable
+column, so replacing the flag with them relaxes the column (`DROP NOT NULL`) on the next schema
+upgrade. Keep the flag beside the annotation when the column itself must stay `NOT NULL`.
+
+Business rules are typed Java, not string expressions. Implement `HasBusinessRules` and return
+named `BusinessRule`s whose condition is a `BooleanSupplier` over the entity's fields. Rules run
+before write and before posting; every failure is collected (a `BusinessRule.onField(...)` rule
+inline on its field, otherwise form-level), with the rule's message or `Business rule failed: {name}`.
+(`Validated` is the deprecated former name — Spring's `@Validated` is unrelated.)
+
+```java
+public class Invoice extends DocumentObject implements HasBusinessRules {
     @Override
     public List<BusinessRule> rules() {
         return List.of(
             new BusinessRule("items-required", "Add at least one line",
                     () -> items != null && !items.isEmpty()),
-            new BusinessRule("total-positive", "Total must be positive",
-                    () -> total != null && total.signum() > 0));
+            new BusinessRule("dates-ordered", "The due date must follow the invoice date",
+                    () -> dueDate == null || !dueDate.isBefore(getDate().toLocalDate())));
     }
 }
 ```
@@ -1300,6 +1366,10 @@ orders nothing. Logical entity names are checked against the generated model.
   `su.onno.auth.spi.LoginMethod` bean, `redirect(provider)` for SSO); compose `LoginLayout`,
   `SignInMethods`, `PasswordLogin`, `SsoButtons`, `LoginButton`. A `LoginMethod` only names the
   user; the framework creates the session. Do not hand-roll a login controller.
+- **Another server**: `defineApp({ backend })` (an `AppBackend`: `auth` required, `model`,
+  `config`, `branding` optional) runs the shell on a server that is not `onno-web-starter`; live
+  events, notifications and presence are off. Only for a UI whose server is not onno — an onno app
+  never sets it. See [onno-ui/README.md](onno-ui/README.md#another-server).
 - **Pages** are React components composed from `@onno/ui` exports: `Page`, `Row`, `EntityList`
   (controllable like an `<input>`: `where`, `defaultGroupBy`, `selection` + `onSelectionChange`, …),
   the widgets `Stat`, `Chart`, `Sparkline`, `Gauge`, `RecentRecords`, `Kanban`, `Calendar`,
@@ -1359,7 +1429,7 @@ Behaviour stays in Java, as Spring beans in `onno-framework` packages:
   `onno.web.read-only`, record scope and availability on every surface.
 - **Live checks** are `Checks<E>` beans (`su.onno.validation`):
   `v.check(key, ctx -> List<Feedback>).dependsOn(Event::getStartsAt).debounce(...)`, run as the user
-  types by `POST /api/checks/{kind}/{name}/{key}`. Advisory; save-time `Validated` rules stay
+  types by `POST /api/checks/{kind}/{name}/{key}`. Advisory; save-time `HasBusinessRules` rules stay
   authoritative.
 - **Picker options** are `PickerOptions<E>` beans (`su.onno.picker`) bound to one reference field
   (`entity()` + `field()`, e.g. `"participants.employee"`) that badge, disable or hide candidates
@@ -1733,6 +1803,17 @@ Every tuple cursor needs a unique trailing tiebreaker (id), and
 its feed context must include only filter values, never transport params (`cursor`, `limit`).
 The cursor-only collection contract
 and bounded-selector exceptions are specified only in docs/HEADLESS_READ_API.md.
+
+Table header sorting cycles ascending → descending → removed. An ordinary click replaces the
+other criteria; Shift+click adds or changes a criterion while preserving the others. Numbered
+arrows expose priority in addition order. List sort strings may contain comma-separated fields with individual `-`
+prefixes. Keep all criteria in route/controlled state and server cursors. Catalog default order
+is description ascending; reference/enum sorting uses readable labels before SQL LIMIT, with
+target authorization applied to label lookup. Never sort only the loaded browser window.
+
+Date-only Instant sorting passes the column's display time zone with the day criterion
+(`field:day@Zone/Name`). Local calendar dates are never shifted. PolyRef sorting resolves all
+declared target types under their own read permissions rather than ordering encoded ids.
 
 Standard information-register UI: readable `informationRegisters` model entries expose `name` and
 `route`. The React shell resolves default and authored navigation at `/information-registers/{name}`.

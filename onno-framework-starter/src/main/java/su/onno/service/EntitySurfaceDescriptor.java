@@ -19,12 +19,12 @@ record EntitySurfaceDescriptor(
         List<String> searchSystemColumns,
         String defaultSortColumn,
         boolean defaultDescending,
-        Set<String> nonNullableSystemSorts,
-        Class<?> javaClass
+        Class<?> javaClass,
+        boolean hierarchical
 ) {
 
     static EntitySurfaceDescriptor catalog(CatalogDescriptor desc) {
-        Set<String> sortable = new LinkedHashSet<>(Set.of("_code", "_description"));
+        Set<String> sortable = new LinkedHashSet<>(Set.of("_id", "_code", "_description"));
         desc.attributes().stream()
                 .filter(a -> !a.secret())
                 .forEach(a -> sortable.add(a.columnName()));
@@ -34,17 +34,18 @@ record EntitySurfaceDescriptor(
                 desc.tableName(),
                 desc.attributes(),
                 Set.copyOf(sortable),
-                AggregateBuckets.CATALOG_SYSTEM_COLUMNS,
+                desc.hierarchical() ? AggregateBuckets.HIERARCHICAL_CATALOG_SYSTEM_COLUMNS
+                        : AggregateBuckets.CATALOG_SYSTEM_COLUMNS,
                 List.of("_code", "_description"),
-                "_code",
+                "_description",
                 false,
-                Set.of("_code"),
-                desc.javaClass()
+                desc.javaClass(),
+                desc.hierarchical()
         );
     }
 
     static EntitySurfaceDescriptor document(DocumentDescriptor desc) {
-        Set<String> sortable = new LinkedHashSet<>(Set.of("_number", "_date", "_posted"));
+        Set<String> sortable = new LinkedHashSet<>(Set.of("_id", "_number", "_date", "_posted"));
         desc.attributes().stream()
                 .filter(a -> !a.secret())
                 .forEach(a -> sortable.add(a.columnName()));
@@ -58,8 +59,8 @@ record EntitySurfaceDescriptor(
                 List.of("_number"),
                 "_date",
                 true,
-                Set.of("_date", "_number", "_posted"),
-                desc.javaClass()
+                desc.javaClass(),
+                false
         );
     }
 
@@ -71,7 +72,10 @@ record EntitySurfaceDescriptor(
     }
 
     Set<String> filterableColumns() {
-        return columnNames();
+        if (!hierarchical) return columnNames();
+        Set<String> columns = new LinkedHashSet<>(columnNames());
+        columns.add("_is_folder");
+        return columns;
     }
 
     /** Columns whose SQL type is numeric, so a range filter bound binds as a number (PG-strict). */
@@ -106,24 +110,11 @@ record EntitySurfaceDescriptor(
                     "_posted", Where.Type.BOOLEAN, "_deletion_mark", Where.Type.BOOLEAN);
             default -> java.util.Map.of();
         };
-        return Where.Schema.of(attributes, system, this::storageColumn);
-    }
-
-    String safeSort(String sortColumn) {
-        String storage = storageColumn(sortColumn);
-        return storage != null && sortableColumns.contains(storage) ? storage : defaultSortColumn;
-    }
-
-    boolean isDefaultSort(String sortColumn) {
-        String storage = storageColumn(sortColumn);
-        return storage == null || !sortableColumns.contains(storage);
-    }
-
-    boolean isNonNullableSort(String column) {
-        if (nonNullableSystemSorts.contains(column)) {
-            return true;
+        if (kind.equals("catalog") && !hierarchical) {
+            system = new java.util.LinkedHashMap<>(system);
+            system.remove("_is_folder");
         }
-        return attributes.stream().anyMatch(a -> a.columnName().equals(column) && a.required());
+        return Where.Schema.of(attributes, system, this::storageColumn);
     }
 
     /** Resolve a preferred logical API field or a legacy storage column to the SQL column. */
@@ -137,8 +128,8 @@ record EntitySurfaceDescriptor(
                 case "code", "_code" -> "_code";
                 case "description", "_description" -> "_description";
                 case "deletionMark", "_deletion_mark" -> "_deletion_mark";
-                case "folder", "_is_folder" -> "_is_folder";
-                case "parent", "_parent" -> "_parent";
+                case "folder", "_is_folder" -> hierarchical ? "_is_folder" : null;
+                case "parent", "_parent" -> hierarchical ? "_parent" : null;
                 case "version", "_version" -> "_version";
                 default -> null;
             };

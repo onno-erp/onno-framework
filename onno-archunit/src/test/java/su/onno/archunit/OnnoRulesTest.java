@@ -6,6 +6,12 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.EvaluationResult;
 import org.junit.jupiter.api.Test;
 import su.onno.archunit.fixtures.Fixtures;
+import su.onno.model.AccumulationRecord;
+import su.onno.model.CatalogObject;
+import su.onno.model.DocumentObject;
+import su.onno.model.HierarchicalCatalogObject;
+import su.onno.model.InformationRecord;
+import su.onno.model.TabularSectionRow;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -105,8 +111,21 @@ class OnnoRulesTest {
     void domainClassesStayFrameworkNeutral() {
         assertThat(evaluate(OnnoRules.DOMAIN_MODEL_IS_FRAMEWORK_NEUTRAL, Fixtures.SpringAwareOrder.class)
                 .hasViolation()).isTrue();
+        assertThat(evaluate(OnnoRules.DOMAIN_MODEL_IS_FRAMEWORK_NEUTRAL, Fixtures.SpringAwareCategory.class)
+                .hasViolation()).isTrue();
         assertThat(evaluate(OnnoRules.DOMAIN_MODEL_IS_FRAMEWORK_NEUTRAL, Fixtures.Product.class,
-                Fixtures.GoodLine.class, Fixtures.SavesThenPosts.class).hasViolation()).isFalse();
+                Fixtures.Category.class, Fixtures.GoodLine.class, Fixtures.SavesThenPosts.class)
+                .hasViolation()).isFalse();
+    }
+
+    @Test
+    void frameworkBaseTypesAreNotClassifiedAsApplicationDomainClasses() {
+        JavaClasses imported = classes(CatalogObject.class, HierarchicalCatalogObject.class,
+                DocumentObject.class, TabularSectionRow.class, AccumulationRecord.class, InformationRecord.class,
+                Fixtures.Product.class, Fixtures.Category.class);
+        assertThat(imported.that(OnnoRules.areOnnoDomainClasses()))
+                .extracting(com.tngtech.archunit.core.domain.JavaClass::getName)
+                .containsExactlyInAnyOrder(Fixtures.Product.class.getName(), Fixtures.Category.class.getName());
     }
 
     @Test

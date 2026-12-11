@@ -2,6 +2,7 @@ package su.onno.spring.codegen;
 
 import su.onno.annotations.AccumulationRegister;
 import su.onno.annotations.Attribute;
+import su.onno.annotations.Catalog;
 import su.onno.annotations.Dimension;
 import su.onno.annotations.Document;
 import su.onno.annotations.Resource;
@@ -10,7 +11,9 @@ import su.onno.metadata.MetadataRegistry;
 import su.onno.metadata.MetadataScanner;
 import su.onno.model.AccumulationRecord;
 import su.onno.model.AccumulationType;
+import su.onno.model.CatalogObject;
 import su.onno.model.DocumentObject;
+import su.onno.model.HierarchicalCatalogObject;
 
 import org.junit.jupiter.api.Test;
 
@@ -42,6 +45,35 @@ class TypeScriptModelGeneratorTest {
                 .contains("  category: TestServiceCategory | null;")
                 .contains("  categoryDisplay?: string;")
                 .contains("  categoryName?: keyof typeof TestServiceCategory;");
+    }
+
+    @Catalog(name = "GenFlatItems")
+    static class GenFlatItem extends CatalogObject {
+        @Attribute
+        private String sku;
+    }
+
+    @Catalog(name = "GenCategories", hierarchical = true)
+    static class GenCategory extends HierarchicalCatalogObject<GenCategory> {
+        @Attribute
+        private String color;
+    }
+
+    @Test
+    void hierarchicalCatalogsUseHierarchicalCatalogRecordAndExposeFolderAndParentFields() {
+        MetadataScanner scanner = new MetadataScanner(new DefaultNamingStrategy());
+        MetadataRegistry registry = new MetadataRegistry();
+        registry.registerCatalog(scanner.scan(GenFlatItem.class));
+        registry.registerCatalog(scanner.scan(GenCategory.class));
+        String generated = TypeScriptModelGenerator.generate(registry);
+        assertThat(generated)
+                .contains("export type GenFlatItem = CatalogRecord & {")
+                .contains("export type GenCategory = HierarchicalCatalogRecord & {")
+                .contains("\"GenFlatItems\": { kind: \"catalogs\"; route: \"/catalogs/gen_flat_items\"; "
+                        + "record: GenFlatItem; field: \"code\" | \"description\" | \"sku\"; dateField: never };")
+                .contains("\"GenCategories\": { kind: \"catalogs\"; route: \"/catalogs/gen_categories\"; "
+                        + "record: GenCategory; field: \"code\" | \"description\" | \"folder\" | \"parent\" | \"color\"; "
+                        + "dateField: never };");
     }
 
     @Test

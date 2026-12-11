@@ -13,6 +13,11 @@ HTTP with no per-entity controller to write:
 - **serving the UI**: the application's own build or the bundled default shell, plus the `/api/ui`
   model the UI renders from.
 
+Catalog `folder`/`parent` fields belong only to `@Catalog(hierarchical = true)` entities extending
+`HierarchicalCatalogObject<Self>`. Java uses `Ref<Self>` for the parent; HTTP keeps UUID or `null`.
+Flat writes reject hierarchy fields and flat logical responses omit them, including on legacy
+databases whose old columns are retained by safe schema reconciliation.
+
 The UI itself is not in this module. It is the npm package `@onno/ui` in [`../onno-ui`](../onno-ui)
 (see [its README](../onno-ui/README.md)); this module's Gradle build compiles it into the default
 shell it ships. An application's own UI (`src/main/ui`) is built by the `su.onno.ui` Gradle plugin
@@ -390,7 +395,7 @@ form.
 | POST | `/api/commands/{kind}/{name}/{key}/batch` | Body `{ids: […], inputs}` → `{ok, failed, total[, feedback]}`; each id in its own transaction. |
 
 **Live checks** (`su.onno.validation`) — a `Checks<E>` bean declares advisory checks that run as the
-user types; the save-time `Validated` rules stay authoritative:
+user types; the save-time `HasBusinessRules` rules stay authoritative:
 
 ```java
 v.check("schedule-conflicts", this::conflicts)
@@ -551,6 +556,25 @@ public API; `testFrontend` runs Vitest and is part of `check`.
 ./gradlew :onno-web-starter:buildFrontend
 ./gradlew :onno-web-starter:test
 ```
+
+### List sorting
+
+Catalog/document and accumulation-register list endpoints support ordered criteria such as
+`sort=status,-total&dir=asc`; the existing single-column `sort`/`dir` form also works. The default
+catalog order is description ascending. Text/ref/enum columns order by case-folded readable labels;
+other values keep native ordering, with nulls last. The full sort is part of the cursor context.
+See [the read API](../docs/HEADLESS_READ_API.md#sorting-multiple-list-columns).
+
+Date-only local date/time columns request a `:day` sort modifier (e.g.
+`sort=date:day,total&dir=asc`). The server seeks on `CAST(date_column AS DATE)` so
+hidden time and fractional seconds do not override later criteria within a day. Plain
+`sort=date,total` retains timestamp precision. The derived date is included in the cursor.
+
+Instant date-only sorts use `field:day@Europe/Moscow` (an IANA zone id, or a zone offset).
+The SQL day key follows the requested display zone; `:day` without a zone uses UTC.
+LocalDate/LocalDateTime remain zone-less. The zone is validated, bound as a query value, and
+included in the cursor context. PolyRef columns sort by the readable label of each declared
+catalog/document target, applying target RBAC and record policies before looking up its label.
 
 ### Standard information-register screens
 

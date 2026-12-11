@@ -5,7 +5,7 @@ import { EntityListView, ListCell, type ListColumn, type ListDescriptor } from "
 
 vi.mock("@/lib/presence-store", () => ({ useViewersById: () => new Map() }));
 vi.mock("@/components/maps/list-map-view", () => ({ ListMapView: () => null }));
-vi.mock("maplibre-gl", () => ({ default: {} }));
+vi.mock("maplibre-gl", () => ({ default: {}, setWorkerUrl: () => {} }));
 class ResizeObserverMock { observe() {} unobserve() {} disconnect() {} }
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 

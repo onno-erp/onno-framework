@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ list: vi.fn() }));
 vi.mock("@/lib/api", () => ({ api: { listHistory: mocks.list }, ApiError: class extends Error {} }));
 
-import { RecordHistory } from "../src/components/collaboration/record-history";
+import { RecordHistory, RecordHistoryButton } from "../src/components/collaboration/record-history";
 
 const id = "12345678-1234-1234-1234-123456789012";
 const target = { kind: "documents" as const, name: "visits", id };
@@ -61,4 +61,19 @@ it("reports a failed load instead of spinning", async () => {
   render(<RecordHistory target={target} />);
   fireEvent.click(screen.getByRole("button", { name: /History/ }));
   expect(await screen.findByText("Could not load the history.")).toBeTruthy();
+});
+
+it("opens the record history in a right drawer and loads the log on demand", async () => {
+  mocks.list.mockResolvedValueOnce({ rows: [], nextCursor: null, hasMore: false });
+  render(<RecordHistoryButton target={target} />);
+
+  expect(mocks.list).not.toHaveBeenCalled();
+  const trigger = screen.getByRole("button", { name: "History" });
+  fireEvent.click(trigger);
+
+  const drawer = await screen.findByRole("dialog", { name: "History" });
+  expect(drawer).toHaveAttribute("data-swipe-direction", "right");
+  expect(mocks.list).toHaveBeenCalledWith("documents", "visits", id);
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "History" })).toBeNull());
 });

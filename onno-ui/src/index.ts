@@ -344,6 +344,14 @@ export type { RefSelectProps } from "./components/fields/ref-select";
 export type { DatePickerProps } from "./components/fields/date-picker";
 export type { DateTimePickerProps } from "./components/fields/date-time-picker";
 export { ApiError, type FormFeedback } from "./lib/api";
+/**
+ * Hand a lapsed session (HTTP 401) noticed by an app's own `fetch` to the shell's auth recovery, so
+ * it shows the login screen. onno's `api` and data hooks do this themselves.
+ */
+export { handleUnauthorized } from "./lib/api";
+/** `defineApp({ backend })`: run the shell against an app's own server instead of onno's API. */
+export type { AppBackend, AuthBackend, ShellConfig } from "./lib/shell-backend";
+export type { AuthUser, Branding, BrandColors } from "./lib/types";
 // Upload a file for a saved record from a custom control; the server binds it to that owner.
 export { uploadMedia, type MediaOwner, type StoredMedia } from "./lib/api";
 export const RecordActions = recordActionsImpl as (props: { items: import("./public-types").RecordAction[] }) => El;

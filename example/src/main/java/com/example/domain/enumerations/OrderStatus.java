@@ -10,7 +10,7 @@ import su.onno.annotations.Enumeration;
  * allowed values, rendered as a dropdown.
  *
  * <p>Each {@code @EnumLabel} gives a value a human label <em>and</em> a {@code color}, so the
- * framework paints it as a colored status pill in list cells, the form dropdown, and the detail view
+ * framework paints it as a colored status pill in list cells and the detail view
  * (the color also rides the default read API as {@code statusColor}). No text-mirror column or hand-built
  * legend is needed — the enum is the single source of truth, and {@link OrderView}'s row actions and
  * {@link Order#handlePosting} branch on the constant directly.</p>

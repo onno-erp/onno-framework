@@ -80,7 +80,18 @@ In brief:
 
 - **`@Catalog`** — stable reference data (Products, Customers). `codeLength`, `codePrefix`,
   `autoNumber`, `hierarchical`, `previousNames`, `context`. Base class `CatalogObject`
-  (`id`, `code`, `description`, `deletionMark`, `folder`, `parent`, `@Version version`, `isNew`).
+  (`id`, `code`, `description`, `deletionMark`, `@Version version`, `isNew`). A hierarchical catalog
+  extends `HierarchicalCatalogObject<Self>` instead, adding `boolean folder` and `Ref<Self> parent`.
+  Catalog attributes and tabular sections reserve `parent`/`folder` and the hierarchy's system names.
+  Hierarchical catalogs also reserve `parentRestricted`/`hasChildFolders`, which flat catalogs can
+  use for business data.
+  The scanner checks the hierarchy flag and concrete self type. Only hierarchical desired tables
+  contain `_is_folder` and `_parent`; parent storage remains UUID, preserving existing links.
+  Old flat hierarchy columns remain by default, while validation and schema history continue to
+  reflect current metadata and other applied changes. Plan mode reports optional cleanup of
+  previously managed columns. Preserve or migrate meaningful values before opting into destructive
+  changes. Enabling hierarchy on a fresh flat catalog adds nullable parent and false-default folder
+  columns without rewriting existing rows.
 - **`@Document`** — business events (Sales Order, Invoice). `numberPrefix`, `numberLength`,
   `autoNumber`, `previousNames`, `context`. Base class `DocumentObject`
   (`id`, `number`, `date`, `posted`, `deletionMark`, `version`, `isNew`).
@@ -514,7 +525,7 @@ The catalog/document `POST`/`PUT` writes (`CatalogCommandService`/`DocumentComma
 the REST API, the generated UI, CSV import, and the MCP tools) map the request body onto the typed
 entity (`EntityBodyMapper`) and save it through `EntityStore` — Spring Data JDBC's aggregate
 template, the same persistence path and entity callbacks as `repository.save(...)`. Numbering,
-`onFilling()` (create), `beforeWrite()`, attribute and `Validated` rule validation, secret
+`onFilling()` (create), `beforeWrite()`, field-constraint and `HasBusinessRules` rule validation, secret
 encryption, period close, record history, `afterWrite()`, domain events and the commit-deferred
 `EntityChangedEvent` are therefore one implementation for every write path. The command services
 add only the caller-facing checks around the save (read-only mode, entity and record access, the
@@ -528,11 +539,31 @@ validation repeats these rules without locks or writes. Failures are field-scope
 Tabular-section `lineNumber` in read payloads is the 1-based position in stored order.
 
 The same pipeline backs **live form validation**: `POST /api/{catalogs,documents}/{name}[/{id}]/validate`
-dry-runs it — constraints, hooks, `Validated` rules (a Java conflict check included) — against the
+dry-runs it — constraints, hooks, `HasBusinessRules` rules (a Java conflict check included) — against the
 submitted values without persisting or consuming a number, and returns
 `{valid, fieldErrors, formErrors}` with 200 either way. The generated form calls it debounced while
 the user edits, painting a field-scoped rule (`BusinessRule.onField`) inline on its input and
 cross-field messages as a form-level notice, before Save is ever pressed.
+
+**Field constraints are Jakarta Bean Validation.** Single-field rules are the standard annotations
+(`@NotNull`, `@NotBlank`, `@Size`, `@Min`/`@Max`, `@Pattern`, `@Email`, `@Past`, custom
+`@Constraint`s); cross-field and business rules are `HasBusinessRules`. With a provider on the
+classpath (`spring-boot-starter-validation`), `su.onno.validation.BeanValidation` validates the entity
+and each tabular-section row in `OnnoBeforeConvertCallback` (every save) and in the dry-run, keying
+violations by field (`items[0].quantity`; class-level ones are form errors), using the Spring
+context's `Validator` (`OnnoBeanValidationAutoConfiguration`). `MetadataScanner` merges the
+representable constraints into `AttributeDescriptor.required`/`Constraints` (`minLength`,
+`maxLength`, inclusive `min`/`max`, `pattern`, `email`) for the UI model and MCP; rules taken from
+Jakarta are marked `beanValidated`, and `AttributeValidator` leaves them to the provider so each
+failure is reported once, keeping only the column-length check and the deprecated `@Attribute`
+flags. A flag that contradicts a Jakarta annotation, or `@Size(max)` above the column `length`,
+fails startup; so does `@Attribute(required = true)` beside `@NotNull`/`@NotEmpty` on a String,
+which would let blank text through where the flag rejected it (use `@NotBlank`). Jakarta constraints
+never reach the schema: `AttributeDescriptor.required` is the validation view, while
+`AttributeDescriptor.notNull` — set only by `@Attribute(required = true)` — drives the `NOT NULL`
+column and the keyset sort's non-null assumption, so a Jakarta-only `@NotNull` leaves the column
+nullable. `jakarta.validation` is `compileOnly`; only `su.onno.validation.JakartaBridge`
+references it (guarded by `CoreArchitectureTest`), so applications without it are unaffected.
 
 ## UI layer
 
@@ -597,8 +628,8 @@ header/footer. Custom links share model/page gates and the shell dispatcher. See
   prefill.
   `<RouteLink to>` and `openRoute(route, { newTab: true })` open app paths or `onno://` links in the
   workspace; a command's `navigateTo` goes through the same dispatcher.
-- **Feature panels.** Record pages show `<RecordHistory />` for entities the model marks
-  `history: true`; an entity's `list` customization (or `EntityList` props) takes `calendar`/`timeline` for date-ranged records (read from
+- **Feature panels.** Record pages offer a History drawer from the header for entities the model
+  marks `history: true`. An entity's `list` customization (or `EntityList` props) takes `calendar`/`timeline` for date-ranged records (read from
   the list feed, drag saved as an ordinary record update); `<PeriodClose />` is the period-close
   admin screen. `LocalTime` fields edit with `TimePicker`, `Instant` fields with `InstantPicker`, and
   instants display in the zone `/api/config` reports (`onno.ui.time-zone`, else the browser's).
@@ -785,9 +816,10 @@ the request's authenticated user and identity record), else `system`.
 under the record's own read rules: entity read grant (403), history opted in (404), record inside
 the caller's `RecordAccessPolicy` read scope (404). Reference and enumeration values are resolved
 through `RefResolver` for the caller, so a reference they may not read is masked. The UI model marks
-opted-in entities `history: true`, and the default record page then shows `@onno/ui`'s
-`<RecordHistory />` panel (an authored `<RecordPage history={false}>` hides it). `onno.history.enabled=false` swaps in an
-inert recorder: no table, no panel, endpoint 404.
+opted-in entities `history: true`. The record header then offers a History button that opens a
+right-side drawer. An authored `<RecordPage history={false}>` hides the button.
+`onno.history.enabled=false` disables recording and the default history access in the UI. The
+history endpoint returns 404.
 
 Not covered yet: retention/purge, restoring an earlier version, a user-action journal (logins,
 reads), an MCP read tool, and history for registers and constants. Hand-written SQL against an
@@ -1317,6 +1349,36 @@ bounded to 20 MB. ConversationMessage Body is optional; its business rule requir
 Filesystem media keeps private filename/content-type sidecars across restarts.
 
 CRM audio playback lives in the inbox component; common audio formats are served inline by `MediaController`. Audio files use the existing media upload and message attachment flow. Channel delivery remains attachment-based.
+
+### Ordered list sorting
+
+Catalog/document and accumulation-register list feeds accept an ordered comma-separated `sort`,
+with `-`/`+` prefixes for per-field directions (for example `sort=status,-total&dir=asc`).
+Existing one-column `sort=total&dir=desc` requests remain supported. Columns resolve from logical
+names or storage names through metadata allowlists; secret fields are excluded. Unrecognized keys
+are ignored and duplicates retain their first position. Catalog fallback order is description
+ascending; documents retain date descending.
+
+`ListSortProjection` creates SQL cursor keys for case-folded text, visible reference names and
+enumeration labels before seeking/LIMIT. Target RBAC and record scopes apply to reference label
+lookups; masked targets share a null key. Internal projection columns are removed before returning
+rows. Native code/number, numeric, date and boolean values retain their storage ordering.
+Entity `KeysetWindow` supports mixed-direction tuples for forward, backward and focus reads; the
+complete tuple and feed context are encoded in v2 cursors. Unique id/dimension tails break ties.
+The UI stores the full ordered sequence, shows arrow/priority in each header, and cycles each key
+ascending → descending → removed. An ordinary click replaces the other criteria; Shift+click
+adds or changes one while preserving the others.
+
+Date-only local date/time columns request a `:day` sort modifier (e.g.
+`sort=date:day,total&dir=asc`). The server seeks on `CAST(date_column AS DATE)` so
+hidden time and fractional seconds do not override later criteria within a day. Plain
+`sort=date,total` retains timestamp precision. The derived date is included in the cursor.
+
+Instant date-only sorts use `field:day@Europe/Moscow` (an IANA zone id, or a zone offset).
+The SQL day key follows the requested display zone; `:day` without a zone uses UTC.
+LocalDate/LocalDateTime remain zone-less. The zone is validated, bound as a query value, and
+included in the cursor context. PolyRef columns sort by the readable label of each declared
+catalog/document target, applying target RBAC and record policies before looking up its label.
 
 Information registers have a standard read-only React list at `/information-registers/{name}`.
 Its CSV/XLSX export uses the same scoped query windows, filters, sorting and optional dated
