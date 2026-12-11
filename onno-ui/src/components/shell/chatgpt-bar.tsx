@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
-import { LoaderCircle, MessageCircle, Plus, X } from "lucide-react";
+import { LoaderCircle, MousePointer2, X } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { useMessages } from "../../providers/messages-provider";
 import { Button } from "../ui/button";
@@ -24,7 +24,7 @@ export function ChatGptBar({ tabs, history, newChatActive, onNewChat, barRef, ne
       aria-pressed={newChatActive}
       className={cn(barItem, "gap-1.5 px-2 font-normal text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground")}
       onClick={onNewChat}>
-      <Plus aria-hidden />{t("chatgpt.newChat")}
+      <MousePointer2 aria-hidden />{t("chatgpt.newChat")}
     </Button>
     {history}
   </footer>;
@@ -132,11 +132,10 @@ export function ChatGptTabs({ tabs, activeId, selectedId, idPrefix, panelId, onS
             selected && "pr-7 font-medium")}
           onKeyDown={event => onKeyDown(event, index)}
           onClick={() => onToggle(tab.id)}>
-          <span aria-hidden className="grid size-3.5 shrink-0 place-items-center">
+          {(tab.loading || tab.unread) && <span aria-hidden className="grid size-3.5 shrink-0 place-items-center">
             {tab.loading ? <LoaderCircle className="animate-spin text-primary motion-reduce:animate-none" />
-              : tab.unread ? <span className="size-1.5 rounded-full bg-primary" />
-              : <MessageCircle className={selected ? "text-primary" : undefined} />}
-          </span>
+              : <span className="size-1.5 rounded-full bg-primary" />}
+          </span>}
           <span className="truncate">{tab.label}</span>
         </Button>
         <Button type="button" size="toolbar" variant="ghost" aria-label={t("chatgpt.closeTab", { title: tab.label })}
