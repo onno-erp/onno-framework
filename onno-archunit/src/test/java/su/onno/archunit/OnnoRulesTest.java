@@ -54,6 +54,42 @@ class OnnoRulesTest {
     }
 
     @Test
+    void postingChecksTheReceiverOfEachSuspensionBoundary() {
+        var violations = evaluate(OnnoRules.POSTING_RUNS_OUTSIDE_SPRING_TRANSACTIONS,
+                Fixtures.PostingReceivers.class, Fixtures.PostingHelper.class).getFailureReport().getDetails();
+
+        assertThat(violations).hasSize(5)
+                .anySatisfy(detail -> assertThat(detail).contains("throughField", "PostingService.post"))
+                .anySatisfy(detail -> assertThat(detail).contains("throughFactory", "PostingService.post"))
+                .anySatisfy(detail -> assertThat(detail).contains("throughParameter", "PostingService.post"))
+                .anySatisfy(detail -> assertThat(detail).contains("throughSupplier", "PostingService.post"))
+                .anySatisfy(detail -> assertThat(detail).contains("selfInvokesSuspension", "PostingService.post"));
+    }
+
+    @Test
+    void postingFollowsVirtualDispatchAndMethodReferences() {
+        var violations = evaluate(OnnoRules.POSTING_RUNS_OUTSIDE_SPRING_TRANSACTIONS,
+                Fixtures.IndirectPosting.class, Fixtures.PostingPort.class, Fixtures.PostingPortImpl.class,
+                Fixtures.BasePosting.class, Fixtures.SubPosting.class).getFailureReport().getDetails();
+
+        assertThat(violations).hasSize(4)
+                .anySatisfy(detail -> assertThat(detail).contains("throughInterface", "PostingPortImpl.post"))
+                .anySatisfy(detail -> assertThat(detail).contains("throughOverride", "SubPosting.post"))
+                .anySatisfy(detail -> assertThat(detail).contains("throughHelperReference", "helperPost"))
+                .anySatisfy(detail -> assertThat(detail).contains("throughPostingReference", "PostingService.post"));
+    }
+
+    @Test
+    void postingFollowsDefaultMethodsInSubinterfaces() {
+        var violations = evaluate(OnnoRules.POSTING_RUNS_OUTSIDE_SPRING_TRANSACTIONS,
+                Fixtures.DefaultPostingCaller.class, Fixtures.PostingPort.class, Fixtures.DefaultPostingPort.class)
+                .getFailureReport().getDetails();
+
+        assertThat(violations).singleElement().satisfies(detail ->
+                assertThat(detail).contains("throughDefault", "DefaultPostingPort.post", "PostingService.post"));
+    }
+
+    @Test
     void controllersMustNotUseTypedRepositoriesOrPostingService() {
         assertThat(evaluate(OnnoRules.CONTROLLERS_USE_SCOPED_SERVICES, Fixtures.RepositoryController.class)
                 .hasViolation()).isTrue();
@@ -97,6 +133,21 @@ class OnnoRulesTest {
         assertThat(violations).hasSize(2)
                 .anySatisfy(detail -> assertThat(detail).contains("firstWindowOnly"))
                 .anySatisfy(detail -> assertThat(detail).contains("DelegatingLists.incomplete", "pageRows", "Page.rows"));
+    }
+
+    @Test
+    void plainListMethodsFollowDispatchAndReferencesWithoutIgnoringRowsAfterPaginationCalls() {
+        var violations = evaluate(OnnoRules.FULL_LISTS_DRAIN_KEYSET_WINDOWS, Fixtures.IndirectLists.class,
+                Fixtures.ListPort.class, Fixtures.ListPortImpl.class, Fixtures.Lists.class,
+                su.onno.service.KeysetWindow.class).getFailureReport().getDetails();
+
+        assertThat(violations).hasSize(6)
+                .anySatisfy(detail -> assertThat(detail).contains("firstWindowOnly"))
+                .anySatisfy(detail -> assertThat(detail).contains("throughInterface", "ListPortImpl.fetch"))
+                .anySatisfy(detail -> assertThat(detail).contains("throughRowsReference", "Page.rows"))
+                .anySatisfy(detail -> assertThat(detail).contains("throughEnvelope", "envelope"))
+                .anySatisfy(detail -> assertThat(detail).contains("throughMetadata", "checksMetadata"))
+                .anySatisfy(detail -> assertThat(detail).contains("throughUnusedDrain", "discardsDrain"));
     }
 
     @Test

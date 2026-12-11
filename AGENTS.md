@@ -220,8 +220,10 @@ detectable, add a check instead of another line here:
    for process-token semantics.
 4. Only then write prose.
 
-Include helper classes in an ArchUnit import. The posting and keyset-list rules follow statically
-resolved calls into those helpers, including helpers that are outside the rule's entry-point filter.
+Include helpers and concrete implementations in an ArchUnit import. The posting and keyset-list
+rules follow method calls and references, including imported overrides and helpers outside the
+entry-point filter. For transaction suspension, call a proxyable method on an injected bean.
+For full lists, use `KeysetWindow.drain` or pass each page's cursor to the next fetch in a loop.
 
 Accepted rule exceptions are frozen in a module's `src/test/resources/archunit_store`. Never
 regenerate a store to make a new violation pass. Fix a lint error instead of disabling it; a

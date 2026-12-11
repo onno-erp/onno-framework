@@ -36,7 +36,7 @@ With `com.tngtech.archunit:archunit-junit5` on the test classpath the same rules
 | `CONTROLLERS_USE_SCOPED_SERVICES` | a `@Controller`/`@RestController` depends on a typed onno repository (`CatalogRepository`, `DocumentRepository`, `RegisterRepository`, `InformationRegisterRepository`) or on `PostingService`/`PostingEngine` | call the `su.onno.service` query/command services with the request's `AccessSubject`, a `Commands<E>` bean, or a service that checks `RecordAccess.require(...)` first |
 | `DOMAIN_MODEL_IS_FRAMEWORK_NEUTRAL` | a catalog, document, tabular row, register, constant or enumeration depends on Spring beans/context/web/JDBC/transactions/security, servlets, or `su.onno.web`/`service`/`spring`/`mcp` | `Commands<E>`/`Checks<E>` beans or a `DocumentPostedEvent` listener for behaviour; the React app for presentation |
 | `RECORDS_REFERENCE_RECORDS_BY_REF` | a domain class field holds a `CatalogObject`/`DocumentObject` (directly, in a collection, map, optional or array) | `Ref<T>`, or `PolyRef` with `@RefTargets` |
-| `FULL_LISTS_DRAIN_KEYSET_WINDOWS` | a method returning `List` reads a `KeysetWindow.Page`'s `rows()`, directly or through a helper, without draining or following `nextCursor`/`hasMore` | `KeysetWindow.drain(c -> page(..., c, KeysetWindow.MAX_LIMIT))`, or return the `Page` |
+| `FULL_LISTS_DRAIN_KEYSET_WINDOWS` | a method returning `List` reaches a single window's `rows()` or `envelope(page)`, directly or through a helper | `KeysetWindow.drain(c -> page(..., c, KeysetWindow.MAX_LIMIT))`, loop over successive cursors, or return the `Page` |
 
 Opt-in, not part of `all()`:
 
@@ -44,16 +44,22 @@ Opt-in, not part of `all()`:
 | --- | --- |
 | `COLLECTION_ENDPOINTS_RETURN_KEYSET_WINDOWS` | an HTTP `GET` handler returns a bare `Iterable`, `Stream` or array (also inside `ResponseEntity`) instead of a `KeysetWindow.Page` / `KeysetWindow.envelope(page)` |
 
-The rules name onno types by their class names, so this module adds only ArchUnit to your test
-classpath. A rule whose subject does not occur (an app with no controllers) passes.
+The rules name onno types by their class names. The module uses ArchUnit and ASM without an onno
+runtime dependency. A rule whose subject does not occur (an app with no controllers) passes.
 
-The posting and keyset rules follow statically resolved method calls. Include helper classes in
-the ArchUnit import so their method bodies are available. Reflection and runtime dispatch to
-implementations that cannot be resolved from the call site are outside this check. The posting rule
-treats calls within the same class or to a superclass as self-invocation under Spring's proxy model.
-If the calling method creates a compatible receiver with `new`, the rule keeps checking the helper.
-The keyset rule treats a method that drains, follows a cursor, or returns a keyset envelope
-with its cursor metadata as a pagination boundary.
+The posting and keyset rules follow method calls and references, including possible overrides in
+imported classes. Include helpers and implementations in the ArchUnit import. The rules inspect
+available bytecode and do not resolve reflective calls or model the runtime Spring context.
+
+The posting rule recognizes suspension on a separate proxyable receiver loaded from an
+injected field, including constructor injection into a Spring component and local aliases
+of those fields. It keeps checking self-invocation and receivers with unknown provenance,
+including values returned by factories or supplied as method parameters.
+
+The keyset rule checks each rows access. It accepts a direct cursor loop when the current
+page's `nextCursor()` is passed to the next fetch in the same loop. A call to `drain()` covers
+the windows it consumes. Reading cursor metadata or independently draining another result
+leaves a separate first-window read visible to the rule.
 
 The framework's `RecordScopeArchitectureTest` also audits direct entity-table readers. Its
 `CatalogHierarchyValidator` entry is a trusted save-time integrity check over the complete parent

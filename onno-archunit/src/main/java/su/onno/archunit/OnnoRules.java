@@ -1,13 +1,12 @@
 package su.onno.archunit;
 
 import com.tngtech.archunit.base.DescribedPredicate;
-import com.tngtech.archunit.core.domain.AccessTarget;
 import com.tngtech.archunit.core.domain.JavaAnnotation;
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaEnumConstant;
 import com.tngtech.archunit.core.domain.JavaField;
 import com.tngtech.archunit.core.domain.JavaMethod;
-import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.JavaParameterizedType;
 import com.tngtech.archunit.core.domain.JavaType;
@@ -17,14 +16,10 @@ import com.tngtech.archunit.lang.CompositeArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.BiPredicate;
-import java.util.function.Predicate;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
@@ -279,36 +274,47 @@ public final class OnnoRules {
 
     private static ArchCondition<JavaMethod> notCallPosting() {
         return new ArchCondition<>("not post, repost or unpost documents") {
+            private final ThreadLocal<MethodCalls> calls = new ThreadLocal<>();
+
+            @Override
+            public void init(Collection<JavaMethod> methods) {
+                calls.set(new MethodCalls());
+            }
+
             @Override
             public void check(JavaMethod method, ConditionEvents events) {
-                for (JavaMethodCall call : findReachableCalls(method, OnnoRules::isPostingCall,
-                        (edge, target) -> !crossesSuspensionBoundary(edge, target))) {
+                MethodCalls graph = calls.get();
+                for (var call : graph.reachable(method, OnnoRules::isPostingCall,
+                        (edge, target) -> !crossesSuspensionBoundary(graph.bytecode, edge, target))) {
                     events.add(SimpleConditionEvent.violated(call,
                             "@Transactional " + method.getFullName() + " posts: " + call.getDescription()));
                 }
             }
+
+            @Override
+            public void finish(ConditionEvents events) {
+                calls.remove();
+            }
         };
     }
 
-    private static boolean isPostingCall(JavaMethodCall call) {
-        AccessTarget.MethodCallTarget target = call.getTarget();
-        return POSTING_METHODS.contains(target.getName()) && POSTING_OWNER.test(target.getOwner());
+    private static boolean isPostingCall(JavaCodeUnitAccess<?> call) {
+        return POSTING_METHODS.contains(call.getName()) && POSTING_OWNER.test(call.getTargetOwner());
     }
 
-    private static boolean crossesSuspensionBoundary(JavaMethodCall call, JavaMethod target) {
-        // A self-call (including super) or a method a Spring proxy cannot intercept keeps the transaction.
+    private static boolean crossesSuspensionBoundary(MethodBytecode bytecode, JavaCodeUnitAccess<?> call,
+            JavaMethod target) {
         Set<JavaModifier> modifiers = target.getModifiers();
-        if (call.getOriginOwner().isAssignableTo(target.getOwner().getName())
-                || !modifiers.contains(JavaModifier.PUBLIC) || modifiers.contains(JavaModifier.STATIC)
+        if (!modifiers.contains(JavaModifier.PUBLIC) || modifiers.contains(JavaModifier.STATIC)
                 || modifiers.contains(JavaModifier.FINAL) || target.getOwner().getModifiers().contains(JavaModifier.FINAL)) {
             return false;
         }
-        if (transactionalAnnotation(target).filter(annotation -> !joinsOrStartsTransaction(annotation)).isEmpty()) {
-            return false;
-        }
-        // A helper allocated by the calling method may be the receiver instead of a Spring bean.
-        return call.getOrigin().getConstructorCallsFromSelf().stream()
-                .noneMatch(constructor -> constructor.getTargetOwner().isAssignableTo(call.getTargetOwner().getName()));
+        return transactionalAnnotation(target)
+                .or(() -> call.getTarget().resolveMember()
+                        .filter(JavaMethod.class::isInstance).map(JavaMethod.class::cast)
+                        .flatMap(OnnoRules::transactionalAnnotation))
+                .filter(annotation -> !joinsOrStartsTransaction(annotation)).isPresent()
+                && bytecode.hasInjectedReceiver(call);
     }
 
     private static ArchCondition<JavaField> notHoldRecordObjects() {
@@ -341,53 +347,39 @@ public final class OnnoRules {
 
     private static ArchCondition<JavaMethod> notTruncateToOneKeysetWindow() {
         return new ArchCondition<>("not return a single keyset window's rows") {
+            private final ThreadLocal<MethodCalls> calls = new ThreadLocal<>();
+
+            @Override
+            public void init(Collection<JavaMethod> methods) {
+                calls.set(new MethodCalls());
+            }
+
             @Override
             public void check(JavaMethod method, ConditionEvents events) {
-                if (handlesPagination(method)) return;
-                for (JavaMethodCall call : findReachableCalls(method,
-                        edge -> edge.getTarget().getOwner().getName().equals(KEYSET_PAGE)
-                                && edge.getTarget().getName().equals("rows"),
-                        (edge, target) -> !handlesPagination(target))) {
+                if (isDrain(method)) return;
+                MethodCalls graph = calls.get();
+                for (var call : graph.reachable(method, edge -> readsOneWindow(edge, graph.bytecode),
+                        (edge, target) -> !isDrain(target) && !target.getRawReturnType().getName().equals(KEYSET_PAGE))) {
                     events.add(SimpleConditionEvent.violated(call, method.getFullName()
                             + " returns a List but reads one window: " + call.getDescription()));
                 }
             }
+
+            @Override
+            public void finish(ConditionEvents events) {
+                calls.remove();
+            }
         };
     }
 
-    private static boolean handlesPagination(JavaMethod method) {
-        if (method.getOwner().getName().equals(KEYSET_WINDOW)) return true;
-        return method.getMethodCallsFromSelf().stream().anyMatch(call -> {
-            String owner = call.getTarget().getOwner().getName();
-            String name = call.getTarget().getName();
-            return owner.equals(KEYSET_WINDOW) && name.equals("drain")
-                    || owner.equals(KEYSET_PAGE) && (name.equals("nextCursor") || name.equals("hasMore"))
-                    || owner.equals(KEYSET_SERVICE) && name.equals("envelope")
-                            && method.getRawReturnType().isAssignableTo(java.util.Map.class);
-        });
+    private static boolean isDrain(JavaMethod method) {
+        return method.getOwner().getName().equals(KEYSET_WINDOW) && method.getName().equals("drain");
     }
 
-    /** Walk only method bodies ArchUnit can resolve. A matching call is evidence even on an unresolved target. */
-    private static List<JavaMethodCall> findReachableCalls(JavaMethod entry, Predicate<JavaMethodCall> matches,
-            BiPredicate<JavaMethodCall, JavaMethod> canFollow) {
-        var violations = new ArrayList<JavaMethodCall>();
-        var visited = new HashSet<JavaMethod>();
-        var pending = new ArrayDeque<JavaMethod>();
-        visited.add(entry);
-        pending.add(entry);
-        while (!pending.isEmpty()) {
-            for (JavaMethodCall call : pending.removeFirst().getMethodCallsFromSelf()) {
-                if (matches.test(call)) {
-                    violations.add(call);
-                    continue;
-                }
-                call.getTarget().resolveMember()
-                        .filter(target -> canFollow.test(call, target))
-                        .filter(visited::add)
-                        .ifPresent(pending::addLast);
-            }
-        }
-        return violations;
+    private static boolean readsOneWindow(JavaCodeUnitAccess<?> edge, MethodBytecode bytecode) {
+        String owner = edge.getTargetOwner().getName();
+        return owner.equals(KEYSET_PAGE) && edge.getName().equals("rows") && !bytecode.readsRowsInCursorLoop(edge)
+                || owner.equals(KEYSET_SERVICE) && edge.getName().equals("envelope");
     }
 
     private static DescribedPredicate<JavaMethod> areGetHandlers() {
