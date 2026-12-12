@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "test": "vitest",
     "test:run": "vitest run",
+    "test:bundle": "node scripts/check-bundle.mjs",
     "preview": "vite preview",
     "storybook": "storybook dev -p 6006",
     "storybook:record": "ONNO_STORYBOOK_RECORD=1 storybook dev -p 6006",

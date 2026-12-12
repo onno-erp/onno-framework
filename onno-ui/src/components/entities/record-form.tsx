@@ -42,7 +42,7 @@ import { DatePicker } from "../fields/date-picker";
 import { DateTimePicker } from "../fields/date-time-picker";
 import { TimePicker } from "../fields/time-picker";
 import { InstantPicker } from "../fields/instant-picker";
-import { MapEditor } from "../maps/map-editor";
+import { lazyComponent } from "../../lib/lazy-component";
 import { ImagePicker, GalleryPicker } from "../fields/image-picker";
 import { FilePicker } from "../fields/file-picker";
 import { ColorPicker } from "../fields/color-picker";
@@ -54,6 +54,8 @@ import { useFormDirty } from "../../lib/dirty-forms";
 import { RecordActions, type RecordAction } from "../actions/record-actions";
 import { ErrorBoundary } from "../../lib/error-boundary";
 import { useRecordRelations } from "./record-relations";
+
+const MapEditor = lazyComponent(async () => ({ default: (await import("../maps/map-editor")).MapEditor }), "Map editor", 380);
 
 // The form's action pill: a compact dark pill, icon + label, rounded-control, text-sm/medium.
 const actionBtn =

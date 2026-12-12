@@ -160,6 +160,27 @@ Everything an app can import is in [`src/index.ts`](src/index.ts); the types are
 | Text | `useTranslate`, `useLocale`, `text`, `locale`, `formatMoney`, `formatDate`, `displayOf`. |
 | Mobile, outlets | `useMobileDetail`, `usePageSlide`, `ExtensionSlot`. |
 
+**Loading heavy components.** `Chart`, `Calendar`, `Kanban`, `EntityMap` and `Gauge` load their
+implementations on first render through `React.lazy`. Each has its own loading and error boundary.
+The localized retry button creates a fresh lazy component and resets that widget's error boundary,
+keeping neighbouring widgets and form state mounted; successful loads are reused on remount.
+No application-level `Suspense` is required. Map editors and the list's map/calendar/timeline views
+also load on demand, as do the trend lines in stats and sparklines. `TimeRange` stays independent
+of the chart renderer, so using the picker alone does not download Recharts. The authenticated
+workspace loads after sign-in. Vite splits the JS and component CSS automatically in both the
+shell and apps using the `@onno/ui/vite` preset (including the Gradle plugin's template).
+Named icons also defer the full Lucide name-to-import registry; directly supplied icon components
+render immediately. Unknown names fall back to a circle and failed icon loads can be retried by
+the containing widget.
+
+Run `npm run test:bundle --workspace=@onno/ui` from the repository root to build the default shell
+and application template and enforce an initial **JS + CSS budget below 400 kB gzip**, following
+all static chunk imports. The check also rejects eager Recharts, FullCalendar, drag-and-drop or
+MapLibre dependencies and the full dynamic icon registry; Gradle `check` includes it. Application-authored pages and optional starters
+add their own code, so larger applications should additionally split their own routes with
+`React.lazy` and measure their production build. Rendering a heavy widget on the initial page
+will request its chunks as soon as that page renders.
+
 **Record widgets.** `Calendar`, `Kanban` and `RecentRecords` use the framework's record identity
 (`description`, `number`, `code`) for their default headline. Secondary text and reference photos
 follow the entity list descriptor's declared columns, without guessing application field names.
