@@ -55,5 +55,6 @@ class CoreArchitectureTest {
         OnnoRules.POSTING_RUNS_OUTSIDE_SPRING_TRANSACTIONS.check(CORE);
         OnnoRules.FULL_LISTS_DRAIN_KEYSET_WINDOWS.check(CORE);
         OnnoRules.RECORDS_REFERENCE_RECORDS_BY_REF.check(CORE);
+        OnnoRules.PROCESS_ACTORS_COME_FROM_SUBJECT.check(CORE);
     }
 }

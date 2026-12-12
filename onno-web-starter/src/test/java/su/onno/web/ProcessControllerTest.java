@@ -4,15 +4,31 @@ import su.onno.service.AccessService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.h2.jdbcx.JdbcDataSource;
 import org.jdbi.v3.core.Jdbi;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
+import su.onno.access.CorePermissions;
+import su.onno.access.RoleGrants;
+import su.onno.access.RoleKey;
+import su.onno.annotations.Attribute;
+import su.onno.annotations.Catalog;
+import su.onno.identity.IdentityLink;
+import su.onno.metadata.DefaultNamingStrategy;
 import su.onno.metadata.MetadataRegistry;
+import su.onno.metadata.MetadataScanner;
+import su.onno.model.CatalogObject;
 import su.onno.process.HumanTask;
 import su.onno.process.JacksonProcessPayloadCodec;
 import su.onno.process.JdbcProcessEngine;
+import su.onno.process.ProcessActor;
+import su.onno.process.ProcessActorId;
 import su.onno.process.ProcessDefinition;
 import su.onno.process.ProcessDefinitions;
 import su.onno.process.ProcessGraph;
@@ -20,38 +36,115 @@ import su.onno.process.ProcessStepKey;
 import su.onno.process.ProcessStatus;
 import su.onno.process.TaskAssignment;
 import su.onno.schema.SchemaGenerator;
+import su.onno.service.AccessSubjectResolver;
+import su.onno.service.CurrentUserResolver;
+import su.onno.service.IdentityBinding;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class ProcessControllerTest {
 
     private ProcessController controller;
     private ObjectMapper json;
     private UsernamePasswordAuthenticationToken manager;
+    private Jdbi jdbi;
+    private MetadataRegistry registry;
+    private Approval definition;
+    private ProcessDefinitions definitions;
+    private JdbcProcessEngine engine;
 
     @BeforeEach
     void setUp() {
         JdbcDataSource dataSource = new JdbcDataSource();
-        dataSource.setURL("jdbc:h2:mem:process-api-" + java.util.UUID.randomUUID()
+        dataSource.setURL("jdbc:h2:mem:process-api-" + UUID.randomUUID()
                 + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1");
-        Jdbi jdbi = Jdbi.create(dataSource);
-        new SchemaGenerator(new MetadataRegistry()).execute(jdbi);
-        Approval definition = new Approval();
-        ProcessDefinitions definitions = new ProcessDefinitions(List.of(definition));
+        jdbi = Jdbi.create(dataSource);
+        registry = new MetadataRegistry();
+        registry.registerCatalog(new MetadataScanner(new DefaultNamingStrategy()).scan(Employee.class));
+        new SchemaGenerator(registry).execute(jdbi);
+        definition = new Approval();
+        definitions = new ProcessDefinitions(List.of(definition));
         json = new ObjectMapper().findAndRegisterModules();
-        controller = new ProcessController(
-                new JdbcProcessEngine(
-                        jdbi, definitions, new MetadataRegistry(),
-                        new JacksonProcessPayloadCodec(json), ignored -> { }),
-                definitions,
-                json,
-                new AccessService(new MetadataRegistry()));
+        engine = new JdbcProcessEngine(jdbi, definitions, registry,
+                new JacksonProcessPayloadCodec(json), ignored -> { });
+        controller = new ProcessController(engine, definitions, json, new AccessService(registry));
         manager = new UsernamePasswordAuthenticationToken(
                 "mara", "n/a", List.of(new SimpleGrantedAuthority("ROLE_MANAGER")));
+    }
+
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void fallsBackToSecurityContextWhenPrincipalIsOmitted() {
+        controller.start("approval", Map.of("number", "O-49"), manager);
+        assertThatThrownBy(() -> controller.inbox(null)).isInstanceOfSatisfying(ResponseStatusException.class,
+                error -> assertThat(error.getStatusCode().value()).isEqualTo(401));
+
+        SecurityContextHolder.getContext().setAuthentication(manager);
+        assertThat(controller.inbox(null)).hasSize(1);
+    }
+
+    @Test
+    void linkedAuthorCanListReadAndCancelAProcessStartedFromJava() throws Exception {
+        UUID employeeId = UUID.randomUUID();
+        jdbi.useHandle(h -> h.execute("INSERT INTO catalog_process_employees (_id, _description, email) VALUES (?, ?, ?)",
+                employeeId, "Order Author", "author@example.test"));
+        var users = new CurrentUserResolver(new IdentityBinding(IdentityLink.of(Employee.class, "email")), registry, jdbi);
+        var subjects = new AccessSubjectResolver(new AccessService(registry), users,
+                () -> List.of(user -> Map.of("region", "eu")));
+        controller = new ProcessController(engine, definitions, json, null, null, subjects);
+        var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        var author = new UsernamePasswordAuthenticationToken("author@example.test", "n/a", List.of());
+
+        var started = engine.start(definition, new Payload("O-47"), ProcessActor.from(subjects.resolve(author)));
+        assertThat(started.startedById()).isEqualTo(ProcessActorId.of(employeeId.toString()));
+        assertThat(started.startedBy()).isEqualTo("Order Author");
+        assertThat(controller.inbox(author)).isEmpty();
+
+        var list = mvc.perform(get("/api/processes").principal(author))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(json.readTree(list.getResponse().getContentAsString()).path("rows").get(0).path("id").asText())
+                .isEqualTo(started.id().toString());
+        mvc.perform(get("/api/processes/{instanceId}", started.id()).principal(author))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/processes")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/processes/{instanceId}/cancel", started.id()).principal(author)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Withdrawn\"}"))
+                .andExpect(status().isOk());
+        assertThat(engine.find(started.id()).orElseThrow().status()).isEqualTo(ProcessStatus.CANCELLED);
+    }
+
+    @Test
+    void taskAdministrationRequiresAnExplicitGrantRegardlessOfRoleName() {
+        controller.start("approval", Map.of("number", "O-48"), manager);
+        var adminByName = new UsernamePasswordAuthenticationToken("admin", "n/a",
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+        assertThat(controller.inbox(adminByName)).isEmpty();
+
+        var grants = RoleGrants.of(TestRole.class)
+                .role(TestRole.SUPERVISOR, r -> r.fromIdp("process-supervisors")
+                        .permit(CorePermissions.ADMINISTER_PROCESSES));
+        var access = new AccessService(registry, grants);
+        var subjects = new AccessSubjectResolver(access, null, () -> List.of(user -> Map.of("region", "eu")));
+        var restricted = new ProcessController(engine, definitions, json, null, null, subjects);
+        var administrator = new UsernamePasswordAuthenticationToken("supervisor", "n/a",
+                List.of(new SimpleGrantedAuthority("ROLE_process-supervisors")));
+        var anonymous = new AnonymousAuthenticationToken("key", "anonymousUser", administrator.getAuthorities());
+        assertThat(restricted.inbox(adminByName)).isEmpty();
+        assertThat(restricted.inbox(administrator)).hasSize(1);
+        assertThatThrownBy(() -> restricted.inbox(anonymous)).isInstanceOfSatisfying(ResponseStatusException.class,
+                error -> assertThat(error.getStatusCode().value()).isEqualTo(401));
     }
 
     @Test
@@ -148,6 +241,14 @@ class ProcessControllerTest {
 
     record Payload(String number) {
     }
+
+    @Catalog(name = "ProcessEmployees")
+    static class Employee extends CatalogObject {
+        @Attribute
+        private String email;
+    }
+
+    enum TestRole implements RoleKey { ADMIN, SUPERVISOR }
 
     enum Outcome { APPROVE, REJECT }
 

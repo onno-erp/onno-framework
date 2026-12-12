@@ -36,12 +36,16 @@ on: they are active as soon as `RecordAccessPolicy` beans exist.
 
 Every scoped read and write runs for an `AccessSubject`:
 
-- `AccessSubject.User(username, roles, recordId, attributes)` — a signed-in user, resolved once per
-  request by `AccessSubjectResolver`: login and roles as before, `recordId` from the identity link,
-  and `attributes` from any `AccessSubjectContributor` beans.
+- `AccessSubject.User` represents a signed-in user resolved once per request by
+  `AccessSubjectResolver`. It carries the login, roles, linked record id and display name, explicit
+  permission grants, and attributes from any `AccessSubjectContributor` beans.
 - `AccessSubject.system()` — trusted code (posting, jobs, processes, migrations, connectors). Never
   scoped, and never inferred: a request without an authenticated user resolves to an anonymous user
   with no roles, not to `system()`.
+
+The four-argument `AccessSubject.User` constructor remains available for manually created subjects.
+It uses the login as the display name and supplies an empty set of explicit grants. Java record
+patterns matching the previous four components can use the existing accessors.
 
 App-defined attributes come from contributors:
 

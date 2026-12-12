@@ -43,12 +43,14 @@ final class OrderApproval extends ProcessDefinition<Payload, Step> {
 }
 ```
 
-Every `HumanTask<P,O>` must declare `outcomeType()` and `assignment(payload)`; optionally override
-`title(payload)`. Start and complete from Java with typed values:
+Every `HumanTask<P,O>` must declare `outcomeType()` and `assignment(payload)` and may override
+`title(payload)`. Use the caller's resolved `AccessSubject` (such as `CommandContext.subject()`)
+to start or complete a process from Java. The linked catalog record UUID or, for an unlinked
+user, the login identifies the actor across Java and HTTP.
 
 ```java
-ProcessSnapshot process = engine.start(
-        definition, payload, new ProcessActor(username, roles));
+ProcessActor actor = ProcessActor.from(subject);
+ProcessSnapshot process = engine.start(definition, payload, actor);
 engine.complete(workItemId, Outcome.APPROVE, actor);
 ```
 

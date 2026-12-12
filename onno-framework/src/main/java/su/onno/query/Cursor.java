@@ -170,10 +170,10 @@ public record Cursor(String column, boolean descending, Object value, UUID id) {
         return values.size() == size ? new Window(values) : null;
     }
 
-    /** Fingerprint the complete requesting identity, including unrestricted users. */
+    /** Fingerprint the subject fields used by record scopes and keep their cursor format stable. */
     public static String subjectContext(su.onno.access.AccessSubject subject) {
-        if (subject instanceof su.onno.access.AccessSubject.User(var username, var roles, var recordId, var attributes))
-            return context(username, recordId, roles, attributes);
+        if (subject instanceof su.onno.access.AccessSubject.User user)
+            return context(user.username(), user.recordId(), user.roles(), user.attributes());
         return "system";
     }
 

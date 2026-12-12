@@ -9,17 +9,20 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
+import su.onno.access.AccessSubject;
 import su.onno.model.CatalogObject;
 import su.onno.model.DocumentObject;
 import su.onno.model.HierarchicalCatalogObject;
 import su.onno.model.TabularSectionRow;
 import su.onno.posting.PostingService;
+import su.onno.process.ProcessActor;
 import su.onno.query.KeysetWindow;
 import su.onno.repository.CatalogRepository;
 import su.onno.types.Ref;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Small compliant and violating classes for {@code OnnoRulesTest}; never instantiated. */
 public final class Fixtures {
@@ -180,6 +183,25 @@ public final class Fixtures {
 
         public List<String> firstWindowOnly() {
             return page(null, KeysetWindow.MAX_LIMIT).rows();
+        }
+    }
+
+    // --- process actors ------------------------------------------------------------------------
+
+    public static class LegacyProcessStarter {
+        @SuppressWarnings("deprecation")
+        public ProcessActor actor(String username) {
+            return new ProcessActor(username, Set.of("MANAGER"));
+        }
+    }
+
+    public static class SubjectProcessStarter {
+        public ProcessActor actor(AccessSubject subject) {
+            return ProcessActor.from(subject);
+        }
+
+        public ProcessActor background() {
+            return ProcessActor.system();
         }
     }
 }

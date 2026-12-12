@@ -134,7 +134,7 @@ or task beans without a scheduler. Plain Spring `@Scheduled` jobs also work
 | `HumanTaskNode<P,S,O>` | `on(outcome).to(node)`; the outcome and target types are compiler-checked. |
 | `ProcessDefinitionMigration` | Explicit forward payload migration plus a typed target step for every active token id. |
 | `ProcessEngine` | Durable `start`, visible `instances`, `find`/`tokens`/history, inbox, claim/delegate/complete, `cancel`, `migrate`, and background `runPending`. |
-| `ProcessActor` | Authenticated username + normalized role set for a process command. |
+| `ProcessActor` | Use `ProcessActor.from(subject)` with the resolved `AccessSubject` (or `ProcessActor.system()` for trusted background work). The linked record UUID or fallback login identifies the actor. An explicit `processes.administer` grant enables administration. |
 | `ProcessSnapshot` | Definition version, compatibility `currentStep`, authoritative `activeSteps`, root/parent links, status, starter, lifecycle timestamps, cancellation reason, optimistic version. |
 | `ProcessTokenSnapshot` | Durable branch/wait execution with parent token, node type/status, due time, and child instance link. |
 | `ProcessWorkItem` | Durable task, token/definition version, stable assignee id/display snapshot, optional domain `subject`, timestamps, and allowed enum outcome names. |

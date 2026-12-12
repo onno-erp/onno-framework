@@ -42,7 +42,7 @@ AGPL-3.0) and `su.onno.enterprise` (commercial connectors). The UI Gradle plugin
 | `onno-import-starter` | `su.onno` | CSV import (preview, mapping, upsert, dry-run, document grouping) through the same command path as the UI. |
 | `onno-print-starter` | `su.onno` | Print forms: `PrintForm<T>` beans fill Word (`.docx`) / Excel (`.xlsx`) templates via Apache POI; record-menu actions, list batch printing (zip), admin-uploaded template overrides (`onno_print_templates`), optional PDF via a `PdfConverter` (Gotenberg / LibreOffice). |
 | `onno-ui-gradle-plugin` | (`su.onno.ui` plugin) | Builds an app's own React UI (`src/main/ui`, a Vite app on `@onno/ui`) into its jar and generates `model.gen.ts` from the Java model. |
-| `onno-archunit` | `su.onno` | Test-scope ArchUnit rules encoding onno's invariants (`OnnoRules`): posting runs outside Spring transactions, request handlers use the record-scoped service layer, domain classes stay plain Java and reference records by `Ref<T>`, `List` methods drain keyset windows. The framework's modules check themselves with the same rules plus core-specific ones (core uses only Spring Data's mapping and repository contracts; service-layer operations take an `AccessSubject`). |
+| `onno-archunit` | `su.onno` | Test-scope ArchUnit rules encoding onno's invariants (`OnnoRules`): posting runs outside Spring transactions, request handlers use the record-scoped service layer, domain classes stay plain Java and reference records by `Ref<T>`, `List` methods drain keyset windows, process actors come from `ProcessActor.from(subject)` / `ProcessActor.system()`. The framework's modules check themselves with the same rules plus core-specific ones (core uses only Spring Data's mapping and repository contracts; service-layer operations take an `AccessSubject`). |
 | `example` | (not published) | The Onno Books retailer app: a compact end-to-end consumer and smoke-test fixture. |
 | `onno-tochka-starter`, `onno-yookassa-starter`, `onno-ozon-starter`, … | `su.onno.enterprise` | Commercial connectors in the separate [onno-enterprise](https://github.com/onno-erp/onno-enterprise) repo. |
 
@@ -171,8 +171,11 @@ candidate users/roles and admins, so every open inbox refetches automatically.
 
 `HumanTask.assignment(payload)` is the automatic-routing seam. It may use an injected application
 service and return `TaskAssignment.identities(selectedEmployeeRef)`. The employee record UUID is
-the stable task owner; login and display name are mutable snapshots only. The authenticated
-principal is resolved through the `IdentityLink` bean to that same UUID.
+the stable task owner. Java callers and the HTTP controller use `ProcessActor.from(subject)` with
+the resolved `AccessSubject`, so both use the same linked UUID and display name. An unlinked
+user's login identifies the actor. The factory reads `processes.administer` from the subject's
+explicit permission grants. Trusted background jobs and listeners with no signed-in user pass
+`ProcessActor.system()` (or `ProcessActor.system("job-name")`).
 
 The typed Java definition remains the source of truth. Stable definition/step keys and the exact
 definition version are persisted; HTTP outcomes are enum constant names validated against the
@@ -744,7 +747,8 @@ RecordAccessPolicy tenantsByOwner() {
 ```
 
 - **Subject.** Every read and write runs for an `AccessSubject` — a `User` (login, roles,
-  `IdentityLink` record id, `AccessSubjectContributor` attributes), resolved once per request
+  `IdentityLink` record id and display name, explicit permission grants, `AccessSubjectContributor`
+  attributes), resolved once per request
   by `AccessSubjectResolver`, or the trusted `AccessSubject.system()`. Controllers declare an
   `AccessSubject` parameter; the subject is captured explicitly into aggregate pools, batches, SSE
   subscriptions and MCP exchanges.

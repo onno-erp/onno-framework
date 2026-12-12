@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.h2.jdbcx.JdbcDataSource;
 import org.jdbi.v3.core.Jdbi;
 import org.junit.jupiter.api.Test;
+import su.onno.access.AccessSubject;
 import su.onno.metadata.MetadataRegistry;
 import su.onno.schema.SchemaGenerator;
 
@@ -20,12 +21,13 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class JdbcExtendedProcessEngineTest {
 
     private static final Instant NOW = Instant.parse("2026-07-27T10:00:00Z");
     private static final ProcessActor WORKER =
-            new ProcessActor("worker", Set.of("WORKER"));
+            ProcessActor.from(AccessSubject.user("worker", Set.of("WORKER")));
 
     @Test
     void executesAutomaticStepsAndTypedDecisionsInTheStartingTransaction() throws Exception {
@@ -154,8 +156,10 @@ class JdbcExtendedProcessEngineTest {
         MutableClock clock = new MutableClock(NOW);
         VersionOne v1 = new VersionOne();
         Harness harness = harness(clock, List.of(v1), List.of());
+        UUID authorId = UUID.randomUUID();
+        var author = ProcessActor.from(AccessSubject.user("author", Set.of()).withRecordId(authorId));
         ProcessSnapshot started = harness.engine.start(
-                v1, new VersionPayload("request", 1), WORKER);
+                v1, new VersionPayload("request", 1), author);
         UUID oldTaskId = harness.engine.inbox(WORKER).getFirst().id();
 
         VersionTwo v2 = new VersionTwo();
@@ -185,7 +189,11 @@ class JdbcExtendedProcessEngineTest {
                 };
         harness.reopen(List.of(v1, v2), List.of(migration));
 
-        ProcessSnapshot migrated = harness.engine.migrate(started.id(), WORKER);
+        var otherUser = ProcessActor.from(AccessSubject.user("author", Set.of()).withRecordId(UUID.randomUUID()));
+        assertThatThrownBy(() -> harness.engine.migrate(started.id(), otherUser)).isInstanceOf(SecurityException.class);
+
+        var renamedAuthor = ProcessActor.from(AccessSubject.user("renamed-author", Set.of()).withRecordId(authorId));
+        ProcessSnapshot migrated = harness.engine.migrate(started.id(), renamedAuthor);
 
         assertThat(migrated.definitionVersion()).isEqualTo(2);
         assertThat(migrated.activeSteps()).containsExactly(VersionTwoStep.REVIEW.key());

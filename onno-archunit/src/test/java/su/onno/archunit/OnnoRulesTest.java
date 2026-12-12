@@ -105,9 +105,21 @@ class OnnoRulesTest {
     }
 
     @Test
+    void processActorsComeFromAccessSubjectOrSystem() {
+        assertThat(evaluate(OnnoRules.PROCESS_ACTORS_COME_FROM_SUBJECT, Fixtures.SubjectProcessStarter.class)
+                .hasViolation()).isFalse();
+        EvaluationResult legacy = evaluate(OnnoRules.PROCESS_ACTORS_COME_FROM_SUBJECT,
+                Fixtures.LegacyProcessStarter.class);
+        assertThat(legacy.getFailureReport().getDetails()).singleElement().asString()
+                .contains("ProcessActor(String, Set)");
+        assertThat(legacy.getFailureReport().toString()).contains("ProcessActor.from(subject)");
+    }
+
+    @Test
     void allPassesOnCompliantClassesAndOnNothing() {
         assertThat(evaluate(OnnoRules.all(), Fixtures.Product.class, Fixtures.GoodLine.class,
-                Fixtures.SavesThenPosts.class, Fixtures.PagedController.class).hasViolation()).isFalse();
+                Fixtures.SavesThenPosts.class, Fixtures.PagedController.class,
+                Fixtures.SubjectProcessStarter.class).hasViolation()).isFalse();
         assertThat(evaluate(OnnoRules.all(), String.class).hasViolation()).isFalse();
     }
 }
