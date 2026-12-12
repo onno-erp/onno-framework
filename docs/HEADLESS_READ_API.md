@@ -1034,3 +1034,13 @@ Responses use `Cache-Control: no-store`. The `onno_media_owners` table stores im
 New record forms require saving before uploading. CRM attachments follow conversation workspace
 and personal-account permissions. See [media ownership and migration](MEDIA_UPLOADS.md#record-ownership-and-migration)
 for legacy files, custom storage and the `MediaOwnerPolicy` extension.
+
+### ChatGPT connection status
+
+When the experimental ChatGPT connection is enabled, authenticated `GET /api/auth/chatgpt`
+returns `connected` and an optional `email` for the current browser session. Connection requests
+and pasted callbacks use the endpoints in the [auth starter guide](../onno-auth-starter/README.md#experimental-chatgpt-connection).
+
+Authenticated `GET /api/auth/chatgpt/conversations` lists conversations in the current Onno
+session using the standard collection envelope, with each conversation’s last update time. `GET /api/auth/chatgpt/conversations/{id}` includes their messages.
+Authenticated `GET /api/auth/chatgpt/models` returns available models and their supported reasoning levels in the same envelope.

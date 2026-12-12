@@ -11,6 +11,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { ArrowDownRight, Maximize2, Minimize2, Minus, PictureInPicture2, X } from "lucide-react";
@@ -57,10 +58,14 @@ export interface WindowSpec {
   /** Top-left of a floating window when it first opens (default: centred, cascaded). */
   x?: number;
   y?: number;
+  /** Pin the window above this element; only its top edge can resize it. */
+  anchorRef?: RefObject<HTMLElement | null>;
   /** Drag the edges to resize a floating window (default true). */
   resizable?: boolean;
   /** Offer minimise / dock-to-corner / maximise in the title bar (each default true). */
   minimizable?: boolean;
+  /** Override minimizing when the caller provides its own restore control. */
+  onMinimize?: () => void;
   dockable?: boolean;
   maximizable?: boolean;
   /** Show the close button (default true). */
@@ -215,8 +220,8 @@ function register(id: string, spec: WindowSpec, options?: WindowOptions) {
   }
   const saved = readSaved(spec.persist);
   const initial = spec.initialState ?? "floating";
-  const state = saved?.state && saved.state !== "minimized" ? saved.state : initial;
-  const restore = saved?.restore ?? (initial === "docked" ? "docked" : "floating");
+  const state = spec.anchorRef ? "floating" : saved?.state && saved.state !== "minimized" ? saved.state : initial;
+  const restore = spec.anchorRef ? "floating" : saved?.restore ?? (initial === "docked" ? "docked" : "floating");
   entries = [...entries, {
     id, state, restore, geometry: saved?.geometry ?? null, z: ++zCounter, openedAt: ++openCounter,
     persist: spec.persist, options,
@@ -351,17 +356,27 @@ function fit(geometry: Geometry, view: { width: number; height: number }, min: {
 }
 
 type Box = { left: number; top: number; width: number; height: number };
+type AnchorBounds = { top: number; right: number };
 
 /**
  * Where a window sits on screen, from its state and the windows sharing the bottom row. On a
  * `phone` every window fills the screen width.
  */
-function layout(entry: Entry, spec: WindowSpec, all: Entry[], view: { width: number; height: number }, phone: boolean): Box {
+function layout(entry: Entry, spec: WindowSpec, all: Entry[], view: { width: number; height: number }, phone: boolean, anchor: AnchorBounds | null): Box {
   const height = spec.height ?? DEFAULT_HEIGHT;
 
   if (entry.state === "maximized" || (phone && entry.state !== "minimized")) {
     const inset = phone ? 0 : GAP;
     return { left: inset, top: inset, width: view.width - inset * 2, height: view.height - inset * 2 };
+  }
+
+  if (spec.anchorRef && entry.state === "floating") {
+    const right = clamp((anchor?.right ?? view.width - GAP) - 8, GAP, view.width - GAP);
+    const bottom = clamp((anchor?.top ?? view.height - 40) - 8, GAP, view.height - GAP);
+    const width = Math.min(spec.width ?? DEFAULT_WIDTH, right - GAP);
+    const maxHeight = bottom - GAP;
+    const boxHeight = clamp(entry.geometry?.height ?? height, spec.minHeight ?? DEFAULT_MIN_HEIGHT, maxHeight);
+    return { left: right - width, top: bottom - boxHeight, width, height: boxHeight };
   }
 
   if (entry.state === "docked" || entry.state === "minimized") {
@@ -441,6 +456,26 @@ function WindowFrame({ id, spec, onClose, children }: {
   const phone = useViewport() === "mobile";
   const entry = all.find(each => each.id === id);
   const frameRef = useRef<HTMLElement | null>(null);
+  const { anchorRef } = spec;
+  const [anchor, setAnchor] = useState<AnchorBounds | null>(null);
+
+  useLayoutEffect(() => {
+    const element = anchorRef?.current;
+    if (!element) return;
+    const measure = () => {
+      const { width, top, right } = element.getBoundingClientRect();
+      if (width > 0) setAnchor(previous => previous?.top === top && previous.right === right ? previous : { top, right });
+    };
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(element);
+    const container = element.parentElement;
+    container?.addEventListener("scroll", measure);
+    return () => {
+      observer?.disconnect();
+      container?.removeEventListener("scroll", measure);
+    };
+  }, [anchorRef, view.width, view.height]);
 
   const width = spec.width ?? DEFAULT_WIDTH;
   useLayoutEffect(() => {
@@ -457,7 +492,7 @@ function WindowFrame({ id, spec, onClose, children }: {
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  const box = entry ? layout(entry, spec, all, view, phone) : null;
+  const box = entry ? layout(entry, spec, all, view, phone, anchor) : null;
   const controls: WindowControls = {
     id,
     state: entry?.state ?? "floating",
@@ -487,6 +522,12 @@ function WindowFrame({ id, spec, onClose, children }: {
     const dy = event.clientY - current.pointerY;
     const { start, edge } = current;
     let next: Geometry = { ...start };
+    if (anchorRef) {
+      const bottom = start.y + start.height;
+      const height = clamp(start.height - dy, min.height, bottom - GAP);
+      patch(id, () => ({ geometry: { ...start, y: bottom - height, height } }));
+      return;
+    }
     if (edge === "move") next = { ...start, x: start.x + dx, y: start.y + dy };
     else {
       if (edge.includes("e")) next.width = Math.max(min.width, start.width + dx);
@@ -541,7 +582,7 @@ function WindowFrame({ id, spec, onClose, children }: {
         )}
       >
         <header
-          onPointerDown={beginDrag("move")}
+          onPointerDown={anchorRef ? undefined : beginDrag("move")}
           onPointerMove={moveDrag}
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
@@ -555,7 +596,7 @@ function WindowFrame({ id, spec, onClose, children }: {
           }}
           className={cn(
             "flex h-11 shrink-0 select-none items-center gap-2 border-b border-border bg-muted/40 pl-3 pr-1.5",
-            state === "floating" && !phone && "cursor-grab active:cursor-grabbing",
+            state === "floating" && !phone && !anchorRef && "cursor-grab active:cursor-grabbing",
             minimized && "cursor-pointer border-b-0",
           )}
         >
@@ -565,11 +606,14 @@ function WindowFrame({ id, spec, onClose, children }: {
           <div className="flex shrink-0 items-center">
             {spec.minimizable !== false ? (
               <WindowButton label={minimized ? t("window.restore") : t("window.minimize")}
-                onClick={() => setWindowState(id, minimized ? entry.restore : "minimized")}>
+                onClick={() => {
+                  if (!minimized && spec.onMinimize) spec.onMinimize();
+                  else setWindowState(id, minimized ? entry.restore : "minimized");
+                }}>
                 {minimized ? <Maximize2 className="size-3.5" /> : <Minus className="size-4" />}
               </WindowButton>
             ) : null}
-            {spec.dockable !== false && !phone && !minimized && state !== "maximized" ? (
+            {spec.dockable !== false && !anchorRef && !phone && !minimized && state !== "maximized" ? (
               <WindowButton label={state === "docked" ? t("window.float") : t("window.dock")}
                 onClick={() => setWindowState(id, state === "docked" ? "floating" : "docked")}>
                 {state === "docked" ? <PictureInPicture2 className="size-3.5" /> : <ArrowDownRight className="size-4" />}
@@ -595,7 +639,7 @@ function WindowFrame({ id, spec, onClose, children }: {
         {spec.footer && !minimized ? (
           <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border bg-card px-4 py-3">{spec.footer}</footer>
         ) : null}
-        {resizable ? EDGES.map(({ edge, className }) => (
+        {resizable ? EDGES.filter(({ edge }) => !anchorRef || edge === "n").map(({ edge, className }) => (
           <div key={edge} aria-hidden="true" data-window-resize={edge}
             onPointerDown={beginDrag(edge)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}
             className={cn("absolute z-10 touch-none", className)} />

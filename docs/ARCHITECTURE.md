@@ -1402,3 +1402,17 @@ Responses use `Cache-Control: no-store`. The `onno_media_owners` table stores im
 New record forms require saving before uploading. CRM attachments follow conversation workspace
 and personal-account permissions. See [media ownership and migration](MEDIA_UPLOADS.md#record-ownership-and-migration)
 for legacy files, custom storage and the `MediaOwnerPolicy` extension.
+
+### Experimental ChatGPT connection
+
+The auth starter can expose a secondary OAuth connection in an existing Onno web session.
+`GET /api/auth/chatgpt` reports its status, `POST /api/auth/chatgpt/attempt` returns the OpenAI
+authorization URL, `POST /api/auth/chatgpt/callback` accepts the pasted URL as `{"url":"…"}`,
+and `DELETE /api/auth/chatgpt` removes the session's connection. The server validates the
+attempt's state and PKCE parameters, exchanges the code with OpenAI and validates the ID
+token. The browser receives connection status and the display email.
+Chat endpoints under `/api/auth/chatgpt/conversations` store conversations in the
+current Onno HTTP session. The server refreshes the OAuth tokens when needed, validates the
+selected model and optional reasoning level against the account catalog, applies the response instructions for the chosen
+mode, and streams an OpenAI Responses request with `store: false`, and returns the
+completed answer. Existing conversations remain available when a reply fails. A new conversation appears in history after its first reply. An idle conversation can be deleted from the current session.
