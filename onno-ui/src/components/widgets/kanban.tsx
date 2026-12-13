@@ -15,7 +15,9 @@ import { toSnakeCase, cn } from "../../lib/utils";
 import type { EntityRecord } from "../../lib/types";
 import { useEntitySource } from "../../lib/entity-source";
 import { useQuery } from "@tanstack/react-query";
-import { queryClient, useEntityChanges } from "../../lib/query";
+import { useEntityEvents } from "../../hooks/use-entity-events";
+import { queryClient } from "../../lib/query";
+import { entityTarget } from "../../lib/entity-events";
 import { findEntity, useModel } from "../../lib/model-store";
 import { Boundary } from "../pages/boundary";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
@@ -247,7 +249,7 @@ function KanbanBoard(props: KanbanProps) {
     void load().catch(notifyError);
     return cancelLoad;
   }, [load, cancelLoad]);
-  useEntityChanges(source?.entityName, () => { void load().catch(notifyError); });
+  useEntityEvents(entityTarget(source), () => { void load().catch(notifyError); });
 
   const dateField = dateFieldProp || "date";
   const captionOf = props.caption ?? defaultKanbanCaption;

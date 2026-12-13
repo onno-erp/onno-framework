@@ -1,5 +1,5 @@
 import { shortRecordNumber } from "../../lib/record-number";
-import { useEntityChanges } from "../../lib/query";
+import { useEntityEvents } from "../../hooks/use-entity-events";
 import { useEffect, useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
 import type { Feature } from "geojson";
@@ -79,7 +79,7 @@ export function ListMapView({
   const [rows, setRows] = useState<EntityRecord[] | null>(null);
   const [total, setTotal] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
-  useEntityChanges(`${kind}/${name}`, () => setReloadKey((key) => key + 1));
+  useEntityEvents({ kind, name }, () => setReloadKey((key) => key + 1));
 
   const source = useMemo<GeoSource>(() => geoSourceFrom(config), [config]);
   const t = useMessages();

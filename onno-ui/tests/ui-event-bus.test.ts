@@ -114,4 +114,25 @@ describe("ui-event-bus", () => {
     off();
     postSpy.mockRestore();
   });
+
+  it("matches filtered entityName across case, spaces and underscores (#247)", async () => {
+    const { subscribeUiEvents } = await import("@/hooks/use-ui-events");
+    const received: UiEvent[] = [];
+    const off = subscribeUiEvents((event) => received.push(event), {
+      entityType: "comment",
+      entityName: "SALES_ORDERS",
+      id: "o1",
+    });
+
+    lastStream().onEvent(evt({ type: "created", entityType: "comment", entityName: "Sales Orders", id: "o1" }));
+    lastStream().onEvent(evt({ type: "created", entityType: "comment", entityName: "sales_orders", id: "o1" }));
+    lastStream().onEvent(evt({ type: "created", entityType: "comment", entityName: "SalesOrders", id: "o1" }));
+    lastStream().onEvent(evt({ type: "created", entityType: "comment", entityName: undefined, id: "o1" }));
+    lastStream().onEvent(evt({ type: "created", entityType: "comment", entityName: null as unknown as string, id: "o1" }));
+    lastStream().onEvent(evt({ type: "created", entityType: "comment", entityName: "Other", id: "o1" }));
+    lastStream().onEvent(evt({ type: "created", entityType: "comment", entityName: "Sales Orders", id: "o2" }));
+
+    expect(received).toHaveLength(3);
+    off();
+  });
 });

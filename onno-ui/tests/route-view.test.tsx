@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import type { ViewModel } from "@/lib/view-types";
 import { RouteView } from "@/views/route-view";
-import { setModel } from "@/lib/model-store";
+import { findEntity, setModel } from "@/lib/model-store";
 import { AppConfigProvider, type AppDefinition } from "@/lib/app-config";
 import type { AppModel } from "@/lib/app-model";
 
@@ -29,8 +29,8 @@ function model(comments: boolean): AppModel {
   };
 }
 
-const formView = (id: string | null): ViewModel => ({
-  form: { kind: "documents", name: "orders", id, meta: { name: "Orders", attributes: [] }, initial: {} },
+const formView = (id: string | null, name = "orders"): ViewModel => ({
+  form: { kind: "documents", name, id, meta: { name: "Orders", attributes: [] }, initial: {} },
 });
 
 function renderView(view: ViewModel, app: AppDefinition = {}) {
@@ -67,5 +67,32 @@ describe("RouteView", () => {
     setModel(model(false));
     renderView(formView("o1"), { entities: { Orders: { comments: true } } });
     expect(screen.queryByTestId("comments")).not.toBeInTheDocument();
+  });
+
+  it("resolves entity customizations across route letter-case variants (#247)", () => {
+    const multi: AppModel = {
+      ...model(true),
+      entities: [
+        { kind: "documents", name: "sales_orders", logicalName: "Sales Orders", title: "Sales Orders", context: "",
+          route: "/documents/sales_orders", canWrite: true },
+        { kind: "catalogs", name: "foo_bar", logicalName: "FooBar", title: "FooBar", context: "",
+          route: "/catalogs/foo_bar", canWrite: true },
+      ],
+    };
+    setModel(multi);
+    for (const name of ["SALES_ORDERS", "SalesOrders"]) {
+      const view: ViewModel = {
+        form: { kind: "documents", name, id: "o1", meta: { name: "Sales Orders", attributes: [] }, initial: {} },
+      };
+      renderView(view, { entities: { "Sales Orders": { comments: true } } });
+      expect(screen.getByTestId("comments")).toHaveTextContent("o1");
+      cleanup();
+      renderView(view, { entities: { "documents/sales_orders": { comments: true } } });
+      expect(screen.getByTestId("comments")).toHaveTextContent("o1");
+      cleanup();
+    }
+    expect(findEntity(multi, "documents/SALES_ORDERS")?.logicalName).toBe("Sales Orders");
+    expect(findEntity(multi, "catalogs/SALES_ORDERS")).toBeUndefined();
+    expect(findEntity(multi, "catalogs/FooBar", "documents")).toBeUndefined();
   });
 });

@@ -117,7 +117,7 @@ describe("in-place command refresh through the query cache (#447)", () => {
     });
     render(<Surface path={source}>
       <Form refreshable commands={[advance]} />
-      <List testId="list" />
+      <List testId="list" name="ROOMS" />
     </Surface>);
     const listHost = screen.getByTestId("list");
     await within(listHost).findByText("Stored room");
@@ -128,7 +128,7 @@ describe("in-place command refresh through the query cache (#447)", () => {
     await refresh(["r1"]);
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
-    expect(String(fetchMock.mock.calls[0][0])).toMatch(/^\/api\/list\/catalogs\/rooms\?/);
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/^\/api\/list\/catalogs\/ROOMS\?ids=r1/);
     expect(getCatalogItem).not.toHaveBeenCalled();
     expect(input).toHaveValue("My draft");
     expect(screen.getByText("This record changed elsewhere.")).toBeInTheDocument();

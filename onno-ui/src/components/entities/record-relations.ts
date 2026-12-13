@@ -158,7 +158,7 @@ export function useRecordRelations(
   /** Drop the drafts and reload the stored rows (after a save, or a discard). */
   const reset = useCallback(() => {
     setDrafts({});
-    for (const { entity } of entries) if (entity) invalidateEntity(entity.logicalName);
+    for (const { entity } of entries) if (entity) invalidateEntity(entity);
   }, [entries]);
 
   return { relations, setRows, payload, reset };

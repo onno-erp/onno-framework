@@ -1,9 +1,9 @@
-import { useEffect, useRef } from "react";
 import { QueryClient, useMutation, useQuery, type UseMutationResult, type UseQueryResult } from "@tanstack/react-query";
 import { allRegisterRows, api } from "./api";
 import { subscribeUiEvents } from "./ui-event-bus";
 import { findEntity, modelOutsideReact, useModel } from "./model-store";
-import type { AppModel, ModelEntity } from "./app-model";
+import { modelEntities, type ModelEntity } from "./app-model";
+import { changesKey, entityNameKey, entityTarget, routeTarget, ENTITY_DEBOUNCE_MS, type ChangeIds, type EntityChange } from "./entity-events";
 import type { EntityRecord } from "./types";
 import type { CommandInputs, CommandResult } from "./types";
 import type { AggregateBuckets } from "./aggregate-data";
@@ -35,125 +35,110 @@ export const queryKeys = {
   aggregate: (logicalName: string, params: Record<string, string>) => ["onno", logicalName, "aggregate", params] as const,
 };
 
-/**
- * One entity's change signal, kept in the query cache beside its data: `seq` counts the changes,
- * `ids` names the records the last change touched in place, or is null when the set itself may have
- * changed (a create or delete, a command's refresh, several changes at once).
- */
-export type EntityChange = { seq: number; ids: readonly string[] | null };
-
-/**
- * The change signal's key. It names the entity by its route segment (`"sales_orders"`), which both
- * a server event (by snake-casing its logical name, like the server's routes) and a list (by its
- * route) know without the model — a list may show an entity the model doesn't offer the user.
- */
-const changesKey = (route: string) => ["onno-changes", route] as const;
-
-// Mirror of the server's snake-casing (UiLayoutResolver.toSnakeCase): logical name → route segment.
-function routeSegment(logicalName: string): string {
-  return logicalName.replace(/ /g, "").replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
-}
-
-/** An entity's route segment from a logical name or a route (`"documents/orders"`, `"/documents/orders"`). */
-function changeRoute(model: AppModel | null, entity: string): string {
-  const e = findEntity(model, entity);
-  if (e) return e.name;
-  return entity.includes("/") ? entity.slice(entity.lastIndexOf("/") + 1) : routeSegment(entity);
-}
-
-function bump(route: string, ids: readonly string[] | null): void {
-  queryClient.setQueryData<EntityChange>(changesKey(route), (prev) => ({ seq: (prev?.seq ?? 0) + 1, ids }));
-}
-
-/**
- * Mark an entity's data changed: every query over it refetches, and every {@link useEntityChanges}
- * subscriber hears about it. `ids` names the records that changed in place (a list patches just
- * those rows); omitted, the subscribers reload. `entity` is a logical name or a route
- * (`"documents/orders"`, what a command or list knows itself by). This is what a server change
- * event does, and what a command's refresh does.
- */
-export function invalidateEntity(entity: string, ids?: readonly string[]): void {
-  const model = modelOutsideReact();
-  const e = findEntity(model, entity);
-  bump(changeRoute(model, entity), ids?.length ? ids : null);
-  void queryClient.invalidateQueries({ queryKey: queryKeys.entity(e?.logicalName ?? entity) });
-}
-
-/**
- * Call `onChange` whenever the entity's data changes — a server event, a command's refresh, a
- * write through the hooks below — for components that keep their own view of the data (a list's
- * keyset window, a form's draft) instead of reading it through a query. `entity` is a logical
- * name or route (`"documents/orders"`); `onChange` receives the records changed in place, or null.
- */
-export function useEntityChanges(entity: string | null | undefined, onChange: (ids: readonly string[] | null) => void): void {
-  const model = useModel();
-  const route = entity ? changeRoute(model, entity) : "";
-  const { data } = useQuery({
-    queryKey: changesKey(route),
-    // A cache cell, not a fetch: invalidateEntity writes it.
-    queryFn: () => queryClient.getQueryData<EntityChange>(changesKey(route)) ?? { seq: 0, ids: null },
-    enabled: false,
-    staleTime: Infinity,
-  }, queryClient);
-  const handler = useRef(onChange);
-  handler.current = onChange;
-  // The signal as this component first saw it: only later changes call back.
-  const seen = useRef<{ route: string; seq: number } | null>(null);
-  useEffect(() => {
-    const seq = data?.seq ?? 0;
-    const last = seen.current;
-    seen.current = { route, seq };
-    if (!route || !last || last.route !== route || seq <= last.seq) return;
-    // Two changes landed between renders: only a reload covers both.
-    handler.current(seq === last.seq + 1 ? data!.ids : null);
-  }, [data, route]);
-}
-
 const IN_PLACE = new Set(["updated", "posted", "unposted", "changed"]);
+
+function signal(key: readonly unknown[], ids: ChangeIds, live?: AbortSignal): void {
+  queryClient.setQueryData<EntityChange>(key, prev => ({ seq: (prev?.seq ?? 0) + 1, ids, live }));
+}
+
+/** Resolve the query prefix without changing the route used by the caller or the public query keys. */
+function resolveEntity(name: string, kind?: ModelEntity["kind"]) {
+  const model = modelOutsideReact();
+  const key = entityNameKey(name);
+  const matches = model ? modelEntities(model).filter(e =>
+    entityNameKey(e.name) === key || entityNameKey(e.logicalName) === key) : [];
+  const candidates = kind ? matches.filter(e => e.kind === kind) : matches;
+  // Different kinds can share a normalized spelling. Prefer the actual logical name or route.
+  return candidates.find(e => e.logicalName === name)
+    ?? candidates.find(e => e.name === name)
+    ?? candidates[0]
+    // An embedded view may be missing from the model. Never invalidate another kind's prefix.
+    ?? { kind, name, logicalName: matches.length ? undefined : name };
+}
+
+/** A local command or mutation refreshes immediately, through the same cache as live changes. */
+export function invalidateEntity(entity: string | ModelEntity, ids?: readonly string[]): void {
+  const route = typeof entity === "string" ? routeTarget(entity) : null;
+  const { kind, name, logicalName } = typeof entity === "string"
+    ? resolveEntity(route?.name ?? entity, route?.kind)
+    : entity;
+  const changed = ids?.length ? ids : null;
+  if (kind) {
+    signal(changesKey(kind, name), changed);
+  } else {
+    // Embedded lists can be absent from the model. A bare name then has no known kind.
+    const key = entityNameKey(name);
+    for (const q of queryClient.getQueryCache().findAll({ queryKey: ["onno-changes"] })) {
+      if (q.queryKey[2] === key) signal(q.queryKey, changed);
+    }
+  }
+  if (logicalName) void queryClient.invalidateQueries({ queryKey: queryKeys.entity(logicalName) });
+}
 
 let invalidationStarted = false;
 
+// A view can mount with an older server snapshot while its entity's refetch is pending.
+// Retain the matching ids only for that window, including across collection changes.
+type Pending = { ids: Set<string>; collection: boolean; at: number; timer: number; live: AbortSignal };
+const pending = new Map<string, Pending>();
+
+export function pendingEntityChange(kind: ModelEntity["kind"], name: string) {
+  return pending.get(`${kind}/${entityNameKey(name)}`);
+}
+
 /**
- * Route the server's change events into the query cache — the one way live data reaches the UI.
- * Started once by the app shell.
+ * One bus subscription for all entity data. Signal the change immediately so each mounted
+ * view can batch its own matching ids. Query refetches batch independently, never serially.
  */
 export function startQueryInvalidation(): () => void {
   if (invalidationStarted) return () => {};
   invalidationStarted = true;
-  // Per entity: the records changed in place, or null once its set may have changed.
-  const pending = new Map<string, Set<string> | null>();
-  let timer: number | undefined;
-  const flush = () => {
-    for (const [name, ids] of pending) {
-      if (name === "*") {
-        // Posting announces its register changes as "*": refresh every register.
-        const model = modelOutsideReact();
-        if (model) {
-          for (const e of model.entities) if (e.kind === "registers") invalidateEntity(e.logicalName);
-          for (const r of model.informationRegisters) invalidateEntity(r.logicalName);
-        } else {
-          void queryClient.invalidateQueries({ queryKey: ["onno"] });
-          for (const q of queryClient.getQueryCache().findAll({ queryKey: ["onno-changes"] })) bump(String(q.queryKey[1]), null);
-        }
-      } else {
-        invalidateEntity(name, ids ? [...ids] : undefined);
-      }
-    }
-    pending.clear();
+  const session = new AbortController();
+  const schedule = (kind: ModelEntity["kind"], name: string, logicalName: string | undefined, ids: ChangeIds) => {
+    const key = `${kind}/${entityNameKey(name)}`;
+    const batch = pending.get(key) ?? { ids: new Set<string>(), collection: false, at: 0, timer: 0, live: session.signal };
+    if (ids) for (const id of ids) batch.ids.add(id);
+    else batch.collection = true;
+    batch.at = Date.now();
+    window.clearTimeout(batch.timer);
+    batch.timer = window.setTimeout(() => {
+      pending.delete(key);
+      if (logicalName) void queryClient.invalidateQueries({ queryKey: logicalName === "*" ? ["onno"] : queryKeys.entity(logicalName) });
+    }, ENTITY_DEBOUNCE_MS);
+    pending.set(key, batch);
+    if (name !== "*") signal(changesKey(kind, name), ids, session.signal);
   };
-  const off = subscribeUiEvents((event) => {
-    const name = event.entityName;
-    if (!name || event.entityType === "presence" || event.entityType === "comment") return;
-    const known = pending.get(name);
-    if (event.id && IN_PLACE.has(event.type) && known !== null) pending.set(name, (known ?? new Set()).add(event.id));
-    else pending.set(name, null);
-    // Coalesce bursts (a post emits the document change plus every register it touched).
-    window.clearTimeout(timer);
-    timer = window.setTimeout(flush, 100);
+
+  const off = subscribeUiEvents(event => {
+    const target = entityTarget(event);
+    if (!target) return;
+    if (target.name === "*") {
+      // Posting supplies the document id, never a register row id.
+      if (target.kind !== "registers") return;
+      const model = modelOutsideReact();
+      const registers = new Map<string, string>();
+      if (model) {
+        for (const e of modelEntities(model)) if (e.kind === target.kind) registers.set(entityNameKey(e.name), e.logicalName);
+      }
+      // Include embedded register lists even when absent from the model.
+      for (const q of queryClient.getQueryCache().findAll({ queryKey: ["onno-changes", target.kind] })) {
+        const key = String(q.queryKey[2]);
+        if (!registers.has(key)) schedule(target.kind, key, undefined, null);
+      }
+      for (const [name, logicalName] of registers) schedule(target.kind, name, logicalName, null);
+      // Until the model loads the query cache can't identify register queries.
+      if (!model) schedule(target.kind, "*", "*", null);
+      return;
+    }
+    const { name, logicalName } = resolveEntity(target.name, target.kind);
+    const ids = event.id && IN_PLACE.has(event.type) ? [event.id] : null;
+    schedule(target.kind, name, logicalName, ids);
   });
   return () => {
     invalidationStarted = false;
-    window.clearTimeout(timer);
+    session.abort();
+    for (const batch of pending.values()) window.clearTimeout(batch.timer);
+    pending.clear();
     off();
   };
 }
@@ -303,7 +288,7 @@ function useEntityMutation<V, R>(entity: string, run: (e: ModelEntity, vars: V) 
       return run(e, vars);
     },
     onSuccess: () => {
-      if (e) invalidateEntity(e.logicalName);
+      if (e) invalidateEntity(e);
     },
   });
   return Object.assign(result, { entity: e ?? null });

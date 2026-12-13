@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { entityNameKey } from "../lib/entity-events";
 import { subscribeUiEvents as subscribeAll } from "../lib/ui-event-bus";
 import type { UiEvent, UiEventFilter } from "../lib/types";
 
@@ -6,7 +7,12 @@ function matches(event: UiEvent, filter?: UiEventFilter): boolean {
   if (!filter) return true;
   if (filter.types && !filter.types.includes(event.type)) return false;
   if (filter.entityType !== undefined && event.entityType !== filter.entityType) return false;
-  if (filter.entityName !== undefined && event.entityName !== filter.entityName) return false;
+  if (
+    filter.entityName !== undefined &&
+    (typeof event.entityName !== "string" || entityNameKey(event.entityName) !== entityNameKey(filter.entityName))
+  ) {
+    return false;
+  }
   if (filter.id !== undefined && event.id !== filter.id) return false;
   return true;
 }
@@ -14,7 +20,7 @@ function matches(event: UiEvent, filter?: UiEventFilter): boolean {
 /**
  * Subscribe to the server's live events — those `filter` selects — over the one shared stream (all
  * tabs of the origin share one SSE connection; never open your own EventSource). Entity data needs
- * no subscription: its queries refresh by themselves (see `useEntityChanges`). This is for what
+ * no subscription: its queries refresh by themselves (see `useEntityEvents`). This is for what
  * isn't a query: comments, presence, process tasks, notifications.
  */
 export function subscribeUiEvents(listener: (event: UiEvent) => void, filter?: UiEventFilter): () => void {

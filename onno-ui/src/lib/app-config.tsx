@@ -197,8 +197,12 @@ export function useEntityCustomizations(
   const { app } = useAppConfig();
   const model = useModel();
   return useMemo(() => {
-    const logicalName = findEntity(model, `${kind}/${name}`)?.logicalName;
-    const declared = customizationsFor(app.entities, { kind, name, logicalName });
+    const entity = findEntity(model, `${kind}/${name}`);
+    const declared = customizationsFor(app.entities, {
+      kind,
+      name: entity?.name ?? name,
+      logicalName: entity?.logicalName,
+    });
     return extra ? [...declared, extra] : declared;
   }, [app.entities, model, kind, name, extra]);
 }

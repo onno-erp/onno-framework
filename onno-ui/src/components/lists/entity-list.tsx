@@ -60,7 +60,8 @@ import { cn, copyToClipboard, enumPillStyle, rowStyleClass } from "../../lib/uti
 import type { RowTone } from "../../lib/entity-customizations";
 import type { WhereClause } from "../../lib/measure";
 import { useQueries } from "@tanstack/react-query";
-import { invalidateEntity, queryClient, useEntityChanges } from "../../lib/query";
+import { useEntityEvents } from "../../hooks/use-entity-events";
+import { invalidateEntity, queryClient } from "../../lib/query";
 import { IDENTITY_AVATAR_FIELDS } from "../../lib/identity-avatar";
 import { useControllable } from "../../lib/use-controllable";
 import {
@@ -2839,7 +2840,7 @@ export function EntityListView({
   // Live updates arrive through the query cache: a change to rows already loaded patches just those
   // rows; anything else (a create/delete, a command's refresh, a register change) reloads the visible
   // window — the row count and ordering shift, so a window refresh is the correct, cheap response.
-  useEntityChanges(`${kind}/${name}`, (ids) => {
+  useEntityEvents({ kind, name }, (ids) => {
     if (ids && openable) ids.forEach(patchRow);
     else reload();
   });

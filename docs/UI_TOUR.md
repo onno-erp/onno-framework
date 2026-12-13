@@ -108,12 +108,16 @@ state, so a component's behaviour depends only on its props and the providers ab
 - Configuration (pages, navigation, entity customizations): `AppConfigProvider` context.
 - Server data (the model, records, aggregates): TanStack Query's cache, refreshed by the server's
   live events. The shell loads the model (`lib/model-store.ts`); everything reads it with `useModel()`.
-  The cache is the one live-update channel: `startQueryInvalidation` turns each SSE change into
-  `invalidateEntity(entity, ids?)`, which refetches the entity's queries and bumps its change signal.
-  A component that keeps its own view of the data (the list's keyset window, a form's draft) hears it
-  through `useEntityChanges(entity, ids => …)`; a command's `refresh` calls the same
-  `invalidateEntity`. Events that aren't entity data (comments, presence, tasks, notifications) are
-  read with `useUiEvents(listener, filter)` over the same shared stream.
+  The cache is the one live-update channel. `startQueryInvalidation` routes catalog, document and
+  register events by kind and name. Matching ignores case, spaces and underscores. A command's
+  `refresh` calls `invalidateEntity(entity, ids?)` to update the same cache immediately.
+  Components that keep a list window or a form draft use the internal
+  `useEntityEvents({ kind, name, id? }, onChange, { debounce })`. It batches live changes for
+  100 ms by default and passes distinct record ids, or `null` when the collection needs a refresh.
+  In a mixed batch, a list reloads the collection while a form still hears about its own changed
+  record. Views mounting during that window receive the pending changes. Query refetches batch
+  independently. Posting's `register/*` refreshes both kinds of register.
+  Comments, presence, tasks and notifications use `useUiEvents(listener, filter)` over the same stream.
 - Per-session state (notifications, presence, dirty forms, the quick-create hand-off): providers
   mounted in `App.tsx`. Opening and closing screens goes through `openRoute`/`closeRoute`
   (`lib/navigation.ts`), which the shell alone listens to. The workspace rules (an open replaces the
