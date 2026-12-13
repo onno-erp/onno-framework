@@ -35,6 +35,8 @@ public class CrmActivityController {
     private final CommentAuthorAvatars authorAvatars;
     private final su.onno.crm.service.CrmAttachments attachments;
     private final WebProperties webProperties;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private Clock clock = InfrastructureTime.SYSTEM_CLOCK;
     // The repository beans are registered by OnnoJdbcRepositoriesRegistrar at runtime.
     @SuppressWarnings("SpringJavaInjectionPointsAutowiringInspection")
     public CrmActivityController(CrmContactService contacts,ConversationRepository ignoredConversations,
@@ -156,6 +158,7 @@ public class CrmActivityController {
         event.setKind(MessageKind.SYSTEM_EVENT);event.setDirection(MessageDirection.INTERNAL);event.setChannel(conversation.getChannel());
         event.setAuthorName(users.resolve(principal).displayName());event.setBody(body);event.setDescription(request.type().label);
         event.setDeliveryStatus(DeliveryStatus.NOT_APPLICABLE);
+        event.setSentAt(InfrastructureTime.toStorage(InfrastructureTime.now(clock)));
         var saved = messages.save(event);
         return Map.of("id", Objects.requireNonNull(saved.getId(), "Saved event must have an id"));
     }

@@ -84,9 +84,9 @@ public class InformationRegisterQueryService {
         if (!scoped.isEmpty()) where.append(" AND (").append(scoped.sql()).append(")");
 
         KeysetWindow.Raw window = KeysetWindow.fetch(jdbi, desc.tableName(), where.toString(), q -> {
-                    if (from != null) q.bind("from", from);
-                    if (to != null) q.bind("to", to);
-                    scoped.bindings().forEach(q::bind);
+                    if (from != null) SqlBind.value(q, "from", from);
+                    if (to != null) SqlBind.value(q, "to", to);
+                    scoped.bindings().forEach((name, value) -> SqlBind.value(q, name, value));
                 }, periodic ? "_period" : "_id", true, false,
                 new KeysetWindow.Position(cursor, null, null), limit,
                 scopes.policies().fingerprint(subject));
@@ -126,8 +126,8 @@ public class InformationRegisterQueryService {
         LocalDateTime cutoff = at == null ? LocalDateTime.ofInstant(clock.instant(), ZoneId.systemDefault()) : at;
         List<Map<String, Object>> rows = jdbi.withHandle(h -> {
             var q = h.createQuery(sql.toString());
-            if (periodic) q.bind("at", cutoff);
-            predicate.bindings().forEach(q::bind);
+            if (periodic) SqlBind.value(q, "at", cutoff);
+            predicate.bindings().forEach((name, value) -> SqlBind.value(q, name, value));
             return q.map(TemporalRowMapper.INSTANCE).list();
         });
         EntityQuerySupport.decorateRows(refResolver, allFields(desc), rows, subject);
@@ -153,8 +153,8 @@ public class InformationRegisterQueryService {
         String where = listWhere(desc, predicate, at);
         var page = KeysetWindow.collection(jdbi, sorting.source(desc.tableName(), desc.tableName()), "*", where, q -> {
             sorting.bind(q);
-            predicate.bindings().forEach(q::bind);
-            if (at != null) q.bind("infoAt", at);
+            predicate.bindings().forEach((name, value) -> SqlBind.value(q, name, value));
+            if (at != null) SqlBind.value(q, "infoAt", at);
         }, sorting.order(List.of("_id"), descending), sorting.collations(), cursor, limit,
                 sorting.context(su.onno.query.Cursor.context("information-list", desc.tableName(),
                         at, terms, predicate.sql(), predicate.bindings(), EntityQuerySupport.cursorSubject(subject))));
@@ -169,8 +169,8 @@ public class InformationRegisterQueryService {
         SqlPredicate predicate = listPredicate(subject, desc, filters, whereJson);
         return jdbi.withHandle(h -> {
             var q = h.createQuery("SELECT COUNT(*) FROM " + desc.tableName() + " WHERE " + listWhere(desc, predicate, at));
-            predicate.bindings().forEach(q::bind);
-            if (at != null) q.bind("infoAt", at);
+            predicate.bindings().forEach((name, value) -> SqlBind.value(q, name, value));
+            if (at != null) SqlBind.value(q, "infoAt", at);
             return q.mapTo(Long.class).one();
         });
     }

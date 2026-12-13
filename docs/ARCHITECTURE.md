@@ -472,6 +472,8 @@ microseconds. Existing infrastructure columns of type `TIMESTAMP` store UTC cale
 Their JDBC reads and writes supply explicit time types, so a change of JVM or database session
 zone does not move a deadline. Process timer due dates and CRM reply deadlines are compared as
 instants. Changing an infrastructure clock's zone does not change how those instants are stored.
+CRM message and inbox timestamps and the period-close audit timestamps are returned as ISO UTC
+instants. A document date in the period-close audit still represents business wall time.
 
 ### Upgrading non-UTC infrastructure data
 

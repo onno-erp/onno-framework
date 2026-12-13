@@ -1,5 +1,13 @@
 package su.onno.crm.web;
 
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 import java.util.function.Predicate;
 import org.springframework.http.HttpStatus;
@@ -68,6 +76,15 @@ final class CrmInboxFilters {
                 values.computeIfAbsent(parts[0], ignored -> new ArrayList<>()).add(parts[1]);
             }
             values.forEach((field, choices) -> {
+                if ("lastMessageAt".equals(field)) {
+                    var bounds = choices.stream().map(choice -> timestamp(choice, operator.equals("le")))
+                            .filter(Objects::nonNull).toList();
+                    conditions.add(row -> {
+                        Instant current = timestamp(row.get(field), false);
+                        return current != null && bounds.stream().anyMatch(bound -> timestampMatches(current, bound, operator));
+                    });
+                    return;
+                }
                 boolean numeric = fields.get(field) == Kind.NUMBER;
                 conditions.add(row -> {
                 Object raw = row.get(field);
@@ -87,6 +104,33 @@ final class CrmInboxFilters {
             });});
         }
         return row -> conditions.stream().allMatch(condition -> condition.test(row));
+    }
+
+    private static boolean timestampMatches(Instant current, Instant bound, String operator) {
+        return switch (operator) {
+            case "eq", "in" -> current.equals(bound);
+            case "ge" -> !current.isBefore(bound);
+            case "le" -> !current.isAfter(bound);
+            default -> false;
+        };
+    }
+
+    private static Instant timestamp(Object value, boolean endOfDay) {
+        if (value == null) return null;
+        if (value instanceof LocalDateTime local) return local.toInstant(ZoneOffset.UTC);
+        String text = value.toString();
+        try {
+            if (text.length() == 10) {
+                LocalTime time = endOfDay ? LocalTime.MAX : LocalTime.MIDNIGHT;
+                return LocalDate.parse(text).atTime(time).toInstant(ZoneOffset.UTC);
+            }
+            var dateTime = DateTimeFormatter.ISO_DATE_TIME.parseBest(text, OffsetDateTime::from, LocalDateTime::from);
+            // Existing filters also send the UTC calendar fields without an offset.
+            return dateTime instanceof OffsetDateTime offset
+                    ? offset.toInstant() : ((LocalDateTime) dateTime).toInstant(ZoneOffset.UTC);
+        } catch (DateTimeParseException invalid) {
+            return null;
+        }
     }
 
     /** A number-range bound compares numerically ("9" below "50"); a non-number never matches. */

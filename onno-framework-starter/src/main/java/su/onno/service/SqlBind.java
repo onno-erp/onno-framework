@@ -1,8 +1,10 @@
 package su.onno.service;
 
+import org.jdbi.v3.core.argument.Argument;
 import org.jdbi.v3.core.statement.SqlStatement;
 
 import java.sql.Types;
+import java.time.LocalDateTime;
 
 /**
  * Null-safe JDBI parameter binding shared by the generic catalog/document write paths and the
@@ -11,6 +13,15 @@ import java.sql.Types;
 public final class SqlBind {
 
     private SqlBind() {
+    }
+
+    /** Bind a wall-clock timestamp directly through JDBC, including times in a JVM-zone DST gap. */
+    static void value(SqlStatement<?> stmt, String name, Object value) {
+        if (value instanceof LocalDateTime dateTime) {
+            stmt.bind(name, (Argument) (index, statement, context) -> statement.setObject(index, dateTime));
+        } else {
+            stmt.bind(name, value);
+        }
     }
 
     /**
