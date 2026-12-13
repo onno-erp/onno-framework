@@ -116,7 +116,8 @@ final class GmailFixture implements AutoCloseable {
         c.setInbox(Ref.of(Inbox.class, inboxOf(address)));
         conversationStore.put(c.getId(), c);
         jdbc.update("INSERT INTO onno_crm_gmail_thread (account,thread_id,conversation_id,reply_to,subject,reference_id,last_received) VALUES (?,?,?,?,?,?,?)",
-                address, thread, c.getId(), replyTo, "Booking", "<original@example.com>", LocalDateTime.now().minusDays(1));
+                address, thread, c.getId(), replyTo, "Booking", "<original@example.com>",
+                LocalDateTime.now(java.time.Clock.systemUTC()).minusDays(1));
         return c;
     }
 

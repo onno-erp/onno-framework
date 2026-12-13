@@ -418,10 +418,10 @@ Clients choose the display zone; the bundled UI uses `onno.ui.time-zone` (expose
 as `2026-06-04T10:00+03:00` and `2026-06-04T10:00Z` are rejected with a field-specific `400`
 validation response; callers must choose the intended wall time and send it without an offset.
 
-PostgreSQL/JDBC may internally expose timestamps as `Timestamp` or offset-bearing values, but the
-read API normalizes those before JSON serialization. The generated form also canonicalizes loaded
-catalog, document, and tabular-section temporal values before save. Default headless reads and
-writes use the same field name:
+Catalogs, documents, tabular sections, accumulation registers and information registers use these
+same formats. Register `period` (`_period` in the storage representation) is offset-free wall time.
+The generated form also canonicalizes loaded temporal values before save. In default headless reads
+and writes the same field name is used.
 
 ```jsonc
 // GET /api/documents/Events/{id}

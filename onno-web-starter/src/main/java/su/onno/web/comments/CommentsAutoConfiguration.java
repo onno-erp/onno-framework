@@ -1,5 +1,8 @@
 package su.onno.web.comments;
 
+import su.onno.types.InfrastructureTime;
+import java.time.Clock;
+
 import su.onno.metadata.MetadataRegistry;
 import su.onno.service.CatalogQueryService;
 import su.onno.service.CurrentUserResolver;
@@ -45,7 +48,8 @@ public class CommentsAutoConfiguration {
     @Bean
     public CommentService commentService(Jdbi jdbi, ApplicationEventPublisher events,
                                          CommentProperties properties, MentionResolver mentionResolver,
-                                         ObjectProvider<PlatformTransactionManager> transactions) {
+                                         ObjectProvider<PlatformTransactionManager> transactions,
+                                         ObjectProvider<Clock> clocks) {
         return new CommentService(jdbi, event -> {
             if (!TransactionSynchronizationManager.isActualTransactionActive()
                     || !TransactionSynchronizationManager.isSynchronizationActive()) {
@@ -62,7 +66,7 @@ public class CommentsAutoConfiguration {
                     outsideTransaction.executeWithoutResult(status -> events.publishEvent(event));
                 }
             });
-        }, properties, mentionResolver);
+        }, properties, mentionResolver, clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
     }
 
     @Bean

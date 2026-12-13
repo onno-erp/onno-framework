@@ -1,5 +1,7 @@
 package su.onno.service;
 
+import su.onno.query.TemporalRowMapper;
+
 import su.onno.query.Cursor;
 import su.onno.query.Keyset;
 import su.onno.query.KeysetWindow.Order;
@@ -178,7 +180,7 @@ public final class KeysetWindow {
             var focused = jdbi.withHandle(h -> {
                 Query q = h.createQuery("SELECT * FROM " + table + " WHERE " + where + " AND _id = :" + FOCUS_BIND);
                 binder.accept(q);
-                return q.bind(FOCUS_BIND, id).mapToMap().findOne();
+                return q.bind(FOCUS_BIND, id).map(TemporalRowMapper.INSTANCE).findOne();
             });
             if (focused.isEmpty()) return null;
             Map<String, Object> focus = focused.get();
@@ -211,7 +213,7 @@ public final class KeysetWindow {
                         + " ORDER BY " + sql.orderBy() + " LIMIT :ksLimit").bind("ksLimit", limit);
                 binder.accept(q);
                 sql.bind(q);
-                return new ArrayList<>(q.mapToMap().list());
+                return new ArrayList<>(q.map(TemporalRowMapper.INSTANCE).list());
             });
         }
     }

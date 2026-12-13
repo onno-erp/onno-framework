@@ -1,5 +1,7 @@
 package su.onno.service;
 
+import su.onno.query.TemporalRowMapper;
+
 import su.onno.access.AccessMode;
 import su.onno.access.AccessSubject;
 import su.onno.metadata.AccumulationRegisterDescriptor;
@@ -117,7 +119,7 @@ public class RegisterQueryService {
             if (to != null) query.bind("to", to);
             predicate.bindings().forEach(query::bind);
             query.bind("cap", MOVEMENTS_CAP + 1);
-            return query.mapToMap().list();
+            return query.map(TemporalRowMapper.INSTANCE).list();
         });
         return bounded(subject, desc, rows, MOVEMENTS_CAP);
     }
@@ -202,7 +204,7 @@ public class RegisterQueryService {
         }, sorting.order(List.of("_id"), descending), sorting.collations(), cursor, limit,
                 sorting.context(su.onno.query.Cursor.context("movements", desc.tableName(), from, to, scoped.sql(), scoped.bindings(), EntityQuerySupport.cursorSubject(subject))));
         sorting.clean(page.rows());
-        resolveAll(subject, desc, page.rows());
+        decorateRows(subject, desc, page.rows());
         return page;
     }
 
@@ -303,7 +305,7 @@ public class RegisterQueryService {
                 "*", source.where(), q -> { source.binder().accept(q); sorting.bind(q); },
                 sorting.order(unique, descending), sorting.collations(), cursor, limit, sorting.context(source.context()));
         sorting.clean(page.rows());
-        resolveAll(subject, desc, page.rows());
+        decorateRows(subject, desc, page.rows());
         return page;
     }
 
@@ -465,7 +467,7 @@ public class RegisterQueryService {
             scope.bind(query);
             where.bindings().forEach(query::bind);
             query.bind("cap", BALANCE_CAP + 1);
-            return query.mapToMap().list();
+            return query.map(TemporalRowMapper.INSTANCE).list();
         });
         return bounded(subject, desc, rows, BALANCE_CAP);
     }
@@ -492,7 +494,7 @@ public class RegisterQueryService {
         boolean truncated = rows.size() > cap;
         List<Map<String, Object>> returned = new ArrayList<>(rows);
         if (truncated) returned.removeLast();
-        resolveAll(subject, desc, returned);
+        decorateRows(subject, desc, returned);
         return new BoundedRows(returned, truncated);
     }
 
@@ -563,7 +565,7 @@ public class RegisterQueryService {
             bindFilters(query, dims);
         }, order, cursor, limit, su.onno.query.Cursor.context("turnover", desc.tableName(), from, to,
                 filters, EntityQuerySupport.cursorSubject(subject), predicate.sql(), predicate.bindings()));
-        resolveAll(subject, desc, page.rows());
+        decorateRows(subject, desc, page.rows());
         return page;
     }
 
@@ -629,8 +631,8 @@ public class RegisterQueryService {
         return raw;
     }
 
-    private void resolveAll(AccessSubject subject, AccumulationRegisterDescriptor desc,
+    private void decorateRows(AccessSubject subject, AccumulationRegisterDescriptor desc,
                             List<Map<String, Object>> rows) {
-        refResolver.resolveAttributes(rows, fields(desc), subject);
+        EntityQuerySupport.decorateRows(refResolver, fields(desc), rows, subject);
     }
 }

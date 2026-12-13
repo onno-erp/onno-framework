@@ -1,5 +1,8 @@
 package su.onno.crm.channels.telegram;
 
+import su.onno.types.InfrastructureTime;
+import java.time.Clock;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -37,9 +40,9 @@ public class TelegramConfiguration {
                                                       CrmConnectionAccounts accounts, CrmWorkspaceService workspace,
                                                       CrmContactService contacts, CrmConversationStatuses statuses,
                                                       InboxRepository inboxes, ConversationRepository conversations,
-                                                      ConversationMessageRepository messages, CrmAttachments attachments) {
+                                                      ConversationMessageRepository messages, CrmAttachments attachments, java.util.Optional<Clock> clock) {
         return new TelegramBusinessAccounts(jdbc, transactions, accounts, workspace, contacts, statuses,
-                inboxes, conversations, messages, attachments);
+                inboxes, conversations, messages, attachments, clock.orElse(InfrastructureTime.SYSTEM_CLOCK));
     }
 
     @Bean
@@ -49,8 +52,9 @@ public class TelegramConfiguration {
                                             ConversationMessageRepository messages, CrmContactService contacts,
                                             CrmWorkspaceService workspace, CrmConversationStatuses statuses,
                                             CrmAttachments attachments, TelegramBusinessAccounts business,
-                                            CrmChannelsProperties properties) {
+                                            CrmChannelsProperties properties, java.util.Optional<Clock> clock) {
         return new TelegramInboxBridge(client, jdbc, transactions, inboxes, conversations, messages, contacts,
-                workspace, statuses, attachments, business, properties.getTelegram().isRegularChatsEnabled());
+                workspace, statuses, attachments, business, properties.getTelegram().isRegularChatsEnabled(),
+                clock.orElse(InfrastructureTime.SYSTEM_CLOCK));
     }
 }

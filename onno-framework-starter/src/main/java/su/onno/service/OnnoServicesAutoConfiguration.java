@@ -1,5 +1,9 @@
 package su.onno.service;
 
+import su.onno.types.InfrastructureTime;
+import java.time.Clock;
+import org.springframework.beans.factory.ObjectProvider;
+
 import su.onno.command.CommandRegistry;
 import su.onno.metadata.MetadataRegistry;
 import su.onno.numbering.NumberGenerator;
@@ -125,8 +129,9 @@ public class OnnoServicesAutoConfiguration {
     @Bean
     public InformationRegisterQueryService informationRegisterQueryService(MetadataRegistry registry, Jdbi jdbi,
                                                                            RecordScopeCompiler recordScopeCompiler,
-                                                                           AccessService access) {
-        return new InformationRegisterQueryService(registry, jdbi, recordScopeCompiler, access);
+                                                                           AccessService access, ObjectProvider<Clock> clocks) {
+        return new InformationRegisterQueryService(registry, jdbi, recordScopeCompiler, access,
+                clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
     }
 
     /**
@@ -156,9 +161,10 @@ public class OnnoServicesAutoConfiguration {
                                                          DocumentQueryService documentQueryService,
                                                          AccessService access,
                                                          EntityStore entityStore,
-                                                         org.springframework.beans.factory.ObjectProvider<su.onno.period.PeriodCloseService> periodClose) {
+                                                         org.springframework.beans.factory.ObjectProvider<su.onno.period.PeriodCloseService> periodClose, ObjectProvider<Clock> clocks) {
         DocumentCommandService service = new DocumentCommandService(registry, jdbi, properties,
-                postingService, documentQueryService, access, entityStore);
+                postingService, documentQueryService, access, entityStore,
+                clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
         service.setPeriodCloseService(periodClose.getIfAvailable());
         return service;
     }

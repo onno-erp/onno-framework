@@ -1,5 +1,7 @@
 package su.onno.service;
 
+import su.onno.query.TemporalRowMapper;
+
 import su.onno.access.AccessMode;
 import su.onno.access.AccessSubject;
 import su.onno.metadata.AttributeDescriptor;
@@ -9,7 +11,11 @@ import su.onno.model.Periodicity;
 
 import org.jdbi.v3.core.Jdbi;
 
+import su.onno.types.InfrastructureTime;
+
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +33,7 @@ public class InformationRegisterQueryService {
     private final RefResolver refResolver;
     private final RecordScopeCompiler scopes;
     private final AccessService access;
+    private final Clock clock;
 
     /** A service without record policies (every subject unscoped) — for tests and tools. */
     public InformationRegisterQueryService(MetadataRegistry registry, Jdbi jdbi) {
@@ -35,6 +42,12 @@ public class InformationRegisterQueryService {
 
     public InformationRegisterQueryService(MetadataRegistry registry, Jdbi jdbi, RecordScopeCompiler scopes,
                                            AccessService access) {
+        this(registry, jdbi, scopes, access, InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    InformationRegisterQueryService(MetadataRegistry registry, Jdbi jdbi, RecordScopeCompiler scopes,
+                                    AccessService access, Clock clock) {
+        this.clock = clock;
         this.registry = registry;
         this.jdbi = jdbi;
         this.scopes = scopes;
@@ -110,12 +123,12 @@ public class InformationRegisterQueryService {
         String order = desc.dimensions().stream().map(d -> "t." + d.columnName())
                 .collect(java.util.stream.Collectors.joining(", "));
         sql.append(" ORDER BY ").append(order.isEmpty() ? "t._id" : order).append(" LIMIT ").append(SLICE_CAP);
-        LocalDateTime cutoff = at == null ? LocalDateTime.now() : at;
+        LocalDateTime cutoff = at == null ? LocalDateTime.ofInstant(clock.instant(), ZoneId.systemDefault()) : at;
         List<Map<String, Object>> rows = jdbi.withHandle(h -> {
             var q = h.createQuery(sql.toString());
             if (periodic) q.bind("at", cutoff);
             predicate.bindings().forEach(q::bind);
-            return q.mapToMap().list();
+            return q.map(TemporalRowMapper.INSTANCE).list();
         });
         EntityQuerySupport.decorateRows(refResolver, allFields(desc), rows, subject);
         return rows;

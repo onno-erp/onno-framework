@@ -161,6 +161,10 @@ choices travel in the feed's default list descriptor, so a filter on those field
 
 ## Message delivery contract
 
+Message `sentAt`, inbox `lastMessageAt` and contact activity `at` are ISO UTC instants on the CRM
+API. Reply eligibility uses an elapsed 24 hours from the last inbound message for channels with a
+24-hour window. At the deadline the window is closed.
+
 `CrmMessageTransport.supports(conversation)` selects applicable providers, including unavailable ones.
 `CrmMessageTransport.connection(conversation)` reports connectivity, label, maximum text length, and
 how many files the provider carries on one message (`maxAttachments`, with `attachmentReason` when

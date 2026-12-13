@@ -18,7 +18,11 @@ import su.onno.validation.ValidationErrors;
 import org.jdbi.v3.core.Jdbi;
 import org.springframework.dao.OptimisticLockingFailureException;
 
+import su.onno.types.InfrastructureTime;
+
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Map;
 import java.util.UUID;
 
@@ -51,11 +55,19 @@ public class DocumentCommandService {
     private final AttributeValidator attributeValidator = new AttributeValidator();
     private final EntityBodyMapper mapper;
     private final RecordWriteGuard guard;
+    private final Clock clock;
     private PeriodCloseService periodClose;
 
     public DocumentCommandService(MetadataRegistry registry, Jdbi jdbi, WebProperties properties,
                                   PostingService postingService, DocumentQueryService query,
                                   AccessService access, EntityStore store) {
+        this(registry, jdbi, properties, postingService, query, access, store, InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    DocumentCommandService(MetadataRegistry registry, Jdbi jdbi, WebProperties properties,
+                           PostingService postingService, DocumentQueryService query,
+                           AccessService access, EntityStore store, Clock clock) {
+        this.clock = clock;
         this.jdbi = jdbi;
         this.properties = properties;
         this.postingService = postingService;
@@ -107,7 +119,7 @@ public class DocumentCommandService {
 
         ValidationErrors errors = new ValidationErrors();
         Object date = body.get("date");
-        LocalDateTime parsedDate = date == null ? LocalDateTime.now() : parseWriteDate(date, errors);
+        LocalDateTime parsedDate = date == null ? LocalDateTime.ofInstant(clock.instant(), ZoneId.systemDefault()) : parseWriteDate(date, errors);
         attributeValidator.validate(body, desc.attributes(), errors);
         DocumentObject doc = (DocumentObject) EntityBodyMapper.instantiate(desc.javaClass());
         doc.setId(UUID.randomUUID());
@@ -187,7 +199,7 @@ public class DocumentCommandService {
         if (isNew) {
             doc.setId(UUID.randomUUID());
             doc.setNumber(asString(body.getOrDefault("number", "")));
-            if (doc.getDate() == null) doc.setDate(LocalDateTime.now());
+            if (doc.getDate() == null) doc.setDate(LocalDateTime.ofInstant(clock.instant(), ZoneId.systemDefault()));
         } else if (body.containsKey("number")) {
             doc.setNumber(asString(body.get("number")));
         }

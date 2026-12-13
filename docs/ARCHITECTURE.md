@@ -458,6 +458,48 @@ paged reads. Notification startup similarly backfills normalized `_target_kind`,
 `_target_id` and `_target_indexed`, enabling record visibility in SQL before LIMIT. Process mutations
 and posting semantics otherwise retain their existing contracts.
 
+## Business dates and infrastructure time
+
+Business dates, document dates and register periods are calendar values. A `LocalDateTime` field
+stores its wall-clock fields in `TIMESTAMP`. The read API returns offset-free ISO text, including
+for a period that falls inside a daylight-saving gap in the server's zone. An application field
+declared as `Instant` stores an absolute moment in `TIMESTAMP WITH TIME ZONE` and reads as ISO UTC.
+Entity and register queries use the same JDBC and ISO conversion.
+
+Infrastructure code obtains the current instant from the Spring `Clock` bean. The framework
+provides a UTC system clock when the application supplies none. Persistence normalizes instants to
+microseconds. Existing infrastructure columns of type `TIMESTAMP` store UTC calendar fields.
+Their JDBC reads and writes supply explicit time types, so a change of JVM or database session
+zone does not move a deadline. Process timer due dates and CRM reply deadlines are compared as
+instants. Changing an infrastructure clock's zone does not change how those instants are stored.
+
+### Upgrading non-UTC infrastructure data
+
+Existing infrastructure timestamps written in UTC require no data conversion. Before upgrading
+a deployment that wrote those columns in a non-UTC zone, stop its writers and convert the existing
+values once, using the zone that encoded each row. The schema contains only calendar fields, so
+the application cannot determine that zone or recover which occurrence of an ambiguous local
+time was intended. For a database that has used more than one zone, determine the affected rows
+from deployment history.
+
+For example, in PostgreSQL a process token written in `Europe/Moscow` can be converted with
+`(_due_at AT TIME ZONE 'Europe/Moscow') AT TIME ZONE 'UTC'`. Use that expression in an update to
+the plain timestamp column, inside a transaction with the other affected columns. Copy existing
+values before conversion and verify a known timestamp after conversion.
+
+These infrastructure columns use the UTC convention.
+
+| Area | Plain timestamp columns |
+|---|---|
+| Processes | `onno_process_instances` (`_started_at`, `_updated_at`, `_completed_at`, `_cancelled_at`), `onno_process_tokens` (`_due_at`, `_entered_at`, `_updated_at`), `onno_process_work_items` (`_created_at`, `_claimed_at`, `_completed_at`), `onno_process_transitions` and `onno_process_work_item_events` (`_occurred_at`) |
+| Framework | `onno_outbox` (`_created_at`, `_published_at`), `onno_schema_history._applied_at`, `onno_record_history._at`, `onno_period_close._updated_at`, `onno_period_close_audit._at` |
+| Web, print, auth | `onno_comments` (`_created_at`, `_edited_at`), `onno_comment_reactions._created_at`, `onno_notifications` (`_created_at`, `_read_at`), `onno_ref_recent._used_at`, `onno_print_templates.uploaded_at`, `onno_auth_user` (`created_at`, `password_changed_at`, `last_login_at`) |
+| CRM | Conversation `last_message_at` and message `sent_at`, the WhatsApp and Instagram peer `last_inbound` columns, `onno_crm_tg_business_chats.last_inbound`, `onno_crm_tg_business_auth.expires_at`, `onno_crm_gmail_thread.last_received`, `onno_crm_gmail_failed.retry_at`, `onno_crm_gmail_history_import` (`started_at`, `finished_at`) |
+| Telegram metadata previously written by SQL | `onno_crm_tg_business_connections.updated_at`, `onno_crm_tg_business_outbox.updated_at`, `onno_crm_telegram_outbox.updated_at`, `onno_crm_telegram_avatar.checked_at`. Use the old database session zone for these columns. |
+
+Limit the conversion to infrastructure columns. Business values such as `_date`, register
+`_period` and `onno_period_close_audit._document_date` retain their wall-clock meaning.
+
 ## Generic REST API
 
 Catalog/document reads default to logical camelCase names, matching the partial-write vocabulary;
