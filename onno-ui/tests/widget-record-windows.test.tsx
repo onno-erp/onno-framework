@@ -155,6 +155,8 @@ describe("bounded record widgets", () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => url.startsWith("/api/ui/view/")
       ? response(view) : new Response("boom", { status: 500 })));
     render(<RecentRecords entity="visits" />);
-    await waitFor(() => expect(notifyError).toHaveBeenCalled());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load this data.");
+    expect(screen.queryByText("No records")).toBeNull();
+    expect(notifyError).not.toHaveBeenCalled();
   });
 });

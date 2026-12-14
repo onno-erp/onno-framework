@@ -141,6 +141,15 @@ of the row keeps the full context menu. Flat table view only.
 - Stat tiles compare **vs the previous period of equal span** (`components/widgets/stat.tsx`), disabled for
   unbounded ranges.
 
+**Loading, failed and empty are three states.** A data component never draws "No data yet", "No
+records" or `0` for a read that has not answered or that failed: those are answers. Loading is a
+`WidgetSkeleton` sized like the content; a failed read is a `WidgetError` in the component's own
+space with a retry (`components/widgets/widget-state.tsx`; lists use `ListLoadError`); only a read
+that answered with nothing shows the empty text. Component reads are silent (`{ silent: true }`), so
+a failing dashboard shows each failure in place instead of a stack of toasts, and a failed
+background refresh keeps the last good data on screen. `useAggregateBuckets` returns `null` while
+loading and buckets marked `failed` (with `retry`) on failure; `useEntityRows` carries `status`.
+
 ## Canonical component inventory
 
 | Component | Path | Use for |
