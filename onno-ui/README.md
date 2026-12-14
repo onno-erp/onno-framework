@@ -160,6 +160,10 @@ Everything an app can import is in [`src/index.ts`](src/index.ts); the types are
 | Text | `useTranslate`, `useLocale`, `text`, `locale`, `formatMoney`, `formatDate`, `displayOf`. |
 | Mobile, outlets | `useMobileDetail`, `usePageSlide`, `ExtensionSlot`. |
 
+**Period close.** `PeriodClose` shows active locks and lets managers review a close or reopen
+before applying it. Choose a scope and an inclusive close date to close a period. To reopen,
+use the action on an active lock and enter the reason recorded in the activity log.
+
 **Record widgets.** `Calendar`, `Kanban` and `RecentRecords` use the framework's record identity
 (`description`, `number`, `code`) for their default headline. Secondary text and reference photos
 follow the entity list descriptor's declared columns, without guessing application field names.

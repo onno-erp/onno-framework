@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Lock, LockOpen } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { ChevronDown, ChevronRight, History, Lock, LockOpen } from "lucide-react";
 import { api, type PeriodCloseAuditEntry, type PeriodCloseState } from "../../lib/api";
 import { notifyError } from "../../lib/notify-error";
 import { formatTimestampDefault } from "../../lib/cell-format";
 import { useModel } from "../../lib/model-store";
 import { Boundary } from "../pages/boundary";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../ui/card";
+import { Checkbox } from "../ui/checkbox";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
-import { Segmented } from "../ui/segmented";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Textarea } from "../ui/textarea";
 import { toast } from "../ui/toast";
 import { DatePicker } from "../fields/date-picker";
@@ -29,6 +31,9 @@ export interface PeriodCloseProps {
 }
 
 type Mode = "close" | "reopen";
+const customScopeOption = "__custom_scope__";
+const disclosureClassName = "flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-card px-3 py-2 text-sm font-medium hover:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden";
+const disclosureChevronClassName = "ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180";
 
 /**
  * Period-close administration: the closes in force, and — for holders of the
@@ -45,22 +50,41 @@ export function PeriodClose(props: PeriodCloseProps) {
 }
 
 function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
+  const id = useId();
   const model = useModel();
   const [state, setState] = useState<PeriodCloseState | null>(null);
   const [audit, setAudit] = useState<PeriodCloseAuditEntry[]>([]);
   const [mode, setMode] = useState<Mode>("close");
   const [scope, setScope] = useState("global");
+  const [customScope, setCustomScope] = useState("");
   const [date, setDate] = useState("");
   const [hard, setHard] = useState(false);
   const [reason, setReason] = useState("");
+  const [reviewing, setReviewing] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  const locks = state?.locks;
   const scopeOptions = useMemo(() => {
-    if (scopes?.length) return scopes;
+    if (scopes?.length) return [...new Set(scopes)];
     const contexts = [...new Set((model?.entities ?? []).map((e) => e.context).filter(Boolean))];
     const registers = (model?.entities ?? []).filter((e) => e.kind === "registers").map((e) => e.logicalName);
     return ["global", ...contexts.map((c) => `context:${c}`), ...registers.map((r) => `register:${r}`)];
   }, [scopes, model]);
+  const closeScope = scopeOptions.includes(scope) || scope === customScopeOption ? scope : scopeOptions[0];
+  const selectedScope = mode === "reopen" ? scope : closeScope === customScopeOption ? customScope.trim() : closeScope;
+  const currentLock = locks?.find((lock) => lock.scope === selectedScope);
+  const previousDate = currentLock?.closedThrough;
+  const scopeLabel = currentLock?.label ?? labelScope(selectedScope);
+  const reopening = mode === "reopen";
+  const action = reopening ? "Reopen period" : "Close period";
+  const canReview = !!selectedScope && (reopening
+    ? !!previousDate && !!reason.trim() && (!date || date < previousDate || (date === previousDate && currentLock?.state === "hard"))
+    : !!date && (!previousDate || date >= previousDate) && (currentLock?.state !== "hard" || hard));
+  const impact = !reopening
+    ? `Documents in this scope dated on or before ${date} will be locked${hard ? ", including adjustments and overrides" : ""}.`
+    : !date ? "This lock will be removed. Other locks still apply."
+      : date === previousDate ? "The date stays the same and this hard close becomes a soft close."
+        : `This lock will move back to ${date} and become a soft close. Other locks still apply.`;
 
   const load = useCallback(async () => {
     try {
@@ -76,17 +100,29 @@ function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
     void load();
   }, [load]);
 
+  function resetForm(nextMode: Mode, nextScope = scopeOptions[0]) {
+    setMode(nextMode);
+    setScope(nextScope);
+    setCustomScope("");
+    setDate("");
+    setHard(false);
+    setReason("");
+    setReviewing(false);
+  }
+
   const submit = async () => {
-    if (mode === "close" && !date) return toast.error("Pick a close date");
-    if (mode === "reopen" && !reason.trim()) return toast.error("Give a reason for reopening");
+    if (busy || !canReview) return;
+    if (!reviewing) {
+      setReviewing(true);
+      return;
+    }
     setBusy(true);
     try {
       const lock = mode === "close"
-        ? await api.closePeriod({ scope, closedThrough: date, hard, reason: reason.trim() || undefined })
-        : await api.reopenPeriod({ scope, closedThrough: date || null, reason: reason.trim() });
-      toast.success(lock.closedThrough ? `${lock.label ?? scope} closed through ${lock.closedThrough}` : `${lock.label ?? scope} reopened`);
-      setDate("");
-      setReason("");
+        ? await api.closePeriod({ scope: selectedScope, closedThrough: date, hard, reason: reason.trim() || undefined })
+        : await api.reopenPeriod({ scope: selectedScope, closedThrough: date || null, reason: reason.trim() });
+      toast.success(lock.closedThrough ? `${lock.label ?? scopeLabel} closed through ${lock.closedThrough}` : `${lock.label ?? scopeLabel} reopened`);
+      resetForm("close");
       await load();
     } catch (e) {
       notifyError(e);
@@ -100,91 +136,165 @@ function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
       <CardHeader>
         <CardTitle>{title || "Period close"}</CardTitle>
         <CardDescription>
-          Documents dated on or before a close date cannot be created, changed, deleted, posted or unposted.
+          {state?.canManage
+            ? <><span className={!reviewing ? "font-medium text-foreground" : undefined}>1. Configure</span> · <span className={reviewing ? "font-medium text-foreground" : undefined}>2. Review</span></>
+            : "Documents dated on or before a close date cannot be created, changed, deleted, posted or unposted."}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
-        {state === null ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
-        ) : state.locks.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No period is closed.</p>
-        ) : (
-          <ul className="space-y-1 text-sm" aria-label="Closed periods">
-            {state.locks.map((lock) => (
-              <li key={lock.scope} className="flex items-center gap-2">
-                <Lock className="size-4 text-muted-foreground" aria-hidden="true" />
-                <span className="font-medium">{capitalize(lock.label ?? lock.scope)}</span>
-                <span className="text-muted-foreground">
-                  {lock.state === "hard" ? "hard-closed" : "closed"} through {lock.closedThrough}
-                  {lock.updatedBy ? ` by ${lock.updatedBy}` : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-
         {state?.canManage ? (
           <form
-            className="space-y-3 rounded-card border border-border p-4"
+            id={`${id}-form`}
+            tabIndex={-1}
+            className="space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
               void submit();
             }}
           >
-            <Segmented<Mode>
-              value={mode}
-              onChange={setMode}
-              options={[
-                { value: "close", label: "Close period", icon: Lock },
-                { value: "reopen", label: "Reopen period", icon: LockOpen },
-              ]}
-            />
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <Label htmlFor="onno-period-scope">Applies to</Label>
-                <Input
-                  id="onno-period-scope"
-                  list="onno-period-scopes"
-                  value={scope}
-                  onChange={(e) => setScope(e.target.value)}
-                />
-                <datalist id="onno-period-scopes">
-                  {scopeOptions.map((s) => <option key={s} value={s} />)}
-                </datalist>
+            {reviewing ? (
+              <div className="space-y-2 rounded-card border border-border bg-muted p-4" aria-live="polite">
+                <h3 className="text-sm font-medium">Review {reopening ? "reopening" : "closure"}</h3>
+                <p className="text-sm">{scopeLabel} · {date ? `Through ${date}` : "Remove lock"}{!reopening && ` · ${hard ? "Hard close" : "Soft close"}`}</p>
+                <p className="text-sm text-muted-foreground">{impact}</p>
+                {reason.trim() && <p className="whitespace-pre-wrap break-words text-sm">{reason.trim()}</p>}
               </div>
-              <div className="space-y-1">
-                <Label>{mode === "close" ? "Closed through (inclusive)" : "New close date (empty = fully open)"}</Label>
-                <DatePicker value={date} onChange={setDate} aria-label="Close date" />
-              </div>
+            ) : (
+              <>
+                {reopening && <h3 className="text-sm font-medium">Reopen period</h3>}
+                <div className="space-y-2">
+                  <Label htmlFor={reopening ? undefined : `${id}-scope`}>Applies to</Label>
+                  {reopening ? (
+                    <p id={`${id}-scope`} className="text-sm">{scopeLabel}</p>
+                  ) : (
+                    <Select value={closeScope} onValueChange={(value) => {
+                      setScope(value);
+                      setHard(locks?.some((lock) => lock.scope === value && lock.state === "hard") ?? false);
+                    }}>
+                      <SelectTrigger id={`${id}-scope`} className="h-10 gap-2 pr-3 [&>svg]:shrink-0"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {scopeOptions.map((value) => (
+                          <SelectItem key={value} value={value}>{locks?.find((lock) => lock.scope === value)?.label ?? labelScope(value)}</SelectItem>
+                        ))}
+                        <SelectItem value={customScopeOption}>Other scope…</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
+                  {!reopening && closeScope === customScopeOption && (
+                    <div className="space-y-2">
+                      <Label htmlFor={`${id}-custom`}>Scope key</Label>
+                      <Input id={`${id}-custom`} placeholder="organization:…" value={customScope} onChange={(event) => setCustomScope(event.target.value)} />
+                    </div>
+                  )}
+                </div>
+                <div className="space-y-2">
+                  <Label id={`${id}-date-label`}>{reopening ? "New close date (optional)" : "Close through (inclusive)"}</Label>
+                  <DatePicker value={date} onChange={setDate} aria-labelledby={`${id}-date-label`} />
+                  {reopening && previousDate && (
+                    <p className="text-sm text-muted-foreground">
+                      Currently closed through {previousDate}. Leave the date blank to remove this lock.
+                      {currentLock?.state === "hard" && " Keep the same date to convert it to a soft close."}
+                    </p>
+                  )}
+                  {!!date && !!previousDate && (reopening
+                    ? date > previousDate || (date === previousDate && currentLock?.state !== "hard")
+                    : date < previousDate) && (
+                    <p className="text-sm text-destructive-text">
+                      {reopening ? "Pick an earlier date or clear it." : "To move the close date back, use Reopen on the active lock."}
+                    </p>
+                  )}
+                </div>
+                {reopening ? (
+                  <div className="space-y-2">
+                    <Label htmlFor={`${id}-reason`}>Reason for reopening</Label>
+                    <Textarea id={`${id}-reason`} required value={reason} onChange={(event) => setReason(event.target.value)} />
+                  </div>
+                ) : (
+                  <details open className="group rounded-card border border-border">
+                    <summary className={disclosureClassName}>
+                      Lock type and note
+                      <ChevronDown className={disclosureChevronClassName} aria-hidden="true" />
+                    </summary>
+                    <div className="space-y-4 px-3 pb-3 pt-1">
+                      <div className="flex items-start gap-2">
+                        <Checkbox
+                          id={`${id}-hard`}
+                          className="mt-0.5"
+                          checked={hard}
+                          onCheckedChange={(checked) => setHard(checked === true)}
+                          aria-describedby={`${id}-hard-help`}
+                        />
+                        <div className="space-y-1">
+                          <Label htmlFor={`${id}-hard`}>Hard close</Label>
+                          <p id={`${id}-hard-help`} className="text-sm text-muted-foreground">
+                            Blocks authorized adjustments and overrides until reopened.
+                            {currentLock?.state === "hard" && " To switch this lock to soft, use Reopen."}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor={`${id}-reason`}>Note (optional)</Label>
+                        <Textarea id={`${id}-reason`} value={reason} onChange={(event) => setReason(event.target.value)} />
+                      </div>
+                    </div>
+                  </details>
+                )}
+              </>
+            )}
+            <div className="flex flex-wrap justify-end gap-2">
+              {reviewing && <Button type="button" variant="outline" tooltip={false} disabled={busy} onClick={() => setReviewing(false)}>Back</Button>}
+              {reopening && <Button type="button" variant="outline" tooltip={false} disabled={busy} onClick={() => resetForm("close")}>Cancel</Button>}
+              <Button type="submit" disabled={busy || !canReview} tooltip={false}>
+                {reviewing
+                  ? <>{reopening ? <LockOpen aria-hidden="true" /> : <Lock aria-hidden="true" />}{action}</>
+                  : <>Review <ChevronRight aria-hidden="true" /></>}
+              </Button>
             </div>
-            {mode === "close" ? (
-              <Segmented<"soft" | "hard">
-                value={hard ? "hard" : "soft"}
-                onChange={(v) => setHard(v === "hard")}
-                options={[{ value: "soft", label: "Soft close" }, { value: "hard", label: "Hard close" }]}
-              />
-            ) : null}
-            <div className="space-y-1">
-              <Label htmlFor="onno-period-reason">{mode === "close" ? "Note" : "Reason"}</Label>
-              <Textarea id="onno-period-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
-            </div>
-            <Button type="submit" disabled={busy}
-              tooltip={mode === "close"
-                ? "Lock documents dated on or before this date against changes and posting"
-                : "Move the lock back so documents after this date can change again; the reason is audited"}>
-              {mode === "close" ? "Close period" : "Reopen period"}
-            </Button>
           </form>
         ) : null}
 
-        {audit.length ? (
-          <div className="space-y-1">
-            <h3 className="text-sm font-medium">Recent changes</h3>
-            <ul className="space-y-1 text-sm text-muted-foreground">
-              {audit.map((entry) => <li key={entry.id}>{describe(entry)}</li>)}
+        <section className="overflow-hidden rounded-card border border-border" aria-labelledby={`${id}-locks`}>
+          <h3 id={`${id}-locks`} className="border-b border-border px-3 py-2 text-sm font-medium">Active locks</h3>
+          {locks?.length ? (
+            <ul className="divide-y divide-border">
+              {locks.map((lock) => (
+                <li key={lock.scope} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+                  <div className="min-w-0 break-words">
+                    <p className="font-medium">{lock.label ?? labelScope(lock.scope)}</p>
+                    <p className="text-muted-foreground">Through {lock.closedThrough}{lock.updatedBy && ` · ${lock.updatedBy}`}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge variant={lock.state === "hard" ? "outline" : "secondary"}>{lock.state === "hard" ? "Hard close" : "Soft close"}</Badge>
+                    {state?.canManage && (
+                      <Button type="button" size="sm" variant="ghost" tooltip={false} disabled={busy}
+                        onClick={() => {
+                          resetForm("reopen", lock.scope);
+                          document.getElementById(`${id}-form`)?.focus();
+                        }}
+                      >
+                        Reopen<span className="sr-only"> {lock.label ?? labelScope(lock.scope)}</span>
+                      </Button>
+                    )}
+                  </div>
+                </li>
+              ))}
             </ul>
-          </div>
-        ) : null}
+          ) : <p className="px-3 py-2 text-sm text-muted-foreground">{state ? "No period is closed." : "Loading…"}</p>}
+        </section>
+
+        {state?.canManage && (
+          <details className="group rounded-card border border-border">
+            <summary className={disclosureClassName}>
+              <History className="size-4 text-muted-foreground" aria-hidden="true" />
+              Activity log
+              <ChevronDown className={disclosureChevronClassName} aria-hidden="true" />
+            </summary>
+            <ul className="space-y-2 px-3 pb-3 pt-1 text-sm text-muted-foreground">
+              {audit.map((entry) => <li key={entry.id}>{describe(entry)}</li>)}
+              {!audit.length && <li>No recent changes.</li>}
+            </ul>
+          </details>
+        )}
       </CardContent>
     </Card>
   );
@@ -205,6 +315,12 @@ function describe(entry: PeriodCloseAuditEntry): string {
   return `${at} — ${line}${entry.actor ? ` by ${entry.actor}` : ""}${entry.reason ? `: ${entry.reason}` : ""}`;
 }
 
-function capitalize(text: string): string {
-  return text ? text[0].toUpperCase() + text.slice(1) : text;
+function labelScope(scope: string): string {
+  if (scope === "global") return "All documents";
+  const [kind, ...parts] = scope.split(":");
+  const name = parts.join(":");
+  if (kind === "context") return name;
+  if (kind === "register") return `Register · ${name}`;
+  if (kind === "organization") return `Organization · ${name}`;
+  return scope;
 }
