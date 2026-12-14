@@ -403,6 +403,12 @@ public final class UiMessages {
         d.put("history.value.no", "No");
         d.put("value.yes", "Yes");
         d.put("value.no", "No");
+        d.put("tooltip.list.export", "Download the rows matching the current search and filters");
+        d.put("widget.loadError", "Couldn't load this data.");
+        d.put("widget.chart.truncated", "Showing part of the data: there are more groups than the chart can load.");
+        d.put("widget.map.empty", "No locations yet");
+        d.put("list.loadError", "Couldn't load the records.");
+        d.put("comments.loadError", "Couldn't load the comments.");
         // Button tooltips: what the action does (Button's `tooltip`).
         d.put("tooltip.calendar.today", "Jump to today");
         d.put("tooltip.calendar.openItem", "Open this record in a tab");

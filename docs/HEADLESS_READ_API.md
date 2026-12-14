@@ -638,6 +638,21 @@ Writes mirror the default logical reads:
   the same rule: required fields (`@NotNull`/`@NotBlank`) absent from an update body are not flagged
   (they're unchanged) — but a key explicitly present with `null`/blank still fails, because that
   write would clear the column. Entity-level `rules()` always run on the merged state.
+- **Protected fields** include `@Attribute(readOnly = true)` and the fields locked for the caller
+  by a `FieldWritePolicy`. Create ignores protected input. Update accepts equivalent or omitted
+  values and returns HTTP 400 with `fieldErrors` for a changed value. Form descriptors in
+  `/api/ui/view` carry `readOnly: true` on these attributes. For a section with all columns
+  protected, both `GET /api/ui/view/{catalogs|documents}/{name}/{id}/duplicate` and
+  `POST /api/{catalogs|documents}/{name}/{id}/duplicate` omit protected fields and start that
+  section empty for the caller.
+- **Tabular sections.** An update preserves omitted sections and replaces each supplied section.
+  Supply an array of row objects, using `[]` to request a clear. A malformed section or row
+  returns HTTP 400. If the stored section already contains rows and has columns protected for
+  the caller, use the stored row `id` for each retained row and an explicit `id: null` for a new
+  row. Protected values follow their UUIDs across reordering. On a matched row, sending
+  `__SECRET_SET__` for a secret field keeps its stored value. Missing, unknown and duplicate
+  row IDs yield errors such as `items[1].id`. The required-field check after write hooks uses
+  the final section order when reporting null values, for example `items[1].price`.
 
 ```text
 POST /api/catalogs/{name}                 create (body = camelCase fields)
@@ -658,6 +673,10 @@ single-target reference to the written entity) and its rows:
                    "rows": [{ "id": "<existing link>", "doctor": "<uuid>", "role": "Chief" },
                             { "doctor": "<uuid>" }] }] }
 ```
+
+Adding a link requires an editable `via` field. If it is protected, a new link rejects the
+entire write with HTTP 400 and a field error on `via`'s field name (for example, `clinic`).
+Existing links can still be edited or removed within the caller's permissions.
 
 The server replaces the set in the record's transaction: a row with `id` updates that join record
 (partially, like `PUT`), a row without one creates a join record with `via` set to the record, and live

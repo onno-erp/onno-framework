@@ -507,6 +507,11 @@ public class MetadataToolFactory implements McpToolProvider {
             Map<String, Object> args = request.arguments() == null ? Map.of() : request.arguments();
             try {
                 return body.apply(exchange, args);
+            } catch (su.onno.validation.ValidationException invalid) {
+                return CallToolResult.builder().isError(true).addTextContent(invalid.getMessage())
+                        .structuredContent(Map.of("message", invalid.getMessage(),
+                                "fieldErrors", invalid.fieldErrors(), "formErrors", invalid.formErrors()))
+                        .build();
             } catch (org.springframework.web.server.ResponseStatusException e) {
                 return error(e.getReason() == null ? e.getMessage() : e.getReason());
             } catch (OnnoException e) {

@@ -1,5 +1,4 @@
 import { openRoute } from "../../lib/navigation";
-import { notifyError } from "../../lib/notify-error";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { format } from "date-fns";
 import { toSnakeCase } from "../../lib/utils";
@@ -12,8 +11,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { HintIcon } from "../ui/hint-icon";
 import { recordTitle, recordDetails, useRecordColumns, type RecordColumn } from "../../lib/record-presentation";
 import { RecordsTruncated } from "./records-truncated";
+import { WidgetError, WidgetSkeleton } from "./widget-state";
+import { api } from "../../lib/api";
+import type { LoadStatus } from "../../lib/aggregate-data";
 import { Boundary } from "../pages/boundary";
-import { parseApiError } from "../../lib/api-error";
+import { useMessages } from "../../providers/messages-provider";
 
 /** A compact list of an entity's most recent records, each opening its record. */
 export interface RecentRecordsProps {
@@ -95,11 +97,14 @@ export function RecentRecords(props: RecentRecordsProps) {
 
 function RecentRecordsCard(props: RecentRecordsProps) {
   const { title, hint, entity, locale } = props;
+  const t = useMessages();
   const maxItems = props.limit || 8;
   const [items, setItems] = useState<EntityRecord[]>([]);
   const source = useEntitySource(entity, { dateField: props.dateField, where: props.where });
   const columns = useRecordColumns(source);
   const [hasMore, setHasMore] = useState(false);
+  const [status, setStatus] = useState<LoadStatus>("loading");
+  const [attempt, setAttempt] = useState(0);
   const liveVersion = useEntityVersion(source);
   const dateField = props.dateField || "date";
 
@@ -125,31 +130,39 @@ function RecentRecordsCard(props: RecentRecordsProps) {
     return "";
   };
 
-  // A new source starts empty; a live refresh keeps the rows on screen until the server answers.
+  // The rows on screen belong to this read; a live refresh keeps them until the new ones arrive.
+  const readKey = `${source?.entityType}/${source?.entityName}/${JSON.stringify(source?.where ?? null)}/${maxItems}/${dateField}`;
   useEffect(() => {
     setItems([]);
     setHasMore(false);
-  }, [source, maxItems, dateField]);
+    setStatus("loading");
+  }, [readKey]);
 
   useEffect(() => {
-    if (!source || (source.entityType !== "document" && source.entityType !== "catalog")) return;
+    if (!source || (source.entityType !== "document" && source.entityType !== "catalog")) {
+      setItems([]);
+      setStatus("idle");
+      return;
+    }
     const name = toSnakeCase(source.entityName);
     const params = recentRecordsParams(source.entityType, { limit: maxItems, dateField, where: source.where });
     let alive = true;
-    fetch(`/api/list/${source.entityType}s/${name}?${params.toString()}`, { credentials: "include" })
-      .then((r) => (r.ok ? r.json() : parseApiError(r).then((error) => Promise.reject(error))))
-      .then((data: { rows?: EntityRecord[]; hasMore?: boolean }) => {
+    // Through the api layer (session recovery on 401, shared in-flight reads), silently: the
+    // failure shows in the card, not as a toast.
+    api.getJson<{ rows?: EntityRecord[]; hasMore?: boolean }>(`/api/list/${source.entityType}s/${name}?${params.toString()}`)
+      .then((data) => {
         if (!alive) return;
         setItems(data.rows ?? []);
         setHasMore(data.hasMore === true);
+        setStatus("ready");
       })
-      .catch((error: unknown) => {
-        if (alive) notifyError(error);
-      });
+      // A failed live refresh keeps the rows it had; only a read with nothing to show is an error.
+      .catch(() => { if (alive) setStatus((current) => (current === "ready" ? current : "error")); });
     return () => {
       alive = false;
     };
-  }, [source, maxItems, dateField, liveVersion]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- readKey stands for source/maxItems/dateField
+  }, [readKey, liveVersion, attempt]);
 
   const rows = useMemo(() => {
     // Most-recent first when the entity is dated; otherwise as served.
@@ -177,8 +190,14 @@ function RecentRecordsCard(props: RecentRecordsProps) {
       </CardHeader>
       <CardContent>
         <RecordsTruncated count={rows.length} truncated={hasMore || items.length > rows.length} />
-        {rows.length === 0 ? (
-          <p className="py-6 text-center text-xs text-muted-foreground">No records yet.</p>
+        {status === "loading" ? (
+          <div className="space-y-2 py-1">
+            {Array.from({ length: Math.min(maxItems, 4) }, (_, i) => <WidgetSkeleton key={i} className="h-9 w-full" />)}
+          </div>
+        ) : status === "error" ? (
+          <WidgetError onRetry={() => { setStatus("loading"); setAttempt((n) => n + 1); }} className="py-6" />
+        ) : rows.length === 0 ? (
+          <p className="py-6 text-center text-xs text-muted-foreground">{t("empty.noRecords")}</p>
         ) : (
           <ul className="divide-y divide-border">
             {rows.map((row) => {

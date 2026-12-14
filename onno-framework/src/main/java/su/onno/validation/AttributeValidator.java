@@ -2,6 +2,7 @@ package su.onno.validation;
 
 import su.onno.metadata.AttributeDescriptor;
 import su.onno.metadata.AttributeDescriptor.Constraints.Rule;
+import su.onno.metadata.TabularSectionDescriptor;
 
 import java.lang.reflect.Field;
 import java.util.List;
@@ -56,22 +57,45 @@ public final class AttributeValidator {
         }
     }
 
+    /** Check required values for null after write hooks, leaving Jakarta rules to the active provider. */
+    public void validateRequiredTabularFields(Object aggregate, List<TabularSectionDescriptor> sections,
+                                              ValidationErrors errors) {
+        var fieldsWithErrors = errors.fieldErrors().keySet();
+        for (var section : sections) {
+            var required = section.attributes().stream().filter(AttributeValidator::checksRequired).toList();
+            if (required.isEmpty() || !(read(aggregate, section.fieldName()) instanceof List<?> rows)) continue;
+            for (int i = 0; i < rows.size(); i++) {
+                Object row = rows.get(i);
+                if (row == null) continue;
+                for (var attribute : required) {
+                    if (read(row, attribute.fieldName()) == null) {
+                        String path = section.name() + "[" + i + "]." + attribute.fieldName();
+                        if (!fieldsWithErrors.contains(path)) {
+                            errors.field(path, requiredMessage(attribute));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static boolean checksRequired(AttributeDescriptor attribute) {
+        return attribute.required()
+                && !(attribute.constraints().beanValidated(Rule.REQUIRED) && BeanValidation.isActive());
+    }
+
     private void check(AttributeDescriptor a, Object value, ValidationErrors errors) {
         String label = a.displayName();
         boolean empty = value == null || (value instanceof String s && s.isBlank());
-        AttributeDescriptor.Constraints c = a.constraints();
-        boolean delegate = BeanValidation.isActive();
-
-        if (a.required() && empty) {
-            if (!(delegate && c.beanValidated(Rule.REQUIRED))) {
-                errors.field(a.fieldName(), label + " is required");
+        if (empty) {
+            if (checksRequired(a)) {
+                errors.field(a.fieldName(), requiredMessage(a));
             }
             return;
         }
-        if (empty) {
-            return; // optional + absent: nothing else to check
-        }
 
+        AttributeDescriptor.Constraints c = a.constraints();
+        boolean delegate = BeanValidation.isActive();
         if (value instanceof String s) {
             int limit = a.length() > 0 && a.length() <= MAX_VARCHAR ? a.length() : 0;
             if (c.hasMaxLength()) {
@@ -102,6 +126,10 @@ public final class AttributeValidator {
                 errors.field(a.fieldName(), label + " must be at most " + number(c.max()));
             }
         }
+    }
+
+    private static String requiredMessage(AttributeDescriptor attribute) {
+        return attribute.displayName() + " is required";
     }
 
     /** Render a bound without a trailing ".0" when it's whole. */

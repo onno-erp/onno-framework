@@ -5,9 +5,8 @@ import type { UiEvent } from "@/lib/types";
 // Hoisted so the vi.mock factory (evaluated before module init) can close over it.
 const { getCatalogItem } = vi.hoisted(() => ({ getCatalogItem: vi.fn() }));
 
-// Only getCatalogItem is exercised here; ApiError is referenced by the module's save path.
 vi.mock("@/lib/api", () => ({
-  api: { getCatalogItem },
+  api: { getCatalogItem, validateRecord: async () => ({ fieldErrors: {}, formErrors: [] }) },
   ApiError: class ApiError extends Error {},
 }));
 
@@ -111,6 +110,21 @@ describe("RecordForm live refresh (#244)", () => {
     act(() => invalidateEntity("catalogs/rooms"));
     await waitFor(() => expect(screen.getByDisplayValue("Server value")).toBeTruthy());
     expect(screen.queryByText("This record changed elsewhere.")).toBeNull();
+  });
+
+  it("keeps Undo until Reload replaces the draft, even when the server returns the original row", async () => {
+    const form = makeForm();
+    form.meta.tabularSections = [{ name: "lines", tableName: "lines", attributes: form.meta.attributes }];
+    form.initial = { ...form.initial, lines: [{ label: "Original row" }] };
+    getCatalogItem.mockResolvedValue(form.initial);
+    render(<RecordForm form={form} />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove row 1" }));
+    dataEvent();
+    const reload = await screen.findByText("Reload");
+    expect(screen.getByRole("button", { name: "Undo remove" })).toBeEnabled();
+    fireEvent.click(reload);
+    expect(await screen.findByDisplayValue("Original row")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Undo remove" })).not.toBeInTheDocument();
   });
 
   it("does not clobber unsaved edits — shows a reload banner instead", async () => {

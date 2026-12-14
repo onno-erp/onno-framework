@@ -161,6 +161,38 @@ class DocumentCsvImportServiceTest {
                 Map.of("product", "Widget", "qty", "2"));
     }
 
+    @Test
+    void upsertByNumber_surfacesValidationFieldErrorsOnRealAndDryRun() {
+        UUID existingId = UUID.randomUUID();
+        Jdbi jdbi = jdbi();
+        jdbi.useHandle(h -> {
+            h.execute("CREATE TABLE doc_invoices (_id UUID PRIMARY KEY, _number VARCHAR(20), _deletion_mark BOOLEAN)");
+            h.createUpdate("INSERT INTO doc_invoices (_id, _number, _deletion_mark) VALUES (:id, 'INV-001', false)")
+                    .bind("id", existingId)
+                    .execute();
+        });
+        DocumentCsvImportService upsertService = new DocumentCsvImportService(jdbi, commands, properties);
+        byte[] csv = """
+                Number,Date
+                INV-001,2026-06-04T10:00
+                """.getBytes(StandardCharsets.UTF_8);
+        var fieldErrors = Map.of("date", List.of("Date is read-only"));
+        when(commands.isWritable(any(), any(), any())).thenReturn(true);
+        when(commands.update(eq(invoice), eq(existingId), any(), any()))
+                .thenThrow(new su.onno.validation.ValidationException("Date is read-only", fieldErrors, List.of()));
+        when(commands.validateForImport(eq(invoice), eq(existingId), any(), any()))
+                .thenThrow(new su.onno.validation.ValidationException("Date is read-only", fieldErrors, List.of()));
+
+        for (boolean dryRun : List.of(false, true)) {
+            ImportResult refused = upsertService.importDocuments(invoice, csv, null,
+                    Map.of("number", "Number", "date", "Date"),
+                    DocumentImportMode.UPSERT_BY_NUMBER, dryRun, false, null, null);
+            assertThat(refused.updated()).isZero();
+            assertThat(refused.errors()).singleElement().satisfies(error ->
+                    assertThat(error.fieldErrors()).isEqualTo(fieldErrors));
+        }
+    }
+
     private static AttributeDescriptor attr(String name) {
         return new AttributeDescriptor(name, name, name, String.class, 255, false, false, null,
                 0, 0, AttributeDescriptor.Constraints.NONE, false);

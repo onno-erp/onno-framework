@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { TabularSectionEditor } from "@/components/entities/record-form";
 import type { AttributeMeta, EntityRecord, TabularSectionMeta } from "@/lib/types";
 
@@ -72,5 +72,40 @@ describe("Tabular section editing", () => {
     expect(field(1, "product")).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Add row" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remove row 1" })).not.toBeInTheDocument();
+  });
+  it("does not offer to add rows when the only editable column is hidden", () => {
+    render(<Editor meta={{ ...section, attributes: [
+      attribute("product", { readOnly: true }),
+      attribute("quantity", { visibleInForm: false }),
+    ] }} initial={[{ product: "Paper" }]} />);
+    fireEvent.keyDown(field(1, "product"), { key: "Enter" });
+    expect(screen.getByTestId("rows")).toHaveTextContent('[{"product":"Paper"}]');
+    fireEvent.click(screen.getByRole("button", { name: "Remove row 1" }));
+    expect(screen.queryByRole("button", { name: "Add row" })).not.toBeInTheDocument();
+    expect(screen.getByText("No rows yet.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Undo remove" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Undo remove" }));
+    expect(field(1, "product")).toHaveValue("Paper");
+    expect(screen.getByRole("button", { name: "Remove row 1" })).toHaveFocus();
+  });
+  it("returns focus to the restored row when all columns are locked", () => {
+    render(<Editor meta={{ ...section, attributes: [attribute("product", { readOnly: true })] }}
+      initial={[{ product: "First" }, { product: "Second" }]} />);
+    const remove = screen.getByRole("button", { name: "Remove row 2" });
+    act(() => remove.focus());
+    fireEvent.click(remove);
+    const undo = screen.getByRole("button", { name: "Undo remove" });
+    expect(undo).toHaveFocus();
+    fireEvent.click(undo);
+    expect(field(2, "product")).toHaveValue("Second");
+    expect(screen.getByRole("button", { name: "Remove row 2" })).toHaveFocus();
+  });
+  it("focuses the first editable column when adding to a partially locked section", () => {
+    render(<Editor meta={{ ...section, attributes: [
+      attribute("product", { readOnly: true }),
+      attribute("quantity", { javaType: "Integer" }),
+    ] }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add row" }));
+    expect(field(1, "quantity")).toHaveFocus();
   });
 });
