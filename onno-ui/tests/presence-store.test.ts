@@ -41,7 +41,7 @@ describe("presence", () => {
     const wrapper = ({ children }: { children: ReactNode }) => createElement(PresenceProvider, null, children);
     const view = renderHook(() => ({
       record: useRecordViewers("r1"),
-      entity: useEntityViewers("catalogs", "properties"),
+      entity: useEntityViewers("catalogs", "PROPERTIES"),
       byId: useViewersById(),
     }), { wrapper });
 

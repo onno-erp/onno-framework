@@ -1,4 +1,4 @@
-import { useEntityChanges } from "../../lib/query";
+import { useEntityEvents } from "../../hooks/use-entity-events";
 import { openRoute } from "../../lib/navigation";
 import { ListSelectionCheckbox, selectLoaded } from "./list-selection-checkbox";
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type Ref, type SetStateAction } from "react";
@@ -76,7 +76,7 @@ export function GroupedList({
   /** The app's conditional row tint. */
   rowStyle?: (row: EntityRecord) => RowTone;
   feedBase: string;
-  kind: string;
+  kind: "catalogs" | "documents" | "registers";
   name: string;
   columns: ListColumn[];
   template: string;
@@ -162,7 +162,7 @@ export function GroupedList({
   const expandedRef = useRef(expanded);
   expandedRef.current = expanded;
   const [liveTick, setLiveTick] = useState(0);
-  useEntityChanges(`${kind}/${name}`, () => setLiveTick((tick) => tick + 1));
+  useEntityEvents({ kind, name }, () => setLiveTick((tick) => tick + 1));
 
   // Fetch a window of a group's rows (first window or, with a cursor, the next) and splice it in.
   const loadGroupRows = useCallback(

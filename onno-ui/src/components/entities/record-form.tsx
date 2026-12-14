@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useId, type ReactNod
 import { toast } from "../ui/toast";
 import { Check, CircleCheck, Undo2, Plus, RefreshCw, Trash2, X, Copy, RotateCcw, List, CircleDot } from "lucide-react";
 import type { AttributeMeta, EntityRecord, SystemColumnMeta, TabularSectionMeta } from "../../lib/types";
-import { useEntityChanges } from "../../lib/query";
+import { useEntityEvents } from "../../hooks/use-entity-events";
 import type { WhereClause } from "../../lib/measure";
 import { api, ApiError, type FormFeedback } from "../../lib/api";
 import { applyForm, type EntityCustomization, type FieldCustomization, type RecordPanel, type RelationCustomization } from "../../lib/entity-customizations";
@@ -627,9 +627,8 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   // non-destructive banner offering a one-click reload. A change that names no records (a command's
   // refresh, a create) refreshes a clean form quietly and leaves a draft alone. Create/duplicate
   // forms have no id to reconcile.
-  useEntityChanges(`${kind}/${name}`, (ids) => {
-    if (!isEdit || !id) return;
-    if (ids ? ids.includes(id) : !dirty.isDirty()) void refetch(true);
+  useEntityEvents(isEdit && id ? { kind, name, id } : null, (ids) => {
+    if (ids || !dirty.isDirty()) void refetch(true);
   });
 
   // The request body a save (or a dry-run validate) sends: the field state plus each tabular

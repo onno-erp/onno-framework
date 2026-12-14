@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { queryClient, useEntityChanges } from "./query";
+import { queryClient } from "./query";
+import { entityTarget } from "./entity-events";
+import { useEntityEvents } from "../hooks/use-entity-events";
 import type { EntitySource } from "./entity-source";
 import { format, parseISO, startOfHour, startOfISOWeek, startOfMonth } from "date-fns";
 import { api, type CollectionPage } from "./api";
@@ -25,7 +27,7 @@ export type Metric = "count" | "sum";
  */
 export function useEntityVersion(source: EntitySource | null): number {
   const [version, setVersion] = useState(0);
-  useEntityChanges(source?.entityName, () => setVersion((v) => v + 1));
+  useEntityEvents(entityTarget(source), () => setVersion((v) => v + 1));
   return version;
 }
 

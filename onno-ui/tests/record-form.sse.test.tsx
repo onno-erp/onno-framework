@@ -81,9 +81,55 @@ afterEach(() => {
   stopInvalidation();
   queryClient.clear();
   getCatalogItem.mockReset();
+  vi.useRealTimers();
 });
 
 describe("RecordForm live refresh (#244)", () => {
+  it("refreshes a stale initial view mounted while the change is still pending", async () => {
+    vi.useFakeTimers();
+    getCatalogItem.mockResolvedValue({ _id: "r1", label: "Server value" });
+    dataEvent();
+    vi.advanceTimersByTime(15);
+    render(<RecordForm form={makeForm()} />);
+    await act(async () => vi.advanceTimersByTimeAsync(85));
+    expect(screen.getByDisplayValue("Server value")).toBeTruthy();
+    expect(getCatalogItem).toHaveBeenCalledTimes(1);
+  });
+
+  const changes = {
+    update: () => emit({ type: "updated", entityType: "catalog", entityName: "Rooms", id: "r1" }),
+    create: () => emit({ type: "created", entityType: "catalog", entityName: "Rooms", id: "r2" }),
+    collectionCommand: () => invalidateEntity("catalogs/rooms"),
+    recordCommand: () => invalidateEntity("catalogs/rooms", ["r1"]),
+  };
+  it.each([
+    ["update", "collectionCommand"],
+    ["create", "recordCommand"],
+    ["update", "create"],
+    ["create", "update"],
+  ] as const)(
+    "keeps the warning for a changed draft during a burst (%s then %s)", async (first, second) => {
+      vi.useFakeTimers();
+      render(<RecordForm form={makeForm()} />);
+      fireEvent.change(screen.getByDisplayValue("Old value"), { target: { value: "My draft" } });
+      act(changes[first]);
+      vi.advanceTimersByTime(20);
+      act(changes[second]);
+      await act(async () => vi.advanceTimersByTimeAsync(100));
+      expect(screen.getByText("This record changed elsewhere.")).toBeTruthy();
+      expect(screen.getByDisplayValue("My draft")).toBeTruthy();
+      expect(getCatalogItem).not.toHaveBeenCalled();
+    },
+  );
+
+  it("refreshes a form opened with a differently cased route (#247)", async () => {
+    getCatalogItem.mockResolvedValue({ _id: "r1", label: "Server value" });
+    render(<RecordForm form={makeForm({ name: "ROOMS" })} />);
+    dataEvent();
+    expect(await screen.findByDisplayValue("Server value")).toBeTruthy();
+    expect(getCatalogItem).toHaveBeenCalledTimes(1);
+  });
+
   it("refetches and updates fields in place on an external change when there are no local edits", async () => {
     getCatalogItem.mockResolvedValue({ _id: "r1", label: "Server value" });
     render(<RecordForm form={makeForm()} />);
