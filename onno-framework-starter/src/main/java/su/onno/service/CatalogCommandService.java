@@ -95,7 +95,7 @@ public class CatalogCommandService {
 
         ValidationErrors errors = new ValidationErrors();
         attributeValidator.validate(body, EntityBodyMapper.writable(desc.attributes(), "", locked), errors);
-        TabularSectionWriteSupport.validate(desc.tabularSections(), body, errors, locked);
+        TabularSectionWriteSupport.validate(desc.tabularSections(), body, errors, locked, true);
         CatalogObject entity = (CatalogObject) EntityBodyMapper.instantiate(desc.javaClass());
         entity.setId(UUID.randomUUID());
         entity.setCode(EntityWriteSupport.initialIdentifier(body.get("code"), desc.autoNumber()));
@@ -124,7 +124,7 @@ public class CatalogCommandService {
 
         ValidationErrors errors = new ValidationErrors();
         attributeValidator.validatePartial(body, writable, errors);
-        TabularSectionWriteSupport.validate(desc.tabularSections(), body, errors, locked);
+        TabularSectionWriteSupport.validate(desc.tabularSections(), body, errors, locked, false);
         CatalogObject entity = load(desc, id);
         if (body.containsKey("code")) entity.setCode(asString(body.get("code")));
         if (body.containsKey("description")) entity.setDescription(asString(body.get("description")));
@@ -196,7 +196,7 @@ public class CatalogCommandService {
             if (body.containsKey("description")) entity.setDescription(asString(body.get("description")));
         }
         applyHierarchy(entity, body, errors, true);
-        TabularSectionWriteSupport.validate(desc.tabularSections(), body, errors, locked);
+        TabularSectionWriteSupport.validate(desc.tabularSections(), body, errors, locked, isNew);
         mapper.applyBody(entity, desc.attributes(), body, errors, isNew ? Set.of() : locked);
         mapper.applySections(entity, desc.tabularSections(), body, errors, locked, isNew);
         if (strict) {
@@ -304,7 +304,8 @@ public class CatalogCommandService {
         requireReadableParent(desc, body, subject);
     }
 
-    private Set<String> lockedFields(CatalogDescriptor desc, AccessSubject subject) {
+    /** Fields protected from this caller, including qualified paths for tabular columns. */
+    public Set<String> lockedFields(CatalogDescriptor desc, AccessSubject subject) {
         return fieldWrites.lockedFields(desc.javaClass(), desc.attributes(), desc.tabularSections(), subject);
     }
 

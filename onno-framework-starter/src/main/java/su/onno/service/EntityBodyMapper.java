@@ -177,7 +177,7 @@ class EntityBodyMapper {
         }
     }
 
-    private static boolean isSecretSetMarker(AttributeDescriptor attribute, Object value) {
+    static boolean isSecretSetMarker(AttributeDescriptor attribute, Object value) {
         return attribute.secret() && SecretRedactor.SET.equals(value);
     }
 
@@ -282,7 +282,10 @@ class EntityBodyMapper {
 
     private static void prepare(Object entity, List<TabularSectionDescriptor> sections) {
         TabularRowIds.assignMissing(entity, sections);
-        if (entity instanceof BeforeWriteHandler handler) handler.beforeWrite();
+        if (entity instanceof BeforeWriteHandler handler) {
+            handler.beforeWrite();
+            TabularRowIds.assignMissing(entity, sections);
+        }
     }
 
     @SuppressWarnings("unchecked")

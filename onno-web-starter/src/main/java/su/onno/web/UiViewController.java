@@ -657,7 +657,8 @@ public class UiViewController {
      * tabular-section rows, but drops the system identity/state so the user saves a brand-new
      * record. The new {@code _id}, {@code _number}/{@code _code}, {@code _posted=false} and
      * {@code _version} are assigned on save; {@code @Attribute(secret = true)} values are never
-     * copied (the new record starts with them blank). Tabular row ids are ignored by the form and
+     * copied (the new record starts with them blank). Sections with all columns protected start
+     * empty because no row values can be copied. Tabular row ids are ignored by the form and
      * re-generated on insert, so the line items clone with a fresh identity automatically.
      */
     private Map<String, Object> duplicateDraft(Map<String, Object> row, List<AttributeDescriptor> attributes,
@@ -667,11 +668,16 @@ public class UiViewController {
         removeProtectedDraftValues(draft, attributes, "", locked);
         for (var section : sections) {
             if (draft.get(section.name()) instanceof List<?> rows) {
+                if (DuplicateCopySupport.allColumnsLocked(section, locked)) {
+                    draft.put(section.name(), List.of());
+                    continue;
+                }
+                String prefix = section.name() + ".";
                 draft.put(section.name(), rows.stream().map(value -> {
                     if (!(value instanceof Map<?, ?> line)) return value;
                     var copy = new LinkedHashMap<>(line);
-                    removeProtectedDraftValues(copy, section.attributes(), section.name() + ".", locked);
-                    copy.values().removeIf(this::isMediaReference);
+                    removeProtectedDraftValues(copy, section.attributes(), prefix, locked);
+                    copy.values().removeIf(cell -> DuplicateCopySupport.isMediaReference(cell, mediaProperties));
                     return copy;
                 }).toList());
             }
@@ -684,7 +690,7 @@ public class UiViewController {
         for (var attribute : attributes) {
             if (attribute.secret()
                     || locked.contains(prefix + attribute.fieldName())
-                    || isMediaReference(row.get(attribute.columnName()))) {
+                    || DuplicateCopySupport.isMediaReference(row.get(attribute.columnName()), mediaProperties)) {
                 row.remove(attribute.columnName());
                 AttributeSidecars.forAttribute(attribute).keySet()
                         .forEach(suffix -> row.remove(attribute.columnName() + suffix));
@@ -698,16 +704,6 @@ public class UiViewController {
         var prefill = new LinkedHashMap<>(params);
         prefill.keySet().removeAll(resolvedMetadata.lockedFields(entity, attributes, List.of(), subject));
         return prefill;
-    }
-
-    /**
-     * An uploaded file belongs to the record it was uploaded for: its permissions follow that
-     * record, and deleting the record takes the file with it. A copy must not point at the
-     * source's file, so the duplicate starts without it.
-     */
-    private boolean isMediaReference(Object value) {
-        var media = mediaProperties == null ? null : mediaProperties.getIfAvailable();
-        return media != null && media.holdsReference(value);
     }
 
     private static boolean isIdentityColumn(String column) {

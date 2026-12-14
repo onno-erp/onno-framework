@@ -5,10 +5,10 @@ import { findEntity, useModel } from "../../lib/model-store";
 import { closeRoute, openRoute } from "../../lib/navigation";
 import { ExtensionSlot } from "../../lib/ui-extensions";
 import type { ExtensionContext } from "../../lib/extension-types";
-import { useCallback, useEffect, useMemo, useRef, useState, useId, type ReactNode, type ComponentType } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useId, type ReactNode, type ComponentType } from "react";
 import { toast } from "../ui/toast";
 import { Check, CircleCheck, Undo2, Plus, RefreshCw, Trash2, X, Copy, RotateCcw, List, CircleDot } from "lucide-react";
-import type { AttributeMeta, EntityRecord, SystemColumnMeta, TabularSectionMeta } from "../../lib/types";
+import { SECRET_SET, type AttributeMeta, type EntityRecord, type SystemColumnMeta, type TabularSectionMeta } from "../../lib/types";
 import { useEntityChanges } from "../../lib/query";
 import type { WhereClause } from "../../lib/measure";
 import { api, ApiError, type FormFeedback } from "../../lib/api";
@@ -434,6 +434,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   const quickCreate = useQuickCreate();
   // Many-to-many join rows edited on the form and saved with it (the `relations` customization).
   const relationState = useRecordRelations(form.relations, isEdit ? id : null, dirty.mark);
+  const { reset: resetRelations } = relationState;
 
   // Build the ordered field list: catalogs lead with code (unless auto-numbered) +
   // description; both then list the visible-in-form attributes by their order hint.
@@ -496,6 +497,8 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   const [rowsBySection, setRowsBySection] = useState<Record<string, EntityRecord[]>>(() =>
     seedRowsFrom(initial, sections)
   );
+  // Undo belongs to one draft. A saved or reloaded record can invalidate deleted row ids.
+  const [sectionDraftId, setSectionDraftId] = useState(0);
 
   const [saving, setSaving] = useState(false);
   // Set when the open record changed elsewhere while the user has unsaved edits: we don't clobber
@@ -582,6 +585,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       setRecord(fresh);
       setData(seedDataFrom(fresh, fields));
       setRowsBySection(seedRowsFrom(fresh, sections));
+      setSectionDraftId((id) => id + 1);
       setErrors({});
       setServerErrors({});
       setServerFormErrors([]);
@@ -618,11 +622,14 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       }
       // Typing can start after the request was sent. Background refreshes must not erase it.
       if (preserveEdits && dirty.isDirty()) setStaleExternal(true);
-      else applyRecord(fresh);
+      else {
+        if (!preserveEdits) resetRelations();
+        applyRecord(fresh);
+      }
     } catch {
       /* leave the current values in place */
     }
-  }, [isEdit, id, kind, name, dirty, applyRecord, refreshable]);
+  }, [isEdit, id, kind, name, dirty, applyRecord, refreshable, resetRelations]);
 
   // Live refresh (#244): when *this* open record changes elsewhere, reflect it — with no unsaved
   // edits, refetch and update the fields in place; with unsaved edits, don't clobber: raise a
@@ -658,6 +665,11 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
           for (const a of ts.attributes) {
             if (a.readOnly) continue;
             const v = row[a.fieldName];
+            // Only a matched row can keep its stored secret across a section replacement.
+            if (a.secret && trackRowId && row.id != null && !v) {
+              out[a.fieldName] = SECRET_SET;
+              continue;
+            }
             // Booleans map to primitive columns — always send true/false, never null.
             out[a.fieldName] = /^(boolean|Boolean)$/.test(a.javaType) ? v === true : v ?? null;
           }
@@ -818,7 +830,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
         }
       }
       dirty.clear(); // saved — nothing left for the discard guard to protect
-      relationState.reset();
+      resetRelations();
       if (isEdit) {
         // The record route is the form: keep it open and re-seed from the authoritative saved row.
         applyRecord(saved);
@@ -941,6 +953,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
         <TabularSectionEditor
           key={ts.name}
           section={ts}
+          draftId={sectionDraftId}
           rows={rowsBySection[ts.name] ?? []}
           readOnly={readOnly}
           headerValues={data}
@@ -954,6 +967,8 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
         <TabularSectionEditor
           key={`relation:${r.key}`}
           section={r.section!}
+          draftId={sectionDraftId}
+          allowAdd={!r.viaReadOnly}
           rows={r.rows}
           readOnly={readOnly || r.readOnly || !r.loaded}
           feedback={[]}
@@ -1167,11 +1182,13 @@ function RecordPanels({
 // same AttrControl the top-level fields use (so Ref pickers, enum selects, dates and typed
 // inputs all behave identically). Only visible-in-form attributes get a column.
 export function TabularSectionEditor({
-  section, rows, readOnly, headerValues, documentId, owner, feedback, onRows, onCell,
+  section, rows, draftId, readOnly, allowAdd = true, headerValues, documentId, owner, feedback, onRows, onCell,
 }: {
   section: TabularSectionMeta;
   rows: EntityRecord[];
+  draftId?: number;
   readOnly?: boolean;
+  allowAdd?: boolean;
   headerValues?: EntityRecord;
   documentId?: string;
   /** The entity whose form holds this section (selects its fields' PickerOptions). */
@@ -1184,6 +1201,7 @@ export function TabularSectionEditor({
   const instanceId = useId();
   const root = useRef<HTMLDivElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
+  const undoButton = useRef<HTMLButtonElement>(null);
   const pendingFocus = useRef<{ row: number; column: number } | null>(null);
   // Keys belong to editor rows, never to their current index or persisted business values.
   const nextKey = useRef(0);
@@ -1191,6 +1209,7 @@ export function TabularSectionEditor({
   while (rowKeys.current.length < rows.length) rowKeys.current.push(String(nextKey.current++));
   rowKeys.current.length = rows.length;
   const [removed, setRemoved] = useState<{ row: EntityRecord; index: number; key: string } | null>(null);
+  useLayoutEffect(() => setRemoved(null), [draftId]);
   const columns = useMemo(() => section.attributes
     .filter((a) => a.visibleInForm !== false)
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0)), [section]);
@@ -1210,10 +1229,16 @@ export function TabularSectionEditor({
     const destination = pendingFocus.current;
     if (!destination) return;
     pendingFocus.current = null;
-    if (!focusCell(destination.row, destination.column)) addButton.current?.focus();
+    if (destination.column >= 0 && focusCell(destination.row, destination.column)) return;
+    // With no editable cells, focus Undo after removal and the restored row's action after undo.
+    const fallback = addButton.current ?? undoButton.current
+      ?? root.current?.querySelector<HTMLButtonElement>(`[data-remove-row="${destination.row}"]`);
+    fallback?.focus();
   });
-  const firstEditableColumn = Math.max(0, columns.findIndex((c) => !c.readOnly));
+  const firstEditableColumn = columns.findIndex((c) => !c.readOnly);
+  const canAdd = !readOnly && allowAdd && firstEditableColumn >= 0;
   const add = () => {
+    if (!canAdd) return;
     pendingFocus.current = { row: rows.length, column: firstEditableColumn };
     onRows([...rows, {}]);
   };
@@ -1244,11 +1269,11 @@ export function TabularSectionEditor({
         <h2 className="flex shrink-0 items-center gap-2 whitespace-nowrap text-sm font-medium">
           {title}<span className="rounded-pill bg-muted px-2 py-0.5 text-xs text-muted-foreground">{rows.length}</span>
         </h2>
-        {!readOnly && <HintIcon text={t("form.tabularKeyboardHint")} size={16} />}
+        {canAdd && <HintIcon text={t("form.tabularKeyboardHint")} size={16} />}
       </div>
       {rows.length === 0 ? (
         <div className="border-t border-border px-4 py-6 text-sm text-muted-foreground">
-          {t(readOnly ? "empty.noRows" : "form.tabularEmptyHint")}
+          {t(canAdd ? "form.tabularEmptyHint" : "empty.noRows")}
         </div>
       ) : (
         <div className="max-h-[32rem] overflow-auto border-y border-border">
@@ -1335,7 +1360,7 @@ export function TabularSectionEditor({
                   })}
                   {!readOnly && <td className="px-1 py-2 align-top">
                     <div className="flex">
-                      <Button type="button" variant="ghost" size="icon" className="size-9 text-muted-foreground hover:text-destructive" onClick={() => remove(idx)}
+                      <Button data-remove-row={idx} type="button" variant="ghost" size="icon" className="size-9 text-muted-foreground hover:text-destructive" onClick={() => remove(idx)}
                         aria-label={t("form.removeRow", { row: idx + 1 })} tooltip={t("form.removeRow", { row: idx + 1 })}>
                         <Trash2 className="size-4" />
                       </Button>
@@ -1347,13 +1372,13 @@ export function TabularSectionEditor({
           </table>
         </div>
       )}
-      {!readOnly && <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-        <Button ref={addButton} type="button" variant="subtle" size="toolbar" tooltip={t("tooltip.form.addRow")} onClick={add}>
+      {!readOnly && (canAdd || removed) && <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+        {canAdd && <Button ref={addButton} type="button" variant="subtle" size="toolbar" tooltip={t("tooltip.form.addRow")} onClick={add}>
           <Plus className="size-4" />{t("action.addRow")}
-        </Button>
+        </Button>}
         {removed && <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span role="status">{t("form.rowRemoved")}</span>
-          <Button type="button" variant="ghost" size="toolbar" tooltip={t("tooltip.form.undoRemoveRow")} onClick={undo}><Undo2 className="size-4" />{t("form.undoRemoveRow")}</Button>
+          <Button ref={undoButton} type="button" variant="ghost" size="toolbar" tooltip={t("tooltip.form.undoRemoveRow")} onClick={undo}><Undo2 className="size-4" />{t("form.undoRemoveRow")}</Button>
         </div>}
       </div>}
     </div>

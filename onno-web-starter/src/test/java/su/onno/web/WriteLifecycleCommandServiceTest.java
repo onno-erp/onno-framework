@@ -46,6 +46,7 @@ import su.onno.rules.BusinessRule;
 import su.onno.rules.HasBusinessRules;
 import su.onno.schema.SchemaGenerator;
 import su.onno.security.SecretCipher;
+import su.onno.security.SecretRedactor;
 import su.onno.validation.ValidationException;
 import su.onno.validation.CheckRegistry;
 
@@ -57,9 +58,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.math.BigDecimal;
+import java.security.Principal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -181,11 +184,12 @@ class WriteLifecycleCommandServiceTest {
         }
 
         @Attribute(required = true, length = 20) private String property;
-        @Attribute(secret = true) private String secret;
+        @Attribute(secret = true, length = 8) private String secret;
         @Attribute private LocalDateTime happensAt;
         @Attribute private String photo;
     }
 
+    private final MetadataRegistry registry = new MetadataRegistry();
     private Jdbi database;
 
     private final AccessSubject admin = AccessSubject.user("admin", java.util.Set.of("ADMIN", "MANAGER"));
@@ -217,7 +221,6 @@ class WriteLifecycleCommandServiceTest {
         database = jdbi;
 
         MetadataScanner scanner = new MetadataScanner(new DefaultNamingStrategy());
-        MetadataRegistry registry = new MetadataRegistry();
         statusEnum = scanner.scanEnumeration(LifecycleStatus.class);
         registry.registerEnumeration(statusEnum);
         orderDesc = scanner.scanDocument(LifecycleOrder.class);
@@ -229,11 +232,13 @@ class WriteLifecycleCommandServiceTest {
 
         WebProperties props = new WebProperties();
         NumberGenerator numbers = new SequentialNumbers();
-        SecretCipher cipher = new SecretCipher(null);
+        SecretCipher cipher = new SecretCipher("test-key");
         AccessService access = new AccessService(registry, GRANTS);
         var fieldWrites = new FieldWriteAccess(registry, List.of(
-                FieldWritePolicy.of(LifecycleWidget.class, f -> f.field(LifecycleWidget::getDiscount)
-                        .editableBy(TestRole.MANAGER)),
+                FieldWritePolicy.of(LifecycleWidget.class, f -> {
+                    f.field(LifecycleWidget::getDiscount).editableBy(TestRole.MANAGER);
+                    f.field("lines.photo").editableBy(TestRole.MANAGER);
+                }),
                 FieldWritePolicy.of(LifecycleOrder.class, f -> f.field("items.price").editableBy(TestRole.MANAGER))
         ), GRANTS);
         var metadata = new ResolvedMetadataService(registry, new CheckRegistry(List.of()), fieldWrites);
@@ -399,6 +404,105 @@ class WriteLifecycleCommandServiceTest {
         assertThat(field(columns, "amount").path("readOnly").asBoolean()).isTrue();
     }
 
+    @Test
+    void duplicateDraftSkipsFullyLockedSectionsAndKeepsEditableRowsInOrder() throws Exception {
+        var locks = new FieldWriteAccess(registry, List.of(
+                FieldWritePolicy.of(LifecycleWidget.class, fields -> {
+                    fields.field("lines.property").editableBy(TestRole.MANAGER);
+                    fields.field("lines.secret").readOnly();
+                    fields.field("lines.happensAt").readOnly();
+                    fields.field("lines.photo").readOnly();
+                }),
+                FieldWritePolicy.of(LifecycleOrder.class, fields -> {
+                    fields.field("items.quantity").editableBy(TestRole.MANAGER);
+                    fields.field("items.price").readOnly();
+                    fields.field("items.happensAt").readOnly();
+                })
+        ), GRANTS);
+        var metadata = new ResolvedMetadataService(registry, new CheckRegistry(List.of()), locks);
+        var controller = new UiViewController(registry, new AccessService(registry, GRANTS), null, metadata,
+                null, catalogQuery, documentQuery, null, null, new WebProperties(), new UiMessages(Map.of()), null, null);
+        var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        var staff = UsernamePasswordAuthenticationToken.authenticated("clerk", "n/a",
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+        var manager = UsernamePasswordAuthenticationToken.authenticated("manager", "n/a",
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("ROLE_MANAGER")));
+        var widget = catalogCommands.create(widgetDesc, Map.of("label", "Widget", "lines",
+                List.of(Map.of("property", "A"), Map.of("property", "B"))), admin);
+        var order = documentCommands.create(orderDesc, Map.of("items", List.of(Map.of("quantity", 2, "price", 7))), admin);
+        String catalog = "/api/ui/view/catalogs/LifecycleWidgets/" + widget.get("_id") + "/duplicate";
+        String document = "/api/ui/view/documents/LifecycleOrders/" + order.get("_id") + "/duplicate";
+
+        assertThat(duplicateDraft(mvc, catalog, staff).path("lines")).isEqualTo(JSON.createArrayNode());
+        assertThat(duplicateDraft(mvc, document, staff).path("items")).isEqualTo(JSON.createArrayNode());
+        var lines = duplicateDraft(mvc, catalog, manager).path("lines");
+        assertThat(lines.findValuesAsText("property")).containsExactly("A", "B");
+        var items = duplicateDraft(mvc, document, manager).path("items");
+        assertThat(items.at("/0/quantity").asInt()).isEqualTo(2);
+        assertThat(items.get(0).has("price")).isFalse();
+        assertThat(items.get(0).has("amount")).isFalse();
+    }
+
+    private static JsonNode duplicateDraft(MockMvc mvc, String url, Principal principal) throws Exception {
+        var response = mvc.perform(get(url).principal(principal)).andExpect(status().isOk()).andReturn().getResponse();
+        return JSON.readTree(response.getContentAsByteArray()).at("/form/initial");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void restDuplicateSkipsFullyLockedSectionsAndKeepsEditableColumns() {
+        var locks = new FieldWriteAccess(registry, List.of(
+                FieldWritePolicy.of(LifecycleWidget.class, fields -> {
+                    fields.field("lines.property").editableBy(TestRole.MANAGER);
+                    fields.field("lines.secret").readOnly();
+                    fields.field("lines.happensAt").readOnly();
+                    fields.field("lines.photo").readOnly();
+                }),
+                FieldWritePolicy.of(LifecycleOrder.class, fields -> {
+                    fields.field("items.quantity").editableBy(TestRole.MANAGER);
+                    fields.field("items.price").readOnly();
+                    fields.field("items.happensAt").readOnly();
+                })
+        ), GRANTS);
+        var localAccess = new AccessService(registry, GRANTS);
+        var catCmd = new CatalogCommandService(registry, stack.jdbi(), new WebProperties(), catalogQuery,
+                localAccess, stack.store(), locks);
+        var docCmd = new DocumentCommandService(registry, stack.jdbi(), new WebProperties(), null, documentQuery,
+                localAccess, stack.store(), locks);
+        var catCtrl = new GenericCatalogController(catalogQuery, localAccess, catCmd, new UiMessages(Map.of()), null);
+        var docCtrl = new GenericDocumentController(documentQuery, localAccess, docCmd, null);
+
+        var managerSubject = AccessSubject.user("manager", java.util.Set.of("ADMIN", "MANAGER"));
+        var widget = catalogCommands.create(widgetDesc, Map.of("label", "Widget", "lines", List.of(
+                Map.of("property", "A", "happensAt", "2026-10-28T12:00", "photo", "https://example.test/a.png"),
+                Map.of("property", "B"))), admin);
+        var order = documentCommands.create(orderDesc, Map.of("items", List.of(
+                Map.of("quantity", 2, "price", 7, "happensAt", "2026-10-28T12:00"))), admin);
+        UUID widgetId = (UUID) widget.get("_id");
+        UUID orderId = (UUID) order.get("_id");
+
+        var staffWidget = catCtrl.duplicate(widgetDesc.logicalName(), widgetId, "logical", clerk);
+        assertThat((List<?>) staffWidget.get("lines")).isEmpty();
+        assertThat(staffWidget.get("lineCount")).isEqualTo(0);
+
+        var staffOrder = docCtrl.duplicate(orderDesc.logicalName(), orderId, "logical", clerk);
+        assertThat((List<?>) staffOrder.get("items")).isEmpty();
+
+        var managerWidget = catCtrl.duplicate(widgetDesc.logicalName(), widgetId, "logical", managerSubject);
+        var managerLines = (List<Map<String, Object>>) managerWidget.get("lines");
+        assertThat(managerLines).extracting(r -> r.get("property")).containsExactly("A", "B");
+        assertThat(managerLines.getFirst().get("happensAt")).isNull();
+        assertThat(managerLines.getFirst().get("photo")).isNull();
+
+        var managerOrder = docCtrl.duplicate(orderDesc.logicalName(), orderId, "logical", managerSubject);
+        var managerItems = (List<Map<String, Object>>) managerOrder.get("items");
+        assertThat(managerItems).hasSize(1);
+        assertThat((BigDecimal) managerItems.getFirst().get("quantity")).isEqualByComparingTo("2");
+        assertThat((BigDecimal) managerItems.getFirst().get("price")).isEqualByComparingTo("1");
+        assertThat((BigDecimal) managerItems.getFirst().get("amount")).isEqualByComparingTo("2");
+        assertThat(managerItems.getFirst().get("happensAt")).isNull();
+    }
+
     @Catalog(name = "RestrictedRefOwners")
     @SuppressWarnings("unused")
     public static class RestrictedRefOwner extends CatalogObject {
@@ -477,6 +581,24 @@ class WriteLifecycleCommandServiceTest {
             if (attribute.path("fieldName").asText().equals(name)) return attribute;
         }
         throw new AssertionError("Missing field " + name);
+    }
+
+    @Test
+    void matchedCatalogLineKeepsSecretEvenWhenTheMaskExceedsItsLengthLimit() {
+        UUID id = (UUID) catalogCommands.create(widgetDesc, Map.of("label", "Profile",
+                "lines", List.of(Map.of("property", "one", "secret", "stored"))), admin).get("_id");
+        UUID rowId = stack.store().find(LifecycleWidget.class, id).lines.getFirst().getId();
+        var update = Map.<String, Object>of("lines", List.of(
+                Map.of("id", rowId, "property", "two", "secret", SecretRedactor.SET)));
+        assertThat(catalogCommands.validate(widgetDesc, id, update, clerk)).containsEntry("valid", true);
+        catalogCommands.update(widgetDesc, id, update, clerk);
+        var row = stack.store().find(LifecycleWidget.class, id).lines.getFirst();
+        assertThat(row.property).isEqualTo("two");
+        assertThat(row.secret).isEqualTo("stored");
+        assertThatThrownBy(() -> catalogCommands.update(widgetDesc, id, Map.of("lines", List.of(
+                Map.of("id", rowId, "property", "three", "secret", "too-long-value"))), clerk))
+                .isInstanceOfSatisfying(ValidationException.class,
+                        e -> assertThat(e.fieldErrors()).containsKey("lines[0].secret"));
     }
 
     @Test

@@ -104,6 +104,7 @@ class FieldWriteImportIntegrationTest {
 
         @Override
         public void beforeWrite() {
+            if ("Row from write".equals(note)) items.add(new OrderLine());
             if ("Unfilled".equals(note)) return;
             if ("Needs number".equals(note) && (getNumber() == null || getNumber().isEmpty())) return;
             boolean usesRowId = "Needs row id".equals(note) || "Row from filling".equals(note);
@@ -651,6 +652,26 @@ class FieldWriteImportIntegrationTest {
         }
         assertThat(storedItems(orderId("IO-ROW-FILLING"))).singleElement().satisfies(row ->
                 assertThat(row.get("source")).isEqualTo(row.get("_id").toString()));
+    }
+
+    @Test
+    void rowsAddedByBeforeWriteArePersistedWithIdsAndKeepExistingProtectedRows() {
+        String number = "IO-HOOK";
+        UUID id = createTwoLineOrder(number);
+        var original = storedItems(id);
+        var csv = "Number,Note\nIO-HOOK,Row from write\n".getBytes(StandardCharsets.UTF_8);
+        for (boolean dryRun : List.of(true, false)) {
+            var result = documentImport.importDocuments(orderDesc, csv, null, Map.of("number", "Number", "note", "Note"),
+                    DocumentImportMode.UPSERT_BY_NUMBER, dryRun, false, null, clerk);
+            assertThat(result.errors()).isEmpty();
+            assertThat(result.updated()).isOne();
+            if (dryRun) assertThat(storedItems(id)).isEqualTo(original);
+        }
+        var rows = storedItems(id);
+        assertThat(rows).hasSize(3);
+        assertThat(rows).extracting(row -> row.get("_id")).doesNotContainNull().doesNotHaveDuplicates()
+                .startsWith(original.getFirst().get("_id"), original.getLast().get("_id"));
+        assertThat((BigDecimal) rows.getLast().get("amount")).isEqualByComparingTo("10");
     }
 
     @Test

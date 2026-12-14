@@ -138,6 +138,8 @@ public class OnnoBeforeConvertCallback implements BeforeConvertCallback<Object> 
 
         if (!deleting && aggregate instanceof BeforeWriteHandler handler) {
             time(operationName("before-write", aggregate), aggregate, handler::beforeWrite);
+            // The hook can append rows after the initial id assignment.
+            TabularRowIds.assignMissing(aggregate, sections);
         }
 
         // Validate: attribute constraints (column length plus rules a Bean Validation provider does

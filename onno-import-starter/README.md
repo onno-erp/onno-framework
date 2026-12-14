@@ -156,6 +156,7 @@ writes. Other groups can still be imported.
 
 When the required-field check runs after write hooks, it reports null tabular values with indexed
 errors such as `lines[0].price`. Validation gives rows with missing IDs temporary UUIDs before
+`beforeWrite`. Both dry runs and writes also assign missing UUIDs to rows added by
 `beforeWrite`. Matched rows in sections with protected columns keep their stored UUIDs.
 
 ## Configuration

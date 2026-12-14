@@ -8,7 +8,7 @@ import java.lang.reflect.Field;
 import java.util.List;
 import java.util.UUID;
 
-/** Supplies IDs for tabular rows before the aggregate's write hook runs. */
+/** Supplies missing row IDs before the write hook and for rows added by the hook. */
 public final class TabularRowIds {
 
     private TabularRowIds() {

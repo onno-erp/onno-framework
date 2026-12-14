@@ -38,6 +38,7 @@ import {
   type FormDescriptor,
   type RecordFormState,
 } from "@/components/entities/record-form";
+import { ApiError } from "@/lib/api";
 
 const attr = (fieldName: string, javaType: string, extra: Record<string, unknown> = {}) => ({
   fieldName,
@@ -66,6 +67,92 @@ afterEach(() => {
 });
 
 describe("RecordForm read-only controls and bindings", () => {
+  function renderLockedSection() {
+    validateRecord.mockResolvedValue({ fieldErrors: {}, formErrors: [] });
+    const form: FormDescriptor = {
+      kind: "catalogs", name: "Widgets", id: "w-1",
+      meta: {
+        name: "Widgets", attributes: [attr("title", "String")],
+        tabularSections: [{ name: "lines", tableName: "lines", attributes: [
+          attr("code", "String", { readOnly: true }),
+          attr("price", "String", { readOnly: true }),
+        ] }],
+      },
+      initial: { id: "w-1", title: "Before", lines: [{ id: "line-1", code: "A", price: "100" }] },
+    };
+
+    render(<RecordForm form={form} />);
+  }
+
+  it("keeps the header editable without offering unsavable rows in a locked section", async () => {
+    updateCatalogItem.mockResolvedValue({ id: "w-1" });
+    renderLockedSection();
+    expect(screen.queryByRole("button", { name: "Add row" })).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue("100")).toBeDisabled();
+    fireEvent.change(screen.getByDisplayValue("Before"), { target: { value: "After" } });
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    await waitFor(() => expect(updateCatalogItem).toHaveBeenCalledWith(
+      "Widgets", "w-1", expect.objectContaining({ title: "After", lines: [{ id: "line-1" }] }),
+      { silent: true },
+    ));
+  });
+
+  it("cannot undo a saved deletion and resubmit a protected row's old id", async () => {
+    updateCatalogItem.mockResolvedValue({ id: "w-1", title: "Saved", lines: [] });
+    renderLockedSection();
+    fireEvent.click(screen.getByRole("button", { name: "Remove row 1" }));
+    expect(screen.getByRole("button", { name: "Undo remove" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    const title = await screen.findByDisplayValue("Saved");
+    expect(screen.queryByRole("button", { name: "Undo remove" })).not.toBeInTheDocument();
+
+    fireEvent.change(title, { target: { value: "Next edit" } });
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    await waitFor(() => expect(updateCatalogItem).toHaveBeenNthCalledWith(
+      2, "Widgets", "w-1", expect.objectContaining({ title: "Next edit", lines: [] }), { silent: true },
+    ));
+  });
+
+  it("can still undo a deletion with the original row id after a failed save", async () => {
+    updateCatalogItem.mockRejectedValueOnce(Object.assign(new ApiError("Validation failed", 400), {
+      fieldErrors: { title: ["Invalid title"] },
+    })).mockResolvedValue({ id: "w-1", title: "Fixed", lines: [{ id: "line-1", code: "A", price: "100" }] });
+    renderLockedSection();
+    fireEvent.click(screen.getByRole("button", { name: "Remove row 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    expect(await screen.findByText("Invalid title")).toBeInTheDocument();
+    fireEvent.change(screen.getByDisplayValue("Before"), { target: { value: "Fixed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Undo remove" }));
+    expect(screen.getByDisplayValue("100")).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    await waitFor(() => expect(updateCatalogItem).toHaveBeenNthCalledWith(
+      2, "Widgets", "w-1", expect.objectContaining({ title: "Fixed", lines: [{ id: "line-1" }] }), { silent: true },
+    ));
+  });
+
+  it("preserves a matched row's untouched secret and sends new values only when entered", async () => {
+    const initial = { id: "w-1", lines: [{ id: "line-1", price: "100", token: "__SECRET_SET__" }] };
+    updateCatalogItem.mockResolvedValue(initial);
+    validateRecord.mockResolvedValue({ fieldErrors: {}, formErrors: [] });
+    render(<RecordForm form={{
+      kind: "catalogs", name: "Widgets", id: "w-1", initial,
+      meta: { name: "Widgets", attributes: [], tabularSections: [{ name: "lines", tableName: "lines", attributes: [
+        attr("price", "String", { readOnly: true }), attr("token", "String", { secret: true }),
+      ] }] },
+    }} />);
+    const password = () => screen.getByPlaceholderText(/leave blank to keep current/);
+    expect(password()).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    await waitFor(() => expect(updateCatalogItem.mock.calls[0][2].lines).toEqual([
+      { id: "line-1", token: "__SECRET_SET__" },
+    ]));
+    fireEvent.change(password(), { target: { value: "replacement" } });
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    await waitFor(() => expect(updateCatalogItem.mock.calls[1][2].lines).toEqual([
+      { id: "line-1", token: "replacement" },
+    ]));
+  });
+
   it("disables complex controls (dates, time, switch, checkbox, enum, ref, map) and hides required markers", async () => {
     listCatalogItems.mockResolvedValue({ items: [] });
     listRecentRefOptions.mockResolvedValue([]);

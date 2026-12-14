@@ -223,7 +223,7 @@ specified in [docs/HEADLESS_READ_API.md](../docs/HEADLESS_READ_API.md).
 | GET | `/{name}/tree` | Full nested tree (hierarchical only). `ids=a,b` returns only the paths from the roots to those records. |
 | POST | `/{name}` | Create. Body: `code`/`description`/`folder`/`parent` plus attribute fields; the code is generated when omitted. |
 | PUT | `/{name}/{id}` | Partial update. Send `version` for optimistic locking — a stale version is `409`. |
-| POST | `/{name}/{id}/duplicate` | Server-side copy with a fresh id and code; secret attributes and uploaded-file references start unset. |
+| POST | `/{name}/{id}/duplicate` | Server-side copy with a fresh id and code; secret attributes, uploaded-file references and protected fields start unset (fully protected sections start empty). |
 | POST | `/{name}/batch-delete` | Soft-delete `{ids: […]}` (≤500); per-id failures don't abort; returns `{ok, failed, total}`. |
 | DELETE | `/{name}/{id}` | Soft delete (sets the deletion mark). `BeforeDeleteHandler.beforeDelete()` runs first and may veto. |
 | POST | `/{name}/validate`, `/{name}/{id}/validate` | Dry run of the write path (hooks, rules) on unsaved values; nothing persists. |
@@ -238,7 +238,7 @@ specified in [docs/HEADLESS_READ_API.md](../docs/HEADLESS_READ_API.md).
 | POST | `/{name}/{id}/post` | Post a draft, or atomically reverse and recalculate a posted one. Needs the `post` grant (which implies write). |
 | POST | `/{name}/{id}/unpost` | Reverse a posted document. Needs the `unpost` grant; `BeforeUnpostHandler` may veto. |
 | GET | `/{name}/{id}/posting-preview` | The movements a post would write, without writing them. |
-| POST | `/{name}/{id}/duplicate` | Server-side copy: attributes and lines, fresh id and number, dated now, unposted; secret attributes and uploaded-file references start unset. |
+| POST | `/{name}/{id}/duplicate` | Server-side copy: attributes and lines, fresh id and number, dated now, unposted; secret attributes, uploaded-file references and protected fields start unset (fully protected sections start empty). |
 | POST | `/{name}/batch-delete` | Soft-delete `{ids: […]}` (≤500); posted ones fail (unpost first). |
 | DELETE | `/{name}/{id}` | Soft delete (`BeforeDeleteHandler`, no `beforeWrite`/validation); a posted document answers `409` — unpost it first. |
 | POST | `/{name}/validate`, `/{name}/{id}/validate` | Dry run of the write path; nothing persists. |
@@ -340,7 +340,7 @@ The server describes what exists and what the caller may do; it never describes 
 |--------|------|-------|
 | GET | `/api/ui/model` | Every catalog, document and register the caller can read (`kind`, `logicalName`, `title`, `context`, `route`, `canWrite`, posting rights), the readable information registers, the `@Constant` settings (holders of `settings.edit` only), the signed-in user (`roles`, granted `permissions`, `unrestricted` — true without `RoleGrants`) and the declared role names (`roles`). The UI builds navigation and permissions from it. |
 | GET | `/api/ui/view/{catalogs\|documents}/{name}` | The entity's default list descriptor: columns, filters, the commands it offers and selection downloads. |
-| GET | `/api/ui/view/{catalogs\|documents}/{name}/{id}`, `/new`, `/{id}/duplicate` | The record form descriptor with field metadata (including per-caller `readOnly: true`), the record, action state and `canPost`. |
+| GET | `/api/ui/view/{catalogs\|documents}/{name}/{id}`, `/new`, `/{id}/duplicate` | The record form descriptor with field metadata (including per-caller `readOnly: true`), the record, action state and `canPost`. Duplicate drafts start with an empty section if all its columns are protected for the caller. |
 | GET | `/api/ui/view/registers/{name}` | The register report descriptor. |
 | GET | `/api/ui/record-refresh/{kind}/{name}/{id}` | The saved record and its action state, re-read after a command. |
 | GET | `/api/ui/pickers/{kind}/{name}` | The list descriptor behind a reference field's "Show all…" dialog. |
@@ -352,6 +352,8 @@ client's, customized by the application in `src/main/ui` (see [onno-ui](../onno-
 Generic writes honor `@Attribute(readOnly = true)` and `FieldWritePolicy` on header and tabular
 fields. Create ignores protected inputs. Update accepts unchanged values and returns HTTP 400
 with `fieldErrors` when a caller changes a protected field.
+For `@relations`, creating a link through a protected `via` field rejects the entire write
+with HTTP 400. Existing links remain subject to the usual update and delete permissions.
 When updating a stored section that already contains rows and has columns protected for the
 caller, send each retained row's `id` and use an explicit `id: null` for a new row. Each supplied
 section must be an array of row objects. Omit a section to keep it or supply `[]` to clear it.

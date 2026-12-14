@@ -15,16 +15,24 @@ final class TabularSectionWriteSupport {
 
     @SuppressWarnings("unchecked")
     static void validate(List<TabularSectionDescriptor> sections, Map<String, Object> body,
-                         ValidationErrors errors, Set<String> locked) {
+                         ValidationErrors errors, Set<String> locked, boolean isNew) {
         AttributeValidator validator = new AttributeValidator();
         for (var section : sections) {
             if (!(body.get(section.name()) instanceof List<?> rows)) continue;
             var writable = EntityBodyMapper.writable(section.attributes(), section.name() + ".", locked);
+            boolean matchById = !isNew && writable.size() < section.attributes().size()
+                    && writable.stream().anyMatch(a -> a.secret());
             for (int i = 0; i < rows.size(); i++) {
                 if (!(rows.get(i) instanceof Map<?, ?> row)) continue;
                 String path = section.name() + "[" + i + "]";
                 ValidationErrors rowErrors = new ValidationErrors();
-                validator.validate((Map<String, Object>) row, writable, rowErrors);
+                // The mapper verifies the row ID and restores the secret. Its mask is not input text.
+                var inputs = writable;
+                if (matchById && (row.get("id") != null || row.get("_id") != null)) {
+                    inputs = writable.stream()
+                            .filter(a -> !EntityBodyMapper.isSecretSetMarker(a, row.get(a.fieldName()))).toList();
+                }
+                validator.validate((Map<String, Object>) row, inputs, rowErrors);
                 rowErrors.fieldErrors().forEach((field, messages) ->
                         messages.forEach(message -> errors.field(path + "." + field, message)));
             }

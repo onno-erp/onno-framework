@@ -566,14 +566,21 @@ Hooks and typed repositories can assign protected values. CSV import and its dry
 generic command services with the caller's subject share the same checks.
 
 Record form descriptors at `/api/ui/view` expose `readOnly: true` on protected attributes and
-tabular columns for the current subject. The React form disables those controls. When updating a
-stored section that already has rows and columns protected for the caller, include each retained
+tabular columns for the current subject. The React form disables those controls. In a duplicate
+form draft or `POST .../duplicate` copy, protected values are omitted and a section starts empty
+if all its columns are protected for the caller.
+When updating a stored section that already has rows and columns protected for the caller, include each retained
 row's `id` and use an explicit `id: null` for a new row. The mapper preserves protected values by
 UUID across reordering. New rows use server defaults for protected columns. A submitted section
 must be an array of row objects, and an empty array requests that the section be cleared.
 
+For `@relations`, adding a link requires write access to the join entity's `via` field.
+A protected `via` prevents creation of new links (HTTP 400). Existing links can still be
+updated or removed subject to the usual record and field permissions.
+
 Persistence checks required tabular fields for null values after the write hooks. Previews assign
 temporary IDs to rows that still need them before `beforeWrite`, at the same stage as persistence.
+Both paths also assign missing IDs to rows added by the hook before validating the final rows.
 CSV dry runs report failures from the hooks they execute. When a new record still needs a
 generated code or number after `onFilling`, the dry run defers `beforeWrite` and business rules
 when present and lists the affected CSV row numbers in `deferredRows`.
