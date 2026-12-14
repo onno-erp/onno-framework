@@ -9,6 +9,8 @@ import su.onno.history.HistoryActors;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.MetadataRegistry;
 import su.onno.model.CatalogObject;
+import su.onno.model.HierarchicalCatalogObject;
+import su.onno.types.Ref;
 import su.onno.validation.AttributeValidator;
 import su.onno.validation.ValidationErrors;
 
@@ -98,8 +100,7 @@ public class CatalogCommandService {
         entity.setId(UUID.randomUUID());
         entity.setCode(EntityWriteSupport.initialIdentifier(body.get("code"), desc.autoNumber()));
         entity.setDescription(asString(body.getOrDefault("description", "")));
-        entity.setFolder(Boolean.TRUE.equals(body.get("folder")));
-        entity.setParent(parseUuid(body.get("parent")));
+        applyHierarchy(entity, body, errors, false);
         mapBody(desc, entity, body, true, errors, locked);
 
         UUID id = save(desc, entity, subject);
@@ -127,8 +128,7 @@ public class CatalogCommandService {
         CatalogObject entity = load(desc, id);
         if (body.containsKey("code")) entity.setCode(asString(body.get("code")));
         if (body.containsKey("description")) entity.setDescription(asString(body.get("description")));
-        if (body.containsKey("folder")) entity.setFolder(Boolean.TRUE.equals(body.get("folder")));
-        if (body.containsKey("parent")) entity.setParent(parseUuid(body.get("parent")));
+        applyHierarchy(entity, body, errors, false);
         Object expectedVersion = body.containsKey("version") ? body.get("version") : body.get("_version");
         if (expectedVersion != null && !Objects.equals(entity.getVersion(), parseInt(expectedVersion))) {
             throw new ServiceException(ServiceException.Status.CONFLICT, "Catalog item was changed by another transaction: " + id);
@@ -148,7 +148,7 @@ public class CatalogCommandService {
      * Dry-run the write lifecycle against a form's current values and report every failure without
      * persisting anything — the backend of the form's live (as-you-type) validation. Runs the same
      * checks as {@link #create}/{@link #update}: declarative attribute constraints, then the typed
-     * entity's {@code onFilling}/{@code beforeWrite} hooks and {@link su.onno.rules.Validated} rules,
+     * entity's {@code onFilling}/{@code beforeWrite} hooks and {@link su.onno.rules.HasBusinessRules} rules,
      * so a conflict check written in Java surfaces while the user is still on the field. No code is
      * consumed from the numbering sequence and no events fire. Always returns 200 — the outcome is
      * the {@code {valid, fieldErrors, formErrors}} payload.
@@ -191,14 +191,11 @@ public class CatalogCommandService {
             entity.setCode(strict ? EntityWriteSupport.initialIdentifier(body.get("code"), desc.autoNumber())
                     : asString(body.getOrDefault("code", "")));
             entity.setDescription(asString(body.getOrDefault("description", "")));
-            entity.setFolder(Boolean.TRUE.equals(body.get("folder")));
-            entity.setParent(previewParent(body.get("parent"), errors));
         } else {
             if (body.containsKey("code")) entity.setCode(asString(body.get("code")));
             if (body.containsKey("description")) entity.setDescription(asString(body.get("description")));
-            if (body.containsKey("folder")) entity.setFolder(Boolean.TRUE.equals(body.get("folder")));
-            if (body.containsKey("parent")) entity.setParent(previewParent(body.get("parent"), errors));
         }
+        applyHierarchy(entity, body, errors, true);
         TabularSectionWriteSupport.validate(desc.tabularSections(), body, errors, locked);
         mapper.applyBody(entity, desc.attributes(), body, errors, isNew ? Set.of() : locked);
         mapper.applySections(entity, desc.tabularSections(), body, errors, locked, isNew);
@@ -215,9 +212,11 @@ public class CatalogCommandService {
 
     private void validateParent(CatalogDescriptor desc, CatalogObject entity, Map<String, Object> body,
                                 AccessSubject subject, ValidationErrors errors) {
-        if (desc.hierarchical() && body.containsKey("parent") && entity.getParent() != null
+        UUID parent = entity instanceof HierarchicalCatalogObject<?> node && node.getParent() != null
+                ? node.getParent().id() : null;
+        if (desc.hierarchical() && body.containsKey("parent") && parent != null
                 && query.scopes().isScoped(desc.javaClass(), subject, AccessMode.READ)
-                && !query.inScope(subject, desc, entity.getParent(), AccessMode.READ)) {
+                && !query.inScope(subject, desc, parent, AccessMode.READ)) {
             errors.field("parent", "Unknown or inaccessible reference for parent");
         } else {
             hierarchy.collect(desc, entity, errors);
@@ -273,6 +272,21 @@ public class CatalogCommandService {
             throw new ServiceException(ServiceException.Status.NOT_FOUND);
         }
         return entity;
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"}) // Dynamic REST mapping uses the concrete entity's runtime type.
+    private static void applyHierarchy(CatalogObject entity, Map<String, Object> body,
+                                       ValidationErrors errors, boolean preview) {
+        if (!(entity instanceof HierarchicalCatalogObject node)) {
+            if (body.containsKey("parent")) errors.field("parent", "Catalog is not hierarchical");
+            if (body.containsKey("folder")) errors.field("folder", "Catalog is not hierarchical");
+            return;
+        }
+        if (body.containsKey("folder")) node.setFolder(Boolean.TRUE.equals(body.get("folder")));
+        if (body.containsKey("parent")) {
+            UUID parent = preview ? previewParent(body.get("parent"), errors) : parseUuid(body.get("parent"));
+            node.setParent(parent == null ? null : Ref.of(entity.getClass(), parent));
+        }
     }
 
     private static boolean changesAnything(CatalogDescriptor desc, Map<String, Object> body) {

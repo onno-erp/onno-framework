@@ -235,7 +235,7 @@ ownership of the entire standard list header, filtering, sorting and table/custo
 
 ### Packaged CRM channel adapters
 
-`onno-crm-channels-starter` is an optional Apache-2.0 module depending on `onno-crm-starter`. It supplies provider clients plus CRM-specific mapping/transport adapters through auto-configuration, with all providers disabled by default. Adopters configure credentials and workspace predicates instead of copying example classes. See [the module guide](../onno-crm-channels-starter/README.md). Its current single-account/single-worker constraints are explicit; third-party connectors can still implement `CrmMessageTransport` and `CrmChannelConnection`.
+`onno-crm-channels-starter` is an optional AGPL-3.0 module depending on `onno-crm-starter`. It supplies provider clients plus CRM-specific mapping/transport adapters through auto-configuration, with all providers disabled by default. Adopters configure credentials and workspace predicates instead of copying example classes. See [the module guide](../onno-crm-channels-starter/README.md). Its current single-account/single-worker constraints are explicit; third-party connectors can still implement `CrmMessageTransport` and `CrmChannelConnection`.
 
 Selection toolbar extensions: an entity's `list.selection` component (React) is mounted when rows are
 selected and the viewer has write access. It receives `ids` and `complete()` (clear selection and

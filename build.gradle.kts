@@ -80,6 +80,11 @@ val publishedModules = mapOf(
 configure(subprojects.filter { it.name in publishedModules.keys }) {
     apply(plugin = "com.vanniktech.maven.publish")
 
+    // AGPL §4/§6: every conveyed jar carries the license, the linking exception and the notice.
+    tasks.withType<Jar>().configureEach {
+        from(rootProject.files("LICENSE", "LICENSE-EXCEPTION", "NOTICE")) { into("META-INF") }
+    }
+
     configure<com.vanniktech.maven.publish.MavenPublishBaseExtension> {
         pom {
             name.set(project.name)
@@ -88,8 +93,8 @@ configure(subprojects.filter { it.name in publishedModules.keys }) {
             url.set("https://github.com/onno-erp/onno-framework")
             licenses {
                 license {
-                    name.set("The Apache License, Version 2.0")
-                    url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+                    name.set("GNU Affero General Public License v3.0 only, with the onno Linking Exception 1.0")
+                    url.set("https://github.com/onno-erp/onno-framework/blob/main/LICENSE-EXCEPTION")
                     distribution.set("repo")
                 }
             }

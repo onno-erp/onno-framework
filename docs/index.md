@@ -36,7 +36,7 @@ features:
 ## Get started
 
 Add the starter (Java 21, Spring Boot 3.4.x). Packages are `su.onno.*`; the Maven group is
-`su.onno` (open core, Apache-2.0).
+`su.onno` (open core, AGPL-3.0).
 
 ```xml
 <dependency>

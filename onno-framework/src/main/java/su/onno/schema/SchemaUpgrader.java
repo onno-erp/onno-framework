@@ -1,5 +1,6 @@
 package su.onno.schema;
 
+import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.EnumerationDescriptor;
 import su.onno.metadata.MetadataRegistry;
 
@@ -8,7 +9,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Startup schema lifecycle: scans nothing itself — it takes the already-built
@@ -61,6 +66,13 @@ public class SchemaUpgrader {
                 : null;
 
         MigrationPlan plan = new SchemaDiffEngine(dialect).diff(model, previous, db);
+        if (mode == SchemaMode.VALIDATE || (mode == SchemaMode.APPLY && !allowDestructive)) {
+            List<SchemaChange> retained = retainedFlatHierarchyColumns(plan);
+            if (!retained.isEmpty()) {
+                plan = new MigrationPlan(plan.changes().stream().filter(change -> !retained.contains(change)).toList());
+                current = snapshotWithRetainedColumns(current, retained);
+            }
+        }
 
         switch (mode) {
             case PLAN -> log.info(plan.describe());
@@ -75,6 +87,32 @@ public class SchemaUpgrader {
             default -> { }
         }
         return plan;
+    }
+
+    private List<SchemaChange> retainedFlatHierarchyColumns(MigrationPlan plan) {
+        Set<String> flatTables = registry.allCatalogs().stream()
+                .filter(catalog -> !catalog.hierarchical())
+                .map(CatalogDescriptor::tableName)
+                .collect(Collectors.toSet());
+        return plan.changes().stream()
+                .filter(change -> change.type() == SchemaChange.Type.DROP_COLUMN
+                        && flatTables.contains(change.table())
+                        && (SchemaModelBuilder.CATALOG_FOLDER.name().equals(change.column())
+                            || SchemaModelBuilder.CATALOG_PARENT.name().equals(change.column())))
+                .toList();
+    }
+
+    /** Keep optional drops discoverable while recording the newly applied schema for other columns. */
+    private static SchemaSnapshot snapshotWithRetainedColumns(SchemaSnapshot current, List<SchemaChange> retained) {
+        Map<String, SchemaSnapshot.TableSnapshot> tables = new LinkedHashMap<>(current.tables());
+        for (SchemaChange change : retained) {
+            ColumnModel column = SchemaModelBuilder.CATALOG_PARENT.name().equals(change.column())
+                    ? SchemaModelBuilder.CATALOG_PARENT : SchemaModelBuilder.CATALOG_FOLDER;
+            var columns = new LinkedHashMap<>(tables.get(change.table()).columns());
+            columns.put(column.name(), new SchemaSnapshot.ColumnSnapshot(column.sqlType(), column.notNull()));
+            tables.put(change.table(), new SchemaSnapshot.TableSnapshot(columns));
+        }
+        return new SchemaSnapshot(tables);
     }
 
     private void apply(Jdbi jdbi, SqlDialect dialect, MigrationPlan plan,
@@ -116,11 +154,11 @@ public class SchemaUpgrader {
         // search-index build.
         SchemaGenerator generator = new SchemaGenerator(registry);
         jdbi.useHandle(handle -> {
-            java.util.Set<String> existing = dialect == SqlDialect.POSTGRESQL
+            Set<String> existing = dialect == SqlDialect.POSTGRESQL
                     ? new java.util.HashSet<>(handle.createQuery(
                             "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()")
                             .mapTo(String.class).list())
-                    : java.util.Set.of();
+                    : Set.of();
             for (String sql : generator.generateIndexDDL()) {
                 if (!existing.contains(SchemaGenerator.indexNameOf(sql))) {
                     handle.execute(sql);

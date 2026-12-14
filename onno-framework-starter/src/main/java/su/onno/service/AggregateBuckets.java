@@ -36,7 +36,8 @@ public final class AggregateBuckets {
      * per entity kind, because allowlisting a column the kind's table doesn't have (a catalog
      * has no {@code _date}) would pass validation and then blow up in SQL.
      */
-    public static final Set<String> CATALOG_SYSTEM_COLUMNS = Set.of("_code", "_description", "_is_folder");
+    public static final Set<String> CATALOG_SYSTEM_COLUMNS = Set.of("_code", "_description");
+    static final Set<String> HIERARCHICAL_CATALOG_SYSTEM_COLUMNS = Set.of("_code", "_description", "_is_folder");
     public static final Set<String> DOCUMENT_SYSTEM_COLUMNS = Set.of("_number", "_date", "_posted");
 
     private static final Pattern IDENTIFIER = Pattern.compile("^_?[a-z][a-z0-9_]*$");

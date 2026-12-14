@@ -16,9 +16,8 @@ import type { Translate } from "../../lib/messages";
  *
  * <p>Points are <b>clustered</b>: they live in their own GeoJSON source with MapLibre's built-in
  * clustering, so thousands of markers collapse into brand-colored count badges that split apart as
- * you zoom (clicking one zooms into it). The badges are drawn on a canvas and registered through
- * {@code styleimagemissing}, which keeps them theme-aware on light/dark flips and — unlike a symbol
- * text layer — needs no glyph endpoint on the basemap style. Lines/polygons stay in a second,
+ * you zoom (clicking one zooms into it). The missing style image resolver draws badges on a canvas
+ * for the current theme without requiring a glyph endpoint. Lines/polygons stay in a second,
  * unclustered source (MapLibre's clustering drops non-point geometry).</p>
  *
  * <p>Clicking a feature opens a popup card with its {@code label}, an optional {@code sublabel},
@@ -302,7 +301,7 @@ export function MapView({
         },
       });
     }
-    // Cluster badges: canvas images resolved on demand via styleimagemissing (see onReady), keyed
+    // Cluster badges: canvas images resolved on demand (see onInit), keyed
     // by the abbreviated count so each distinct label is drawn exactly once per style.
     if (!map.getLayer(CLUSTER)) {
       map.addLayer({
@@ -341,10 +340,10 @@ export function MapView({
   // render's requests aren't missed; it survives style swaps (it hangs off the map, not the style),
   // and a theme flip wipes the style's images — so badges re-render in the new palette automatically.
   const onInit = (map: MlMap) => {
-    map.on("styleimagemissing", (e: { id: string }) => {
-      if (!e.id.startsWith(CLUSTER_IMG) || map.hasImage(e.id)) return;
-      const badge = clusterBadge(e.id.slice(CLUSTER_IMG.length));
-      if (badge && !map.hasImage(e.id)) map.addImage(e.id, badge.data, { pixelRatio: badge.pixelRatio });
+    map.setMissingStyleImageResolver((id) => {
+      if (!id.startsWith(CLUSTER_IMG) || map.hasImage(id)) return;
+      const badge = clusterBadge(id.slice(CLUSTER_IMG.length));
+      if (badge) map.addImage(id, badge.data, { pixelRatio: badge.pixelRatio });
     });
     // A pending fit (container was 0-sized, or data arrived pre-style) runs once there's room.
     map.on("resize", () => {

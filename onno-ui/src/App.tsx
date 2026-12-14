@@ -21,6 +21,7 @@ import { WindowLayer } from "./components/ui/window-manager";
 import { BASE_PATH } from "./lib/base-path";
 import { CommandFeedbackProvider } from "./lib/command-feedback";
 import { AppConfigProvider, type AppDefinition } from "./lib/app-config";
+import { configureBackend } from "./lib/shell-backend";
 
 function ProtectedApp() {
   const { user, loading } = useAuth();
@@ -92,6 +93,7 @@ function WorkspaceProviders({ children }: { children: ReactNode }) {
 
 /** The whole UI: login, then the shell with the app's declaration (pages, navigation, entities). */
 export default function App({ app = {} }: { app?: AppDefinition }) {
+  configureBackend(app.backend);
   return (
     <BrowserRouter basename={BASE_PATH}>
       <Routes>

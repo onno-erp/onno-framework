@@ -9,12 +9,13 @@ import su.onno.model.TabularSectionRow;
 import su.onno.metadata.TabularSectionDescriptor;
 import su.onno.repository.EnumerationPersistence;
 import su.onno.rules.BusinessRuleValidator;
-import su.onno.rules.Validated;
+import su.onno.rules.HasBusinessRules;
 import su.onno.security.SecretRedactor;
 import su.onno.spring.TabularRowIds;
 import su.onno.types.PolyRef;
 import su.onno.types.Ref;
 import su.onno.validation.AttributeValidator;
+import su.onno.validation.BeanValidation;
 import su.onno.validation.ValidationErrors;
 
 import java.lang.reflect.Field;
@@ -246,6 +247,11 @@ class EntityBodyMapper {
         } catch (RuntimeException hookCrashedOnPartialInput) {
             // report what was collected; the actual write re-runs and surfaces this
         }
+        try {
+            BeanValidation.validate(entity, errors);
+        } catch (RuntimeException validatorCrashedOnPartialInput) {
+            // a custom ConstraintValidator failing on a half-filled form; the save re-runs it
+        }
     }
 
     /**
@@ -262,8 +268,9 @@ class EntityBodyMapper {
         }
         prepare(entity, sections);
         attributeValidator.validate(entity, attributes, errors);
+        BeanValidation.validate(entity, errors);
         attributeValidator.validateRequiredTabularFields(entity, sections, errors);
-        boolean rulesDeferred = awaitingNumber && entity instanceof Validated;
+        boolean rulesDeferred = awaitingNumber && entity instanceof HasBusinessRules;
         if (!rulesDeferred) businessRuleValidator.collect(entity, errors);
         errors.throwIfAny();
         return !rulesDeferred;

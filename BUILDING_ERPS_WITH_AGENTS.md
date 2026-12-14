@@ -324,7 +324,7 @@ Posting logic should be explicit, typed Java in `Postable.handlePosting`.
 Validation should be explicit Java:
 
 ```java
-public class Invoice extends DocumentObject implements Validated {
+public class Invoice extends DocumentObject implements HasBusinessRules {
     @Override
     public List<BusinessRule> rules() {
         return List.of(

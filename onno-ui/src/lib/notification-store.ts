@@ -1,5 +1,6 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, ApiError, type NotificationView } from "./api";
+import { ApiError, type NotificationView } from "./api";
+import { shellBackend } from "./shell-backend";
 import { useUiEvents } from "../hooks/use-ui-events";
 import type { UiEvent } from "./types";
 
@@ -120,15 +121,21 @@ export function useNotifications(): Notifications {
 
 /** Holds the signed-in user's notifications for everything below it (the authenticated app). */
 export function NotificationsProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<State>(INITIAL);
+  const [state, setState] = useState<State>(() => ({ ...INITIAL, available: shellBackend().notifications !== null }));
   const stateRef = useRef(state);
   stateRef.current = state;
   const set = useCallback((next: Partial<State> | ((s: State) => Partial<State>)) =>
     setState((s) => ({ ...s, ...(typeof next === "function" ? next(s) : next) })), []);
 
   /** (Re)load the newest page as the authoritative head of the timeline. */
-  const loadFirstPage = useCallback(() => api
-    .getNotifications()
+  const loadFirstPage = useCallback(() => {
+    const notifications = shellBackend().notifications;
+    // The backend has no notifications: no bell, nothing to load.
+    if (!notifications) {
+      set({ available: false });
+      return Promise.resolve();
+    }
+    return notifications.list()
     .then((page) => {
       const types = page.types ?? [];
       set((s) => ({
@@ -146,7 +153,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       // 404 → the notifications feature is disabled server-side; hide the bell. Any other error
       // (offline, lapsed session) leaves the timeline as-is; a live event or the next open retries.
       if (e instanceof ApiError && e.status === 404) set({ available: false });
-    }), [set]);
+    });
+  }, [set]);
 
   useEffect(() => {
     void loadFirstPage();
@@ -193,9 +201,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   }, { types: ["notification"] });
 
   const loadMore = useCallback(async () => {
-    if (!state.hasMore || !state.nextCursor) return;
+    const notifications = shellBackend().notifications;
+    if (!notifications || !state.hasMore || !state.nextCursor) return;
     try {
-      const page = await api.getNotifications({ cursor: state.nextCursor });
+      const page = await notifications.list({ cursor: state.nextCursor });
       set((s) => {
         // Drop any id already present (a live event may have prepended it) before appending.
         const have = new Set(s.items.map((n) => n.id));
@@ -212,28 +221,30 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   }, [state.hasMore, state.nextCursor, set]);
 
   const markRead = useCallback(async (id: string) => {
+    const notifications = shellBackend().notifications;
     const target = state.items.find((n) => n.id === id);
-    if (!target || !target.unread) return;
+    if (!notifications || !target || !target.unread) return;
     set((s) => ({
       items: s.items.map((n) => (n.id === id ? { ...n, unread: false, readAt: new Date().toISOString() } : n)),
       unreadCount: Math.max(0, s.unreadCount - 1),
     }));
     try {
-      set({ unreadCount: (await api.markNotificationRead(id)).unreadCount });
+      set({ unreadCount: (await notifications.markRead(id)).unreadCount });
     } catch {
       /* the optimistic count stands */
     }
   }, [state.items, set]);
 
   const markAllRead = useCallback(async () => {
-    if (state.unreadCount === 0) return;
+    const notifications = shellBackend().notifications;
+    if (!notifications || state.unreadCount === 0) return;
     const now = new Date().toISOString();
     set((s) => ({
       items: s.items.map((n) => (n.unread ? { ...n, unread: false, readAt: now } : n)),
       unreadCount: 0,
     }));
     try {
-      set({ unreadCount: (await api.markAllNotificationsRead()).unreadCount });
+      set({ unreadCount: (await notifications.markAllRead()).unreadCount });
     } catch {
       /* the optimistic count stands */
     }

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { Label, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@onno/ui";
+import { Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@onno/ui";
 
 /**
  * A closed list of options (enum fields, small fixed choices). A popover on desktop, a sheet on
@@ -24,32 +24,32 @@ const statuses = [
   { value: "CANCELLED", label: "Cancelled" },
 ];
 
+const statusOptions = statuses.map(({ value, label }) => (
+  <SelectItem key={value} value={value}>{label}</SelectItem>
+));
+
+function StatusSelect({ defaultOpen }: { defaultOpen?: boolean }) {
+  const [value, setValue] = useState("CONFIRMED");
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor="status">Status</Label>
+      <Select defaultOpen={defaultOpen} value={value} onValueChange={setValue}>
+        <SelectTrigger id="status"><SelectValue placeholder="Select status" /></SelectTrigger>
+        <SelectContent>{statusOptions}</SelectContent>
+      </Select>
+    </div>
+  );
+}
+
 export const Default: Story = {
-  render: function SelectStory() {
-    const [value, setValue] = useState<string>("CONFIRMED");
-    return (
-      <div className="grid gap-2">
-        <Label htmlFor="status">Status</Label>
-        <Select value={value} onValueChange={setValue}>
-          <SelectTrigger id="status"><SelectValue placeholder="Select status" /></SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              {statuses.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </div>
-    );
-  },
+  render: () => <StatusSelect />,
 };
 
 export const Placeholder: Story = {
   render: () => (
     <Select>
       <SelectTrigger aria-label="Status"><SelectValue placeholder="Select status" /></SelectTrigger>
-      <SelectContent>
-        {statuses.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
-      </SelectContent>
+      <SelectContent>{statusOptions}</SelectContent>
     </Select>
   ),
 };
@@ -58,9 +58,7 @@ export const Disabled: Story = {
   render: () => (
     <Select disabled defaultValue="SHIPPED">
       <SelectTrigger aria-label="Status"><SelectValue /></SelectTrigger>
-      <SelectContent>
-        {statuses.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
-      </SelectContent>
+      <SelectContent>{statusOptions}</SelectContent>
     </Select>
   ),
 };
@@ -68,12 +66,7 @@ export const Disabled: Story = {
 export const Open: Story = {
   render: () => (
     <div className="h-72">
-      <Select defaultOpen defaultValue="NEW">
-        <SelectTrigger aria-label="Status"><SelectValue /></SelectTrigger>
-        <SelectContent>
-          {statuses.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
-        </SelectContent>
-      </Select>
+      <StatusSelect defaultOpen />
     </div>
   ),
 };
