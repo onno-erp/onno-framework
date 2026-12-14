@@ -97,7 +97,7 @@ function SparklineCard({ props, value, points, integer, status = "ready", retry 
           )}
         </div>
         {status === "loading" ? <WidgetSkeleton className="h-10 w-full" />
-          : status === "error" ? <WidgetError onRetry={retry} className="h-10" />
+          : status === "error" ? <WidgetError onRetry={retry} className="min-h-12 py-1" />
           : <TrendLine data={points} color={color} kind={props.type === "line" ? "line" : "area"} height={40} />}
       </CardContent>
     </Card>

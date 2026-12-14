@@ -877,7 +877,7 @@ function ChartBody({ props, config, resolved, rows }: { props: ChartProps; confi
   // measures have no single total either. Grouped avg/min/max measures are non-additive, so adding
   // their buckets would produce a misleading headline (#353).
   const headlineValue =
-    effScale === "absolute" && data.rows.length > 0 && !multi
+    status === "ready" && effScale === "absolute" && data.rows.length > 0 && !multi
       ? rows
         ? rowHeadlineValue(props.headline, data)
         : chartHeadlineValue(config.series[0].measure?.aggregation ?? "sum", data)

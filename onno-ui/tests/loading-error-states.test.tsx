@@ -246,6 +246,7 @@ describe("loading, error and empty states across data components", () => {
     timeRangeState.range = { kind: "absolute", from: "2026-02-01T00:00:00", to: "2026-03-01T00:00:00" };
     rerender(<Chart title="Revenue" measure={sum("Orders", "total")} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load this data.");
+    expect(screen.queryByTestId("headline")).toBeNull();
     expect(toast.error).not.toHaveBeenCalled();
 
     failRange = false;
