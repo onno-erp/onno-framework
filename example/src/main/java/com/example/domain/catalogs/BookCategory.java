@@ -1,8 +1,9 @@
 package com.example.domain.catalogs;
 
+import jakarta.validation.constraints.Pattern;
 import su.onno.annotations.Attribute;
 import su.onno.annotations.Catalog;
-import su.onno.model.CatalogObject;
+import su.onno.model.HierarchicalCatalogObject;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -18,8 +19,9 @@ import lombok.Setter;
 @Catalog(name = "Categories", codePrefix = "CAT-", context = "Catalog", hierarchical = true)
 @Getter
 @Setter
-public class BookCategory extends CatalogObject {
+public class BookCategory extends HierarchicalCatalogObject<BookCategory> {
 
-    @Attribute(displayName = "Color", length = 7, pattern = "#[0-9A-Fa-f]{6}")
+    @Attribute(displayName = "Color", length = 7)
+    @Pattern(regexp = "#[0-9A-Fa-f]{6}")
     private String color;
 }

@@ -67,8 +67,6 @@ class EntityJsonRepresentationTest {
                 .containsEntry("code", "C-1")
                 .containsEntry("description", "Acme")
                 .containsEntry("deletionMark", false)
-                .containsEntry("folder", true)
-                .containsEntry("parent", null)
                 .containsEntry("version", 4)
                 .containsEntry("taxId", "123")
                 .containsEntry("customerDisplay", "Primary contact")
@@ -78,11 +76,31 @@ class EntityJsonRepresentationTest {
                 .containsEntry("apiKey", SecretRedactor.SET)
                 .containsEntry("style", "success")
                 .containsKeys("customerRef", "actions")
-                .doesNotContainKeys("_id", "tax_id", "customer_id_display", "api_key");
+                .doesNotContainKeys("_id", "tax_id", "customer_id_display", "api_key", "folder", "parent");
         assertThat(castRows(logical.get("children"))).singleElement().satisfies(row -> assertThat(row)
                 .containsEntry("description", "Child")
                 .containsEntry("taxId", "CHILD-TAX")
                 .doesNotContainKeys("_description", "tax_id"));
+    }
+
+    @Test void flatBusinessAttributesWithHierarchySidecarNamesSurviveLogicalMapping() {
+        var descriptor = scanner.scan(FlatWithHierarchyNames.class);
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("_PARENT", UUID.randomUUID());
+        row.put("_IS_FOLDER", true);
+        row.put("_PARENT_RESTRICTED", false);
+        row.put("_HAS_CHILD_FOLDERS", false);
+        row.put("parent_restricted", "business parent restriction");
+        row.put("has_child_folders", "business folder information");
+        assertThat(EntityJsonRepresentation.catalog(descriptor, row, EntityJsonRepresentation.Mode.LOGICAL))
+                .containsOnly(Map.entry("parentRestricted", "business parent restriction"),
+                        Map.entry("hasChildFolders", "business folder information"));
+    }
+
+    @Catalog(name = "FlatWithHierarchyNames")
+    static class FlatWithHierarchyNames extends CatalogObject {
+        @Attribute private String parentRestricted;
+        @Attribute private String hasChildFolders;
     }
 
     @Test

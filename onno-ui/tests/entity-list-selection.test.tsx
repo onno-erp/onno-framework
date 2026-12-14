@@ -4,7 +4,7 @@ import { EntityListView, type ListDescriptor, type ListRendererProps } from "@/c
 
 vi.mock("@/lib/presence-store", () => ({ useViewersById: () => new Map() }));
 vi.mock("@/components/maps/list-map-view", () => ({ ListMapView: () => null }));
-vi.mock("maplibre-gl", () => ({ default: {} }));
+vi.mock("maplibre-gl", () => ({ default: {}, setWorkerUrl: () => {} }));
 class ResizeObserverMock { observe = vi.fn(); unobserve() {} disconnect() {} }
 const rows = [{ id: "one", description: "First" }, { id: "two", description: "Second" }];
 const response = (body: unknown) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });

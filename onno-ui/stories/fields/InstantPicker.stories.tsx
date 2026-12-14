@@ -48,3 +48,5 @@ export const TimeZones: Story = {
 };
 
 export const Empty: Story = { args: { value: "" } };
+
+export const Invalid: Story = { args: { isInvalid: true } };

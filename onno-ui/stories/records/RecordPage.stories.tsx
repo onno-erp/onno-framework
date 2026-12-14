@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { http, HttpResponse } from "msw";
 import { DefaultView, RecordFields, RecordLines, RecordPage, Row, Card, CardContent, CardHeader, CardTitle } from "@onno/ui";
+import { mockApi } from "../../.storybook/msw";
 import { RecordFormHost, WithFirstRecord } from "./record-host";
 
 /**
@@ -21,6 +23,22 @@ type Story = StoryObj<typeof meta>;
 export const DocumentDefault: Story = {
   args: { form: undefined as never },
   render: () => <RecordFormHost entity="Orders">{(form) => <RecordPage form={form} />}</RecordFormHost>,
+};
+
+/** Use the history button beside the record actions to review changes to this order. */
+export const HistoryDrawer: Story = {
+  ...DocumentDefault,
+  beforeEach: mockApi(http.get("/api/history/documents/orders/:id", () => HttpResponse.json({
+    rows: [{
+      id: "order-status-change",
+      event: "UPDATED",
+      at: "2026-12-08T11:25:00Z",
+      actor: "manager@onnobooks.local",
+      changes: [{ field: "status", label: "Status", oldDisplay: "New", newDisplay: "Confirmed" }],
+    }],
+    nextCursor: null,
+    hasMore: false,
+  }))),
 };
 
 /** A catalog record in its default layout. */

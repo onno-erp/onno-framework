@@ -55,7 +55,7 @@ class CatalogHierarchyPostgresIT extends CatalogHierarchyWriteTest {
         folder.setFolder(true);
         stack.store().inTransaction(() -> stack.store().save(folder));
         Node child = new Node();
-        child.setParent(folder.getId());
+        child.setParent(su.onno.types.Ref.of(Node.class, folder.getId()));
         var transaction = new TransactionTemplate(stack.context().getBean(PlatformTransactionManager.class));
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         try (var executor = Executors.newSingleThreadExecutor()) {
