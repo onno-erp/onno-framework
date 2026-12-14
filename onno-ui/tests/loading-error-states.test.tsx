@@ -22,7 +22,7 @@ vi.mock("@/components/ui/toast", () => ({ toast }));
 vi.mock("@/lib/presence-store", () => ({ useViewersById: () => new Map() }));
 vi.mock("@/components/maps/list-map-view", () => ({ ListMapView: () => null }));
 vi.mock("@/components/maps/map-view", () => ({ MapView: () => <div data-testid="map-view" /> }));
-vi.mock("maplibre-gl", () => ({ default: {} }));
+vi.mock("maplibre-gl", () => ({ default: {}, setWorkerUrl: () => {} }));
 vi.mock("@/providers/time-range-provider", () => ({
   useTimeRange: () => ({
     range: timeRangeState.range,

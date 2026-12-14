@@ -126,6 +126,9 @@ export function useCrmComposer(conversation: CrmConversationState, config: Confi
       try {
         const form = new FormData();
         form.append("file", file);
+        form.append("ownerKind", "crm");
+        form.append("ownerName", "conversations");
+        form.append("ownerId", conversationId!);
         const token = document.cookie.split(";").map(part => part.trim()).find(part => part.startsWith("XSRF-TOKEN="))?.slice(11);
         const response = await fetch("/api/media", { method: "POST", credentials: "same-origin",
           headers: token ? { "X-XSRF-TOKEN": decodeURIComponent(token) } : undefined, body: form });

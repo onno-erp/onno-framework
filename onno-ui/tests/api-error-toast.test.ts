@@ -187,7 +187,7 @@ describe("api layer error toast", () => {
     it("an upload hands a lapsed session to the recovery handler", async () => {
       failWith(401, { error: "unauthenticated" });
 
-      const error = await rejection(uploadMedia(new File(["x"], "a.txt")));
+      const error = await rejection(uploadMedia(new File(["x"], "a.txt"), { kind: "catalogs", name: "Books", id: "book-1" }));
 
       expect((error as ApiError).status).toBe(401);
       expect(onUnauthorized).toHaveBeenCalledOnce();

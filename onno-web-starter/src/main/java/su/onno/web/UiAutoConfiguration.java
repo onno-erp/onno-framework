@@ -174,16 +174,11 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
             su.onno.process.ProcessEngine processEngine,
             su.onno.process.ProcessDefinitions processDefinitions,
             com.fasterxml.jackson.databind.ObjectMapper objectMapper,
-            AccessService access,
             TaskAssigneeDirectory taskAssigneeDirectory,
-            CurrentUserResolver currentUserResolver,
             RecordAccess recordAccess,
             AccessSubjectResolver accessSubjectResolver) {
-        ProcessController controller = new ProcessController(
-                processEngine, processDefinitions, objectMapper, access,
-                taskAssigneeDirectory, currentUserResolver);
-        controller.setRecordAccess(recordAccess, accessSubjectResolver);
-        return controller;
+        return new ProcessController(processEngine, processDefinitions, objectMapper,
+                taskAssigneeDirectory, recordAccess, accessSubjectResolver);
     }
 
     @Bean
@@ -264,9 +259,8 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
     }
 
     @Bean
-    public EventController uiEventController(EventPublisher publisher, AccessService access,
-                                              CurrentUserResolver currentUserResolver) {
-        return new EventController(publisher, access, currentUserResolver);
+    public EventController uiEventController(EventPublisher publisher) {
+        return new EventController(publisher);
     }
 
     @Bean(destroyMethod = "stop")
@@ -393,18 +387,24 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
                                                               AccessService access,
                                                               CatalogCommandService catalogCommandService,
                                                               UiMessages uiMessages,
-                                                              BatchRunner batchRunner) {
-        return new GenericCatalogController(catalogQueryService, access, catalogCommandService,
-                uiMessages, batchRunner);
+                                                              BatchRunner batchRunner,
+                                                              org.springframework.beans.factory.ObjectProvider<su.onno.web.media.MediaProperties> mediaProperties) {
+        GenericCatalogController controller = new GenericCatalogController(catalogQueryService, access,
+                catalogCommandService, uiMessages, batchRunner);
+        controller.setMediaProperties(mediaProperties);
+        return controller;
     }
 
     @Bean
     public GenericDocumentController genericDocumentController(DocumentQueryService documentQueryService,
                                                                 AccessService access,
                                                                 DocumentCommandService documentCommandService,
-                                                                BatchRunner batchRunner) {
-        return new GenericDocumentController(documentQueryService, access, documentCommandService,
-                batchRunner);
+                                                                BatchRunner batchRunner,
+                                                                org.springframework.beans.factory.ObjectProvider<su.onno.web.media.MediaProperties> mediaProperties) {
+        GenericDocumentController controller = new GenericDocumentController(documentQueryService, access,
+                documentCommandService, batchRunner);
+        controller.setMediaProperties(mediaProperties);
+        return controller;
     }
 
     @Bean
@@ -456,7 +456,8 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
                                              org.springframework.beans.factory.ObjectProvider<RecordActionContributor> recordActionContributors,
                                              org.springframework.beans.factory.ObjectProvider<SelectionDownloadContributor> selectionDownloadContributors,
                                              org.springframework.beans.factory.ObjectProvider<su.onno.history.RecordHistory> recordHistory,
-                                             org.springframework.beans.factory.ObjectProvider<su.onno.period.PeriodCloseService> periodClose) {
+                                             org.springframework.beans.factory.ObjectProvider<su.onno.period.PeriodCloseService> periodClose,
+                                             org.springframework.beans.factory.ObjectProvider<su.onno.web.media.MediaProperties> mediaProperties) {
         UiViewController controller = new UiViewController(registry, access,
                 currentUserResolver, resolvedMetadata, defaultListViews, catalogQueryService,
                 documentQueryService, registerQueryService, commandService, webProperties,
@@ -466,6 +467,7 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
         controller.setSelectionDownloadContributors(selectionDownloadContributors.orderedStream().toList());
         controller.setRecordHistory(recordHistory.getIfAvailable());
         controller.setPeriodCloseEnabled(periodClose.getIfAvailable() != null);
+        controller.setMediaProperties(mediaProperties);
         return controller;
     }
 

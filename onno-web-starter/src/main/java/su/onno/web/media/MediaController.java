@@ -20,7 +20,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
+import java.security.Principal;
+import java.util.UUID;
+import su.onno.access.AccessSubject;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -31,8 +33,8 @@ import java.util.Set;
  * configured {@link MediaStorage} and returns a {@link StoredMedia} reference; callers persist its
  * {@code url} into a {@code file}/{@code image} attribute instead of base64-ing bytes through the
  * generic catalog API. {@code GET /api/media/{key}} serves the bytes back for storage backends that
- * the framework streams (the filesystem default); backends that hand out their own public URLs
- * simply don't implement {@link MediaStorage#load} and this answers 404.
+ * the framework streams. Uploads require a persisted owner and write access; reads recheck its
+ * current read access. Custom HTTP upload backends must implement {@link MediaStorage#load}.
  */
 @RestController
 @RequestMapping("/api/media")
@@ -56,10 +58,12 @@ public class MediaController {
 
     private final MediaStorage storage;
     private final MediaProperties properties;
+    private final MediaAccessService access;
 
-    public MediaController(MediaStorage storage, MediaProperties properties) {
+    public MediaController(MediaStorage storage, MediaProperties properties, MediaAccessService access) {
         this.storage = storage;
         this.properties = properties;
+        this.access = access;
     }
 
     /** Lets clients reject oversized selections before sending a multipart request. */
@@ -69,24 +73,32 @@ public class MediaController {
     }
 
     @PostMapping
-    public StoredMedia upload(@RequestParam("file") MultipartFile file) {
+    public StoredMedia upload(@RequestParam("file") MultipartFile file,
+            @RequestParam("ownerKind") String ownerKind, @RequestParam("ownerName") String ownerName,
+            @RequestParam("ownerId") UUID ownerId, AccessSubject subject, Principal principal) {
+        MediaOwner owner = new MediaOwner(ownerKind, ownerName, ownerId);
+        access.requireUpload(owner, subject, principal);
         if (file == null || file.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No file provided");
         }
         String contentType = normalizeContentType(file.getContentType());
         requireAllowed(contentType);
-        try {
-            return storage.store(file.getInputStream(), sanitizeFilename(file.getOriginalFilename()),
-                    contentType, file.getSize());
+        try (var content = file.getInputStream()) {
+            StoredMedia stored = storage.store(content, sanitizeFilename(file.getOriginalFilename()), contentType, file.getSize());
+            access.bind(stored.key(), owner);
+            // HTTP uploads always go back through this ACL boundary, including custom backends.
+            String url = properties.getPublicBasePath().replaceAll("/$", "") + "/" + stored.key();
+            return new StoredMedia(stored.key(), url, stored.contentType(), stored.size(), stored.filename());
         } catch (IOException e) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Could not store upload", e);
         }
     }
 
     @GetMapping("/{*key}")
-    public ResponseEntity<Resource> serve(@PathVariable String key) {
+    public ResponseEntity<Resource> serve(@PathVariable String key, AccessSubject subject, Principal principal) {
         // {*key} captures with a leading slash; storage keys have none.
         String normalized = key.startsWith("/") ? key.substring(1) : key;
+        access.requireRead(normalized, subject, principal);
         Optional<LoadedMedia> loaded = storage.load(normalized);
         if (loaded.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
@@ -96,8 +108,8 @@ public class MediaController {
         ResponseEntity.BodyBuilder builder = ResponseEntity.ok()
                 .contentType(contentType)
                 .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
-                // Keys are immutable (uuid-named), so the bytes behind one never change.
-                .cacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable());
+                // Permissions may change, and another user may sign in on this browser.
+                .cacheControl(CacheControl.noStore());
         if (media.size() >= 0) {
             builder.contentLength(media.size());
         }

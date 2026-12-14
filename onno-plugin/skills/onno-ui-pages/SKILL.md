@@ -188,7 +188,7 @@ measure aggregates movements (receipts add, expenses subtract); its `where` may 
 | `Calendar` | `entity`, `start`, `end` or `duration`, `allDay`, `itemTitle`/`subtitle`/`color` (record → value), `where`, `fill`; drag reschedules |
 | `Kanban` | `entity`, `by` (an enum or reference field, or `posted`), `where`, `caption`/`primary`/`secondary`/`amount`; drag sets the field (or posts/unposts) |
 | `RecentRecords` | `entity`, `where`, `limit`, `dateField`, `primary`/`secondary`/`amount`, `currency` |
-| `EntityMap` | `entity`, `lat`+`lng` or `geoJson`, `label`, `where` |
+| `EntityMap` | `entity`, `lat`+`lng` or `geoJson`, `label`, `where`. The OpenFreeMap basemap loads from the network and requires no API key. |
 | `Setting` | `constant="Store Name"` — edits one `@Constant` (administrators) |
 | `TaskInbox`, `UserAccounts`, `ChangePassword` | Process task inbox; user administration (`DATABASE` auth); password change |
 | `PeriodClose` | Period-close administration over `/api/period-close`: `scopes` (default global, every context and register; pass `organization:<id>` here), `auditRows`. Gate its page with `when: (m) => m.features.periodClose === true` |

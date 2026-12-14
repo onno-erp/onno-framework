@@ -1,6 +1,6 @@
 package su.onno.web;
 
-import su.onno.service.AccessService;
+import su.onno.service.AccessSubjectResolver;
 import su.onno.service.CurrentUserResolver;
 import su.onno.service.RecordAccess;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -25,17 +25,22 @@ class ControllerConstructorWiringTest {
             context.registerBean(ProcessEngine.class, () -> mock(ProcessEngine.class));
             context.registerBean(ProcessDefinitions.class, () -> mock(ProcessDefinitions.class));
             context.registerBean(ObjectMapper.class, () -> new ObjectMapper());
-            context.registerBean(AccessService.class, () -> mock(AccessService.class));
+            context.registerBean(AccessSubjectResolver.class, () -> mock(AccessSubjectResolver.class));
             context.registerBean(TaskAssigneeDirectory.class, () -> mock(TaskAssigneeDirectory.class));
-            context.register(NotificationController.class, ProcessController.class);
+            context.registerBean(EventPublisher.class, () -> mock(EventPublisher.class));
+            context.register(NotificationController.class, ProcessController.class, EventController.class);
             context.refresh();
 
             assertThat(ReflectionTestUtils.getField(context.getBean(NotificationController.class), "recordAccess"))
                     .isSameAs(context.getBean(RecordAccess.class));
             assertThat(ReflectionTestUtils.getField(context.getBean(ProcessController.class), "assignees"))
                     .isSameAs(context.getBean(TaskAssigneeDirectory.class));
-            assertThat(ReflectionTestUtils.getField(context.getBean(ProcessController.class), "currentUser"))
-                    .isSameAs(context.getBean(CurrentUserResolver.class));
+            assertThat(ReflectionTestUtils.getField(context.getBean(ProcessController.class), "subjects"))
+                    .isSameAs(context.getBean(AccessSubjectResolver.class));
+            assertThat(ReflectionTestUtils.getField(context.getBean(ProcessController.class), "recordAccess"))
+                    .isSameAs(context.getBean(RecordAccess.class));
+            assertThat(ReflectionTestUtils.getField(context.getBean(EventController.class), "currentUser"))
+                    .isNull();
         }
     }
 }

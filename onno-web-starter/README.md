@@ -13,6 +13,11 @@ HTTP with no per-entity controller to write:
 - **serving the UI**: the application's own build or the bundled default shell, plus the `/api/ui`
   model the UI renders from.
 
+Catalog `folder`/`parent` fields belong only to `@Catalog(hierarchical = true)` entities extending
+`HierarchicalCatalogObject<Self>`. Java uses `Ref<Self>` for the parent; HTTP keeps UUID or `null`.
+Flat writes reject hierarchy fields and flat logical responses omit them, including on legacy
+databases whose old columns are retained by safe schema reconciliation.
+
 The UI itself is not in this module. It is the npm package `@onno/ui` in [`../onno-ui`](../onno-ui)
 (see [its README](../onno-ui/README.md)); this module's Gradle build compiles it into the default
 shell it ships. An application's own UI (`src/main/ui`) is built by the `su.onno.ui` Gradle plugin
@@ -218,7 +223,7 @@ specified in [docs/HEADLESS_READ_API.md](../docs/HEADLESS_READ_API.md).
 | GET | `/{name}/tree` | Full nested tree (hierarchical only). `ids=a,b` returns only the paths from the roots to those records. |
 | POST | `/{name}` | Create. Body: `code`/`description`/`folder`/`parent` plus attribute fields; the code is generated when omitted. |
 | PUT | `/{name}/{id}` | Partial update. Send `version` for optimistic locking — a stale version is `409`. |
-| POST | `/{name}/{id}/duplicate` | Server-side copy with a fresh id and code; secret attributes start unset. |
+| POST | `/{name}/{id}/duplicate` | Server-side copy with a fresh id and code; secret attributes and uploaded-file references start unset. |
 | POST | `/{name}/batch-delete` | Soft-delete `{ids: […]}` (≤500); per-id failures don't abort; returns `{ok, failed, total}`. |
 | DELETE | `/{name}/{id}` | Soft delete (sets the deletion mark). `BeforeDeleteHandler.beforeDelete()` runs first and may veto. |
 | POST | `/{name}/validate`, `/{name}/{id}/validate` | Dry run of the write path (hooks, rules) on unsaved values; nothing persists. |
@@ -233,7 +238,7 @@ specified in [docs/HEADLESS_READ_API.md](../docs/HEADLESS_READ_API.md).
 | POST | `/{name}/{id}/post` | Post a draft, or atomically reverse and recalculate a posted one. Needs the `post` grant (which implies write). |
 | POST | `/{name}/{id}/unpost` | Reverse a posted document. Needs the `unpost` grant; `BeforeUnpostHandler` may veto. |
 | GET | `/{name}/{id}/posting-preview` | The movements a post would write, without writing them. |
-| POST | `/{name}/{id}/duplicate` | Server-side copy: attributes and lines, fresh id and number, dated now, unposted. |
+| POST | `/{name}/{id}/duplicate` | Server-side copy: attributes and lines, fresh id and number, dated now, unposted; secret attributes and uploaded-file references start unset. |
 | POST | `/{name}/batch-delete` | Soft-delete `{ids: […]}` (≤500); posted ones fail (unpost first). |
 | DELETE | `/{name}/{id}` | Soft delete (`BeforeDeleteHandler`, no `beforeWrite`/validation); a posted document answers `409` — unpost it first. |
 | POST | `/{name}/validate`, `/{name}/{id}/validate` | Dry run of the write path; nothing persists. |
@@ -390,7 +395,7 @@ form.
 | POST | `/api/commands/{kind}/{name}/{key}/batch` | Body `{ids: […], inputs}` → `{ok, failed, total[, feedback]}`; each id in its own transaction. |
 
 **Live checks** (`su.onno.validation`) — a `Checks<E>` bean declares advisory checks that run as the
-user types; the save-time `Validated` rules stay authoritative:
+user types; the save-time `HasBusinessRules` rules stay authoritative:
 
 ```java
 v.check("schedule-conflicts", this::conflicts)
@@ -552,6 +557,25 @@ public API; `testFrontend` runs Vitest and is part of `check`.
 ./gradlew :onno-web-starter:test
 ```
 
+### List sorting
+
+Catalog/document and accumulation-register list endpoints support ordered criteria such as
+`sort=status,-total&dir=asc`; the existing single-column `sort`/`dir` form also works. The default
+catalog order is description ascending. Text/ref/enum columns order by case-folded readable labels;
+other values keep native ordering, with nulls last. The full sort is part of the cursor context.
+See [the read API](../docs/HEADLESS_READ_API.md#sorting-multiple-list-columns).
+
+Date-only local date/time columns request a `:day` sort modifier (e.g.
+`sort=date:day,total&dir=asc`). The server seeks on `CAST(date_column AS DATE)` so
+hidden time and fractional seconds do not override later criteria within a day. Plain
+`sort=date,total` retains timestamp precision. The derived date is included in the cursor.
+
+Instant date-only sorts use `field:day@Europe/Moscow` (an IANA zone id, or a zone offset).
+The SQL day key follows the requested display zone; `:day` without a zone uses UTC.
+LocalDate/LocalDateTime remain zone-less. The zone is validated, bound as a query value, and
+included in the cursor context. PolyRef columns sort by the readable label of each declared
+catalog/document target, applying target RBAC and record policies before looking up its label.
+
 ### Standard information-register screens
 
 Readable information registers have a read-only `/information-registers/{name}` surface.
@@ -559,3 +583,8 @@ Readable information registers have a read-only `/information-registers/{name}` 
 `GET /api/list/information-registers/{name}` supplies sortable, filtered keyset windows with optional
 exact count. Periodic registers support `at` for a paged latest-values slice. Role and dimension
 record policies apply on every request. See [the read contract](../docs/HEADLESS_READ_API.md).
+The UI route uses `mode=latest&at=YYYY-MM-DD` to restore the slice after reload and navigation;
+the list feed still receives the existing end-of-day timestamp `at` parameter.
+
+Media uploads require a persisted owner (`ownerKind`, `ownerName`, `ownerId`); reads recheck its ACL
+and send `Cache-Control: no-store`. See [ownership and migration](../docs/MEDIA_UPLOADS.md#record-ownership-and-migration).

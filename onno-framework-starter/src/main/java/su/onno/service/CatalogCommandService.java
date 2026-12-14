@@ -7,6 +7,8 @@ import su.onno.history.HistoryActors;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.MetadataRegistry;
 import su.onno.model.CatalogObject;
+import su.onno.model.HierarchicalCatalogObject;
+import su.onno.types.Ref;
 import su.onno.validation.AttributeValidator;
 import su.onno.validation.ValidationErrors;
 
@@ -39,6 +41,7 @@ public class CatalogCommandService {
     private final AttributeValidator attributeValidator = new AttributeValidator();
     private final EntityBodyMapper mapper;
     private final RecordWriteGuard guard;
+    private final CatalogHierarchyValidator hierarchy;
 
     public CatalogCommandService(MetadataRegistry registry, Jdbi jdbi, WebProperties properties,
                                  CatalogQueryService query, AccessService access, EntityStore store) {
@@ -49,6 +52,7 @@ public class CatalogCommandService {
         this.store = store;
         this.mapper = new EntityBodyMapper(registry);
         this.guard = new RecordWriteGuard(registry, query.scopes(), access, jdbi);
+        this.hierarchy = new CatalogHierarchyValidator(jdbi);
     }
 
     // Each command binds the caller as the history actor for its duration, so the write and anything
@@ -83,8 +87,7 @@ public class CatalogCommandService {
         // Blank leaves an auto-numbered catalog to the numbering callback; otherwise "" is stored.
         entity.setCode(code == null || code.toString().isBlank() ? (desc.autoNumber() ? null : "") : code.toString());
         entity.setDescription(asString(body.getOrDefault("description", "")));
-        entity.setFolder(Boolean.TRUE.equals(body.get("folder")));
-        entity.setParent(parseUuid(body.get("parent")));
+        applyHierarchy(entity, body, errors, false);
         mapBody(desc, entity, body, true, errors);
 
         UUID id = save(desc, entity, subject);
@@ -110,8 +113,7 @@ public class CatalogCommandService {
         CatalogObject entity = load(desc, id);
         if (body.containsKey("code")) entity.setCode(asString(body.get("code")));
         if (body.containsKey("description")) entity.setDescription(asString(body.get("description")));
-        if (body.containsKey("folder")) entity.setFolder(Boolean.TRUE.equals(body.get("folder")));
-        if (body.containsKey("parent")) entity.setParent(parseUuid(body.get("parent")));
+        applyHierarchy(entity, body, errors, false);
         Object expectedVersion = body.containsKey("version") ? body.get("version") : body.get("_version");
         if (expectedVersion != null) entity.setVersion(parseInt(expectedVersion));
         mapBody(desc, entity, body, false, errors);
@@ -129,7 +131,7 @@ public class CatalogCommandService {
      * Dry-run the write lifecycle against a form's current values and report every failure without
      * persisting anything — the backend of the form's live (as-you-type) validation. Runs the same
      * checks as {@link #create}/{@link #update}: declarative attribute constraints, then the typed
-     * entity's {@code onFilling}/{@code beforeWrite} hooks and {@link su.onno.rules.Validated} rules,
+     * entity's {@code onFilling}/{@code beforeWrite} hooks and {@link su.onno.rules.HasBusinessRules} rules,
      * so a conflict check written in Java surfaces while the user is still on the field. No code is
      * consumed from the numbering sequence and no events fire. Always returns 200 — the outcome is
      * the {@code {valid, fieldErrors, formErrors}} payload.
@@ -153,17 +155,23 @@ public class CatalogCommandService {
             entity.setId(UUID.randomUUID());
             entity.setCode(asString(body.getOrDefault("code", "")));
             entity.setDescription(asString(body.getOrDefault("description", "")));
-            entity.setFolder(Boolean.TRUE.equals(body.get("folder")));
-            entity.setParent(parseUuid(body.get("parent")));
         } else {
             if (body.containsKey("code")) entity.setCode(asString(body.get("code")));
             if (body.containsKey("description")) entity.setDescription(asString(body.get("description")));
-            if (body.containsKey("folder")) entity.setFolder(Boolean.TRUE.equals(body.get("folder")));
-            if (body.containsKey("parent")) entity.setParent(parseUuid(body.get("parent")));
         }
+        applyHierarchy(entity, body, errors, true);
         mapper.applyBody(entity, desc.attributes(), body, errors);
         mapper.applySections(entity, desc.tabularSections(), body, errors);
         mapper.dryRun(entity, isNew, errors);
+        UUID parent = entity instanceof HierarchicalCatalogObject<?> node && node.getParent() != null
+                ? node.getParent().id() : null;
+        if (desc.hierarchical() && body.containsKey("parent") && parent != null
+                && query.scopes().isScoped(desc.javaClass(), subject, AccessMode.READ)
+                && !query.inScope(subject, desc, parent, AccessMode.READ)) {
+            errors.field("parent", "Unknown or inaccessible reference for parent");
+        } else {
+            hierarchy.collect(desc, entity, errors);
+        }
         TabularSectionWriteSupport.validate(desc.tabularSections(), body, errors);
         return EntityWriteSupport.validationReport(errors);
     }
@@ -218,6 +226,21 @@ public class CatalogCommandService {
         return entity;
     }
 
+    @SuppressWarnings({"rawtypes", "unchecked"}) // Dynamic REST mapping uses the concrete entity's runtime type.
+    private static void applyHierarchy(CatalogObject entity, Map<String, Object> body,
+                                       ValidationErrors errors, boolean preview) {
+        if (!(entity instanceof HierarchicalCatalogObject node)) {
+            if (body.containsKey("parent")) errors.field("parent", "Catalog is not hierarchical");
+            if (body.containsKey("folder")) errors.field("folder", "Catalog is not hierarchical");
+            return;
+        }
+        if (body.containsKey("folder")) node.setFolder(Boolean.TRUE.equals(body.get("folder")));
+        if (body.containsKey("parent")) {
+            UUID parent = preview ? previewParent(body.get("parent"), errors) : parseUuid(body.get("parent"));
+            node.setParent(parent == null ? null : Ref.of(entity.getClass(), parent));
+        }
+    }
+
     private static boolean changesAnything(CatalogDescriptor desc, Map<String, Object> body) {
         return body.containsKey("code") || body.containsKey("description") || body.containsKey("folder")
                 || body.containsKey("parent")
@@ -249,7 +272,20 @@ public class CatalogCommandService {
 
     private static UUID parseUuid(Object value) {
         if (value == null || "".equals(value)) return null;
-        return value instanceof UUID uuid ? uuid : UUID.fromString(value.toString());
+        try {
+            return value instanceof UUID uuid ? uuid : UUID.fromString(value.toString());
+        } catch (IllegalArgumentException malformed) {
+            throw new su.onno.validation.ValidationException("Parent must be a valid UUID", "parent");
+        }
+    }
+
+    private static UUID previewParent(Object value, ValidationErrors errors) {
+        try {
+            return parseUuid(value);
+        } catch (su.onno.validation.ValidationException malformed) {
+            errors.field("parent", malformed.getMessage());
+            return null;
+        }
     }
 
     private static int parseInt(Object value) {

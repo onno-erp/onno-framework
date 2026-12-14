@@ -14,6 +14,8 @@
 /** One open surface of an island, with that tab's own Back / Forward history. */
 export type WorkspaceTab = {
   path: string;
+  /** Keep the mounted surface when only its list query changes. */
+  renderKey?: string;
   title: string;
   /** Surfaces this tab showed before, oldest first; the last one is where Back goes. */
   back?: string[];
@@ -87,6 +89,7 @@ export function tabForPath(pathname: string): WorkspaceTab {
   if (detail === "new") return { path, title: `New ${entity}`, touched };
   if (action === "duplicate") return { path, title: `Duplicate ${entity}`, touched };
   if (detail) return { path, title: `${entity} ${decodeSegment(detail).slice(0, 8)}`, touched };
+  if (kind === "information-registers") return { path, title: entity, touched, renderKey: `information-register:${touched}` };
   return { path, title: entity, touched };
 }
 
@@ -261,6 +264,28 @@ export function navigateInTab(ws: Workspace, paneId: string, path: string, isDir
   }));
 }
 
+/** Edit the route of the owning tab without touching another tab or moving focus. */
+export function changeTabRoute(ws: Workspace, from: string, path: string, replace: boolean): Workspace {
+  if (from === path) return ws;
+  const pane = ws.panes.find(pane => pane.tabs.some(tab => tab.path === from));
+  if (!pane) return ws;
+  // The workspace uses routes as tab identities. Reuse an already-open target, as ordinary
+  // navigation does; a delayed edit in a background tab must never steal focus.
+  const existing = findSurface(ws, path);
+  if (existing) return focusedPane(ws)?.activePath === from
+    ? activateExisting(ws, existing.pane.id, existing.tab, path) : ws;
+  return replacePane(ws, pane.id, current => ({ ...current,
+    activePath: current.activePath === from ? path : current.activePath,
+    tabs: current.tabs.map(tab => {
+      if (tab.path !== from) return tab;
+      if (replace) return { ...tab, path, renderKey: tab.renderKey ?? tab.path };
+      const next = tabForPath(path);
+      if (stripQuery(from) === stripQuery(path)) next.renderKey = tab.renderKey ?? tab.path;
+      return { ...next, back: capBack([...(tab.back ?? []), from]), forward: [] };
+    }),
+  }), false);
+}
+
 // History entries that are open in another tab cannot be restored without duplicating that tab;
 // skip them (they are reachable through their own tab).
 function nextRestorable(ws: Workspace, entries: string[]): number {
@@ -337,6 +362,10 @@ export function followBrowserHistory(ws: Workspace, path: string, isDirty: IsDir
   if (current?.path === path) return ws;
   // Unsaved edits are never stepped away from: the route opens beside them instead.
   if (current && isDirty(current.path)) return openInNewTab(ws, pane.id, path, isDirty);
+  // The browser has already moved to this exact URL. Show its open tab instead of skipping
+  // the history entry as the workspace's own Back / Forward buttons do.
+  const existing = findSurface(ws, path);
+  if (existing) return activateExisting(ws, existing.pane.id, existing.tab, path);
   if (current?.back?.length && current.back[current.back.length - 1] === path) return tabBack(ws, pane.id);
   if (current?.forward?.length && current.forward[0] === path) return tabForward(ws, pane.id);
   return navigateInTab(ws, pane.id, path, isDirty);

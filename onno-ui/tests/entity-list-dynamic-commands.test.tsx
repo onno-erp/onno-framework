@@ -13,6 +13,7 @@ vi.mock("@/components/maps/list-map-view", () => ({
 
 vi.mock("maplibre-gl", () => ({
   default: {},
+  setWorkerUrl: () => {},
 }));
 
 class MockResizeObserver {

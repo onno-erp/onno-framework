@@ -3,6 +3,37 @@ import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import {MobileNavigationFrame, mobileParent, useMobileDetail} from "@/components/shell/mobile-navigation-frame";
 beforeEach(() => { vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} }); });
 afterEach(() => {cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals();});
+it("keeps a page, editor and scroll when its tab replaces query parameters", async () => {
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  const animate = vi.fn(() => ({cancel: vi.fn(), finished: Promise.resolve()}));
+  Object.defineProperty(HTMLElement.prototype, "animate", {configurable:true, value:animate});
+  const base = "/information-registers/prices";
+  const filtered = `${base}?f.book=Dune`;
+  const back = vi.fn();
+  const props = { roots:[base], back, backLabel:"Back", navigation:<nav>Tabs</nav>,
+    render:(path:string) => <><span>{path}</span><input aria-label="Filter editor" /></> };
+  try {
+    const view = render(<MobileNavigationFrame {...props} path={base} pageKey="register-tab" />);
+    const editor = screen.getByRole("textbox");
+    const page = view.container.querySelector<HTMLElement>("[data-slide-page]")!;
+    page.scrollTop = 120;
+    fireEvent.change(editor, {target:{value:"Dune"}});
+    await act(async () => view.rerender(<MobileNavigationFrame {...props} path={filtered} pageKey="register-tab" />));
+    expect(screen.getByRole("textbox")).toBe(editor);
+    expect(editor).toHaveValue("Dune");
+    expect(view.container.querySelectorAll("[data-slide-page]")).toHaveLength(1);
+    expect(page.scrollTop).toBe(120);
+    expect(screen.getByText(filtered)).toBeVisible();
+    expect(screen.getByRole("navigation")).toBeVisible();
+    expect(animate).not.toHaveBeenCalled();
+    expect(scrollTo).not.toHaveBeenCalled();
+    await act(async () => view.rerender(<MobileNavigationFrame {...props} path="/catalogs/books/123" />));
+    fireEvent.click(screen.getByRole("button", {name:"Back"}));
+    expect(back).toHaveBeenCalledWith(filtered);
+    await act(async () => view.rerender(<MobileNavigationFrame {...props} path={filtered} pageKey="register-tab" />));
+    expect(screen.getByRole("textbox")).toBe(editor);
+  } finally { delete (HTMLElement.prototype as Partial<HTMLElement>).animate; }
+});
 it("keeps parent state and restores navigation when returning from a record", () => {
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   const back = vi.fn();

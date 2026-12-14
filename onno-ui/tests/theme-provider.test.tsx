@@ -80,13 +80,20 @@ describe("ThemeProvider", () => {
     expect(scheme.listenerCount()).toBe(0);
   });
 
-  it.each(["blue", "SYSTEM", ""])("falls back to the dark default for an unknown saved theme %j", (saved) => {
+  it.each(["blue", "SYSTEM", ""])("falls back to the light default for an unknown saved theme %j", (saved) => {
     localStorage.setItem("onno-ui-theme", saved);
-    stubColorScheme("light");
+    stubColorScheme("dark");
     render(<ThemeProvider><Resolved /></ThemeProvider>);
-    expect(screen.getByLabelText("Resolved theme")).toHaveTextContent("dark");
-    expect(html).toHaveClass("dark");
-    expect(html.className).toBe("dark");
+    expect(screen.getByLabelText("Resolved theme")).toHaveTextContent("light");
+    expect(html).toHaveClass("light");
+    expect(html.className).toBe("light");
+  });
+
+  it("opens light on a first visit, whatever the OS prefers", () => {
+    stubColorScheme("dark");
+    render(<ThemeProvider><Resolved /></ThemeProvider>);
+    expect(screen.getByLabelText("Resolved theme")).toHaveTextContent("light");
+    expect(html.className).toBe("light");
   });
 
   it("is light where media queries are unavailable", () => {

@@ -29,6 +29,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -83,7 +84,8 @@ public class EventPublisher {
             Set<String> roles,
             String userId,
             String username,
-            AccessSubject subject
+            AccessSubject subject,
+            boolean processAdmin
     ) {}
 
     private final List<Subscriber> subscribers = new CopyOnWriteArrayList<>();
@@ -176,9 +178,14 @@ public class EventPublisher {
      * broadcast event and its record scope gates every event about one record.
      */
     public SseEmitter subscribe(AccessSubject subject, String userId, String username) {
+        Objects.requireNonNull(subject, "subject");
         SseEmitter emitter = emitterFactory.get();
+        boolean processAdmin = subject instanceof AccessSubject.User user
+                && (user.grantedPermissions().contains(CorePermissions.ADMINISTER_PROCESSES)
+                || (user.signedIn() && user.grantedPermissions().isEmpty()
+                        && access.access(subject.roles()).granted(CorePermissions.ADMINISTER_PROCESSES)));
         Subscriber subscriber = new Subscriber(
-                emitter, Set.copyOf(subject.roles()), userId, username, subject);
+                emitter, Set.copyOf(subject.roles()), userId, username, subject, processAdmin);
         subscribers.add(subscriber);
         emitter.onCompletion(() -> subscribers.remove(subscriber));
         emitter.onTimeout(() -> subscribers.remove(subscriber));
@@ -254,8 +261,7 @@ public class EventPublisher {
         payload.put("timestamp", Instant.now().toString());
 
         for (Subscriber subscriber : subscribers) {
-            boolean administrator = access.access(subscriber.roles()).granted(CorePermissions.ADMINISTER_PROCESSES);
-            if (canReceiveProcessTasks(administrator, subscriber.roles(), subscriber.userId(), users, roles)) {
+            if (canReceiveProcessTasks(subscriber.processAdmin(), subscriber.roles(), subscriber.userId(), users, roles)) {
                 send(subscriber, "tasks-changed", payload);
             }
         }
@@ -269,7 +275,7 @@ public class EventPublisher {
             Set<String> audienceRoles
     ) {
         return administrator
-                || audienceUsers.contains(actorId)
+                || (actorId != null && audienceUsers.contains(actorId))
                 || audienceRoles.stream().anyMatch(subscriberRoles::contains);
     }
 

@@ -52,6 +52,11 @@ class ConversationServiceTest {
 
     @BeforeEach
     void setUp() {
+        var provider = new org.springframework.beans.factory.support.StaticListableBeanFactory(
+                java.util.Map.of("mediaAccess", org.mockito.Mockito.mock(su.onno.web.media.MediaAccessService.class)))
+                .getBeanProvider(su.onno.web.media.MediaAccessService.class);
+        attachments.configureMediaAccess(provider, org.mockito.Mockito.mock(su.onno.service.AccessSubjectResolver.class));
+
         service = new ConversationService(conversations, messages, transport, attachments, statuses,su.onno.crm.TestBindings.agents());
         lenient().when(transport.connection(any())).thenReturn(new CrmMessageTransport.Connection(true, "Test", 4096));
         conversationId = UUID.randomUUID();

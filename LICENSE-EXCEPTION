@@ -1,0 +1,60 @@
+onno Linking Exception, version 1.0
+
+The onno framework is licensed under the GNU Affero General Public License,
+version 3 only (the "AGPL"; see the LICENSE file), with the following
+additional permission granted under section 7 of the AGPL.
+
+0. Definitions.
+
+"The Library" means the software in this repository: every module published
+under the Maven group `su.onno`, the npm packages published under the
+`@onno` scope, and the Gradle plugins built from this repository, together
+with any modified version of them.
+
+"An Independent Module" means a work that uses the Library only through its
+published artifacts and public interfaces, for example by declaring it as a
+dependency, calling its APIs, extending its classes, implementing its
+interfaces and service-provider interfaces, using its annotations, importing
+its npm packages, applying its Gradle plugins, or being discovered and loaded
+by its auto-configuration; and that contains no material copied from, or
+derived from, the source files of the Library, except as permitted in
+section 2.
+
+1. Additional permission for Independent Modules.
+
+You may combine the Library with Independent Modules, and you may convey the
+combination, run it, and make it available to users over a computer network,
+without the AGPL applying to those Independent Modules. You may license and
+distribute Independent Modules under terms of your choice, provided that you
+also meet, for the Library itself, the terms of the AGPL.
+
+For the purposes of sections 6 and 13 of the AGPL, the "Corresponding Source"
+you must offer consists of the source code of the Library, including any
+modifications you made to it, and does not include the source code of
+Independent Modules.
+
+2. Generated and example code.
+
+The following material may be used in Independent Modules under terms of
+your choice, as if it were your own work:
+
+  a) output that the Library's tools generate from your own sources, such as
+     `model.gen.ts`;
+  b) starter files that the Library's tools copy into your project, such as
+     the files written by the `onnoUiInit` Gradle task; and
+  c) code samples in the Library's documentation, README files, agent skills
+     (the `onno-plugin` directory) and the `example` application.
+
+3. Modifications of the Library remain under the AGPL.
+
+This exception does not apply to any change to a source file of the Library,
+or to any file added to the Library's source tree. Such changes are part of
+the Library and are covered by the AGPL alone, including the obligation in
+section 13 of the AGPL to offer their source to users who interact with a
+modified Library over a computer network.
+
+4. Scope.
+
+If you modify the Library, you may extend this exception to your version of
+the Library, but you are not obliged to do so. If you do not wish to do so,
+delete this exception statement from your version.

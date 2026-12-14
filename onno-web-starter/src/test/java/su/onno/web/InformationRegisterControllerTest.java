@@ -235,6 +235,44 @@ class InformationRegisterControllerTest {
     }
 
     @Test
+    void compoundSortPagesHistoryAndLatestValuesWithIndependentDirections() throws Exception {
+        String url = "/api/list/information-registers/price_history";
+        for (String sort : List.of("_period,-amount", "_period:day,-amount", "+_period,-amount")) {
+            for (boolean sliced : List.of(false, true)) {
+                var amounts = new java.util.ArrayList<Object>();
+                String cursor = null;
+                do {
+                    var request = get(url).param("sort", sort).param("dir", "asc")
+                            .param("limit", "1").param("count", "exact");
+                    if (sliced) request.param("at", "2024-03-15T00:00:00");
+                    if (cursor != null) request.param("cursor", cursor);
+                    var window = page(subject, request);
+                    assertThat(window.get("total")).isEqualTo(sliced ? 2 : 5);
+                    assertThat(rows(window)).hasSize(1);
+                    assertThat(json.writeValueAsString(rows(window))).doesNotContain("_onno_sort_");
+                    amounts.add(rows(window).getFirst().get("amount"));
+                    assertThat(amounts).hasSizeLessThanOrEqualTo(5);
+                    cursor = (String) window.get("nextCursor");
+                } while (cursor != null);
+                assertThat(amounts).containsExactlyElementsOf(sliced ? (sort.contains(":day") ? List.of(30.0, 20.0) : List.of(20.0, 30.0))
+                        : sort.contains(":day") ? List.of(60.0, 30.0, 20.0, 10.0, 40.0)
+                        : List.of(60.0, 20.0, 10.0, 30.0, 40.0));
+            }
+        }
+        var first = page(subject, get(url).param("sort", "_period,-amount").param("limit", "1"));
+        mvc(subject).perform(get(url).param("sort", "_period,+amount")
+                .param("cursor", (String) first.get("nextCursor"))).andExpect(status().isBadRequest());
+        for (String invalid : List.of("_period,token", "_period,nope")) {
+            mvc(subject).perform(get(url).param("sort", invalid)).andExpect(status().isBadRequest());
+        }
+        assertThat(rows(page(subject, get("/api/list/information-registers/current_prices")
+                .param("sort", "amount,_id")))).hasSize(1);
+        assertThat(rows(page(subject, get(url).param("sort", "period,-amount").param("dir", "asc").param("limit", "5"))))
+                .extracting(row -> row.get("amount"))
+                .containsExactly(60.0, 20.0, 10.0, 30.0, 40.0);
+    }
+
+    @Test
     void datedListIncludesTheLastMicrosecondButExcludesTheNextMidnight() throws Exception {
         database.useHandle(h -> {
             String[] periods = {"2024-03-15T23:59:59.999999", "2024-03-16T00:00:00"};

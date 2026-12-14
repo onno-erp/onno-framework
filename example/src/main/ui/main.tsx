@@ -7,7 +7,7 @@
  */
 import {
   Activity,
-  ListChecks,
+  Kanban as KanbanIcon,
   Users,
   Settings,
   Inbox,
@@ -20,7 +20,7 @@ import {
   MessagesSquare,
   Lock,
 } from "@onno/ui/icons";
-import { defineApp } from "@onno/ui";
+import { defineApp, Kanban, Page } from "@onno/ui";
 import { NewOrderButton } from "./components/NewOrderButton";
 import { entities } from "./entities";
 import { crmInboxAvailable } from "./lib/crm";
@@ -39,8 +39,15 @@ import {
   SupportPage,
   supportExtensions,
 } from "./pages/SupportPage";
-import { TasksPage } from "./pages/TasksPage";
 import { TeamPage } from "./pages/TeamPage";
+
+function OrdersKanbanPage() {
+  return (
+    <Page title="Orders board">
+      <Kanban title="Orders by status" entity="Orders" by="status" />
+    </Page>
+  );
+}
 
 defineApp({
   login: LoginPage,
@@ -67,12 +74,7 @@ defineApp({
       label: "Sales Ops",
       icon: Activity,
     },
-    {
-      path: "/tasks",
-      component: TasksPage,
-      label: "My tasks",
-      icon: ListChecks,
-    },
+    { path: "/orders-board", component: OrdersKanbanPage, label: "Orders board", icon: KanbanIcon },
     { path: "/team", component: TeamPage, label: "Team", icon: Users },
     {
       path: "/settings",
@@ -130,7 +132,7 @@ defineApp({
         {
           title: "Work",
           items: [
-            "/tasks",
+            "/orders-board",
             {
               title: "Reports",
               icon: ChartColumn,

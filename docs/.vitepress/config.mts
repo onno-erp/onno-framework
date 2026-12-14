@@ -111,7 +111,7 @@ export default defineConfig({
     outline: 'deep',
 
     footer: {
-      message: 'Released under the Apache-2.0 License.',
+      message: 'Released under the AGPL-3.0 with the onno Linking Exception.',
       copyright: '© onno-erp',
     },
   },

@@ -144,7 +144,7 @@ public class ConversationService {
             if (html == null && reply.html().length() > ReplyHtml.MAX_LENGTH)
                 throw new IllegalArgumentException("The formatted message is too long");
         }
-        List<String> accepted = attachments.accept(reply.files());
+        List<String> accepted = attachments.accept(reply.files(), principal);
         if (normalized.isEmpty() && accepted.isEmpty()) {
             throw new IllegalArgumentException("Message cannot be empty");
         }

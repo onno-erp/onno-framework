@@ -9,6 +9,7 @@ import { mockApi } from "../../.storybook/msw";
  */
 const meta = {
   title: "Widgets/TaskInbox",
+  tags: ["!dev"],
   component: TaskInbox,
   args: { title: "My tasks", hint: "Tasks remain here across restarts until they are completed." },
 } satisfies Meta<typeof TaskInbox>;

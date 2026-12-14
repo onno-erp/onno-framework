@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronDown, History } from "lucide-react";
+import { ChevronDown, History, X } from "lucide-react";
 import { api, type HistoryChangeView, type HistoryEntryView } from "../../lib/api";
 import { formatTimestampDefault } from "../../lib/cell-format";
 import { useEntityChanges } from "../../lib/query";
 import { useMessages } from "../../providers/messages-provider";
 import type { Translate } from "../../lib/messages";
+import { Button } from "../ui/button";
+import { Drawer, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from "../ui/drawer";
 
 /** Props of {@link RecordHistory}. */
 export type RecordHistoryProps = { target: HistoryTarget };
@@ -108,19 +110,57 @@ function Entry({ entry, t }: { entry: HistoryEntryView; t: Translate }) {
   );
 }
 
-/**
- * A record's change history, for entities that opted in with `history = true`: shown under the
- * default record page, and placeable on an authored one (`<RecordPage form={form} history>` or
- * `<RecordHistory target={…} />`). Collapsed by default and loaded on first expand from
- * `/api/history/...`, newest event first, with keyset "show older" paging. While open it refetches
- * when the server signals a change to this record, so a save, post or
- * someone else's edit appears without a reload. Read-only: the server applies the record's own
- * read access, masks unreadable references and withholds secret values.
- */
+/** A collapsible change history for placement on an authored page. */
 export function RecordHistory({ target }: RecordHistoryProps) {
-  const { kind, name, id } = target;
   const t = useMessages();
   const [open, setOpen] = useState(false);
+  return (
+    <div className="mt-4 rounded-card border border-border bg-card">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 rounded-card px-4 py-3 text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-5"
+      >
+        <History className="size-4 text-muted-foreground" aria-hidden="true" />
+        <h2 className="flex-1 text-sm font-medium text-foreground">{t("history.title")}</h2>
+        <ChevronDown
+          className={`size-4 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`}
+          aria-hidden="true"
+        />
+      </button>
+      <RecordHistoryEntries target={target} open={open} className="px-4 pb-4 sm:px-5 sm:pb-5" />
+    </div>
+  );
+}
+
+/** The record header's shortcut to the same change history, in a right drawer. */
+export function RecordHistoryButton({ target }: RecordHistoryProps) {
+  const t = useMessages();
+  const [open, setOpen] = useState(false);
+  const title = t("history.title");
+  return (
+    <Drawer open={open} onOpenChange={setOpen} swipeDirection="right">
+      <DrawerTrigger render={<Button type="button" variant="secondary" size="icon" className="size-9 shrink-0 border border-border" tooltip={title} aria-label={title} />}>
+        <History aria-hidden="true" />
+      </DrawerTrigger>
+      <DrawerContent className="bottom-3 right-3 top-3 w-[420px] max-w-[calc(100vw-1.5rem)] rounded-panel">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-5 py-4">
+          <DrawerTitle className="text-base font-medium">{title}</DrawerTitle>
+          <DrawerClose render={<Button variant="ghost" size="icon" className="size-8" tooltip={t("action.close")} aria-label={t("action.close")} />}>
+            <X aria-hidden="true" />
+          </DrawerClose>
+        </div>
+        <RecordHistoryEntries target={target} open={open} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4" />
+      </DrawerContent>
+    </Drawer>
+  );
+}
+
+/** Load the readable change log when opened and follow live updates while it is visible. */
+function RecordHistoryEntries({ target, open, className }: RecordHistoryProps & { open: boolean; className: string }) {
+  const { kind, name, id } = target;
+  const t = useMessages();
   const [entries, setEntries] = useState<HistoryEntryView[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -166,50 +206,33 @@ export function RecordHistory({ target }: RecordHistoryProps) {
       .finally(() => setLoadingMore(false));
   };
 
-  return (
-    <div className="mt-4 rounded-card border border-border bg-card">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="flex w-full items-center gap-2 rounded-card px-4 py-3 text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-5"
-      >
-        <History className="size-4 text-muted-foreground" aria-hidden="true" />
-        <h2 className="flex-1 text-sm font-medium text-foreground">{t("history.title")}</h2>
-        <ChevronDown
-          className={`size-4 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`}
-          aria-hidden="true"
-        />
-      </button>
-      {open ? (
-        <div className="px-4 pb-4 sm:px-5 sm:pb-5">
-          {failed && entries === null ? (
-            <p className="text-sm text-muted-foreground">{t("history.loadError")}</p>
-          ) : entries === null ? (
-            <p className="text-sm text-muted-foreground">{t("history.loading")}</p>
-          ) : entries.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t("history.empty")}</p>
-          ) : (
-            <>
-              <ol className="ml-1">
-                {entries.map((entry) => (
-                  <Entry key={entry.id} entry={entry} t={t} />
-                ))}
-              </ol>
-              {nextCursor ? (
-                <button
-                  type="button"
-                  onClick={loadMore}
-                  disabled={loadingMore}
-                  className="mt-3 rounded-control border border-border px-3 py-1.5 text-sm text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-                >
-                  {loadingMore ? t("history.loading") : t("history.more")}
-                </button>
-              ) : null}
-            </>
-          )}
-        </div>
-      ) : null}
+  return open ? (
+    <div className={className}>
+      {failed && entries === null ? (
+        <p className="text-sm text-muted-foreground">{t("history.loadError")}</p>
+      ) : entries === null ? (
+        <p className="text-sm text-muted-foreground">{t("history.loading")}</p>
+      ) : entries.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t("history.empty")}</p>
+      ) : (
+        <>
+          <ol className="ml-1">
+            {entries.map((entry) => (
+              <Entry key={entry.id} entry={entry} t={t} />
+            ))}
+          </ol>
+          {nextCursor ? (
+            <button
+              type="button"
+              onClick={loadMore}
+              disabled={loadingMore}
+              className="mt-3 rounded-control border border-border px-3 py-1.5 text-sm text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+            >
+              {loadingMore ? t("history.loading") : t("history.more")}
+            </button>
+          ) : null}
+        </>
+      )}
     </div>
-  );
+  ) : null;
 }

@@ -2,7 +2,8 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, LockKeyhole } from "lucide-react";
-import { api, ApiError } from "../../lib/api";
+import { ApiError } from "../../lib/api";
+import { shellBackend } from "../../lib/shell-backend";
 import { cn } from "../../lib/utils";
 import { useAuth } from "../../providers/auth-provider";
 import { useBranding } from "../../providers/branding-provider";
@@ -64,15 +65,11 @@ export type SignIn = {
   redirect: (provider: SsoOption | string) => void;
 };
 
-/** The server's login methods (`GET /api/ui/login`), for a custom login page. */
+/** The login methods (`GET /api/ui/login`, or the app backend's `auth.methods`), for a custom login page. */
 export function useLoginMethods() {
   return useQuery({
     queryKey: ["onno", "login-methods"],
-    queryFn: async (): Promise<LoginMethods> => {
-      const res = await fetch("/api/ui/login", { credentials: "include" });
-      if (!res.ok) throw new Error(String(res.status));
-      return res.json();
-    },
+    queryFn: (): Promise<LoginMethods> => shellBackend().auth.methods(),
     staleTime: Infinity,
     retry: 1,
   });
@@ -128,7 +125,7 @@ export function useSignIn(): SignIn {
 
   const challenge = useCallback(async <T,>(id: string, input: Record<string, unknown>): Promise<T> => {
     try {
-      return (await api.loginChallenge(id, input)) as T;
+      return (await shellBackend().auth.challenge(id, input)) as T;
     } catch (err) {
       throw refused(err, t("login.error.generic"));
     }

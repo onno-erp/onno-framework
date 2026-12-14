@@ -42,6 +42,16 @@ public final class KeysetWindow {
         }
     }
 
+    /** Built ORDER BY, WHERE seek predicate, and parameter bindings shared by forward/backward windows. */
+    public record SeekSql(String orderBy, String predicate, List<Object> values, String bindPrefix) {
+        public void bind(Query query) {
+            if (values == null) return;
+            for (int i = 0; i < values.size(); i++) {
+                if (values.get(i) != null) query.bind(bindPrefix + i, values.get(i));
+            }
+        }
+    }
+
     /** A collection response. Mapping preserves its raw SQL continuation boundary. */
     public record Page<T>(List<T> rows, String nextCursor, boolean hasMore) {
         public <R> Page<R> map(Function<T, R> mapper) {
@@ -76,7 +86,13 @@ public final class KeysetWindow {
 
     public static Page<Map<String, Object>> fetch(Jdbi jdbi, String source, String projection,
             String where, Consumer<Query> binder, List<Order> order, String token, int limit, String context) {
-        return jdbi.withHandle(h -> fetch(h, source, projection, where, binder, order, token, limit,
+        return fetch(jdbi, source, projection, where, binder, order, java.util.Map.of(), token, limit, context);
+    }
+
+    public static Page<Map<String, Object>> fetch(Jdbi jdbi, String source, String projection,
+            String where, Consumer<Query> binder, List<Order> order, Map<String, String> collations,
+            String token, int limit, String context) {
+        return jdbi.withHandle(h -> fetch(h, source, projection, where, binder, order, collations, token, limit,
                 context, new MapMapper()));
     }
 
@@ -84,42 +100,26 @@ public final class KeysetWindow {
     public static <T> Page<T> fetch(Handle handle, String source, String projection,
             String where, Consumer<Query> binder, List<Order> order, String token, int limit,
             String context, RowMapper<T> mapper) {
+        return fetch(handle, source, projection, where, binder, order, java.util.Map.of(), token, limit, context, mapper);
+    }
+
+    /** Fetch on the caller's handle with optional per-column {@code COLLATE} clauses for seek binds. */
+    public static <T> Page<T> fetch(Handle handle, String source, String projection,
+            String where, Consumer<Query> binder, List<Order> order, Map<String, String> collations,
+            String token, int limit, String context, RowMapper<T> mapper) {
         if (order.isEmpty()) throw new IllegalArgumentException("A unique ordering is required");
+        Map<String, String> safeCollations = collations == null ? java.util.Map.of() : collations;
         int size = clampLimit(limit);
-        String identity = Cursor.context(context, order);
+        String identity = safeCollations.isEmpty() ? Cursor.context(context, order)
+                : Cursor.context(context, order, safeCollations);
         Cursor.Window cursor = Cursor.decodeWindow(token, identity, order.size());
         if (cursor != null && !validPosition(handle, source, projection, where, binder, order, cursor.values())) cursor = null;
-        List<String> ordering = new ArrayList<>();
-        List<String> alternatives = new ArrayList<>();
-        List<String> prefix = new ArrayList<>();
-        for (int i = 0; i < order.size(); i++) {
-            Order key = order.get(i);
-            String col = key.column();
-            if (!key.notNull()) ordering.add("CASE WHEN " + col + " IS NULL THEN 1 ELSE 0 END ASC");
-            ordering.add(col + (key.descending() ? " DESC" : " ASC"));
-            if (cursor == null) continue;
-            Object value = cursor.values().get(i);
-            if (value != null) {
-                String compare = col + (key.descending() ? " < " : " > ") + ":kw" + i;
-                String after = key.notNull() ? compare : "(" + col + " IS NULL OR " + compare + ")";
-                alternatives.add("(" + String.join(" AND ", append(prefix, after)) + ")");
-                prefix.add(col + " = :kw" + i);
-            } else {
-                prefix.add(col + " IS NULL");
-            }
-        }
-        String seek = cursor == null ? "" : " AND (" + (rowValueSeek(order, cursor.values())
-                ? rowValue(order)
-                : alternatives.isEmpty() ? "1 = 0" : String.join(" OR ", alternatives)) + ")";
+        SeekSql sql = seekSql(order, safeCollations, cursor == null ? null : cursor.values(), false, "kw");
         Query query = handle.createQuery("SELECT " + projection + " FROM " + source
-                + " WHERE (" + where + ")" + seek + " ORDER BY " + String.join(", ", ordering)
+                + " WHERE (" + where + ")" + sql.predicate() + " ORDER BY " + sql.orderBy()
                 + " LIMIT :kwLimit").bind("kwLimit", size + 1);
         binder.accept(query);
-        if (cursor != null) {
-            for (int i = 0; i < order.size(); i++) {
-                if (cursor.values().get(i) != null) query.bind("kw" + i, cursor.values().get(i));
-            }
-        }
+        sql.bind(query);
         record Positioned<T>(T row, List<Object> values) {}
         List<Positioned<T>> fetched = query.map((rs, ctx) -> {
             List<Object> values = new ArrayList<>();
@@ -179,28 +179,66 @@ public final class KeysetWindow {
         });
     }
 
+    /** Build ORDER BY and seek predicate for forward or backward keyset reads. */
+    public static SeekSql seekSql(List<Order> order, Map<String, String> collations, List<Object> position,
+                                  boolean before, String bindPrefix) {
+        Map<String, String> safeCollations = collations == null ? java.util.Map.of() : collations;
+        List<String> ordering = new ArrayList<>();
+        List<String> alternatives = new ArrayList<>();
+        List<String> prefix = new ArrayList<>();
+        for (int i = 0; i < order.size(); i++) {
+            Order key = order.get(i);
+            String col = key.column();
+            if (!key.notNull()) ordering.add("CASE WHEN " + col + " IS NULL THEN 1 ELSE 0 END " + (before ? "DESC" : "ASC"));
+            ordering.add(col + (key.descending() != before ? " DESC" : " ASC"));
+            if (position == null) continue;
+            Object value = position.get(i);
+            String collation = safeCollations.getOrDefault(col, "");
+            String bound = ":" + bindPrefix + i + collation;
+            if (value == null) {
+                if (before) alternatives.add("(" + String.join(" AND ", append(prefix, col + " IS NOT NULL")) + ")");
+                prefix.add(col + " IS NULL");
+            } else {
+                String compare = col + (key.descending() != before ? " < " : " > ") + bound;
+                String after = !before && !key.notNull() ? "(" + col + " IS NULL OR " + compare + ")" : compare;
+                alternatives.add("(" + String.join(" AND ", append(prefix, after)) + ")");
+                prefix.add(col + " = " + bound);
+            }
+        }
+        String predicate = "";
+        if (position != null) {
+            String comparison = rowValueSeek(order, safeCollations, position)
+                    ? rowValue(order, before, bindPrefix)
+                    : alternatives.isEmpty() ? "1 = 0" : String.join(" OR ", alternatives);
+            predicate = " AND (" + comparison + ")";
+        }
+        return new SeekSql(String.join(", ", ordering), predicate, position, bindPrefix);
+    }
+
     /**
      * Whether the seek can be one row-value comparison {@code (a, b) < (:kw0, :kw1)}: every column
      * NOT NULL and sorted the same way. That shape is what a composite index range-scans; the
      * equivalent OR expansion usually is not.
      */
-    private static boolean rowValueSeek(List<Order> order, List<Object> values) {
+    private static boolean rowValueSeek(List<Order> order, Map<String, String> collations, List<Object> values) {
         if (order.size() < 2) return false;
         boolean descending = order.getFirst().descending();
         for (int i = 0; i < order.size(); i++) {
-            if (!order.get(i).notNull() || order.get(i).descending() != descending || values.get(i) == null) return false;
+            Order key = order.get(i);
+            if (!key.notNull() || !collations.getOrDefault(key.column(), "").isEmpty()
+                    || key.descending() != descending || values.get(i) == null) return false;
         }
         return true;
     }
 
-    private static String rowValue(List<Order> order) {
+    private static String rowValue(List<Order> order, boolean before, String bindPrefix) {
         List<String> columns = new ArrayList<>();
         List<String> binds = new ArrayList<>();
         for (int i = 0; i < order.size(); i++) {
             columns.add(order.get(i).column());
-            binds.add(":kw" + i);
+            binds.add(":" + bindPrefix + i);
         }
-        return "(" + String.join(", ", columns) + ")" + (order.getFirst().descending() ? " < " : " > ")
+        return "(" + String.join(", ", columns) + ")" + (order.getFirst().descending() != before ? " < " : " > ")
                 + "(" + String.join(", ", binds) + ")";
     }
 

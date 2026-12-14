@@ -41,8 +41,12 @@ for the wire contract, [ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit
 - **Refs into unreadable entities render restricted — even without policies.** Since 3.4 a ref whose
   target entity the viewer can't read shows `—` with `{field}Restricted: true` and no id. Grant read
   access on the target if users need to see those names.
-- **Media is not record-bound.** `/api/media/{key}` is served to any signed-in user who has the key.
-  Don't store customer-private files as media when external users exist.
+- **Media follows the record it was uploaded for.** `/api/media/{key}` rechecks the caller's read
+  access to the owning record on every request; a file with no owner is a 404 for everyone. Files
+  uploaded before ownership existed need binding once — see
+  [media ownership and migration](MEDIA_UPLOADS.md#record-ownership-and-migration). A file shown
+  through another record (an employee avatar beside a comment) is readable only by users who may
+  read the record that owns it.
 - **On PostgreSQL, scope indexes are built in the background.** With policies declared and
   `onno.schema.mode` at its `apply` default (blank counts as `apply`), a missing index on a scoped
   column is built with `CREATE INDEX CONCURRENTLY`. Neither startup nor writes wait for it, but until

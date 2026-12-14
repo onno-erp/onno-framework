@@ -37,6 +37,7 @@ With `com.tngtech.archunit:archunit-junit5` on the test classpath the same rules
 | `DOMAIN_MODEL_IS_FRAMEWORK_NEUTRAL` | a catalog, document, tabular row, register, constant or enumeration depends on Spring beans/context/web/JDBC/transactions/security, servlets, or `su.onno.web`/`service`/`spring`/`mcp` | `Commands<E>`/`Checks<E>` beans or a `DocumentPostedEvent` listener for behaviour; the React app for presentation |
 | `RECORDS_REFERENCE_RECORDS_BY_REF` | a domain class field holds a `CatalogObject`/`DocumentObject` (directly, in a collection, map, optional or array) | `Ref<T>`, or `PolyRef` with `@RefTargets` |
 | `FULL_LISTS_DRAIN_KEYSET_WINDOWS` | a method returning `List` reads a `KeysetWindow.Page`'s `rows()` without draining or following `nextCursor` | `KeysetWindow.drain(c -> page(..., c, KeysetWindow.MAX_LIMIT))`, or return the `Page` |
+| `PROCESS_ACTORS_COME_FROM_SUBJECT` | code calls deprecated `new ProcessActor(username, roles)` (dropping `IdentityLink` record id and `processes.administer`) | `ProcessActor.from(subject)` with the caller's resolved `AccessSubject`, or `ProcessActor.system()` for trusted background work |
 
 Opt-in, not part of `all()`:
 
@@ -47,8 +48,13 @@ Opt-in, not part of `all()`:
 The rules name onno types by their class names, so this module adds only ArchUnit to your test
 classpath. A rule whose subject does not occur (an app with no controllers) passes.
 
-The framework also maintains a source-level `RecordScopeArchitectureTest` allowlist for direct
-entity-table queries. Its audited `EntityListExport` helper shares the query services' scoped SQL
+The framework's `RecordScopeArchitectureTest` also audits direct entity-table readers. Its
+`CatalogHierarchyValidator` entry is a trusted save-time integrity check over the complete parent
+chain, including repository saves; it returns no record data. Caller-facing catalog commands and
+validation previews check a supplied parent's read scope first, with identical preview errors for
+unknown and inaccessible parents (`RecordPolicyConformanceTest`).
+
+The audited `EntityListExport` helper shares the query services' scoped SQL
 predicates for grouped windows; it does not grant an independent read path. Export downloads are
 included in `RecordPolicyConformanceTest` to check row scope and reference masking end to end.
 
