@@ -336,12 +336,15 @@ export function useAggregateBuckets(
     },
     placeholderData: (previous) => previous,
   }, queryClient);
-  const { data, isError, refetch } = query;
+  const { data, isError, isPlaceholderData, refetch } = query;
   return useMemo(
-    // A background refresh that fails keeps the last good answer; only a read with nothing to
-    // show is a failure the component must surface.
-    () => isError && !data ? { buckets: [], truncated: false, failed: true, retry: () => { void refetch(); } } : data ?? null,
-    [data, isError, refetch]);
+    // A background refresh of the same query that fails keeps its last good answer; a read with
+    // nothing to show — or a new query key failing while showing placeholderData from the previous
+    // parameters — is a failure the component must surface.
+    () => (isError && (!data || isPlaceholderData)
+      ? { buckets: [], truncated: false, failed: true, retry: () => { void refetch(); } }
+      : data ?? null),
+    [data, isError, isPlaceholderData, refetch]);
 }
 
 // The sort/display identity of one server bucket: date buckets go through bucketKey so they key,

@@ -1,12 +1,12 @@
 import { PolarAngleAxis, RadialBar, RadialBarChart, ResponsiveContainer } from "recharts";
 import { formatCompact } from "../../lib/format";
-import { cn } from "../../lib/utils";
 import { resolveColor } from "../../lib/chart-colors";
 import type { MeasureSpec } from "../../lib/measure";
 import { Boundary } from "../pages/boundary";
 import { Card, CardContent } from "../ui/card";
 import { HintIcon } from "../ui/hint-icon";
 import { AnimatedNumber } from "../ui/animated-number";
+import type { LoadStatus } from "../../lib/aggregate-data";
 import { useMeasureSeries } from "./stat";
 import { WidgetError, WidgetSkeleton } from "./widget-state";
 
@@ -53,8 +53,9 @@ function GaugeBody(props: GaugeProps) {
   const { source, series, status: valueStatus, retry: retryValue } = useMeasureSeries(measure);
   const targetMeasure = typeof props.target === "object" && props.target ? props.target : null;
   const targetSeries = useMeasureSeries(targetMeasure);
-  const status = valueStatus === "error" || targetSeries.status === "error" ? "error"
-    : valueStatus === "loading" || targetSeries.status === "loading" ? "loading" : "ready";
+  const status: LoadStatus = valueStatus === "error" || targetSeries.status === "error" ? "error"
+    : valueStatus === "loading" || targetSeries.status === "loading" ? "loading"
+    : valueStatus === "idle" ? "idle" : "ready";
   const retry = () => { retryValue?.(); targetSeries.retry?.(); };
   const value = series.total;
   const color = resolveColor(props.colors?.join(","));
@@ -84,34 +85,38 @@ function GaugeBody(props: GaugeProps) {
           <HintIcon text={hint} size={13} />
         </div>
         <div className="relative mt-1" style={{ height: 168 }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <RadialBarChart innerRadius="74%" outerRadius="100%" data={[{ value: pct }]} startAngle={90} endAngle={-270}>
-              <PolarAngleAxis type="number" domain={[0, 100]} tick={false} axisLine={false} />
-              <RadialBar
-                background={{ fill: "hsl(var(--muted))" }}
-                dataKey="value"
-                cornerRadius={999}
-                fill={color}
-                isAnimationActive={false}
-              />
-            </RadialBarChart>
-          </ResponsiveContainer>
-          {/* recharts has no built-in centerpiece, so overlay the readout in the ring's hole. */}
-          <div className={cn("absolute inset-0 flex flex-col items-center justify-center", status !== "error" && "pointer-events-none")}>
-            {status === "loading" ? <WidgetSkeleton className="h-6 w-16" />
-              : status === "error" ? <WidgetError onRetry={retry} />
-              : (
-                <AnimatedNumber
-                  value={source ? fmtNum(value) : "—"}
-                  className="text-[24px] font-medium leading-none tabular-nums"
-                />
-              )}
-            {status === "ready" && source && hasTarget && (
-              <span className="mt-1.5 text-[11px] text-muted-foreground">
-                {Math.round(pct)}% of {fmtNum(target!)}
-              </span>
-            )}
-          </div>
+          {status === "error" ? (
+            <WidgetError onRetry={retry} className="h-full" />
+          ) : (
+            <>
+              <ResponsiveContainer width="100%" height="100%">
+                <RadialBarChart innerRadius="74%" outerRadius="100%" data={[{ value: pct }]} startAngle={90} endAngle={-270}>
+                  <PolarAngleAxis type="number" domain={[0, 100]} tick={false} axisLine={false} />
+                  <RadialBar
+                    background={{ fill: "hsl(var(--muted))" }}
+                    dataKey="value"
+                    cornerRadius={999}
+                    fill={color}
+                    isAnimationActive={false}
+                  />
+                </RadialBarChart>
+              </ResponsiveContainer>
+              {/* recharts has no built-in centerpiece, so overlay the readout in the ring's hole. */}
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                {status === "loading" ? <WidgetSkeleton className="h-6 w-16" /> : (
+                  <AnimatedNumber
+                    value={source ? fmtNum(value) : "—"}
+                    className="text-[24px] font-medium leading-none tabular-nums"
+                  />
+                )}
+                {status === "ready" && source && hasTarget && (
+                  <span className="mt-1.5 text-[11px] text-muted-foreground">
+                    {Math.round(pct)}% of {fmtNum(target!)}
+                  </span>
+                )}
+              </div>
+            </>
+          )}
         </div>
       </CardContent>
     </Card>

@@ -11,7 +11,7 @@ import { MapView } from "./map-view";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { recordTitle } from "../../lib/record-presentation";
 import { RecordsTruncated } from "../widgets/records-truncated";
-import { WidgetError, WidgetSkeleton } from "../widgets/widget-state";
+import { WidgetBody } from "../widgets/widget-state";
 import { HintIcon } from "../ui/hint-icon";
 import { useMessages } from "../../providers/messages-provider";
 
@@ -107,16 +107,10 @@ function EntityMapCard({ title, hint, entity, where, limit, lat, lng, geoJson, l
             <code className="font-mono">lng</code> pair or a
             <code className="ml-1 font-mono">geoJson</code> field.
           </div>
-        ) : status === "loading" ? (
-          <WidgetSkeleton className="h-[210px] w-full" />
-        ) : status === "error" ? (
-          <WidgetError onRetry={retry} className="h-[210px]" />
-        ) : features.length === 0 ? (
-          <div className="flex h-[210px] items-center justify-center text-xs text-muted-foreground">
-            {t("widget.map.empty")}
-          </div>
         ) : (
-          <MapView features={features} height={MAP_HEIGHT} interactive />
+          <WidgetBody status={status} retry={retry} isEmpty={features.length === 0} empty={t("widget.map.empty")} className="h-[210px] w-full">
+            <MapView features={features} height={MAP_HEIGHT} interactive />
+          </WidgetBody>
         )}
       </CardContent>
     </Card>

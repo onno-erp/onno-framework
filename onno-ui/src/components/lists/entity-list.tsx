@@ -179,6 +179,10 @@ export type ListRendererProps = {
   selectingAll?: boolean;
   allSelected?: boolean | "indeterminate";
   loading?: boolean;
+  /** The initial window failed to load; custom renderers that embed the toolbar should show an error with retry. */
+  loadFailed?: boolean;
+  /** Retry the initial window load when `loadFailed` is true. */
+  retryLoad?: () => void;
   toolbar?: ReactNode;
   /** More keyset windows remain. Renderers with an inner scroll pane should request them there. */
   hasMore?: boolean;
@@ -3657,7 +3661,7 @@ export function EntityListView({
               <CustomRenderer selectedIds={rendererSelectedIds}
                 setSelection={openable && !picking ? setRendererSelection : undefined}
                 selectAll={openable && !picking ? selectAllMatching : undefined} clearSelection={openable && !picking ? clearSelection : undefined}
-                selectingAll={selectingAll} allSelected={allSelectionState} loading={pageRows == null} toolbar={relocateToolbar ? presentedToolbar : undefined} rows={loadedRows} total={total} list={rendererList} open={rendererOpen} openUrl={rendererOpenUrl}
+                selectingAll={selectingAll} allSelected={allSelectionState} loading={pageRows == null} loadFailed={loadFailed} retryLoad={() => loadInitial(false)} toolbar={relocateToolbar ? presentedToolbar : undefined} rows={loadedRows} total={total} list={rendererList} open={rendererOpen} openUrl={rendererOpenUrl}
                 hasMore={hasMore} loadingMore={loadingMore} loadMoreFailed={loadMoreFailed} loadMore={loadMore} />
             )}
             {loadingMore && !ownsLoadingMore ? (

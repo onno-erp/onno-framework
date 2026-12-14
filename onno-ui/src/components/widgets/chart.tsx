@@ -59,7 +59,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { HintIcon } from "../ui/hint-icon";
 import { TimeRangeFacet } from "../lists/date-range-facet";
 import { Boundary } from "../pages/boundary";
-import { WidgetError, WidgetSkeleton } from "./widget-state";
+import { WidgetBody } from "./widget-state";
 import { useMessages } from "../../providers/messages-provider";
 import { logicalEntityKey } from "../../lib/entity-keys";
 import { rowsAreDated, seriesFromRows, type ChartRow } from "../../lib/row-series";
@@ -586,11 +586,13 @@ const requestKey = (r: ChartRequest) => queryKeys.aggregate(r.entityName, r.para
 type ChartResults = { data: Array<AggregateBuckets | null>; status: LoadStatus; truncated: boolean; retry: () => void };
 
 // Module-level so TanStack keeps the combined value stable while no query changed.
-const combineResults = (results: Array<{ data?: AggregateBuckets; isError: boolean; refetch: () => unknown }>): ChartResults => ({
+const combineResults = (results: Array<{ data?: AggregateBuckets; isError: boolean; isPlaceholderData: boolean; refetch: () => unknown }>): ChartResults => ({
   data: results.map((r) => r.data ?? null),
-  // A read that failed with nothing to show is an error; a background refresh that fails keeps the
-  // chart it had. Until every series has answered, the chart is loading — not "No data yet".
-  status: results.some((r) => r.isError && !r.data) ? "error" : results.some((r) => !r.data) ? "loading" : "ready",
+  // A read that failed with nothing for the current query (initial load, or a parameter change
+  // holding only placeholderData from an earlier query) is an error; a background refresh of the
+  // same query that fails keeps the chart it had. Until every series has answered, the chart is
+  // loading — not "No data yet".
+  status: results.some((r) => r.isError && (!r.data || r.isPlaceholderData)) ? "error" : results.some((r) => !r.data) ? "loading" : "ready",
   truncated: results.some((r) => r.data?.truncated === true),
   retry: () => results.forEach((r) => { if (r.isError) void r.refetch(); }),
 });
@@ -926,19 +928,13 @@ function ChartBody({ props, config, resolved, rows }: { props: ChartProps; confi
         {!rows && chartResults.truncated && status === "ready" ? (
           <p role="status" className="mb-2 text-xs text-muted-foreground">{t("widget.chart.truncated")}</p>
         ) : null}
-        {status === "loading" ? (
-          <WidgetSkeleton className="h-[210px] w-full" />
-        ) : status === "error" ? (
-          <WidgetError onRetry={chartResults.retry} className="h-[210px]" />
-        ) : data.rows.length === 0 ? (
-          <div className="flex h-[210px] items-center justify-center text-xs text-muted-foreground">{t("empty.noData")}</div>
-        ) : (
+        <WidgetBody status={status} retry={chartResults.retry} isEmpty={data.rows.length === 0} empty={t("empty.noData")} className="h-[210px] w-full">
           <ResponsiveChart height={round && props.height == null ? 230 : config.height}>
             {multi
               ? renderMulti(data, config, fmts, colors, gradientPrefix, hidden, toggleSeries, dragProps, refArea)
               : renderChart(effType, data, colors, fmts[0], config, gradientPrefix, hidden, toggleSeries, dragProps, refArea)}
           </ResponsiveChart>
-        )}
+        </WidgetBody>
       </CardContent>
     </Card>
   );
