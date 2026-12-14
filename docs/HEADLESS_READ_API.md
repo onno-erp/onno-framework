@@ -1081,19 +1081,20 @@ Core and service code throw typed exceptions from `su.onno.error`, never HTTP ty
 | `NotFoundException` | 404 | `not_found` | |
 | `ConflictException` | 409 | `conflict` | |
 | `DocumentStateException` (also `PostedDocumentDeletionException`) | 409 | `document_state` | |
-| `OptimisticLockException` (also Spring's `OptimisticLockingFailureException`) | 409 | `optimistic_lock` | |
+| `OptimisticLockException` (also Spring's `OptimisticLockingFailureException` on framework controllers) | 409 | `optimistic_lock` | |
 | `InsufficientBalanceException` | 409 | `insufficient_balance` | `register`, `resource`; `dimensions`, `shortfall` only for a caller who may read the whole register |
-
-The shortfall gives the register's balance away, and posting needs no read right on the registers
-it moves. So the balance key and shortfall go only to a caller a `BalanceDisclosure` bean admits;
-`onno-web-starter`'s admits one who may read the register (its `RoleGrants` read right, and no
-`RecordAccessPolicy` narrowing it). Without such a bean nobody is admitted.
 | `PeriodClosedException` | 409 | `period_closed` | `scope`, `closedThrough`, `operation`, `documentDate` |
 | `OperationRejectedException` | 422 | `operation_rejected` | |
 | `CommandRejectedException` | 422 | `operation_rejected` | `feedback`, `fieldErrors`, `formErrors` |
 | `UnsupportedCapabilityException` | 501 | `unsupported_capability` | |
 | `FrameworkException`, an unexpected failure | 500 | `internal_error` | |
 | `PasswordPolicy.InvalidPasswordException` (auth: a refused new password) | 400 | `password_policy` | `fieldErrors`, `formErrors` |
+
+The shortfall of an `InsufficientBalanceException` gives the register's balance away, and posting
+needs no read right on the registers it moves. So the balance key and shortfall go only to a caller
+a `BalanceDisclosure` bean admits; `onno-web-starter`'s admits one who may read the register (its
+`RoleGrants` read right, and no `RecordAccessPolicy` narrowing it). Without such a bean nobody is
+admitted.
 
 The other codes come from the boundary itself: `http_error` (a `ResponseStatusException`, an MVC
 binding or parsing error, an unknown route, method or body type under `/api/`), `cursor_scope` (400, a
@@ -1128,7 +1129,7 @@ In the browser, `parseApiError(response)` from `@onno/ui` decodes any failed res
 `ApiError` (`status`, `code`, `message`, `fieldErrors`, `formErrors`, `feedback`, and `detail` — the
 server's message only when it says something specific, absent for a bare status, a title-only
 problem or a hidden 5xx). Show `detail` when present and your own localized text otherwise; the
-`@onno/ui` API layer, record forms (form-level errors above the form) and the starters' screens do.
+`@onno/ui` API layer, record forms (form-level errors above the footer) and the starters' screens do.
 A 5xx without a reason of its own carries the chrome's localized `error.unexpected` text as
 `message`, never the server's English placeholder.
 

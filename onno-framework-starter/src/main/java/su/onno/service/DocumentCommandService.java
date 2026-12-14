@@ -256,6 +256,8 @@ public class DocumentCommandService {
             store.delete(stored);
         } catch (PostedDocumentDeletionException posted) {
             throw new ServiceException(ServiceException.Status.CONFLICT, "Unpost the document before deleting it");
+        } catch (OptimisticLockingFailureException stale) {
+            throw new OptimisticLockException("Document was changed by another transaction: " + id, stale);
         }
     }
 

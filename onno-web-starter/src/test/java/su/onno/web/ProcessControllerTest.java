@@ -254,6 +254,40 @@ class ProcessControllerTest {
         assertThat(controller.inbox(manager)).isEmpty();
     }
 
+    @Test
+    void delegationDirectoryErrorsMapToTypedStatusesOverHttp() throws Exception {
+        var access = new AccessService(registry);
+        var catalogs = new su.onno.service.CatalogQueryService(registry, jdbi);
+        var subjects = new AccessSubjectResolver(access, null, List::of);
+        var unlinked = new TaskAssigneeDirectory(registry, catalogs, access, new IdentityBinding(null), null, subjects);
+        var linked = new TaskAssigneeDirectory(
+                registry, catalogs, access, new IdentityBinding(IdentityLink.of(Employee.class, "email")), null, subjects);
+        controller.start("approval", Map.of("number", "O-50"), manager);
+        var task = controller.inbox(manager).getFirst();
+
+        var unlinkedMvc = MockMvcBuilders.standaloneSetup(
+                        new ProcessController(engine, definitions, json, unlinked, null, subjects))
+                .setControllerAdvice(new su.onno.error.http.OnnoExceptionHandler()).build();
+        var conflict = unlinkedMvc.perform(post("/api/tasks/{id}/delegate", task.id()).principal(manager)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetActorId\":\"" + UUID.randomUUID() + "\",\"reason\":\"Covering\"}"))
+                .andExpect(status().isConflict())
+                .andReturn().getResponse();
+        assertThat(json.readTree(conflict.getContentAsString()).path("code").asText()).isEqualTo("conflict");
+        assertThat(json.readTree(conflict.getContentAsString()).path("detail").asText())
+                .contains("IdentityLink");
+
+        var linkedMvc = MockMvcBuilders.standaloneSetup(
+                        new ProcessController(engine, definitions, json, linked, null, subjects))
+                .setControllerAdvice(new su.onno.error.http.OnnoExceptionHandler()).build();
+        var badId = linkedMvc.perform(post("/api/tasks/{id}/delegate", task.id()).principal(manager)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetActorId\":\"not-a-uuid\",\"reason\":\"Covering\"}"))
+                .andExpect(status().isBadRequest())
+                .andReturn().getResponse();
+        assertThat(json.readTree(badId.getContentAsString()).path("code").asText()).isEqualTo("invalid_request");
+    }
+
     record Payload(String number) {
     }
 

@@ -44,7 +44,7 @@ to future agents that may not have the full conversation context.
 | `onno-import-starter` | CSV import (preview, mapping, upsert, dry-run) through the UI command path. |
 | `onno-print-starter` | Print forms: typed `PrintForm<T>` beans fill Word/Excel templates; record ⋯ menu, list batch zip, admin template uploads, optional PDF. |
 | `onno-ui-gradle-plugin` | Gradle plugin (`su.onno.ui`) that builds an app's own React UI (`src/main/ui`, a Vite app on `@onno/ui`) into its jar, generates `model.gen.ts` from the Java model, and seeds a starter UI (`onnoUiInit`). |
-| `onno-archunit` | Published ArchUnit rules for onno apps (`su.onno.archunit.OnnoRules.all()`): posting outside `@Transactional`, controllers through the scoped service layer, framework-neutral domain classes, `Ref<T>` references, drained keyset lists, `ProcessActor.from(subject)` / `ProcessActor.system()`. The framework's own `*ArchitectureTest`s use the same rules. |
+| `onno-archunit` | Published ArchUnit rules for onno apps (`su.onno.archunit.OnnoRules.all()`): posting outside `@Transactional`, controllers through the scoped service layer, framework-neutral domain classes, `Ref<T>` references, drained keyset lists, `ProcessActor.from(subject)` / `ProcessActor.system()`, no `ResponseStatusException` outside controllers. The framework's own `*ArchitectureTest`s use the same rules. |
 | `example` | Local example app and smoke-test consumer inside the multi-module build. Do not publish it. |
 | `community/` | Community integrations registry: `registry.json` (source of truth) + `registry.schema.json`. `INTEGRATIONS.md` is generated from it by the `generateIntegrationsDoc` Gradle task. |
 

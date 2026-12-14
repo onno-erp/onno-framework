@@ -190,7 +190,8 @@ class JdbcExtendedProcessEngineTest {
         harness.reopen(List.of(v1, v2), List.of(migration));
 
         var otherUser = ProcessActor.from(AccessSubject.user("author", Set.of()).withRecordId(UUID.randomUUID()));
-        assertThatThrownBy(() -> harness.engine.migrate(started.id(), otherUser)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> harness.engine.migrate(started.id(), otherUser))
+                .isInstanceOf(su.onno.error.AccessDeniedException.class);
 
         var renamedAuthor = ProcessActor.from(AccessSubject.user("renamed-author", Set.of()).withRecordId(authorId));
         ProcessSnapshot migrated = harness.engine.migrate(started.id(), renamedAuthor);

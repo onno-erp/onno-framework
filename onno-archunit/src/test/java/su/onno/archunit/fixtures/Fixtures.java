@@ -1,6 +1,7 @@
 package su.onno.archunit.fixtures;
 
 import org.springframework.context.ApplicationContext;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -9,6 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 import su.onno.access.AccessSubject;
 import su.onno.model.CatalogObject;
 import su.onno.model.DocumentObject;
@@ -202,6 +204,29 @@ public final class Fixtures {
 
         public ProcessActor background() {
             return ProcessActor.system();
+        }
+    }
+
+    // --- HTTP exceptions -----------------------------------------------------------------------
+
+    @Service
+    public static class HttpThrowingService {
+        public void missing() {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Not found");
+        }
+    }
+
+    @RestController
+    public static class HttpThrowingController {
+        @GetMapping("/missing")
+        public void missing() {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Not found");
+        }
+    }
+
+    public static class HttpCatchingAdapter {
+        public String unwrap(Throwable error) {
+            return error instanceof ResponseStatusException status ? status.getReason() : error.getMessage();
         }
     }
 }

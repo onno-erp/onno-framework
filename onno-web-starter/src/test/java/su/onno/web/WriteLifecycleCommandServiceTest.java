@@ -165,6 +165,9 @@ class WriteLifecycleCommandServiceTest {
     }
 
     private Jdbi database;
+    private MetadataRegistry registry;
+    private AccessService access;
+    private TestEntityStore.Stack stack;
 
     private final AccessSubject admin = AccessSubject.user("admin", java.util.Set.of("ADMIN"));
     private DocumentDescriptor orderDesc;
@@ -187,7 +190,7 @@ class WriteLifecycleCommandServiceTest {
         database = jdbi;
 
         MetadataScanner scanner = new MetadataScanner(new DefaultNamingStrategy());
-        MetadataRegistry registry = new MetadataRegistry();
+        registry = new MetadataRegistry();
         statusEnum = scanner.scanEnumeration(LifecycleStatus.class);
         registry.registerEnumeration(statusEnum);
         orderDesc = scanner.scanDocument(LifecycleOrder.class);
@@ -200,13 +203,13 @@ class WriteLifecycleCommandServiceTest {
         WebProperties props = new WebProperties();
         NumberGenerator numbers = new SequentialNumbers();
         SecretCipher cipher = new SecretCipher(null);
-        AccessService access = new AccessService(registry, GRANTS);
+        access = new AccessService(registry, GRANTS);
         ApplicationEventPublisher events = event -> { };
         documentQuery = new DocumentQueryService(registry, jdbi);
         catalogQuery = new CatalogQueryService(registry, jdbi);
         // Posting is never reached by create/update, so a null PostingService is sufficient here.
         PostingService posting = null;
-        TestEntityStore.Stack stack = TestEntityStore.builder(ds, registry).numbers(numbers).cipher(cipher).events(events::publishEvent).build();
+        stack = TestEntityStore.builder(ds, registry).numbers(numbers).cipher(cipher).events(events::publishEvent).build();
         documentCommands = new DocumentCommandService(registry, stack.jdbi(), props, posting, documentQuery, access, stack.store());
         catalogCommands = new CatalogCommandService(registry, stack.jdbi(), props, catalogQuery, access, stack.store());
         // duplicate() only needs the catalog services and messages.
@@ -333,6 +336,28 @@ class WriteLifecycleCommandServiceTest {
                 Map.of("version", created.get("_version"), "lines", List.of()), admin))
                 .isInstanceOf(su.onno.repository.OptimisticLockException.class);
         assertThat((List<?>) catalogQuery.get(admin, widgetDesc, id).get("lines")).hasSize(1);
+    }
+
+    @Test
+    void deleteTranslatesOptimisticLockingFailureToOptimisticLockException() {
+        var createdCatalog = catalogCommands.create(widgetDesc, Map.of("label", "ToDelete"), admin);
+        UUID catalogId = UUID.fromString(createdCatalog.get("_id").toString());
+        var createdDoc = documentCommands.create(orderDesc, Map.of("title", "ToDelete", "status", "NEW"), admin);
+        UUID docId = UUID.fromString(createdDoc.get("_id").toString());
+
+        su.onno.service.EntityStore failingStore = new su.onno.service.EntityStore(null, null) {
+            @Override public <T> T find(Class<T> type, UUID id) { return stack.store().find(type, id); }
+            @Override public void delete(Object aggregate) {
+                throw new org.springframework.dao.OptimisticLockingFailureException("stale row");
+            }
+        };
+        var failingCatalogs = new CatalogCommandService(registry, database, new WebProperties(), catalogQuery, access, failingStore);
+        var failingDocs = new DocumentCommandService(registry, database, new WebProperties(), null, documentQuery, access, failingStore);
+
+        assertThatThrownBy(() -> failingCatalogs.delete(widgetDesc, catalogId, admin))
+                .isInstanceOf(su.onno.repository.OptimisticLockException.class);
+        assertThatThrownBy(() -> failingDocs.delete(orderDesc, docId, admin))
+                .isInstanceOf(su.onno.repository.OptimisticLockException.class);
     }
 
     @Test

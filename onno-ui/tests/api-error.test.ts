@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseApiError } from "../src/lib/api-error";
+import { ApiError, parseApiError } from "../src/lib/api-error";
 
 const response = (body: unknown, status = 400) => new Response(JSON.stringify(body), { status });
 
@@ -48,5 +48,16 @@ describe("shared HTTP error parser", () => {
       expect(error.fieldErrors).toBeUndefined();
       expect(error.formErrors).toEqual([]);
     }
+  });
+
+  it("treats a directly constructed ApiError message as detail unless it is a bare status", async () => {
+    expect(new ApiError("Too many attempts", 423).detail).toBe("Too many attempts");
+    expect(new ApiError("403 Forbidden", 403).detail).toBeUndefined();
+    expect(new ApiError("403", 403).detail).toBeUndefined();
+    expect(new ApiError("An unexpected server error occurred", 500).detail).toBeUndefined();
+    // A non-onno server's title-only problem without `code` still has no specific detail.
+    const thirdParty = await parseApiError(response({ type: "about:blank", title: "Forbidden", detail: "Forbidden" }, 403));
+    expect(thirdParty.code).toBeUndefined();
+    expect(thirdParty.detail).toBeUndefined();
   });
 });

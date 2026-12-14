@@ -275,11 +275,11 @@ branding and the live-event stream. `defineApp({ backend })` replaces those read
 sidebar, workspace tabs, login screen, theme, toasts — runs on any server with a session of its own.
 
 ```tsx
-import { ApiError, defineApp, type AppBackend, type AuthUser } from "@onno/ui";
+import { defineApp, parseApiError, type AppBackend, type AuthUser } from "@onno/ui";
 
 const json = async <T,>(url: string, init?: RequestInit): Promise<T> => {
   const r = await fetch(url, { credentials: "include", ...init });
-  if (!r.ok) throw new ApiError((await r.json().catch(() => null))?.message ?? `${r.status}`, r.status);
+  if (!r.ok) throw await parseApiError(r);
   return r.json() as Promise<T>;
 };
 

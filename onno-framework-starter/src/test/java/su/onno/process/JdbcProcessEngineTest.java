@@ -55,7 +55,7 @@ class JdbcProcessEngineTest {
 
     @Test
     void missingWorkItemsAndInstancesHaveTypedNotFoundFailures() {
-        ProcessActor manager = new ProcessActor("mara", Set.of("MANAGER"));
+        ProcessActor manager = ProcessActor.from(AccessSubject.user("mara", Set.of("MANAGER")));
         assertThatThrownBy(() -> engine.claim(UUID.randomUUID(), manager))
                 .isInstanceOf(su.onno.error.NotFoundException.class);
         assertThatThrownBy(() -> engine.cancel(UUID.randomUUID(), "Cancelled", manager))

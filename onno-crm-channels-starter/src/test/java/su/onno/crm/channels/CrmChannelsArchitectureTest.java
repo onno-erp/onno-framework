@@ -20,6 +20,7 @@ class CrmChannelsArchitectureTest {
     @Test
     void postingRunsOutsideSpringTransactions() {
         OnnoRules.POSTING_RUNS_OUTSIDE_SPRING_TRANSACTIONS.check(CLASSES);
+        OnnoRules.NO_HTTP_EXCEPTIONS_OUTSIDE_CONTROLLERS.check(CLASSES);
     }
 
     @Test

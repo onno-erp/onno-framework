@@ -96,7 +96,7 @@ describe("RecordForm save failure (#505)", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
-  it("shows a validation problem's form-level errors above the form, with its field errors inline", async () => {
+  it("shows a validation problem's form-level errors above the footer, with its field errors inline", async () => {
     stubFetch(() => response(400, {
       type: "urn:onno:error:validation",
       title: "Bad Request",
@@ -135,6 +135,156 @@ describe("RecordForm save failure (#505)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Dates overlap");
     await settle();
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("keeps form-level save errors when an earlier /validate finishes after save fails", async () => {
+    let resolveValidate!: (res: Response) => void;
+    let validateStarted = false;
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url.endsWith("/validate")) {
+        validateStarted = true;
+        return new Promise<Response>((resolve) => {
+          resolveValidate = resolve;
+        });
+      }
+      if (url === "/api/catalogs/episodes/episode-1" && method === "PUT") {
+        return Promise.resolve(response(400, {
+          type: "urn:onno:error:validation",
+          title: "Bad Request",
+          status: 400,
+          detail: "Dates overlap",
+          code: "validation",
+          fieldErrors: {},
+          formErrors: ["Dates overlap"],
+        }));
+      }
+      if (url.startsWith("/api/checks/")) return Promise.resolve(response(200, []));
+      throw new Error(`unexpected ${method} ${url}`);
+    }));
+
+    render(<RecordForm form={form} />);
+    fireEvent.change(screen.getByDisplayValue("Pilot"), { target: { value: "Pilot v2" } });
+    await waitFor(() => expect(validateStarted).toBe(true), { timeout: 2000 });
+
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Dates overlap");
+
+    resolveValidate(response(200, { valid: true, fieldErrors: {}, formErrors: [] }));
+    await settle();
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent("Dates overlap");
+  });
+
+  it("cancels a queued /validate debounce timer when Save runs and fails with formErrors", async () => {
+    let validateCalls = 0;
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url.endsWith("/validate")) {
+        validateCalls += 1;
+        return Promise.resolve(response(200, { valid: true, fieldErrors: {}, formErrors: [] }));
+      }
+      if (url === "/api/catalogs/episodes/episode-1" && method === "PUT") {
+        return Promise.resolve(response(400, {
+          type: "urn:onno:error:validation",
+          title: "Bad Request",
+          status: 400,
+          detail: "Dates overlap",
+          code: "validation",
+          fieldErrors: {},
+          formErrors: ["Dates overlap"],
+        }));
+      }
+      if (url.startsWith("/api/checks/")) return Promise.resolve(response(200, []));
+      throw new Error(`unexpected ${method} ${url}`);
+    }));
+
+    render(<RecordForm form={form} />);
+    fireEvent.change(screen.getByDisplayValue("Pilot"), { target: { value: "Pilot v2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Dates overlap");
+    // Wait past the 500ms debounce window to confirm the queued timer was cleared.
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    expect(validateCalls).toBe(0);
+    expect(screen.getByRole("alert")).toHaveTextContent("Dates overlap");
+  });
+
+  it("keeps form-level save errors when /validate starts during an in-flight save and finishes after failure", async () => {
+    let resolveSave!: (res: Response) => void;
+    let resolveValidate!: (res: Response) => void;
+    let validateStarted = false;
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url === "/api/catalogs/episodes/episode-1" && method === "PUT") {
+        return new Promise<Response>((resolve) => {
+          resolveSave = resolve;
+        });
+      }
+      if (url.endsWith("/validate")) {
+        validateStarted = true;
+        return new Promise<Response>((resolve) => {
+          resolveValidate = resolve;
+        });
+      }
+      if (url.startsWith("/api/checks/")) return Promise.resolve(response(200, []));
+      throw new Error(`unexpected ${method} ${url}`);
+    }));
+
+    render(<RecordForm form={form} />);
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+
+    // Edit while PUT is still in flight so the debounce timer fires a /validate mid-save.
+    fireEvent.change(screen.getByDisplayValue("Pilot"), { target: { value: "Pilot v2" } });
+    await waitFor(() => expect(validateStarted).toBe(true), { timeout: 2000 });
+
+    resolveSave(response(400, {
+      type: "urn:onno:error:validation",
+      title: "Bad Request",
+      status: 400,
+      detail: "Dates overlap",
+      code: "validation",
+      fieldErrors: {},
+      formErrors: ["Dates overlap"],
+    }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Dates overlap");
+
+    resolveValidate(response(200, { valid: true, fieldErrors: {}, formErrors: [] }));
+    await settle();
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent("Dates overlap");
+  });
+
+  it("clears previous form-level errors when a retry fails with a non-validation error", async () => {
+    let attempt = 0;
+    stubFetch(() => {
+      attempt += 1;
+      return attempt === 1
+        ? response(400, {
+          type: "urn:onno:error:validation",
+          title: "Bad Request",
+          status: 400,
+          detail: "Dates overlap",
+          code: "validation",
+          fieldErrors: {},
+          formErrors: ["Dates overlap"],
+        })
+        : response(409, {
+          type: "urn:onno:error:conflict",
+          title: "Conflict",
+          status: 409,
+          detail: "Already closed",
+          code: "conflict",
+        });
+    });
+
+    render(<RecordForm form={form} />);
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Dates overlap");
+
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't save: Already closed"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("keeps its 'Couldn't save' context for a network failure", async () => {

@@ -192,7 +192,11 @@ public class CatalogCommandService {
         // The same soft delete as a repository delete (EntityDeleteService): the domain's
         // BeforeDeleteHandler may veto it (a ValidationException maps to the standard 4xx), then the
         // deletion mark is saved without beforeWrite or validation.
-        store.delete(load(desc, id));
+        try {
+            store.delete(load(desc, id));
+        } catch (OptimisticLockingFailureException stale) {
+            throw new OptimisticLockException("Catalog item was changed by another transaction: " + id, stale);
+        }
     }
 
     /**

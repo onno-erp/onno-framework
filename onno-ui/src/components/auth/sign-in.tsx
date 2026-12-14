@@ -96,12 +96,13 @@ export function useSignIn(): SignIn {
   const navigate = useNavigate();
   const from = useFrom();
 
-  const refused = useCallback((err: unknown, fallback: string): SignInError => {
+  const refused = useCallback((err: unknown, fallback: string, suppress401 = false): SignInError => {
     if (err instanceof ApiError) {
-      // Only the server's own message (a LoginMethod's refusal, or a custom backend's non-401
-      // ApiError such as 423 locked out); a bare status or title-only problem reads as the
-      // caller's localized text. A 5xx already reads as error.unexpected.
-      const own = err.detail ?? (err.status >= 500 || (err.status !== 401 && !err.code) ? err.message || null : null);
+      // Only the server's own message (a LoginMethod's refusal, or a custom backend's ApiError);
+      // a bare status, title-only problem, or password 401 reads as the caller's localized text.
+      // A 5xx already reads as error.unexpected.
+      const own = (suppress401 && err.status === 401 ? undefined : err.detail)
+        ?? (err.status >= 500 ? err.message || null : null);
       return new SignInError(own ?? fallback, err.status);
     }
     return new SignInError(t("login.error.generic"));
@@ -111,7 +112,7 @@ export function useSignIn(): SignIn {
     try {
       await login(username, pass, options?.remember);
     } catch (err) {
-      throw refused(err, t("login.invalid"));
+      throw refused(err, t("login.invalid"), true);
     }
     navigate(from, { replace: true });
   }, [login, navigate, from, refused, t]);

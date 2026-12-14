@@ -24,6 +24,13 @@ export class ApiError extends Error {
     public detail?: string,
   ) {
     super(message);
+    // Direct `new ApiError(message, status)` callers (e.g. custom AppBackend) pass their own
+    // message without the 7th `detail` arg; parseApiError always passes all 7 arguments so an
+    // explicit `undefined` stays `undefined` for title-only problems, bare statuses and hidden 5xx.
+    if (arguments.length < 7 && detail === undefined && message.trim()
+        && message !== UNEXPECTED && !/^\d{3}(?:\s|$)/.test(message)) {
+      this.detail = message;
+    }
   }
 
   /**

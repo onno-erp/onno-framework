@@ -60,6 +60,7 @@ class ServiceLayerArchitectureTest {
         OnnoRules.POSTING_RUNS_OUTSIDE_SPRING_TRANSACTIONS.check(STARTER);
         OnnoRules.FULL_LISTS_DRAIN_KEYSET_WINDOWS.check(STARTER);
         OnnoRules.PROCESS_ACTORS_COME_FROM_SUBJECT.check(STARTER);
+        OnnoRules.NO_HTTP_EXCEPTIONS_OUTSIDE_CONTROLLERS.check(STARTER);
     }
 
     private static DescribedPredicate<JavaMethod> arePublicServiceOperations() {

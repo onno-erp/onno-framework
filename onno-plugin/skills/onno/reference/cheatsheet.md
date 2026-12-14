@@ -333,8 +333,12 @@ because they are not Java field references.
 - `RegisterRepository` also exposes admin/diagnostic `rebuildTotals()` (recompute cached BALANCE
   totals from raw movements) and `verifyTotals()` (consistency check) — reach for them after a bulk
   migration or to debug a drifted balance.
-- Optimistic locking: generic command version conflicts throw `su.onno.repository.OptimisticLockException`;
-  Spring Data repository saves may throw `OptimisticLockingFailureException`. Both map to HTTP 409.
+- Optimistic locking: scoped command services (`CatalogCommandService` / `DocumentCommandService`)
+  translate stale-version updates and deletes to `su.onno.repository.OptimisticLockException`
+  (HTTP 409 `optimistic_lock` everywhere). Direct Spring Data JDBC repository saves throw Spring's
+  `OptimisticLockingFailureException` (sometimes wrapped in `DbActionExecutionException`) — mapped
+  to HTTP 409 on framework controllers; custom application controllers calling a repository directly
+  handle Spring Data exceptions themselves (or go through the scoped command service).
 
 ## Commands, checks, pickers, identity (packages `su.onno.command`, `su.onno.validation`, `su.onno.picker`, `su.onno.identity`)
 

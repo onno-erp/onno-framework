@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "@/App";
-import { ApiError } from "@/lib/api";
+import { LoginLayout, useSignIn, type LoginPageProps } from "@/components/auth/sign-in";
+import { ApiError, parseApiError } from "@/lib/api";
 import { emptyModel, resolveBackend, type AppBackend } from "@/lib/shell-backend";
 import type { AuthUser } from "@/lib/types";
 import { stubScreenWidth } from "./viewport-fixtures";
@@ -95,6 +97,44 @@ describe("defineApp({ backend })", () => {
     expect(await screen.findByText("Слишком много попыток")).toBeTruthy();
     expect(window.location.pathname).toBe("/login");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("shows a custom login method's 401 message but localizes bare statuses and title-only problems", async () => {
+    const backend = portalBackend();
+    backend.config = { locale: "ru", messages: { "login.error.generic": "Не удалось войти" } };
+    backend.auth.loginWith = vi.fn(async (method: string) => {
+      if (method === "otp") throw new ApiError("Код просрочен", 401);
+      if (method === "titleOnly") {
+        throw await parseApiError(new Response(JSON.stringify({
+          type: "about:blank", title: "Forbidden", status: 403, detail: "Forbidden",
+        }), { status: 403 }));
+      }
+      throw new ApiError("403 Forbidden", 403);
+    });
+    function CustomLogin(_props: LoginPageProps) {
+      const signIn = useSignIn();
+      const [error, setError] = useState<string | null>(null);
+      return (
+        <LoginLayout error={error}>
+          <button onClick={() => void signIn.method("otp", {}).catch((e: Error) => setError(e.message))}>OTP</button>
+          <button onClick={() => void signIn.method("titleOnly", {}).catch((e: Error) => setError(e.message))}>TitleOnly</button>
+          <button onClick={() => void signIn.method("proxy", {}).catch((e: Error) => setError(e.message))}>Proxy</button>
+        </LoginLayout>
+      );
+    }
+    window.history.pushState({}, "", "/login");
+    render(<App app={{ backend, login: CustomLogin, pages: [{ path: "/", component: Home }] }} />);
+
+    // Wait for initial backend config/branding promises (including locale) to settle before clicking.
+    expect(await screen.findByText("IT support")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "OTP" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Код просрочен");
+
+    fireEvent.click(screen.getByRole("button", { name: "TitleOnly" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Не удалось войти"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Proxy" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Не удалось войти"));
   });
 });
 
