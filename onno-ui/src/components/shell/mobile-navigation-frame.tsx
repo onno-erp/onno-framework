@@ -123,7 +123,7 @@ export function MobileNavigationFrame({ path, pageKey, roots, render, navigation
     const frame = requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
     return () => cancelAnimationFrame(frame);
   }, [detail, localDetail, navigationHeight]);
-  return <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
+  return <div className="relative flex h-full min-h-0 w-full flex-col overflow-hidden">
     <div ref={pagesRef} className="relative min-h-0 flex-1 overflow-hidden">
       {retainedPages.map(page => <div key={page.key} data-slide-page={page.key}
         hidden={page.key !== currentPage.key && page.key !== outgoing} inert={page.key !== currentPage.key} aria-hidden={page.key !== currentPage.key}
@@ -137,7 +137,7 @@ export function MobileNavigationFrame({ path, pageKey, roots, render, navigation
     </div>
     {showNavigation && <>
       <div aria-hidden="true" className="shrink-0" style={{height:navigationHeight}} />
-      <div ref={navigationRef} className="pointer-events-none fixed inset-x-0 bottom-0 z-30 bg-transparent"
+      <div ref={navigationRef} className="pointer-events-none absolute inset-x-0 bottom-0 z-30 bg-transparent"
         style={{paddingBottom:"max(8px, env(safe-area-inset-bottom))"}}>
         {navigation}
       </div>

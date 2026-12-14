@@ -626,6 +626,31 @@ export function normalizeExtensionApiPath(path: string): string {
   return url.pathname + url.search;
 }
 
+export type ChatGptMode = "guided" | "plan" | "builder";
+
+export interface ChatGptModel {
+  id: string;
+  label: string;
+  efforts: string[];
+  defaultEffort?: string | null;
+  preferred?: boolean;
+}
+
+export interface ChatGptConversationSummary {
+  id: string;
+  title: string;
+  updatedAt?: string;
+}
+
+export interface ChatGptConversation extends ChatGptConversationSummary {
+  messages: { role: "user" | "assistant"; text: string }[];
+}
+
+export interface ChatGptConnectionStatus {
+  connected: boolean;
+  email?: string | null;
+}
+
 // Config & theme
 export const api = {
   /**
@@ -642,6 +667,15 @@ export const api = {
     return fetchJson<T>(normalized, undefined, {silent:true});
   },
   getCurrentUser: () => fetchJson<AuthUser>(`${BASE}/auth/me`),
+  getChatGptConnection: () => fetchJson<ChatGptConnectionStatus>(`${BASE}/auth/chatgpt`, undefined, { silent: true }),
+  startChatGptConnection: () =>
+    fetchJson<{ authorizeUrl: string }>(`${BASE}/auth/chatgpt/attempt`, { method: "POST" }, { silent: true }),
+  finishChatGptConnection: (url: string) =>
+    fetchJson<ChatGptConnectionStatus>(`${BASE}/auth/chatgpt/callback`, {
+      method: "POST", body: JSON.stringify({ url }),
+    }, { silent: true }),
+  disconnectChatGpt: () =>
+    fetchJson<void>(`${BASE}/auth/chatgpt`, { method: "DELETE" }, { silent: true }),
   login: (username: string, password: string, remember?: boolean) =>
     fetchJson<AuthUser>(`${BASE}/auth/login`, {
       method: "POST",
@@ -688,6 +722,19 @@ export const api = {
   signOutUserAccount: (id: string) =>
     fetchJson<UserAccountView>(`${BASE}/auth/users/${encodeURIComponent(id)}/sign-out`, {
       method: "POST",
+    }, { silent: true }),
+
+  listChatGptModels: () =>
+    fetchJson<CollectionPage<ChatGptModel>>(`${BASE}/auth/chatgpt/models`, undefined, { silent: true }),
+  listChatGptConversations: () =>
+    fetchJson<CollectionPage<ChatGptConversationSummary>>(`${BASE}/auth/chatgpt/conversations`, undefined, { silent: true }),
+  deleteChatGptConversation: (id: string) =>
+    fetchJson<void>(`${BASE}/auth/chatgpt/conversations/${encodeURIComponent(id)}`, { method: "DELETE" }, { silent: true }),
+  getChatGptConversation: (id: string) =>
+    fetchJson<ChatGptConversation>(`${BASE}/auth/chatgpt/conversations/${encodeURIComponent(id)}`, undefined, { silent: true }),
+  sendChatGptMessage: (id: string, text: string, model?: string, mode?: ChatGptMode, effort?: string) =>
+    fetchJson<ChatGptConversation>(`${BASE}/auth/chatgpt/conversations${id ? `/${encodeURIComponent(id)}` : ""}/messages`, {
+      method: "POST", body: JSON.stringify({ text, model, mode, effort }),
     }, { silent: true }),
 
   getConfig: () => fetchJson<AppConfig>(`${BASE}/config`),

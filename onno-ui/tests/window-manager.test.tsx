@@ -119,6 +119,32 @@ it("drags a floating window by its title bar and resizes it from an edge, never 
   expect(box(panel).height).toBe(500);
 });
 
+it("anchors a window above its bar and resizes upward without moving its bottom edge", () => {
+  const bar = document.createElement("footer");
+  vi.spyOn(bar, "getBoundingClientRect").mockReturnValue(new DOMRect(8, 760, 1264, 32));
+  const anchorRef = { current: bar };
+  const window = <FloatingWindow title="Agent" width={440} height={400} minHeight={230}
+    anchorRef={anchorRef} persist="agent-height">x</FloatingWindow>;
+  const { unmount } = render(window);
+  const agent = frame("Agent");
+  expect(box(agent)).toEqual({ left: 824, top: 352, width: 440, height: 400 });
+  drag(within(agent).getByRole("heading", { name: "Agent" }), [900, 372], [600, 160]);
+  expect(box(agent)).toEqual({ left: 824, top: 352, width: 440, height: 400 });
+
+  const handles = agent.querySelectorAll("[data-window-resize]");
+  expect(handles).toHaveLength(1);
+  expect(handles[0]).toHaveAttribute("data-window-resize", "n");
+  drag(handles[0], [900, 352], [900, 252]);
+  expect(box(agent)).toEqual({ left: 824, top: 252, width: 440, height: 500 });
+  drag(handles[0], [900, 252], [900, 702]);
+  expect(box(agent)).toEqual({ left: 824, top: 522, width: 440, height: 230 });
+
+  fireEvent.click(within(agent).getByRole("button", { name: "Maximize" }));
+  unmount();
+  render(window);
+  expect(box(frame("Agent"))).toEqual({ left: 824, top: 522, width: 440, height: 230 });
+});
+
 it("lifts a docked window out of the corner when its title bar is dragged", () => {
   render(<FloatingWindow title="Compose" initialState="docked">x</FloatingWindow>);
   const compose = frame("Compose");

@@ -1943,7 +1943,7 @@ function Shell() {
   if (navStyle === "sidebar") {
     return (
       <ShellContext.Provider value={shellContext}>
-      <div className="flex h-screen w-full overflow-hidden" style={{ background: pageBg }}>
+      <div className="flex h-full w-full overflow-hidden" style={{ background: pageBg }}>
         {shell ? (
           <NavigationHost navigation={shell.navigation} activePath={commandPane?.activePath ?? ""} mobile={false} onNavigate={navigateFromMenu}
             header={<button type="button" onClick={() => openPath(shell.home)} className="px-2 py-3 text-left text-lg font-medium">{shell.brand || "onno"}</button>}
@@ -1967,7 +1967,7 @@ function Shell() {
           />
           </NavigationHost>
         ) : (
-          <aside className="h-screen w-64 shrink-0" />
+          <aside className="h-full w-64 shrink-0" />
         )}
         <div ref={containerRef} className="flex min-w-0 flex-1 items-stretch py-2 pr-2">
           {workspace.panes.map((pane, i) => (
@@ -2002,7 +2002,7 @@ function Shell() {
   // large phones (pinned bottom-right). Account lives on the /account page here.
   return (
     <ShellContext.Provider value={shellContext}>
-    <div className="h-[100dvh] w-full overflow-hidden" style={{ background: pageBg }}>
+    <div className="h-full w-full overflow-hidden" style={{ background: pageBg }}>
       <MobileNavigationFrame
         path={focusedPane?.activePath || routePath}
         pageKey={activeTab(focusedPane)?.renderKey}
