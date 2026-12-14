@@ -7,6 +7,7 @@ import su.onno.metadata.AttributeDescriptor;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.MetadataRegistry;
+import su.onno.validation.ValidationException;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -162,6 +163,7 @@ public class RelationWriteService {
         CatalogDescriptor catalog = findCatalog(write.entity());
         if (catalog != null) {
             AttributeDescriptor via = requireVia(owner, catalog.logicalName(), catalog.attributes(), write.via());
+            checkNewLinks(write, via, catalogCommands.lockedFields(catalog, subject));
             return new Resolved(write, catalog.javaClass(), catalog.logicalName(), catalog.tableName(), via.columnName(),
                     body -> catalogCommands.create(catalog, body, subject),
                     (id, body) -> catalogCommands.update(catalog, id, body, subject),
@@ -170,6 +172,7 @@ public class RelationWriteService {
         DocumentDescriptor document = findDocument(write.entity());
         if (document != null) {
             AttributeDescriptor via = requireVia(owner, document.logicalName(), document.attributes(), write.via());
+            checkNewLinks(write, via, documentCommands.lockedFields(document, subject));
             return new Resolved(write, document.javaClass(), document.logicalName(), document.tableName(), via.columnName(),
                     body -> documentCommands.create(document, body, subject),
                     (id, body) -> documentCommands.update(document, id, body, subject),
@@ -177,6 +180,14 @@ public class RelationWriteService {
         }
         throw new ServiceException(ServiceException.Status.NOT_FOUND,
                 "Relation entity is not a catalog or document: " + write.entity());
+    }
+
+    // Generic creates discard protected inputs, which would leave a new link without its owner.
+    // Existing links already belong to this owner and may still have editable fields.
+    private static void checkNewLinks(RelationWrite write, AttributeDescriptor via, Set<String> locked) {
+        if (locked.contains(via.fieldName()) && write.rows().stream().anyMatch(row -> parseUuid(row.get("id")) == null)) {
+            throw new ValidationException(via.displayName() + " is read-only", via.fieldName());
+        }
     }
 
     private AttributeDescriptor requireVia(Class<?> owner, String joinName, List<AttributeDescriptor> attributes,
