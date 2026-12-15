@@ -8,16 +8,15 @@ import su.onno.service.CommandService;
 import su.onno.service.EntityJsonRepresentation;
 import su.onno.service.KeysetWindow;
 import su.onno.access.AccessSubject;
-import su.onno.metadata.AttributeDescriptor;
 import su.onno.metadata.CatalogDescriptor;
-import su.onno.metadata.TabularSectionDescriptor;
 
 import org.springframework.web.bind.annotation.*;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
@@ -39,11 +38,6 @@ public class GenericCatalogController {
         this.mediaProperties = mediaProperties;
     }
 
-    private boolean copied(AttributeDescriptor attr, Object value) {
-        if (attr.secret() || value == null) return false;
-        var media = mediaProperties == null ? null : mediaProperties.getIfAvailable();
-        return media == null || !media.holdsReference(value);
-    }
     private su.onno.service.RelationWriteService relations;
 
     public GenericCatalogController(CatalogQueryService query,
@@ -165,6 +159,7 @@ public class GenericCatalogController {
         access.requireRead(subject, desc); // create() enforces write below
         EntityJsonRepresentation.Mode mode = EntityJsonRepresentation.parse(representation);
         Map<String, Object> row = query.get(subject, desc, id);
+        Set<String> locked = Objects.requireNonNullElse(commands.lockedFields(desc, subject), Set.of());
         Map<String, Object> body = new LinkedHashMap<>();
         if (row.get("_description") != null) {
             // Same-named copies are indistinguishable in pickers and lists — suffix the clone
@@ -174,28 +169,8 @@ public class GenericCatalogController {
         if (desc.hierarchical() && row.get("_parent") != null) {
             body.put("parent", row.get("_parent"));
         }
-        for (AttributeDescriptor attr : desc.attributes()) {
-            Object v = row.get(attr.columnName());
-            if (copied(attr, v)) {
-                body.put(attr.fieldName(), v);
-            }
-        }
-        // Match document duplication: copy declared row attributes, never row identities or secrets.
-        for (TabularSectionDescriptor section : desc.tabularSections()) {
-            if (!(row.get(section.name()) instanceof List<?> rows)) continue;
-            List<Map<String, Object>> copies = new ArrayList<>();
-            for (Object value : rows) {
-                if (!(value instanceof Map<?, ?> source)) continue;
-                Map<String, Object> copy = new LinkedHashMap<>();
-                for (AttributeDescriptor attr : section.attributes()) {
-                    if (copied(attr, source.get(attr.columnName()))) {
-                        copy.put(attr.fieldName(), source.get(attr.columnName()));
-                    }
-                }
-                copies.add(copy);
-            }
-            body.put(section.name(), copies);
-        }
+        DuplicateCopySupport.copyWriteBody(
+                row, desc.attributes(), desc.tabularSections(), locked, mediaProperties, body);
         return EntityJsonRepresentation.catalog(desc, commands.create(desc, body, subject),
                 mode);
     }
