@@ -174,16 +174,11 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
             su.onno.process.ProcessEngine processEngine,
             su.onno.process.ProcessDefinitions processDefinitions,
             com.fasterxml.jackson.databind.ObjectMapper objectMapper,
-            AccessService access,
             TaskAssigneeDirectory taskAssigneeDirectory,
-            CurrentUserResolver currentUserResolver,
             RecordAccess recordAccess,
             AccessSubjectResolver accessSubjectResolver) {
-        ProcessController controller = new ProcessController(
-                processEngine, processDefinitions, objectMapper, access,
-                taskAssigneeDirectory, currentUserResolver);
-        controller.setRecordAccess(recordAccess, accessSubjectResolver);
-        return controller;
+        return new ProcessController(processEngine, processDefinitions, objectMapper,
+                taskAssigneeDirectory, recordAccess, accessSubjectResolver);
     }
 
     @Bean
@@ -264,9 +259,8 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
     }
 
     @Bean
-    public EventController uiEventController(EventPublisher publisher, AccessService access,
-                                              CurrentUserResolver currentUserResolver) {
-        return new EventController(publisher, access, currentUserResolver);
+    public EventController uiEventController(EventPublisher publisher) {
+        return new EventController(publisher);
     }
 
     @Bean(destroyMethod = "stop")
@@ -323,8 +317,9 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
 
     @Bean
     public ResolvedMetadataService resolvedMetadataService(MetadataRegistry registry,
-                                                           CheckRegistry checkRegistry) {
-        return new ResolvedMetadataService(registry, checkRegistry);
+                                                           CheckRegistry checkRegistry,
+                                                           su.onno.access.FieldWriteAccess fieldWrites) {
+        return new ResolvedMetadataService(registry, checkRegistry, fieldWrites);
     }
 
     /** Per-user recently picked ref values, offered first by the ref picker (#409). */

@@ -126,6 +126,12 @@ neither shows it nor orders it.
 | `openButton`, `clearButton` | Picker's "open record" / "clear" buttons (a required reference is never clearable). |
 | `uniqueWithinSection` | Tabular column: a value may appear in one row only. |
 
+For business fields that users can see but cannot change, declare `@Attribute(readOnly = true)`
+or a Java `FieldWritePolicy` bean. Use `fields.field(Order::getDiscount).editableBy(AppRole.MANAGER)`
+or `fields.field("items.price").readOnly()`. The server emits per-caller `readOnly` metadata and the
+record form disables the corresponding input. The generic write path enforces the same rule for
+REST, CSV and MCP. The visibility options in the table control presentation.
+
 Every reference picker searches all text columns of the target, leads an empty query with the
 user's recent picks, and ends with "Show all…" — the target's own list (its customization's
 columns and filters) in a dialog, with a folder tree for hierarchical catalogs. `filterBy`, server

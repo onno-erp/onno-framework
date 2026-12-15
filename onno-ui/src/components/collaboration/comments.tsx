@@ -12,6 +12,8 @@ import {
   type MentionSuggestion,
 } from "../../lib/api";
 import { cn } from "../../lib/utils";
+import { Button } from "../ui/button";
+import { useMessages } from "../../providers/messages-provider";
 import { linkify } from "../../lib/linkify";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 import { glassAvatar, tint } from "./presence-avatars";
@@ -213,6 +215,7 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
   onDraftChange?: (body: string) => void; disabled?: boolean;
 }) {
   const { kind, name, id } = target;
+  const msg = useMessages();
   const requests = useRequestScope(JSON.stringify([kind, name, id, composerOnly]));
   const [comments, setComments] = useState<CommentView[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -223,6 +226,7 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
   const [openReactionFor, setOpenReactionFor] = useState<string | null>(null);
   const [insertMenuOpen, setInsertMenuOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const taRef = useRef<HTMLTextAreaElement | null>(null);
 
   // --- @-mention typeahead state ---
@@ -236,14 +240,17 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
     if (composerOnly) return;
     let cancelled = false;
     const current = requests.begin();
-    setNextCursor(null); setLoadingMore(false);
+    setNextCursor(null); setLoadingMore(false); setLoadFailed(false);
     api
-      .listComments(kind, name, id)
+      // Silent: the thread shows the failure in place, with a retry.
+      .listComments(kind, name, id, null, { silent: true })
       .then((page) => {
         if (!cancelled && current()) { setComments(page.rows); setNextCursor(page.nextCursor); }
       })
       .catch(() => {
-        if (!cancelled && current()) setComments([]);
+        // Not `[]`: an empty thread would invite "Start the conversation" over comments that exist.
+        // A failed refresh keeps the comments already on screen.
+        if (!cancelled && current()) setLoadFailed(true);
       });
     return () => {
       cancelled = true;
@@ -599,8 +606,13 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
         ) : null}
       </div>
 
-      {comments === null ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
+      {comments === null && loadFailed ? (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-card border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
+          <span>{msg("comments.loadError")}</span>
+          <Button variant="ghost" size="toolbar" tooltip={false} onClick={() => load()}>{msg("error.retry")}</Button>
+        </div>
+      ) : comments === null ? (
+        <p className="text-sm text-muted-foreground">{msg("loading.generic")}</p>
       ) : comments.length === 0 ? (
         <div className="rounded-card border border-dashed border-border px-4 py-6 text-center">
           <MessageSquare className="mx-auto mb-2 size-5 text-muted-foreground/60" aria-hidden="true" />

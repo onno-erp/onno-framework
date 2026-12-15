@@ -42,7 +42,7 @@ AGPL-3.0) and `su.onno.enterprise` (commercial connectors). The UI Gradle plugin
 | `onno-import-starter` | `su.onno` | CSV import (preview, mapping, upsert, dry-run, document grouping) through the same command path as the UI. |
 | `onno-print-starter` | `su.onno` | Print forms: `PrintForm<T>` beans fill Word (`.docx`) / Excel (`.xlsx`) templates via Apache POI; record-menu actions, list batch printing (zip), admin-uploaded template overrides (`onno_print_templates`), optional PDF via a `PdfConverter` (Gotenberg / LibreOffice). |
 | `onno-ui-gradle-plugin` | (`su.onno.ui` plugin) | Builds an app's own React UI (`src/main/ui`, a Vite app on `@onno/ui`) into its jar and generates `model.gen.ts` from the Java model. |
-| `onno-archunit` | `su.onno` | Test-scope ArchUnit rules encoding onno's invariants (`OnnoRules`): posting runs outside Spring transactions, request handlers use the record-scoped service layer, domain classes stay plain Java and reference records by `Ref<T>`, `List` methods drain keyset windows. The framework's modules check themselves with the same rules plus core-specific ones (core uses only Spring Data's mapping and repository contracts; service-layer operations take an `AccessSubject`). |
+| `onno-archunit` | `su.onno` | Test-scope ArchUnit rules encoding onno's invariants (`OnnoRules`): posting runs outside Spring transactions, request handlers use the record-scoped service layer, domain classes stay plain Java and reference records by `Ref<T>`, `List` methods drain keyset windows, process actors come from `ProcessActor.from(subject)` / `ProcessActor.system()`. The framework's modules check themselves with the same rules plus core-specific ones (core uses only Spring Data's mapping and repository contracts; service-layer operations take an `AccessSubject`). |
 | `example` | (not published) | The Onno Books retailer app: a compact end-to-end consumer and smoke-test fixture. |
 | `onno-tochka-starter`, `onno-yookassa-starter`, `onno-ozon-starter`, … | `su.onno.enterprise` | Commercial connectors in the separate [onno-enterprise](https://github.com/onno-erp/onno-enterprise) repo. |
 
@@ -171,8 +171,11 @@ candidate users/roles and admins, so every open inbox refetches automatically.
 
 `HumanTask.assignment(payload)` is the automatic-routing seam. It may use an injected application
 service and return `TaskAssignment.identities(selectedEmployeeRef)`. The employee record UUID is
-the stable task owner; login and display name are mutable snapshots only. The authenticated
-principal is resolved through the `IdentityLink` bean to that same UUID.
+the stable task owner. Java callers and the HTTP controller use `ProcessActor.from(subject)` with
+the resolved `AccessSubject`, so both use the same linked UUID and display name. An unlinked
+user's login identifies the actor. The factory reads `processes.administer` from the subject's
+explicit permission grants. Trusted background jobs and listeners with no signed-in user pass
+`ProcessActor.system()` (or `ProcessActor.system("job-name")`).
 
 The typed Java definition remains the source of truth. Stable definition/step keys and the exact
 definition version are persisted; HTTP outcomes are enum constant names validated against the
@@ -538,12 +541,55 @@ transaction-bound JDBI connection so concurrent moves cannot commit a cycle. Gen
 validation repeats these rules without locks or writes. Failures are field-scoped on `parent`.
 Tabular-section `lineNumber` in read payloads is the 1-based position in stored order.
 
-The same pipeline backs **live form validation**: `POST /api/{catalogs,documents}/{name}[/{id}]/validate`
-dry-runs it — constraints, hooks, `HasBusinessRules` rules (a Java conflict check included) — against the
-submitted values without persisting or consuming a number, and returns
-`{valid, fieldErrors, formErrors}` with 200 either way. The generated form calls it debounced while
-the user edits, painting a field-scoped rule (`BusinessRule.onField`) inline on its input and
-cross-field messages as a form-level notice, before Save is ever pressed.
+**Field write access.** Declare a system-owned attribute with `@Attribute(readOnly = true)` or
+register a `FieldWritePolicy` bean for a catalog or document. A bean can protect a getter or a
+tabular column using its logical `section.field` path.
+
+```java
+@Bean
+FieldWritePolicy<Order> orderFieldWrites() {
+    return FieldWritePolicy.of(Order.class, fields -> {
+        fields.field(Order::getTotal).readOnly();
+        fields.field(Order::getDiscount).editableBy(AppRole.MANAGER);
+        fields.field("items.price").editableBy(AppRole.MANAGER);
+    });
+}
+```
+
+`editableBy` takes `RoleKey` values and requires one listed role in addition to the write grant
+and record scope. `@Attribute(readOnly = true)` takes precedence over role rules. The mapper
+compares submitted values with the stored aggregate before lifecycle hooks run. A changed
+protected value yields HTTP 400 with `fieldErrors`. Omitted or equivalent values are accepted.
+Creation ignores protected input and uses server defaults, initializers and lifecycle hooks.
+Hooks and typed repositories can assign protected values. CSV import and its dry run report
+`fieldErrors` per failed row, and MCP reports them in the tool error. Command handlers using the
+generic command services with the caller's subject share the same checks.
+
+Record form descriptors at `/api/ui/view` expose `readOnly: true` on protected attributes and
+tabular columns for the current subject. The React form disables those controls. In a duplicate
+form draft or `POST .../duplicate` copy, protected values are omitted and a section starts empty
+if all its columns are protected for the caller.
+When updating a stored section that already has rows and columns protected for the caller, include each retained
+row's `id` and use an explicit `id: null` for a new row. The mapper preserves protected values by
+UUID across reordering. New rows use server defaults for protected columns. A submitted section
+must be an array of row objects, and an empty array requests that the section be cleared.
+
+For `@relations`, adding a link requires write access to the join entity's `via` field.
+A protected `via` prevents creation of new links (HTTP 400). Existing links can still be
+updated or removed subject to the usual record and field permissions.
+
+Persistence checks required tabular fields for null values after the write hooks. Previews assign
+temporary IDs to rows that still need them before `beforeWrite`, at the same stage as persistence.
+Both paths also assign missing IDs to rows added by the hook before validating the final rows.
+CSV dry runs report failures from the hooks they execute. When a new record still needs a
+generated code or number after `onFilling`, the dry run defers `beforeWrite` and business rules
+when present and lists the affected CSV row numbers in `deferredRows`.
+
+**Live form validation** at `POST /api/{catalogs,documents}/{name}[/{id}]/validate` evaluates
+constraints, hooks and `HasBusinessRules` rules against in-progress input. It leaves persistence and number
+allocation to Save. A validation report returns HTTP 200 with `{valid, fieldErrors, formErrors}`.
+The generated form calls it as the user edits, displaying errors inline for touched header
+fields and showing form-level messages separately.
 
 **Field constraints are Jakarta Bean Validation.** Single-field rules are the standard annotations
 (`@NotNull`, `@NotBlank`, `@Size`, `@Min`/`@Max`, `@Pattern`, `@Email`, `@Past`, custom
@@ -744,7 +790,8 @@ RecordAccessPolicy tenantsByOwner() {
 ```
 
 - **Subject.** Every read and write runs for an `AccessSubject` — a `User` (login, roles,
-  `IdentityLink` record id, `AccessSubjectContributor` attributes), resolved once per request
+  `IdentityLink` record id and display name, explicit permission grants, `AccessSubjectContributor`
+  attributes), resolved once per request
   by `AccessSubjectResolver`, or the trusted `AccessSubject.system()`. Controllers declare an
   `AccessSubject` parameter; the subject is captured explicitly into aggregate pools, batches, SSE
   subscriptions and MCP exchanges.

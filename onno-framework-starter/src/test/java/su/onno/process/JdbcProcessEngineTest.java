@@ -5,6 +5,7 @@ import org.h2.jdbcx.JdbcDataSource;
 import org.jdbi.v3.core.Jdbi;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import su.onno.access.AccessSubject;
 import su.onno.metadata.MetadataRegistry;
 import su.onno.metadata.MetadataScanner;
 import su.onno.metadata.DefaultNamingStrategy;
@@ -54,8 +55,8 @@ class JdbcProcessEngineTest {
 
     @Test
     void persistsClaimsCompletionsAndRoleScopedInbox() {
-        ProcessActor manager = new ProcessActor("mara", Set.of("MANAGER"));
-        ProcessActor finance = new ProcessActor("finn", Set.of("FINANCE"));
+        ProcessActor manager = ProcessActor.from(AccessSubject.user("mara", Set.of("MANAGER")));
+        ProcessActor finance = ProcessActor.from(AccessSubject.user("finn", Set.of("FINANCE")));
         ProcessSnapshot started = engine.start(
                 definition, request("PO-42", "Purchase laptops"), manager);
 
@@ -112,7 +113,7 @@ class JdbcProcessEngineTest {
                 new ProcessIdentity(
                         ProcessActorId.of("employee-mina"), "mina@new.test", "Mina"),
                 Set.of());
-        ProcessActor outsider = new ProcessActor("olivia", Set.of());
+        ProcessActor outsider = ProcessActor.from(AccessSubject.user("olivia", Set.of()));
         engine.start(definition, request("PO-43", "Renew contract"), manager);
         ProcessWorkItem task = engine.claim(engine.inbox(manager).getFirst().id(), manager);
 

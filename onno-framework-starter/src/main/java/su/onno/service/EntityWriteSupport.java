@@ -18,6 +18,15 @@ public final class EntityWriteSupport {
     private EntityWriteSupport() {
     }
 
+    /** Blank input leaves an automatically assigned identifier to the save callback. */
+    static String initialIdentifier(Object value, boolean autoNumber) {
+        return value == null || value.toString().isBlank() ? (autoNumber ? null : "") : value.toString();
+    }
+
+    static boolean numberingPending(boolean isNew, boolean autoNumber, String identifier) {
+        return isNew && autoNumber && (identifier == null || identifier.isEmpty());
+    }
+
     /** The JSON body of a dry-run validate: always 200, with the outcome in the payload. */
     static java.util.Map<String, Object> validationReport(ValidationErrors errors) {
         java.util.Map<String, Object> report = new java.util.LinkedHashMap<>();

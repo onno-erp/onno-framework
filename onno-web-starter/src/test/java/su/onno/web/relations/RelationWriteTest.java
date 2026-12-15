@@ -134,6 +134,37 @@ class RelationWriteTest {
     }
 
     @Test
+    void protectedViaAllowsEditingExistingLinksButRejectsNewOnes() throws Exception {
+        String anna = doctor("Anna");
+        UUID clinic = clinicWith(List.of(Map.of("doctor", anna, "role", "visible")));
+        String link = rowFor(byDoctor(clinic), anna).toString();
+        var existing = Map.<String, Object>of("id", link, "role", "visible");
+        var update = put("/api/catalogs/RlClinics/" + clinic);
+        var edited = mvc.perform(json(update, Map.of("city", "Oslo",
+                "@relations", List.of(relation(List.of(existing))))).principal(LIMITED)).andReturn().getResponse();
+        assertThat(edited.getStatus()).as(edited.getContentAsString()).isEqualTo(200);
+        assertThat(city(clinic)).isEqualTo("Oslo");
+
+        var response = mvc.perform(json(put("/api/catalogs/RlClinics/" + clinic), Map.of("city", "Bergen",
+                "@relations", List.of(relation(List.of(existing, Map.of("doctor", doctor("Jon"), "role", "visible"))))))
+                .principal(LIMITED)).andReturn().getResponse();
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(json.readTree(response.getContentAsString()).at("/fieldErrors/clinic/0").asText()).contains("read-only");
+        assertThat(city(clinic)).isEqualTo("Oslo");
+        assertThat(rows(clinic)).hasSize(1);
+    }
+
+    @Test
+    void nullableProtectedViaCannotCreateAnOrphanDocument() throws Exception {
+        UUID clinic = clinicWith(List.of());
+        var visits = Map.of("entity", "RlClinicVisits", "via", "clinic", "rows", List.of(Map.of("number", "V1")));
+        var error = send(put("/api/catalogs/RlClinics/" + clinic),
+                Map.of("city", "Bergen", "@relations", List.of(visits)), 400);
+        assertThat(json.valueToTree(error).at("/fieldErrors/clinic/0").asText()).contains("read-only");
+        assertThat(city(clinic)).isNull();
+    }
+
+    @Test
     void viaMustReferenceTheRecord() throws Exception {
         String anna = doctor("Anna");
         Map<String, Object> wrongVia = new LinkedHashMap<>(relation(List.of(Map.of("clinic", anna))));

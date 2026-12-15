@@ -54,7 +54,7 @@ class JakartaValidationWriteTest {
 
     @SuppressWarnings("unused") // Attribute values are populated through reflection.
     public static class Phone extends TabularSectionRow {
-        @Attribute private String number;
+        @Attribute @NotBlank(message = "Phone number is mandatory") private String number;
         @Attribute @Positive(message = "Priority must be positive") private Integer priority;
     }
 
@@ -96,6 +96,17 @@ class JakartaValidationWriteTest {
         assertThat(fieldErrors.get("name")).containsExactly("Name is mandatory");
         assertThat(fieldErrors.get("nickname")).containsExactly("Nickname is too long");
         assertThat(fieldErrors.get("phones[0].priority")).containsExactly("Priority must be positive");
+    }
+
+    @Test
+    void missingRowValueReportsTheSameJakartaMessageOnceOnPreviewImportAndSave() {
+        Map<String, Object> body = Map.of("name", "Ada", "phones", List.of(Map.of("priority", 1)));
+        var expected = Map.of("phones[0].number", List.of("Phone number is mandatory"));
+        assertThat(commands.validate(contacts, null, body, admin).get("fieldErrors")).isEqualTo(expected);
+        assertThatThrownBy(() -> commands.validateForImport(contacts, null, body, admin))
+                .isInstanceOfSatisfying(ValidationException.class, e -> assertThat(e.fieldErrors()).isEqualTo(expected));
+        assertThatThrownBy(() -> commands.create(contacts, body, admin))
+                .isInstanceOfSatisfying(ValidationException.class, e -> assertThat(e.fieldErrors()).isEqualTo(expected));
     }
 
     @Test

@@ -37,10 +37,16 @@ reuse across documents/sections. Share implementation through a base row class.
 | `displayName` | String | `""` | UI label. |
 | `previousNames` | String[] | `{}` | Former field/column names for rename. |
 | `length` | int | `255` | Column (storage) length; validate a shorter limit with `@Size(max)`. |
+| `readOnly` | boolean | `false` | System-owned on generic writes. Initializers and lifecycle hooks can set it, and forms render it disabled. |
 | `precision` / `scale` | int | `15` / `2` | Decimal precision/scale. |
 | `required`, `min`, `max`, `minLength`, `pattern`, `email` | — | — | **Deprecated** validation flags: use the Jakarta annotations below. A flag contradicting a Jakarta annotation on the same field fails startup. `required = true` is still the only way to a `NOT NULL` column. |
 | `secret` | boolean | `false` | Encrypted at rest (needs `onno.security.secret-key`), masked as `__SECRET_SET__` on read. |
 | `searchIndex` | boolean | `false` | PostgreSQL trigram index for substring search on this String attribute. Opt in only for fields users search by on large tables. |
+
+For role-specific write access register a `FieldWritePolicy.of(Order.class, fields -> ...)` bean.
+Use `fields.field(Order::getDiscount).editableBy(AppRole.MANAGER)` with a `RoleKey` enum constant,
+or `fields.field("items.price").readOnly()` for a protected column. Create takes server defaults
+for protected values. Update accepts the stored value and rejects changes with a field error.
 
 ### Field constraints: Jakarta Bean Validation (on attribute and row fields)
 
@@ -134,7 +140,7 @@ or task beans without a scheduler. Plain Spring `@Scheduled` jobs also work
 | `HumanTaskNode<P,S,O>` | `on(outcome).to(node)`; the outcome and target types are compiler-checked. |
 | `ProcessDefinitionMigration` | Explicit forward payload migration plus a typed target step for every active token id. |
 | `ProcessEngine` | Durable `start`, visible `instances`, `find`/`tokens`/history, inbox, claim/delegate/complete, `cancel`, `migrate`, and background `runPending`. |
-| `ProcessActor` | Authenticated username + normalized role set for a process command. |
+| `ProcessActor` | Use `ProcessActor.from(subject)` with the resolved `AccessSubject` (or `ProcessActor.system()` for trusted background work). The linked record UUID or fallback login identifies the actor. An explicit `processes.administer` grant enables administration. |
 | `ProcessSnapshot` | Definition version, compatibility `currentStep`, authoritative `activeSteps`, root/parent links, status, starter, lifecycle timestamps, cancellation reason, optimistic version. |
 | `ProcessTokenSnapshot` | Durable branch/wait execution with parent token, node type/status, due time, and child instance link. |
 | `ProcessWorkItem` | Durable task, token/definition version, stable assignee id/display snapshot, optional domain `subject`, timestamps, and allowed enum outcome names. |
