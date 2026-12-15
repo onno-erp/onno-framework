@@ -203,7 +203,7 @@ public final class AggregateBuckets {
         Query q = build(r, source, columns, wf);
         List<Map<String, Object>> rows = jdbi.withHandle(h -> {
             var query = h.createQuery(q.sql());
-            q.bindings().forEach(query::bind);
+            SqlBind.values(query, q.bindings());
             return query.map(TemporalRowMapper.INSTANCE).list();
         });
         boolean truncated = rows.size() > MAX_BUCKETS;
@@ -266,7 +266,7 @@ public final class AggregateBuckets {
             Query sq = span(r, source, columns, wf);
             Map<String, Object> span = jdbi.withHandle(h -> {
                 var query = h.createQuery(sq.sql());
-                sq.bindings().forEach(query::bind);
+                SqlBind.values(query, sq.bindings());
                 return query.map(TemporalRowMapper.INSTANCE).one();
             });
             if (span.get("_min") != null) {

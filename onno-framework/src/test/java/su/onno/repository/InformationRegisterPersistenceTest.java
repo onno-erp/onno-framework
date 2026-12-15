@@ -23,6 +23,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.TimeZone;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.*;
@@ -454,6 +456,39 @@ class InformationRegisterPersistenceTest {
                 LocalDateTime.of(2026, 8, 19, 10, 0), Collections.emptyMap()))
                 .singleElement()
                 .satisfies(row -> assertThat(row.getStatus()).isEqualTo("VERIFICATION"));
+    }
+
+    @Test
+    void wallTimeInTheJvmDstGapSurvivesWritesReadsSlicesAndDeletes() {
+        LocalDateTime gap = LocalDateTime.of(2026, 3, 8, 2, 30);
+        TimeZone previous = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+            TaskStatusHistory history = new TaskStatusHistory();
+            history.setPeriod(gap);
+            history.setTask(UUID.randomUUID());
+            history.setStatus("OPEN");
+            historyPersistence.write(history);
+
+            assertThat(historyPersistence.getSliceFirst(gap.minusMinutes(1), Map.of())).singleElement()
+                    .satisfies(row -> assertThat(row.getPeriod()).isEqualTo(gap));
+            assertThat(historyPersistence.getSliceLast(gap.plusMinutes(1), Map.of())).singleElement()
+                    .satisfies(row -> assertThat(row.getPeriod()).isEqualTo(gap));
+            assertThat(historyPersistence.getSliceLast(gap.minusMinutes(1), Map.of())).isEmpty();
+            historyPersistence.delete(history);
+            assertThat(historyPersistence.getRecords(Map.of())).isEmpty();
+
+            SubscriptionState subscription = new SubscriptionState();
+            subscription.setClient(UUID.randomUUID());
+            subscription.setPeriod(gap.toLocalDate().atStartOfDay());
+            subscription.setCheckedAt(gap);
+            subscriptionPersistence.write(subscription);
+
+            assertThat(subscriptionPersistence.getRecords(Map.of("checkedAt", gap))).singleElement()
+                    .satisfies(row -> assertThat(row.getCheckedAt()).isEqualTo(gap));
+        } finally {
+            TimeZone.setDefault(previous);
+        }
     }
 
     @Test

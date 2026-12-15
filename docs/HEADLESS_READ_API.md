@@ -412,7 +412,8 @@ Temporal columns are database-independent ISO strings:
 `Instant` is an absolute moment, stored as `TIMESTAMP WITH TIME ZONE` and always read back in UTC.
 Clients choose the display zone; the bundled UI uses `onno.ui.time-zone` (exposed as `timeZone` in
 `/api/config`) or, when unset, the viewer's browser zone. List `ge`/`le` bounds accept the same
-`HH:mm` / offset-bearing shapes and compare natively.
+`HH:mm` / offset-bearing shapes and compare natively. List groups on `Instant` columns return
+UTC `ge`/`le` expand bounds so the same bucket can be loaded in any database session time zone.
 
 `LocalDateTime` is a business wall-clock value, not an instant. Offset- or zone-bearing writes such
 as `2026-06-04T10:00+03:00` and `2026-06-04T10:00Z` are rejected with a field-specific `400`

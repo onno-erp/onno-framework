@@ -8,9 +8,11 @@ import su.onno.types.Ref;
 import su.onno.types.PolyRef;
 
 import org.jdbi.v3.core.Jdbi;
+import org.jdbi.v3.core.statement.SqlStatement;
 import org.jdbi.v3.core.statement.Update;
 
 import java.lang.reflect.Field;
+import java.sql.Types;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
@@ -78,7 +80,7 @@ public class InformationRegisterPersistence<T extends InformationRecord> {
                 Update update = handle.createUpdate(sql)
                         .bind("id", record.getId());
                 if (descriptor.periodicity() != Periodicity.NONE) {
-                    update.bind("period", record.getPeriod());
+                    update.bindBySqlType("period", record.getPeriod(), Types.TIMESTAMP);
                 }
                 bindFields(update, record, allFields);
                 update.execute();
@@ -114,7 +116,7 @@ public class InformationRegisterPersistence<T extends InformationRecord> {
                 String deleteSql = "DELETE FROM " + descriptor.tableName() + " WHERE " + where;
                 Update deleteUpdate = handle.createUpdate(deleteSql);
                 if (descriptor.periodicity() != Periodicity.NONE) {
-                    deleteUpdate.bind("period", record.getPeriod());
+                    deleteUpdate.bindBySqlType("period", record.getPeriod(), Types.TIMESTAMP);
                 }
                 bindFields(deleteUpdate, record, descriptor.dimensions());
                 deleteUpdate.execute();
@@ -125,7 +127,7 @@ public class InformationRegisterPersistence<T extends InformationRecord> {
                 Update insertUpdate = handle.createUpdate(insertSql)
                         .bind("id", record.getId());
                 if (descriptor.periodicity() != Periodicity.NONE) {
-                    insertUpdate.bind("period", record.getPeriod());
+                    insertUpdate.bindBySqlType("period", record.getPeriod(), Types.TIMESTAMP);
                 }
                 bindFields(insertUpdate, record, allFields);
                 insertUpdate.execute();
@@ -153,7 +155,7 @@ public class InformationRegisterPersistence<T extends InformationRecord> {
                 " AND t._period = sub.max_period";
 
         return jdbi.withHandle(handle -> {
-            var query = handle.createQuery(sql).bind("date", date);
+            var query = handle.createQuery(sql).bindBySqlType("date", date, Types.TIMESTAMP);
             bindFilterParams(query, filters);
             return query.map((rs, ctx) -> mapRecord(rs)).list();
         });
@@ -179,7 +181,7 @@ public class InformationRegisterPersistence<T extends InformationRecord> {
                 " AND t._period = sub.min_period";
 
         return jdbi.withHandle(handle -> {
-            var query = handle.createQuery(sql).bind("date", date);
+            var query = handle.createQuery(sql).bindBySqlType("date", date, Types.TIMESTAMP);
             bindFilterParams(query, filters);
             return query.map((rs, ctx) -> mapRecord(rs)).list();
         });
@@ -213,7 +215,7 @@ public class InformationRegisterPersistence<T extends InformationRecord> {
         jdbi.useHandle(handle -> {
             Update update = handle.createUpdate(sql);
             if (descriptor.periodicity() != Periodicity.NONE) {
-                update.bind("period", record.getPeriod());
+                update.bindBySqlType("period", record.getPeriod(), Types.TIMESTAMP);
             }
             bindFields(update, record, descriptor.dimensions());
             update.execute();
@@ -240,7 +242,7 @@ public class InformationRegisterPersistence<T extends InformationRecord> {
         return sb.toString();
     }
 
-    private void bindFilterParams(org.jdbi.v3.core.statement.SqlStatement<?> stmt, Map<String, Object> filters) {
+    private void bindFilterParams(SqlStatement<?> stmt, Map<String, Object> filters) {
         if (filters == null) return;
         for (Map.Entry<String, Object> entry : filters.entrySet()) {
             Object value = entry.getValue();
@@ -251,8 +253,16 @@ public class InformationRegisterPersistence<T extends InformationRecord> {
             } else if (value instanceof Enum<?> enumValue) {
                 stmt.bind("filter_" + entry.getKey(), enumStoredValue(enumValue));
             } else {
-                stmt.bind("filter_" + entry.getKey(), value);
+                bindValue(stmt, "filter_" + entry.getKey(), value);
             }
+        }
+    }
+
+    private static void bindValue(SqlStatement<?> stmt, String name, Object value) {
+        if (value instanceof LocalDateTime dateTime) {
+            stmt.bindBySqlType(name, dateTime, Types.TIMESTAMP);
+        } else {
+            stmt.bind(name, value);
         }
     }
 
@@ -262,8 +272,8 @@ public class InformationRegisterPersistence<T extends InformationRecord> {
             T record = recordClass.getDeclaredConstructor().newInstance();
             record.setId(UUID.fromString(rs.getString("_id")));
             if (descriptor.periodicity() != Periodicity.NONE) {
-                var ts = rs.getTimestamp("_period");
-                if (ts != null) record.setPeriod(ts.toLocalDateTime());
+                LocalDateTime period = rs.getObject("_period", LocalDateTime.class);
+                if (period != null) record.setPeriod(period);
             }
 
             List<AttributeDescriptor> allFields = new ArrayList<>();
@@ -309,8 +319,7 @@ public class InformationRegisterPersistence<T extends InformationRecord> {
             java.sql.Date val = rs.getDate(col);
             return val != null ? val.toLocalDate() : null;
         } else if (type == LocalDateTime.class) {
-            java.sql.Timestamp val = rs.getTimestamp(col);
-            return val != null ? val.toLocalDateTime() : null;
+            return rs.getObject(col, LocalDateTime.class);
         } else if (type == java.time.LocalTime.class) {
             java.sql.Time val = rs.getTime(col);
             return val != null ? val.toLocalTime() : null;
@@ -348,7 +357,7 @@ public class InformationRegisterPersistence<T extends InformationRecord> {
                 } else if (value instanceof Enum<?> enumValue) {
                     stmt.bind(attr.fieldName(), enumStoredValue(enumValue));
                 } else {
-                    stmt.bind(attr.fieldName(), value);
+                    bindValue(stmt, attr.fieldName(), value);
                 }
             } catch (ReflectiveOperationException e) {
                 throw new RuntimeException("Failed to bind field " + attr.fieldName(), e);

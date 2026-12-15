@@ -122,7 +122,7 @@ public class CatalogQueryService {
                             " WHERE " + where +
                             " ORDER BY _description LIMIT :limit")
                     .bind("limit", limit);
-            wf.bindings().forEach(q::bind);
+            SqlBind.values(q, wf.bindings());
             if (ids != null) {
                 q.bindList("ids", List.copyOf(ids));
             }
@@ -232,8 +232,8 @@ public class CatalogQueryService {
                     sorting.bind(q);
                     EntityQuerySupport.bindSearch(q, search);
                     searchClause.bind(q);
-                    filter.bindings().forEach(q::bind);
-                    wf.bindings().forEach(q::bind);
+                    SqlBind.values(q, filter.bindings());
+                    SqlBind.values(q, wf.bindings());
                     scope.bind(q);
                 };
         String source = sorting.source(desc.tableName(), desc.tableName());
@@ -303,8 +303,8 @@ public class CatalogQueryService {
             var q = h.createQuery("SELECT COUNT(*) FROM " + desc.tableName() + " WHERE " + where);
             EntityQuerySupport.bindSearch(q, search);
             searchClause.bind(q);
-            filter.bindings().forEach(q::bind);
-            wf.bindings().forEach(q::bind);
+            SqlBind.values(q, filter.bindings());
+            SqlBind.values(q, wf.bindings());
             scope.bind(q);
             return q.mapTo(Long.class).one();
         });
@@ -357,8 +357,8 @@ public class CatalogQueryService {
             var q = h.createQuery(sql).bind("limit", ListGroups.MAX_GROUPS + 1);
             EntityQuerySupport.bindSearch(q, search);
             searchClause.bind(q);
-            filter.bindings().forEach(q::bind);
-            wf.bindings().forEach(q::bind);
+            SqlBind.values(q, filter.bindings());
+            SqlBind.values(q, wf.bindings());
             scope.bind(q);
             return q.map(TemporalRowMapper.INSTANCE).list();
         });

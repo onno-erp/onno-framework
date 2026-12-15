@@ -86,7 +86,7 @@ public class InformationRegisterQueryService {
         KeysetWindow.Raw window = KeysetWindow.fetch(jdbi, desc.tableName(), where.toString(), q -> {
                     if (from != null) SqlBind.value(q, "from", from);
                     if (to != null) SqlBind.value(q, "to", to);
-                    scoped.bindings().forEach((name, value) -> SqlBind.value(q, name, value));
+                    SqlBind.values(q, scoped.bindings());
                 }, periodic ? "_period" : "_id", true, false,
                 new KeysetWindow.Position(cursor, null, null), limit,
                 scopes.policies().fingerprint(subject));
@@ -127,7 +127,7 @@ public class InformationRegisterQueryService {
         List<Map<String, Object>> rows = jdbi.withHandle(h -> {
             var q = h.createQuery(sql.toString());
             if (periodic) SqlBind.value(q, "at", cutoff);
-            predicate.bindings().forEach((name, value) -> SqlBind.value(q, name, value));
+            SqlBind.values(q, predicate.bindings());
             return q.map(TemporalRowMapper.INSTANCE).list();
         });
         EntityQuerySupport.decorateRows(refResolver, allFields(desc), rows, subject);
@@ -153,7 +153,7 @@ public class InformationRegisterQueryService {
         String where = listWhere(desc, predicate, at);
         var page = KeysetWindow.collection(jdbi, sorting.source(desc.tableName(), desc.tableName()), "*", where, q -> {
             sorting.bind(q);
-            predicate.bindings().forEach((name, value) -> SqlBind.value(q, name, value));
+            SqlBind.values(q, predicate.bindings());
             if (at != null) SqlBind.value(q, "infoAt", at);
         }, sorting.order(List.of("_id"), descending), sorting.collations(), cursor, limit,
                 sorting.context(su.onno.query.Cursor.context("information-list", desc.tableName(),
@@ -169,7 +169,7 @@ public class InformationRegisterQueryService {
         SqlPredicate predicate = listPredicate(subject, desc, filters, whereJson);
         return jdbi.withHandle(h -> {
             var q = h.createQuery("SELECT COUNT(*) FROM " + desc.tableName() + " WHERE " + listWhere(desc, predicate, at));
-            predicate.bindings().forEach((name, value) -> SqlBind.value(q, name, value));
+            SqlBind.values(q, predicate.bindings());
             if (at != null) SqlBind.value(q, "infoAt", at);
             return q.mapTo(Long.class).one();
         });
