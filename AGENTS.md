@@ -224,6 +224,7 @@ Include helpers and concrete implementations in an ArchUnit import. The posting 
 rules follow method calls and references, including imported overrides and helpers outside the
 entry-point filter. For transaction suspension, call a proxyable method on an injected bean.
 For full lists, use `KeysetWindow.drain` or pass each page's cursor to the next fetch in a loop.
+If you collect the first page before the loop, collect the subsequent pages inside it.
 
 Accepted rule exceptions are frozen in a module's `src/test/resources/archunit_store`. Never
 regenerate a store to make a new violation pass. Fix a lint error instead of disabling it; a

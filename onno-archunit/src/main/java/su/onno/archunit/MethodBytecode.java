@@ -309,40 +309,66 @@ final class MethodBytecode {
 
         boolean advancesCursor(Site rows) {
             SourceValue page = rows.receiver();
-            if (page == null || page.insns.isEmpty()) return false;
-            for (AbstractInsnNode source : page.insns) {
-                if (!(source instanceof MethodInsnNode fetch)
-                        || !Type.getReturnType(fetch.desc).equals(Type.getObjectType(PAGE))) {
-                    return false;
-                }
-            }
-            return page.insns.stream().map(MethodInsnNode.class::cast)
-                    .anyMatch(fetch -> takesCursorInLoop(fetch, rows, page));
-        }
-
-        private boolean takesCursorInLoop(MethodInsnNode fetch, Site rows, SourceValue page) {
-            int fetchIndex = method.instructions.indexOf(fetch);
-            int rowsIndex = method.instructions.indexOf(rows.instruction());
-            for (int argument = 0; argument < Type.getArgumentTypes(fetch.desc).length; argument++) {
-                SourceValue cursor = operand(fetch, argument);
-                if (cursor != null && cursor.insns.stream().anyMatch(source -> source instanceof MethodInsnNode next
-                        && next.owner.equals(PAGE) && next.name.equals("nextCursor")
-                        && page.equals(operand(next, 0)) && sharesLoop(fetchIndex, rowsIndex, next))) {
+            if (!comesFromPageFetches(page)) return false;
+            // A prefetched page can be consumed before the fetch that carries the loop cursor.
+            for (AbstractInsnNode instruction : method.instructions) {
+                if (isPageFetch(instruction) && takesCursorInLoop((MethodInsnNode) instruction, rows, page)) {
                     return true;
                 }
             }
             return false;
         }
 
-        private boolean sharesLoop(int fetch, int rows, MethodInsnNode next) {
-            int advance = method.instructions.indexOf(next);
-            int first = Math.min(fetch, Math.min(rows, advance));
-            int last = Math.max(fetch, Math.max(rows, advance));
-            for (AbstractInsnNode instruction : method.instructions) {
-                if (instruction instanceof JumpInsnNode jump
-                        && method.instructions.indexOf(jump.label) <= first
-                        && method.instructions.indexOf(jump) > last) {
+        private static boolean comesFromPageFetches(SourceValue value) {
+            return value != null && !value.insns.isEmpty() && value.insns.stream().allMatch(Body::isPageFetch);
+        }
+
+        private static boolean isPageFetch(AbstractInsnNode instruction) {
+            return instruction instanceof MethodInsnNode call
+                    && Type.getReturnType(call.desc).equals(Type.getObjectType(PAGE));
+        }
+
+        private boolean takesCursorInLoop(MethodInsnNode fetch, Site rows, SourceValue page) {
+            for (int argument = 0; argument < Type.getArgumentTypes(fetch.desc).length; argument++) {
+                SourceValue cursor = operand(fetch, argument);
+                if (cursor != null && cursor.insns.stream().anyMatch(source -> source instanceof MethodInsnNode next
+                        && next.owner.equals(PAGE) && next.name.equals("nextCursor")
+                        && readsPagesInLoop(rows, page, fetch, next))) {
                     return true;
+                }
+            }
+            return false;
+        }
+
+        private boolean readsPagesInLoop(Site rows, SourceValue page, MethodInsnNode fetch, MethodInsnNode next) {
+            SourceValue cursorPage = operand(next, 0);
+            if (!comesFromPageFetches(cursorPage) || !cursorPage.insns.contains(fetch)
+                    || !cursorPage.insns.containsAll(page.insns)) {
+                return false;
+            }
+            int fetchIndex = method.instructions.indexOf(fetch);
+            int advance = method.instructions.indexOf(next);
+            int rowsIndex = method.instructions.indexOf(rows.instruction());
+            for (AbstractInsnNode instruction : method.instructions) {
+                if (!(instruction instanceof JumpInsnNode jump)) continue;
+                int start = method.instructions.indexOf(jump.label);
+                int end = method.instructions.indexOf(jump);
+                if (start > Math.min(fetchIndex, advance) || end <= Math.max(fetchIndex, advance)) continue;
+                if (start <= rowsIndex && rowsIndex < end && page.insns.contains(fetch)) return true;
+                // The first page may be read before the loop only if subsequent pages are read inside it.
+                if (rowsIndex < start && readsFetchedRows(start, end, fetch, cursorPage)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private boolean readsFetchedRows(int start, int end, MethodInsnNode fetch, SourceValue cursorPage) {
+            for (int index = start; index < end; index++) {
+                if (method.instructions.get(index) instanceof MethodInsnNode rows
+                        && rows.owner.equals(PAGE) && rows.name.equals("rows")) {
+                    SourceValue page = operand(rows, 0);
+                    if (comesFrom(page, fetch) && cursorPage.insns.containsAll(page.insns)) return true;
                 }
             }
             return false;

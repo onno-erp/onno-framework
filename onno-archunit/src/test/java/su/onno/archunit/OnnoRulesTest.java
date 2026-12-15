@@ -171,6 +171,14 @@ class OnnoRulesTest {
     }
 
     @Test
+    void plainListMethodsAcceptCollectingTheFirstPageBeforeTheCursorLoop() {
+        assertThat(evaluate(OnnoRules.FULL_LISTS_DRAIN_KEYSET_WINDOWS, Fixtures.PrefetchedLists.class)
+                .getFailureReport().getDetails()).hasSize(2)
+                .anySatisfy(detail -> assertThat(detail).contains("readsOnlyFirstPage"))
+                .anySatisfy(detail -> assertThat(detail).contains("rereadsFirstPageWhileAdvancingAnother"));
+    }
+
+    @Test
     void getEndpointsReturnKeysetWindows() {
         assertThat(evaluate(OnnoRules.COLLECTION_ENDPOINTS_RETURN_KEYSET_WINDOWS, Fixtures.PagedController.class)
                 .hasViolation()).isFalse();

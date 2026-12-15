@@ -58,7 +58,8 @@ of those fields. It keeps checking self-invocation and receivers with unknown pr
 including values returned by factories or supplied as method parameters.
 
 The keyset rule checks each rows access. It accepts a direct cursor loop when the current
-page's `nextCursor()` is passed to the next fetch in the same loop. A call to `drain()` covers
+page's `nextCursor()` is passed to the next fetch in the same loop. The first page can be read
+before entering the loop as long as the subsequent pages are read inside it. A call to `drain()` covers
 the windows it consumes. Reading cursor metadata or independently draining another result
 leaves a separate first-window read visible to the rule.
 When building a list of registrations, creating a callback for later invocation does not

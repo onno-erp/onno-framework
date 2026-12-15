@@ -503,6 +503,41 @@ public final class Fixtures {
         }
     }
 
+    public static class PrefetchedLists {
+        Lists lists;
+
+        public List<String> collectsFirstPageAndThenContinues() {
+            List<String> result = new ArrayList<>();
+            var page = lists.window(null);
+            result.addAll(page.rows());
+            while (page.hasMore() && page.nextCursor() != null) {
+                page = lists.window(page.nextCursor());
+                result.addAll(page.rows());
+            }
+            return result;
+        }
+
+        public List<String> readsOnlyFirstPage() {
+            var page = lists.window(null);
+            var result = page.rows();
+            while (page.hasMore() && page.nextCursor() != null) {
+                page = lists.window(page.nextCursor());
+            }
+            return result;
+        }
+
+        public List<String> rereadsFirstPageWhileAdvancingAnother() {
+            List<String> result = new ArrayList<>();
+            var first = lists.window(null);
+            var page = first;
+            while (page.hasMore() && page.nextCursor() != null) {
+                page = lists.window(page.nextCursor());
+                result.addAll(first.rows());
+            }
+            return result;
+        }
+    }
+
     // --- process actors ------------------------------------------------------------------------
 
     public static class LegacyProcessStarter {
