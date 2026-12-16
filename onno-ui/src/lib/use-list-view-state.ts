@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { ListColumn } from "../components/lists/entity-list";
 import { api } from "./api";
@@ -75,7 +75,9 @@ export function useListViewState({ viewKey, available, developer, enabled }: Lis
     [state, layout, available, developer]
   );
   const layoutRef = useRef(layout);
-  layoutRef.current = layout;
+  useLayoutEffect(() => {
+    layoutRef.current = layout;
+  }, [layout]);
 
   const pending = useRef<{ key: string; state: ListViewState } | null>(null);
   const timer = useRef<number | null>(null);
@@ -99,24 +101,27 @@ export function useListViewState({ viewKey, available, developer, enabled }: Lis
   const update = useCallback((change: (layout: readonly ColumnLayoutItem[]) => ColumnLayoutItem[]) => {
     if (!enabled) return;
     const next = layoutToState(change(layoutRef.current));
+    // Another action can run before React commits the new layout.
+    layoutRef.current = resolveColumnLayout(available, developer, next);
     setLocal({ key, state: next });
     if (key == null) return;
     queryClient.setQueryData(viewStateKey(key), next);
     pending.current = { key, state: next };
     if (timer.current != null) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => flush(false), VIEW_STATE_SAVE_DELAY_MS);
-  }, [enabled, key, flush]);
+  }, [available, developer, enabled, key, flush]);
 
   const reset = useCallback(() => {
     if (!enabled) return;
     if (timer.current != null) window.clearTimeout(timer.current);
     timer.current = null;
     pending.current = null;
+    layoutRef.current = resolveColumnLayout(available, developer, null);
     setLocal({ key, state: null });
     if (key == null) return;
     queryClient.setQueryData(viewStateKey(key), null);
     api.resetViewState(key).catch((e: unknown) => notifyError(e));
-  }, [enabled, key]);
+  }, [available, developer, enabled, key]);
 
   return {
     columns,
