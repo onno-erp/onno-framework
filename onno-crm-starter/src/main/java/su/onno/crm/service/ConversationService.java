@@ -1,6 +1,7 @@
 package su.onno.crm.service;
 
 import java.security.Principal;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -15,6 +16,7 @@ import su.onno.crm.repository.ConversationMessageRepository;
 import su.onno.crm.repository.ConversationRepository;
 import su.onno.error.NotFoundException;
 import su.onno.error.OperationRejectedException;
+import su.onno.types.InfrastructureTime;
 import su.onno.types.Ref;
 
 /** Application commands behind the high-density inbox workspace. */
@@ -29,7 +31,17 @@ public class ConversationService {
     private final CrmConversationStatuses statuses;
     private final org.springframework.beans.factory.ObjectProvider<CrmAgentBinding<?>> agents;
 
+    private final Clock clock;
+
     @org.springframework.beans.factory.annotation.Autowired
+    public ConversationService(ConversationRepository conversations, ConversationMessageRepository messages,
+            List<CrmMessageTransport> transports, CrmAttachments attachments, CrmConversationStatuses statuses,
+            org.springframework.beans.factory.ObjectProvider<CrmAgentBinding<?>> agents,
+            org.springframework.beans.factory.ObjectProvider<Clock> clocks) {
+        this(conversations, messages, new CrmMessageRouter(transports), attachments, statuses, agents,
+                clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
+    }
+
     public ConversationService(ConversationRepository conversations, ConversationMessageRepository messages,
             List<CrmMessageTransport> transports, CrmAttachments attachments, CrmConversationStatuses statuses,
             org.springframework.beans.factory.ObjectProvider<CrmAgentBinding<?>> agents) {
@@ -42,6 +54,13 @@ public class ConversationService {
             CrmMessageTransport transport, CrmAttachments attachments, CrmConversationStatuses statuses,
             org.springframework.beans.factory.ObjectProvider<CrmAgentBinding<?>> agents
     ) {
+        this(conversations, messages, transport, attachments, statuses, agents, InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    private ConversationService(ConversationRepository conversations, ConversationMessageRepository messages,
+            CrmMessageTransport transport, CrmAttachments attachments, CrmConversationStatuses statuses,
+            org.springframework.beans.factory.ObjectProvider<CrmAgentBinding<?>> agents, Clock clock) {
+        this.clock = clock;
         this.conversations = conversations;
         this.messages = messages;
         this.transport = transport; this.attachments = attachments;
@@ -177,7 +196,7 @@ public class ConversationService {
                 throw new OperationRejectedException("This channel carries at most "
                         + connection.maxAttachments() + " file(s) per message");
         }
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = InfrastructureTime.toStorage(InfrastructureTime.now(clock));
         ConversationMessage message = new ConversationMessage();
         message.setConversation(Ref.of(Conversation.class, conversationId));
         message.setChannel(conversation.getChannel());

@@ -4,7 +4,10 @@ import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
 import org.jdbi.v3.core.statement.UnableToExecuteStatementException;
 
-import java.sql.Timestamp;
+import su.onno.types.InfrastructureTime;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -30,7 +33,14 @@ public class RefRecentStore {
 
     private final Jdbi jdbi;
 
+    private final Clock clock;
+
     public RefRecentStore(Jdbi jdbi) {
+        this(jdbi, InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    public RefRecentStore(Jdbi jdbi, Clock clock) {
+        this.clock = clock;
         this.jdbi = jdbi;
         ensureSchema();
     }
@@ -67,13 +77,13 @@ public class RefRecentStore {
 
     private void upsert(String owner, String kind, String name, UUID recordId) {
         jdbi.useTransaction(h -> {
-            Timestamp now = nextUsedAt(h, owner, kind, name);
+            Instant now = nextUsedAt(h, owner, kind, name);
             if (touch(h, owner, kind, name, recordId, now) == 0) {
                 h.createUpdate("INSERT INTO " + TABLE +
                                 " (_owner, _target_kind, _target_name, _record_id, _used_at)" +
                                 " VALUES (:owner, :kind, :name, :id, :usedAt)")
                         .bind("owner", owner).bind("kind", kind).bind("name", name)
-                        .bind("id", recordId).bind("usedAt", now)
+                        .bind("id", recordId).bind("usedAt", InfrastructureTime.bind(now))
                         .execute();
             }
             h.createUpdate("DELETE FROM " + TABLE +
@@ -102,25 +112,25 @@ public class RefRecentStore {
      * keep), nudged past the pair's newest pick when the clock has not advanced: two picks in the
      * same tick must still order as picked.
      */
-    private static Timestamp nextUsedAt(Handle h, String owner, String kind, String name) {
-        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        Timestamp latest = h.createQuery("SELECT MAX(_used_at) FROM " + TABLE +
+    private Instant nextUsedAt(Handle h, String owner, String kind, String name) {
+        Instant now = InfrastructureTime.now(clock);
+        Instant latest = h.createQuery("SELECT MAX(_used_at) FROM " + TABLE +
                         " WHERE _owner = :owner AND _target_kind = :kind AND _target_name = :name")
                 .bind("owner", owner).bind("kind", kind).bind("name", name)
-                .mapTo(Timestamp.class)
+                .map((rs, ctx) -> InfrastructureTime.fromStorage(rs.getObject(1, LocalDateTime.class)))
                 .one();
-        if (latest != null && !now.isAfter(latest.toInstant())) {
-            now = latest.toInstant().plus(1, ChronoUnit.MICROS);
+        if (latest != null && !now.isAfter(latest)) {
+            now = latest.plus(1, ChronoUnit.MICROS);
         }
-        return Timestamp.from(now);
+        return now;
     }
 
-    private static int touch(Handle h, String owner, String kind, String name, UUID recordId, Timestamp now) {
+    private static int touch(Handle h, String owner, String kind, String name, UUID recordId, Instant now) {
         return h.createUpdate("UPDATE " + TABLE + " SET _used_at = :usedAt" +
                         " WHERE _owner = :owner AND _target_kind = :kind AND _target_name = :name" +
                         " AND _record_id = :id")
                 .bind("owner", owner).bind("kind", kind).bind("name", name)
-                .bind("id", recordId).bind("usedAt", now)
+                .bind("id", recordId).bind("usedAt", InfrastructureTime.bind(now))
                 .execute();
     }
 }

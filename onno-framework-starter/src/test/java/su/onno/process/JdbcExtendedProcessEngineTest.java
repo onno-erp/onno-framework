@@ -11,6 +11,7 @@ import su.onno.schema.SchemaGenerator;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -18,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -70,6 +72,36 @@ class JdbcExtendedProcessEngineTest {
         assertThat(harness.engine.history(waiting.id()))
                 .extracting(ProcessTransitionSnapshot::type)
                 .containsExactly(ProcessTransitionType.START, ProcessTransitionType.TIMER);
+    }
+
+    @Test
+    void durableTimerKeepsItsInstantAcrossJvmTimeZones() {
+        var startedAt = Instant.parse("2026-03-08T02:30:00.123456Z");
+        var clock = new MutableClock(startedAt);
+        var definition = new TimerDefinition();
+        TimeZone previous = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+            Harness harness = harness(clock, List.of(definition), List.of());
+            ProcessSnapshot waiting = harness.engine.start(definition, "payload", WORKER);
+            LocalDateTime stored = harness.jdbi.withHandle(h -> h.createQuery(
+                            "SELECT _started_at FROM onno_process_instances WHERE _id = :id")
+                    .bind("id", waiting.id())
+                    .map((rs, ctx) -> rs.getObject(1, LocalDateTime.class)).one());
+            assertThat(stored).isEqualTo("2026-03-08T02:30:00.123456");
+
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"));
+            harness.reopen(List.of(definition), List.of());
+            assertThat(harness.engine.find(waiting.id()).orElseThrow().startedAt()).isEqualTo(startedAt);
+            clock.advance(Duration.ofHours(1).minusNanos(1_000));
+            assertThat(harness.engine.runPending(10)).isZero();
+            clock.advance(Duration.ofNanos(1_000));
+            assertThat(harness.engine.runPending(10)).isEqualTo(1);
+            assertThat(harness.engine.find(waiting.id()).orElseThrow().completedAt())
+                    .isEqualTo(startedAt.plus(Duration.ofHours(1)));
+        } finally {
+            TimeZone.setDefault(previous);
+        }
     }
 
     @Test

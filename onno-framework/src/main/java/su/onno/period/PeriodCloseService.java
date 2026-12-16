@@ -10,7 +10,10 @@ import org.jdbi.v3.core.Jdbi;
 import java.lang.reflect.Field;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Timestamp;
+import su.onno.types.InfrastructureTime;
+
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -64,8 +67,15 @@ public class PeriodCloseService {
     private final MetadataRegistry registry;
     private volatile PeriodCloseOverridePolicy overridePolicy = Optional::empty;
 
+    private final Clock clock;
+
     public PeriodCloseService(Jdbi jdbi, MetadataRegistry registry) {
+        this(jdbi, registry, InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    public PeriodCloseService(Jdbi jdbi, MetadataRegistry registry, Clock clock) {
         this.jdbi = jdbi;
+        this.clock = clock;
         this.registry = registry;
     }
 
@@ -142,11 +152,11 @@ public class PeriodCloseService {
                         + " is hard-closed through " + previous
                         + "; making it soft is a reopen and needs a reason");
             }
-            LocalDateTime now = LocalDateTime.now();
+            Instant now = InfrastructureTime.now(clock);
             store(handle, scope, previous, closedThrough, hard, now, actor);
             audit(handle, now, PeriodCloseAction.CLOSE, scope, previous, closedThrough, actor, reason,
                     null, null, null, null, hard);
-            return new PeriodLock(scope, closedThrough, now, actor, hard);
+            return new PeriodLock(scope, closedThrough, InfrastructureTime.toStorage(now), actor, hard);
         });
     }
 
@@ -174,7 +184,7 @@ public class PeriodCloseService {
                 throw new IllegalArgumentException("Period for " + scope.describe()
                         + " is closed through " + previous + "; a reopen must move the close date back");
             }
-            LocalDateTime now = LocalDateTime.now();
+            Instant now = InfrastructureTime.now(clock);
             if (closedThrough == null) {
                 handle.createUpdate("DELETE FROM " + LOCKS
                                 + " WHERE _scope_kind = :kind AND _scope_key = :key")
@@ -188,7 +198,7 @@ public class PeriodCloseService {
                     reason.trim(), null, null, null, null, false);
             return closedThrough == null
                     ? Optional.<PeriodLock>empty()
-                    : Optional.of(new PeriodLock(scope, closedThrough, now, actor));
+                    : Optional.of(new PeriodLock(scope, closedThrough, InfrastructureTime.toStorage(now), actor));
         });
     }
 
@@ -482,7 +492,7 @@ public class PeriodCloseService {
 
         if (isAdjustment(descriptor)) {
             if (audit) {
-                audit(handle, LocalDateTime.now(), PeriodCloseAction.ADJUSTMENT, violated.scope(), null,
+                audit(handle, InfrastructureTime.now(clock), PeriodCloseAction.ADJUSTMENT, violated.scope(), null,
                         violated.closedThrough(), overridePolicy.actor(), null, operation,
                         descriptor.logicalName(), id, violatingDate, false);
             }
@@ -494,7 +504,7 @@ public class PeriodCloseService {
             throw new PeriodClosedException(violated, operation, descriptor.logicalName(), id, violatingDate);
         }
         if (audit) {
-            audit(handle, LocalDateTime.now(), PeriodCloseAction.OVERRIDE, violated.scope(), null,
+            audit(handle, InfrastructureTime.now(clock), PeriodCloseAction.OVERRIDE, violated.scope(), null,
                     violated.closedThrough(), override.actor(), override.reason(), operation,
                     descriptor.logicalName(), id, violatingDate, false);
         }
@@ -572,7 +582,7 @@ public class PeriodCloseService {
     }
 
     private static void store(Handle handle, PeriodScope scope, LocalDate previous, LocalDate closedThrough,
-                              boolean hard, LocalDateTime now, String actor) {
+                              boolean hard, Instant now, String actor) {
         String sql = previous == null
                 ? "INSERT INTO " + LOCKS + " (_scope_kind, _scope_key, _closed_through, _hard, _updated_at, _updated_by)"
                         + " VALUES (:kind, :key, :closed, :hard, :now, :actor)"
@@ -583,12 +593,12 @@ public class PeriodCloseService {
                 .bind("key", scope.key())
                 .bind("closed", closedThrough)
                 .bind("hard", hard)
-                .bind("now", now)
+                .bind("now", InfrastructureTime.bind(now))
                 .bind("actor", actor)
                 .execute();
     }
 
-    private static void audit(Handle handle, LocalDateTime at, PeriodCloseAction action, PeriodScope scope,
+    private static void audit(Handle handle, Instant at, PeriodCloseAction action, PeriodScope scope,
                               LocalDate previous, LocalDate closedThrough, String actor, String reason,
                               PeriodOperation operation, String documentType, UUID documentId,
                               LocalDateTime documentDate, boolean hard) {
@@ -597,7 +607,7 @@ public class PeriodCloseService {
                         + " _document_date, _hard) VALUES (:id, :at, :action, :kind, :key, :previous, :closed,"
                         + " :actor, :reason, :operation, :documentType, CAST(:documentId AS UUID), :documentDate, :hard)")
                 .bind("id", UUID.randomUUID())
-                .bind("at", at)
+                .bind("at", InfrastructureTime.bind(at))
                 .bind("action", action.name())
                 .bind("kind", scope.kind().name())
                 .bind("key", scope.key())
@@ -638,8 +648,7 @@ public class PeriodCloseService {
     }
 
     private static LocalDateTime dateTime(ResultSet rs, String column) throws SQLException {
-        Timestamp value = rs.getTimestamp(column);
-        return value == null ? null : value.toLocalDateTime();
+        return rs.getObject(column, LocalDateTime.class);
     }
 
     private static String truncate(String reason) {

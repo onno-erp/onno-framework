@@ -1,5 +1,8 @@
 package su.onno.crm.channels.instagram;
 
+import su.onno.types.InfrastructureTime;
+import su.onno.crm.channels.ReplyWindow;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.annotation.PreDestroy;
 import java.nio.charset.StandardCharsets;
@@ -62,7 +65,7 @@ public class InstagramBridge implements CrmChannelConnection,CrmMessageTransport
     private final CrmChannelsProperties.Instagram settings;
     private final ScheduledExecutorService worker=Executors.newSingleThreadScheduledExecutor(r->{var t=new Thread(r,"crm-instagram");t.setDaemon(true);return t;});
     private volatile boolean ready;private volatile String failure="";private volatile Instant retryAt=Instant.EPOCH;private int failures;
-    private Clock clock=Clock.systemUTC();
+    private Clock clock;
     private final su.onno.crm.service.CrmConversationStatuses statuses;
     private final su.onno.web.UiMessages uiMessages;
     public su.onno.crm.service.CrmChannelDefinition definition() { return new su.onno.crm.service.CrmChannelDefinition("INSTAGRAM","Instagram","/crm/channels/instagram.png"); }
@@ -70,6 +73,23 @@ public class InstagramBridge implements CrmChannelConnection,CrmMessageTransport
         ConversationRepository conversations,ConversationMessageRepository messages,
         ContactIdentityRepository identities,CrmContactService contacts,CrmWorkspaceService workspace, su.onno.crm.service.CrmConversationStatuses statuses,
         su.onno.web.UiMessages uiMessages,CrmChannelsProperties properties) {
+        this(client,jdbc,transactions,inboxes,conversations,messages,identities,contacts,workspace,statuses,uiMessages,properties, InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public InstagramBridge(InstagramClient client,JdbcTemplate jdbc,PlatformTransactionManager transactions,InboxRepository inboxes,
+        ConversationRepository conversations,ConversationMessageRepository messages,
+        ContactIdentityRepository identities,CrmContactService contacts,CrmWorkspaceService workspace, su.onno.crm.service.CrmConversationStatuses statuses,
+        su.onno.web.UiMessages uiMessages,CrmChannelsProperties properties,
+        java.util.Optional<Clock> clock) {
+        this(client,jdbc,transactions,inboxes,conversations,messages,identities,contacts,workspace,statuses,uiMessages,properties, clock.orElse(InfrastructureTime.SYSTEM_CLOCK));
+    }
+
+    public InstagramBridge(InstagramClient client,JdbcTemplate jdbc,PlatformTransactionManager transactions,InboxRepository inboxes,
+        ConversationRepository conversations,ConversationMessageRepository messages,
+        ContactIdentityRepository identities,CrmContactService contacts,CrmWorkspaceService workspace, su.onno.crm.service.CrmConversationStatuses statuses,
+        su.onno.web.UiMessages uiMessages,CrmChannelsProperties properties, Clock clock) {
+        this.clock=clock;
         this.statuses=statuses;this.uiMessages=uiMessages;this.settings=properties.getInstagram();
         this.client=client;this.jdbc=jdbc;this.tx=new TransactionTemplate(transactions);this.inboxes=inboxes;
         this.conversations=conversations;this.messages=messages;this.identities=identities;this.contacts=contacts;this.workspace=workspace;
@@ -127,8 +147,9 @@ public class InstagramBridge implements CrmChannelConnection,CrmMessageTransport
 
     public Connection connection(Conversation c){if(!ready||!Channel.INSTAGRAM.equals(c.getChannel())||c.getInbox()==null)return new Connection(false,"Instagram is not connected",1000);var a=account();
         if(a==null||!a.active||!a.inbox.equals(c.getInbox().id())||!client.configured()||!failure.isBlank())return new Connection(false,"Instagram is paused or unavailable",1000);
-        var times=jdbc.query("SELECT last_inbound FROM onno_crm_ig_peer WHERE account_id=? AND conversation_id=?",(r,n)->r.getTimestamp(1)==null?null:r.getTimestamp(1).toLocalDateTime(),a.id,c.getId());
-        boolean open=times.stream().anyMatch(t->t!=null&&t.atZone(ZoneId.systemDefault()).toInstant().isAfter(Instant.now().minus(Duration.ofHours(24))));
+        var times=jdbc.query("SELECT last_inbound FROM onno_crm_ig_peer WHERE account_id=? AND conversation_id=?",(r,n)->InfrastructureTime.fromStorage(r.getObject(1, LocalDateTime.class)),a.id,c.getId());
+        var now = clock.instant();
+        boolean open = times.stream().anyMatch(t -> ReplyWindow.isOpen(t, now));
         // Instagram takes an attachment only as a URL it can fetch itself, and this application's
         // media sits behind sign-in. Rather than publish it, the composer says so and offers no clip.
         return new Connection(true,"Instagram",1000,open?ReplyCapability.AVAILABLE:ReplyCapability.WINDOW_CLOSED,open?"":"Instagram's 24-hour reply window has expired")
@@ -328,8 +349,8 @@ public class InstagramBridge implements CrmChannelConnection,CrmMessageTransport
         if(jdbc.update("UPDATE onno_crm_ig_outbox SET state='SENDING' WHERE message_id=? AND state='QUEUED'",id)!=1)continue;
         try{var m=messages.findActiveById(id).orElseThrow();var c=conversations.findActiveById(m.getConversation().id()).orElseThrow();if(!connection(c).canSend())throw new IllegalStateException();
             String peer=jdbc.queryForObject("SELECT peer_id FROM onno_crm_ig_outbox WHERE message_id=?",String.class,id);
-            var time=jdbc.queryForObject("SELECT last_inbound FROM onno_crm_ig_peer WHERE account_id=? AND peer_id=?",java.sql.Timestamp.class,a.id,peer);
-            if(time==null||time.toInstant().isBefore(Instant.now().minus(Duration.ofHours(24))))throw new IllegalStateException();
+            var time=jdbc.queryForObject("SELECT last_inbound FROM onno_crm_ig_peer WHERE account_id=? AND peer_id=?",(rs, n) -> InfrastructureTime.fromStorage(rs.getObject(1, LocalDateTime.class)),a.id,peer);
+            if (!ReplyWindow.isOpen(time, clock.instant())) throw new IllegalStateException();
             String external=client.send(a.id,peer,m.getBody());tx.executeWithoutResult(s->{finish(id,true,external);jdbc.update("INSERT INTO onno_crm_ig_seen VALUES (?,?)",a.id,external);});
         }catch(Exception e){tx.executeWithoutResult(s->finish(id,false,null));}
     }}
@@ -337,7 +358,7 @@ public class InstagramBridge implements CrmChannelConnection,CrmMessageTransport
     static Instant parseInstant(String value){
         try{return OffsetDateTime.parse(value).toInstant();}catch(DateTimeParseException e){return OffsetDateTime.parse(value,DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssZ")).toInstant();}
     }
-    static LocalDateTime parseTime(String value){return LocalDateTime.ofInstant(parseInstant(value),ZoneId.systemDefault());}
+    static LocalDateTime parseTime(String value){return InfrastructureTime.toStorage(parseInstant(value));}
     private static String externalKey(String id){return "instagram:"+UUID.nameUUIDFromBytes(id.getBytes(StandardCharsets.UTF_8));}
     private static String cut(String text,int max){return text.substring(0,Math.min(text.length(),max));}
     @PreDestroy public void stop(){ready=false;worker.shutdownNow();}

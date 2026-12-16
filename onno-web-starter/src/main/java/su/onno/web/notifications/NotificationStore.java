@@ -5,7 +5,10 @@ import org.jdbi.v3.core.Jdbi;
 import su.onno.error.InvalidRequestException;
 import su.onno.service.SqlBind;
 
-import java.sql.Timestamp;
+import su.onno.types.InfrastructureTime;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -22,8 +25,7 @@ import java.util.UUID;
  * the history with no offset arithmetic. "Read" is a nullable {@code _read_at} timestamp; unread rows
  * are those with {@code _read_at IS NULL}.
  *
- * <p>Timestamps are {@link Instant}s carried through plain {@code TIMESTAMP} columns via
- * {@link java.sql.Timestamp} on write and {@code getTimestamp().toInstant()} on read, the same
+ * <p>Timestamps are {@link Instant}s stored as UTC calendar fields in plain {@code TIMESTAMP} columns, the same
  * zone-symmetric round-trip the comments store uses (#177).
  */
 public class NotificationStore {
@@ -32,7 +34,14 @@ public class NotificationStore {
 
     private final Jdbi jdbi;
 
+    private final Clock clock;
+
     public NotificationStore(Jdbi jdbi) {
+        this(jdbi, InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    public NotificationStore(Jdbi jdbi, Clock clock) {
+        this.clock = clock;
         this.jdbi = jdbi;
         ensureSchema();
     }
@@ -90,7 +99,7 @@ public class NotificationStore {
     public Notification insert(String recipientId, String type, String title, String body, String link,
                                String actorId, String actorName, String actorAvatar) {
         UUID id = UUID.randomUUID();
-        Instant now = Instant.now();
+        Instant now = InfrastructureTime.now(clock);
         var target = su.onno.service.RecordAccess.routeTarget(link);
         jdbi.useHandle(h -> {
             var update = h.createUpdate("INSERT INTO " + TABLE +
@@ -102,7 +111,7 @@ public class NotificationStore {
                     .bind("recipient", recipientId)
                     .bind("type", type)
                     .bind("title", title)
-                    .bind("createdAt", Timestamp.from(now));
+                    .bind("createdAt", InfrastructureTime.bind(now));
             SqlBind.nullable(update, "targetKind", target == null ? null : target.kind());
             SqlBind.nullable(update, "targetName", target == null ? null : target.name());
             SqlBind.nullable(update, "targetId", target == null ? null : target.id());
@@ -190,7 +199,7 @@ public class NotificationStore {
     public boolean markRead(UUID id, String recipientId) {
         return jdbi.withHandle(h -> h.createUpdate("UPDATE " + TABLE +
                         " SET _read_at = :now WHERE _id = :id AND _recipient = :recipient AND _read_at IS NULL")
-                .bind("now", Timestamp.from(Instant.now()))
+                .bind("now", InfrastructureTime.bind(InfrastructureTime.now(clock)))
                 .bind("id", id)
                 .bind("recipient", recipientId)
                 .execute()) > 0;
@@ -200,7 +209,7 @@ public class NotificationStore {
     public int markAllRead(String recipientId) {
         return jdbi.withHandle(h -> h.createUpdate("UPDATE " + TABLE +
                         " SET _read_at = :now WHERE _recipient = :recipient AND _read_at IS NULL")
-                .bind("now", Timestamp.from(Instant.now()))
+                .bind("now", InfrastructureTime.bind(InfrastructureTime.now(clock)))
                 .bind("recipient", recipientId)
                 .execute());
     }
@@ -209,13 +218,13 @@ public class NotificationStore {
     public int pruneReadBefore(Instant cutoff) {
         return jdbi.withHandle(h -> h.createUpdate("DELETE FROM " + TABLE +
                         " WHERE _read_at IS NOT NULL AND _created_at < :cutoff")
-                .bind("cutoff", Timestamp.from(cutoff))
+                .bind("cutoff", InfrastructureTime.bind(cutoff))
                 .execute());
     }
 
     private static Notification map(java.sql.ResultSet rs) throws java.sql.SQLException {
-        Timestamp created = rs.getTimestamp("_created_at");
-        Timestamp read = rs.getTimestamp("_read_at");
+        LocalDateTime created = rs.getObject("_created_at", LocalDateTime.class);
+        LocalDateTime read = rs.getObject("_read_at", LocalDateTime.class);
         return new Notification(
                 rs.getObject("_id", UUID.class),
                 rs.getString("_recipient"),
@@ -226,8 +235,8 @@ public class NotificationStore {
                 rs.getString("_actor_id"),
                 rs.getString("_actor_name"),
                 rs.getString("_actor_avatar"),
-                created == null ? null : created.toInstant(),
-                read == null ? null : read.toInstant());
+                InfrastructureTime.fromStorage(created),
+                InfrastructureTime.fromStorage(read));
     }
 
     /** One newest-first window of a timeline, with the cursor to resume after it. */

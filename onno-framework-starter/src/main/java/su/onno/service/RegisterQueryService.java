@@ -1,5 +1,7 @@
 package su.onno.service;
 
+import su.onno.query.TemporalRowMapper;
+
 import su.onno.access.AccessMode;
 import su.onno.access.AccessSubject;
 import su.onno.metadata.AccumulationRegisterDescriptor;
@@ -115,9 +117,9 @@ public class RegisterQueryService {
             var query = h.createQuery(sql.toString());
             if (from != null) query.bind("from", from);
             if (to != null) query.bind("to", to);
-            predicate.bindings().forEach(query::bind);
+            SqlBind.values(query, predicate.bindings());
             query.bind("cap", MOVEMENTS_CAP + 1);
-            return query.mapToMap().list();
+            return query.map(TemporalRowMapper.INSTANCE).list();
         });
         return bounded(subject, desc, rows, MOVEMENTS_CAP);
     }
@@ -202,7 +204,7 @@ public class RegisterQueryService {
         }, sorting.order(List.of("_id"), descending), sorting.collations(), cursor, limit,
                 sorting.context(su.onno.query.Cursor.context("movements", desc.tableName(), from, to, scoped.sql(), scoped.bindings(), EntityQuerySupport.cursorSubject(subject))));
         sorting.clean(page.rows());
-        resolveAll(subject, desc, page.rows());
+        decorateRows(subject, desc, page.rows());
         return page;
     }
 
@@ -269,7 +271,7 @@ public class RegisterQueryService {
     }
 
     private static void bindFilters(org.jdbi.v3.core.statement.Query query, ListFilter.Result filters) {
-        if (filters != null && !filters.isEmpty()) filters.bindings().forEach(query::bind);
+        if (filters != null && !filters.isEmpty()) SqlBind.values(query, filters.bindings());
     }
 
     public su.onno.query.KeysetWindow.Page<Map<String, Object>> balancePage(AccessSubject subject,
@@ -303,7 +305,7 @@ public class RegisterQueryService {
                 "*", source.where(), q -> { source.binder().accept(q); sorting.bind(q); },
                 sorting.order(unique, descending), sorting.collations(), cursor, limit, sorting.context(source.context()));
         sorting.clean(page.rows());
-        resolveAll(subject, desc, page.rows());
+        decorateRows(subject, desc, page.rows());
         return page;
     }
 
@@ -332,7 +334,7 @@ public class RegisterQueryService {
                 + " :balanceAsOf" + visible.and() + (dimensions.isEmpty() ? "" : " GROUP BY " + dimensions);
         // Scope movements before aggregation; resource filters compare the resulting balances.
         return new BalanceSource("(" + aggregate + ") balance_window", selection.isEmpty() ? "1 = 1" : selection.sql(),
-                q -> { q.bind("balanceAsOf", cutoff.bound()); visible.bind(q); bindFilters(q, selection); },
+                q -> { SqlBind.value(q, "balanceAsOf", cutoff.bound()); visible.bind(q); bindFilters(q, selection); },
                 su.onno.query.Cursor.context("balance-as-of", desc.tableName(), cutoff.operator(), cutoff.bound(),
                         visible.sql(), visible.bindings(), selection.sql(), selection.bindings(), EntityQuerySupport.cursorSubject(subject)));
     }
@@ -461,11 +463,11 @@ public class RegisterQueryService {
 
         List<Map<String, Object>> rows = jdbi.withHandle(h -> {
             var query = h.createQuery(sql.toString());
-            if (cutoff != null) query.bind("asOf", cutoff.bound());
+            if (cutoff != null) SqlBind.value(query, "asOf", cutoff.bound());
             scope.bind(query);
-            where.bindings().forEach(query::bind);
+            SqlBind.values(query, where.bindings());
             query.bind("cap", BALANCE_CAP + 1);
-            return query.mapToMap().list();
+            return query.map(TemporalRowMapper.INSTANCE).list();
         });
         return bounded(subject, desc, rows, BALANCE_CAP);
     }
@@ -492,7 +494,7 @@ public class RegisterQueryService {
         boolean truncated = rows.size() > cap;
         List<Map<String, Object>> returned = new ArrayList<>(rows);
         if (truncated) returned.removeLast();
-        resolveAll(subject, desc, returned);
+        decorateRows(subject, desc, returned);
         return new BoundedRows(returned, truncated);
     }
 
@@ -559,11 +561,11 @@ public class RegisterQueryService {
         if (order.isEmpty()) order = List.of(new su.onno.query.KeysetWindow.Order(desc.resources().getFirst().columnName(), false));
         var page = KeysetWindow.collection(jdbi, "(" + sql + ") turnover", "*", "1=1", query -> {
             query.bind("from", from).bind("to", to);
-            predicate.bindings().forEach(query::bind);
+            SqlBind.values(query, predicate.bindings());
             bindFilters(query, dims);
         }, order, cursor, limit, su.onno.query.Cursor.context("turnover", desc.tableName(), from, to,
                 filters, EntityQuerySupport.cursorSubject(subject), predicate.sql(), predicate.bindings()));
-        resolveAll(subject, desc, page.rows());
+        decorateRows(subject, desc, page.rows());
         return page;
     }
 
@@ -629,8 +631,8 @@ public class RegisterQueryService {
         return raw;
     }
 
-    private void resolveAll(AccessSubject subject, AccumulationRegisterDescriptor desc,
+    private void decorateRows(AccessSubject subject, AccumulationRegisterDescriptor desc,
                             List<Map<String, Object>> rows) {
-        refResolver.resolveAttributes(rows, fields(desc), subject);
+        EntityQuerySupport.decorateRows(refResolver, fields(desc), rows, subject);
     }
 }

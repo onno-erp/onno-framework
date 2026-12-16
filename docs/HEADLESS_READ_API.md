@@ -424,16 +424,17 @@ Temporal columns are database-independent ISO strings:
 `Instant` is an absolute moment, stored as `TIMESTAMP WITH TIME ZONE` and always read back in UTC.
 Clients choose the display zone; the bundled UI uses `onno.ui.time-zone` (exposed as `timeZone` in
 `/api/config`) or, when unset, the viewer's browser zone. List `ge`/`le` bounds accept the same
-`HH:mm` / offset-bearing shapes and compare natively.
+`HH:mm` / offset-bearing shapes and compare natively. List groups on `Instant` columns return
+UTC `ge`/`le` expand bounds so the same bucket can be loaded in any database session time zone.
 
 `LocalDateTime` is a business wall-clock value, not an instant. Offset- or zone-bearing writes such
 as `2026-06-04T10:00+03:00` and `2026-06-04T10:00Z` are rejected with a field-specific `400`
 validation response; callers must choose the intended wall time and send it without an offset.
 
-PostgreSQL/JDBC may internally expose timestamps as `Timestamp` or offset-bearing values, but the
-read API normalizes those before JSON serialization. The generated form also canonicalizes loaded
-catalog, document, and tabular-section temporal values before save. Default headless reads and
-writes use the same field name:
+Catalogs, documents, tabular sections, accumulation registers and information registers use these
+same formats. Register `period` (`_period` in the storage representation) is offset-free wall time.
+The generated form also canonicalizes loaded temporal values before save. In default headless reads
+and writes the same field name is used.
 
 ```jsonc
 // GET /api/documents/Events/{id}

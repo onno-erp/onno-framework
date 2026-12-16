@@ -77,7 +77,8 @@ public final class CrmFeedQuery {
                                 + " VALUES (:id, :text, :number, :time)")
                         .bind("id", id).bind("text", text)
                         .bind("number", value instanceof Number ? value : null)
-                        .bind("time", value instanceof LocalDateTime ? value : null).execute();
+                        .bind("time", su.onno.types.InfrastructureTime.bind(value instanceof LocalDateTime time
+                                ? su.onno.types.InfrastructureTime.fromStorage(time) : null)).execute();
             });
             String column = "unreadCount".equals(sort) ? "_sort_number"
                     : "lastMessageAt".equals(sort) ? "_sort_time" : "_sort_text";

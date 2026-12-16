@@ -112,11 +112,14 @@ class CrmActivityControllerTest {
   verifyNoInteractions(messages);
  }
  @Test void logsAnInternalEventAndRejectsOtherContacts(){
+  var now=Instant.parse("2026-03-08T02:30:00.123456789Z");
   var controller=controller();var c=conversation(Channel.WHATSAPP);when(workspaces.requireConversation(c.getId(),principal,true)).thenReturn(c);
+  org.springframework.test.util.ReflectionTestUtils.setField(controller,"clock",Clock.fixed(now,ZoneId.of("America/New_York")));
   var me=mock(CurrentUserResolver.CurrentUser.class);when(me.displayName()).thenReturn("Agent");when(users.resolve(principal)).thenReturn(me);
   when(messages.save(any(ConversationMessage.class))).thenAnswer(i->{ConversationMessage m=i.getArgument(0);m.setId(UUID.randomUUID());return m;});
   var request=new CrmActivityController.LogEvent(c.getId(),CrmActivityController.EventType.CALL_PLANNED,"Discuss quote",LocalDateTime.of(2026,9,8,10,0));controller.log(customer,request,principal);
   var saved=org.mockito.ArgumentCaptor.forClass(ConversationMessage.class);verify(messages).save(saved.capture());assertThat(saved.getValue().getKind()).isEqualTo(MessageKind.SYSTEM_EVENT);assertThat(saved.getValue().getDirection()).isEqualTo(MessageDirection.INTERNAL);assertThat(saved.getValue().getBody()).contains("Call planned","08 Sep 2026 10:00","Discuss quote");
+  assertThat(saved.getValue().getSentAt()).isEqualTo(LocalDateTime.parse("2026-03-08T02:30:00.123456"));
   assertThatThrownBy(()->controller.log(UUID.randomUUID(),request,principal)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
  }
 }

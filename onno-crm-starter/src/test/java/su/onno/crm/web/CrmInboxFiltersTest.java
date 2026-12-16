@@ -43,4 +43,15 @@ class CrmInboxFiltersTest {
   var open = new LinkedMultiValueMap<String,String>(); open.add("le","unreadCount,abc");
   assertThat(CrmInboxFilters.predicate(FIELDS,open).test(Map.of("unreadCount",1))).isFalse();
  }
+ @Test void lastMessageAtComparesInstantsFromTheResponseAndOffsetBounds() {
+  var row=Map.<String,Object>of("lastMessageAt",java.time.LocalDateTime.parse("2026-12-14T12:00:00.123456"));
+  var params=new LinkedMultiValueMap<String,String>();
+  params.add("eq","lastMessageAt,2026-12-14T12:00:00.123456Z");
+  params.add("in","lastMessageAt,2026-12-14T15:00:00.123456+03:00");
+  params.add("le","lastMessageAt,2026-12-14T09:00:00.123456-03:00");
+  assertThat(CrmInboxFilters.predicate(FIELDS,params).test(row)).isTrue();
+  params.set("le","lastMessageAt,2026-12-14T09:00:00.123455-03:00");
+  assertThat(CrmInboxFilters.predicate(FIELDS,params).test(row)).isFalse();
+ }
+
 }

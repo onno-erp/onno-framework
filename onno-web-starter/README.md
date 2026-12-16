@@ -259,6 +259,9 @@ specified in [docs/HEADLESS_READ_API.md](../docs/HEADLESS_READ_API.md).
 | GET | `/{name}/records?from=&to=&where=&cursor=&limit=` | Stored records, newest first, in the `{rows, nextCursor, hasMore}` envelope. |
 | GET | `/{name}/slice-last?at=&where=` | Per dimension tuple, the record in force at `at` (default now). |
 
+Register periods use offset-free ISO local date-time. Temporal dimensions and resources use the
+same ISO representations as catalog and document fields, including UTC with `Z` for `Instant`.
+
 ### Settings — `/api/settings`
 
 `GET` lists every `@Constant` as `{name, type, value}`; `PUT` with `{ "<constant name>": value, … }`
