@@ -3,6 +3,7 @@ package su.onno.service;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -36,6 +37,8 @@ public final class ListGroups {
     // A bound value the ge/le filter binds and the DB casts to the column's temporal type. Keeps
     // milliseconds so an end-of-bucket bound (…59.999) doesn't drop a row late in the last second.
     private static final DateTimeFormatter BOUND = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS", Locale.ROOT);
+    private static final DateTimeFormatter INSTANT_BOUND =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSSSSX", Locale.ROOT);
 
     /** One aggregate to compute per group: an aggregate {@code fn} over a numeric {@code column}. */
     public record Agg(String fn, String column) {}
@@ -46,7 +49,7 @@ public final class ListGroups {
     /** Whether a Java type is a date/time — so grouping buckets it by period rather than exact value. */
     public static boolean isTemporalType(Class<?> t) {
         return t == LocalDate.class || t == LocalDateTime.class || t == Instant.class
-                || t == java.time.OffsetDateTime.class || t == java.time.ZonedDateTime.class
+                || t == OffsetDateTime.class || t == java.time.ZonedDateTime.class
                 || t == java.util.Date.class || t == java.sql.Date.class || t == java.sql.Timestamp.class;
     }
 
@@ -102,7 +105,12 @@ public final class ListGroups {
             case "year" -> start.plusYears(1);
             default -> start.plusMonths(1);
         };
-        LocalDateTime endInclusive = next.minusNanos(1_000_000); // 1 ms before the next bucket
+        if (truncated instanceof OffsetDateTime || truncated instanceof Instant) {
+            return List.of(
+                    param("ge", column, INSTANT_BOUND.format(start.atOffset(ZoneOffset.UTC))),
+                    param("le", column, INSTANT_BOUND.format(next.minusNanos(1_000).atOffset(ZoneOffset.UTC))));
+        }
+        LocalDateTime endInclusive = next.minusNanos(1_000_000);
         return List.of(
                 param("ge", column, start.format(BOUND)),
                 param("le", column, endInclusive.format(BOUND)));
@@ -174,6 +182,9 @@ public final class ListGroups {
         }
         if (v instanceof java.sql.Date d) {
             return d.toLocalDate().atStartOfDay();
+        }
+        if (v instanceof OffsetDateTime dt) {
+            return dt.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
         }
         if (v instanceof Instant i) {
             return LocalDateTime.ofInstant(i, ZoneOffset.UTC);

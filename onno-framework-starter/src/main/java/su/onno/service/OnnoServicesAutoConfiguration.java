@@ -1,5 +1,9 @@
 package su.onno.service;
 
+import su.onno.types.InfrastructureTime;
+import java.time.Clock;
+import org.springframework.beans.factory.ObjectProvider;
+
 import su.onno.command.CommandRegistry;
 import su.onno.access.FieldWriteAccess;
 import su.onno.access.FieldWritePolicy;
@@ -135,8 +139,9 @@ public class OnnoServicesAutoConfiguration {
     @Bean
     public InformationRegisterQueryService informationRegisterQueryService(MetadataRegistry registry, Jdbi jdbi,
                                                                            RecordScopeCompiler recordScopeCompiler,
-                                                                           AccessService access) {
-        return new InformationRegisterQueryService(registry, jdbi, recordScopeCompiler, access);
+                                                                           AccessService access, ObjectProvider<Clock> clocks) {
+        return new InformationRegisterQueryService(registry, jdbi, recordScopeCompiler, access,
+                clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
     }
 
     /**
@@ -168,9 +173,11 @@ public class OnnoServicesAutoConfiguration {
                                                          AccessService access,
                                                          EntityStore entityStore,
                                                          FieldWriteAccess fieldWrites,
-                                                         org.springframework.beans.factory.ObjectProvider<su.onno.period.PeriodCloseService> periodClose) {
+                                                         ObjectProvider<su.onno.period.PeriodCloseService> periodClose,
+                                                         ObjectProvider<Clock> clocks) {
         DocumentCommandService service = new DocumentCommandService(registry, jdbi, properties,
-                postingService, documentQueryService, access, entityStore, fieldWrites);
+                postingService, documentQueryService, access, entityStore, fieldWrites,
+                clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
         service.setPeriodCloseService(periodClose.getIfAvailable());
         return service;
     }

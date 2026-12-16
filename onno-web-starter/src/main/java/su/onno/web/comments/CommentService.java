@@ -9,9 +9,11 @@ import su.onno.service.CurrentUserResolver.CurrentUser;
 import su.onno.web.JdbiCommitCallbacks;
 import su.onno.service.SqlBind;
 
-import java.sql.Timestamp;
+import su.onno.types.InfrastructureTime;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -29,10 +31,7 @@ import java.util.UUID;
  * <p>A thread is keyed by {@code (entity_type, entity_name, entity_id)}. Deletes are soft (the row
  * stays for audit with {@code _deleted = true}); reads filter them out.
  *
- * <p>Timestamps are {@link Instant}s. They go to and from the plain {@code TIMESTAMP} column through
- * {@link java.sql.Timestamp} ({@code Timestamp.from(instant)} on write, {@code getTimestamp().toInstant()}
- * on read), so the instant round-trips symmetrically regardless of the server's zone and no column
- * migration is needed (#177).
+ * <p>Comment instants use UTC calendar fields in plain SQL timestamps.
  */
 public class CommentService {
 
@@ -44,6 +43,7 @@ public class CommentService {
     private final ApplicationEventPublisher events;
     private final CommentProperties properties;
     private final MentionResolver mentions;
+    private final Clock clock;
 
     public CommentService(Jdbi jdbi) {
         this(jdbi, event -> {});
@@ -55,6 +55,12 @@ public class CommentService {
 
     public CommentService(Jdbi jdbi, ApplicationEventPublisher events,
                           CommentProperties properties, MentionResolver mentions) {
+        this(jdbi, events, properties, mentions, InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    public CommentService(Jdbi jdbi, ApplicationEventPublisher events,
+                          CommentProperties properties, MentionResolver mentions, Clock clock) {
+        this.clock = clock;
         this.jdbi = jdbi;
         this.events = events;
         this.properties = properties;
@@ -167,7 +173,7 @@ public class CommentService {
         UUID id = UUID.randomUUID();
         // TIMESTAMP keeps microseconds and rounds finer values, so truncate first: the returned
         // createdAt then equals what a read-back sees (Linux clocks tick in nanoseconds).
-        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        Instant now = InfrastructureTime.now(clock);
         UUID authorUuid = authorId == null ? null : UUID.fromString(authorId);
         Comment saved = new Comment(
                 id, entityType, entityName, entityId, authorId, authorName, savedBody, parentId, now, null);
@@ -183,9 +189,7 @@ public class CommentService {
                     .bind("entityId", entityId)
                     .bind("authorName", authorName)
                     .bind("body", savedBody)
-                    // Bind through java.sql.Timestamp (not the raw Instant) so write and read use the
-                    // same conversion and the instant round-trips through the plain TIMESTAMP column.
-                    .bind("createdAt", Timestamp.from(now));
+                    .bind("createdAt", InfrastructureTime.bind(now));
             // An unlinked principal (e.g. an in-memory onno.auth.users login) has no record id, so
             // _author_id is null — bind it as a typed uuid null, not varchar, or Postgres rejects
             // the insert ("uuid but expression is of type character varying"). (#171, same as #163)
@@ -295,7 +299,7 @@ public class CommentService {
                         .bind("commentId", commentId)
                         .bind("userKey", userKey)
                         .bind("emoji", emoji)
-                        .bind("createdAt", Timestamp.from(Instant.now().truncatedTo(ChronoUnit.MICROS)))
+                        .bind("createdAt", InfrastructureTime.bind(InfrastructureTime.now(clock)))
                         .execute();
             }
             Optional.ofNullable(comment).or(() -> find(commentId)).ifPresent(target -> {
@@ -335,15 +339,15 @@ public class CommentService {
     private static Comment map(UUID id, String type, String name, UUID entityId,
                                java.sql.ResultSet rs) throws java.sql.SQLException {
         UUID authorId = rs.getObject("_author_id", UUID.class);
-        Timestamp created = rs.getTimestamp("_created_at");
-        Timestamp edited = rs.getTimestamp("_edited_at");
+        LocalDateTime created = rs.getObject("_created_at", LocalDateTime.class);
+        LocalDateTime edited = rs.getObject("_edited_at", LocalDateTime.class);
         return new Comment(id, type, name, entityId,
                 authorId == null ? null : authorId.toString(),
                 rs.getString("_author_name"),
                 rs.getString("_body"),
                 rs.getObject("_parent_id", UUID.class),
-                created == null ? null : created.toInstant(),
-                edited == null ? null : edited.toInstant());
+                InfrastructureTime.fromStorage(created),
+                InfrastructureTime.fromStorage(edited));
     }
 
     public record CommentReaction(String emoji, int count, boolean mine) {

@@ -1,5 +1,9 @@
 package su.onno.web.notifications;
 
+import su.onno.types.InfrastructureTime;
+import java.time.Clock;
+import org.springframework.beans.factory.ObjectProvider;
+
 import su.onno.cluster.ClusterEventBus;
 import su.onno.metadata.MetadataRegistry;
 import su.onno.service.CurrentUserResolver;
@@ -36,15 +40,16 @@ import org.springframework.context.annotation.Bean;
 public class NotificationsAutoConfiguration {
 
     @Bean
-    public NotificationStore notificationStore(Jdbi jdbi) {
-        return new NotificationStore(jdbi);
+    public NotificationStore notificationStore(Jdbi jdbi, ObjectProvider<Clock> clocks) {
+        return new NotificationStore(jdbi, clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
     }
 
     @Bean
     public NotificationService notificationService(NotificationStore store, EventPublisher publisher,
                                                    ClusterEventBus clusterEventBus,
-                                                   NotificationProperties properties) {
-        return new NotificationService(store, publisher, clusterEventBus, properties);
+                                                   NotificationProperties properties, ObjectProvider<Clock> clocks) {
+        return new NotificationService(store, publisher, clusterEventBus, properties,
+                clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
     }
 
     @Bean

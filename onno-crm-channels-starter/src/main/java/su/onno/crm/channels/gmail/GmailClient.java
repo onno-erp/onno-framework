@@ -9,6 +9,7 @@ import java.nio.file.*;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.*;
 import java.util.*;
+import su.onno.types.InfrastructureTime;
 
 /**
  * Local single-account Gmail client. Credentials are never returned to the browser or logs.
@@ -24,6 +25,7 @@ public class GmailClient {
     private final ObjectMapper reader;
     private final Path clientFile, tokensFile;
     private final String redirectUri;
+    private final Clock clock;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     static final String READ_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
     static final String SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
@@ -42,6 +44,11 @@ public class GmailClient {
             String clientFile,
             String tokensFile,
             String redirectUri) {
+        this(json, clientFile, tokensFile, redirectUri, InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    GmailClient(ObjectMapper json, String clientFile, String tokensFile, String redirectUri, Clock clock) {
+        this.clock = clock;
         this.json=json;this.reader=wholeEmails(json);this.clientFile=Path.of(clientFile);this.tokensFile=Path.of(tokensFile);this.redirectUri=redirectUri;
     }
     /** A copy of {@code json} that reads a whole email as one string; {@code json} is left as it was. */
@@ -56,7 +63,7 @@ public class GmailClient {
     }
     private final java.util.concurrent.ConcurrentMap<java.util.UUID,GmailClient> accountClients=new java.util.concurrent.ConcurrentHashMap<>();
     public GmailClient forAccount(java.util.UUID id) {
-        return accountClients.computeIfAbsent(id,key->new GmailClient(json,clientFile.toString(),tokensFile.toAbsolutePath().getParent().resolve("gmail-"+key+".json").toString(),redirectUri));
+        return accountClients.computeIfAbsent(id,key->new GmailClient(json,clientFile.toString(),tokensFile.toAbsolutePath().getParent().resolve("gmail-"+key+".json").toString(),redirectUri,clock));
     }
     public synchronized void disconnect() {
         try { Files.deleteIfExists(tokensFile); } catch(java.io.IOException error) { throw new IllegalStateException("Could not remove account credentials"); }
@@ -103,7 +110,7 @@ public class GmailClient {
     }
     public JsonNode profile(JsonNode tokens) { return request("GET","https://gmail.googleapis.com/gmail/v1/users/me/profile",tokens.path("access_token").asText(),null); }
     public synchronized void saveTokens(JsonNode tokens) {
-        ObjectNode node=tokens.deepCopy();node.put("expires_at",Instant.now().getEpochSecond()+node.path("expires_in").asLong(3600)-60);
+        ObjectNode node=tokens.deepCopy();node.put("expires_at",clock.instant().getEpochSecond()+node.path("expires_in").asLong(3600)-60);
         try {
             Files.createDirectories(tokensFile.toAbsolutePath().getParent());
             Path temp=Files.createTempFile(tokensFile.toAbsolutePath().getParent(),"gmail-",".json",PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
@@ -114,7 +121,7 @@ public class GmailClient {
     private synchronized String accessToken() {
         try {
             ObjectNode token=(ObjectNode)json.readTree(tokensFile.toFile());
-            if(token.path("expires_at").asLong()<Instant.now().getEpochSecond()) {
+            if(token.path("expires_at").asLong()<clock.instant().getEpochSecond()) {
                 var c=credentials();ObjectNode refreshed=(ObjectNode)postForm("https://oauth2.googleapis.com/token",Map.of(
                     "client_id",c.path("client_id").asText(),"client_secret",c.path("client_secret").asText(),
                     "refresh_token",token.path("refresh_token").asText(),"grant_type","refresh_token"));
@@ -142,9 +149,9 @@ public class GmailClient {
     public String signature(String sendAsEmail) {
         String key=sendAsEmail.strip().toLowerCase(Locale.ROOT);
         var cached=signatures.get(key);
-        if(cached!=null && cached.until().isAfter(Instant.now()))return cached.html();
+        if(cached!=null && cached.until().isAfter(clock.instant()))return cached.html();
         String html=EmailHtml.sanitize(get("settings/sendAs/"+encode(key)).path("signature").asText(""));
-        signatures.put(key,new CachedSignature(html,Instant.now().plus(SIGNATURE_TTL)));
+        signatures.put(key,new CachedSignature(html,clock.instant().plus(SIGNATURE_TTL)));
         return html;
     }
     public JsonNode send(String raw,String threadId) {
@@ -168,7 +175,7 @@ public class GmailClient {
         try { response=http.send(request,HttpResponse.BodyHandlers.ofString()); }
         catch(InterruptedException e) {Thread.currentThread().interrupt();throw new ApiFailure(0,null,null,e.getClass().getSimpleName());}
         catch(Exception e) {throw new ApiFailure(0,null,null,e.getClass().getSimpleName());}
-        return read(response.statusCode(),response.body(),response.headers().firstValue("Retry-After").orElse(null),Instant.now());
+        return read(response.statusCode(),response.body(),response.headers().firstValue("Retry-After").orElse(null),clock.instant());
     }
     /**
      * Gmail's answer as JSON, or an {@link ApiFailure} carrying the HTTP status, Google's error

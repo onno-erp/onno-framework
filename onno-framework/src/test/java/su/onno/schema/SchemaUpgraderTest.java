@@ -12,7 +12,9 @@ import org.h2.jdbcx.JdbcDataSource;
 import org.jdbi.v3.core.Jdbi;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.TimeZone;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.*;
@@ -334,7 +336,7 @@ class SchemaUpgraderTest {
                         (_id, _definition_key, _definition_version, _payload, _current_step,
                          _status, _started_at, _updated_at, _version)
                     values (:id, 'legacy', 1, '{}', 'review', 'ACTIVE',
-                            current_timestamp, current_timestamp, 0)
+                            TIMESTAMP '2026-03-08 00:00:00', TIMESTAMP '2026-03-08 02:30:00.123456', 0)
                     """).bind("id", instanceId).execute();
             handle.createUpdate("""
                     insert into onno_process_work_items
@@ -345,16 +347,24 @@ class SchemaUpgraderTest {
                     """).bind("id", workItemId).bind("instance", instanceId).execute();
         });
 
-        apply(jdbi);
+        TimeZone previous = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+            apply(jdbi);
+        } finally {
+            TimeZone.setDefault(previous);
+        }
 
-        int tokenCount = jdbi.withHandle(handle -> handle.createQuery("""
-                        select count(*) from onno_process_tokens
+        List<LocalDateTime> tokenTimes = jdbi.withHandle(handle -> handle.createQuery("""
+                        select _entered_at, _updated_at from onno_process_tokens
                          where _status = 'WAITING_HUMAN' and _step_key = 'review'
-                        """).mapTo(Integer.class).one());
+                        """).map((rs, ctx) -> List.of(rs.getObject("_entered_at", LocalDateTime.class),
+                        rs.getObject("_updated_at", LocalDateTime.class))).one());
         int linkedWorkItemCount = jdbi.withHandle(handle -> handle.createQuery("""
                         select count(*) from onno_process_work_items where _token_id is not null
                         """).mapTo(Integer.class).one());
-        assertThat(tokenCount).isEqualTo(1);
+        LocalDateTime expected = LocalDateTime.parse("2026-03-08T02:30:00.123456");
+        assertThat(tokenTimes).containsExactly(expected, expected);
         assertThat(linkedWorkItemCount).isEqualTo(1);
     }
 

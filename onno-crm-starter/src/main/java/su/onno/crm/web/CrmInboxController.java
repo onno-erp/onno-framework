@@ -232,7 +232,7 @@ public class CrmInboxController {
             String channel,
             String authorName,
             String body,
-            LocalDateTime sentAt,
+            @com.fasterxml.jackson.databind.annotation.JsonSerialize(using = CrmTimestampSerializer.class) LocalDateTime sentAt,
             String deliveryStatus,
             /** The agent's photo, when the reply has a resolvable author; null leaves the widget on
              *  its generated fallback. Never set for an inbound message — that face is the contact's,

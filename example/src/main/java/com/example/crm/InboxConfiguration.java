@@ -63,7 +63,7 @@ public class InboxConfiguration {
             var chat=inbox(inboxes,"Website chat",Channel.WEB_CHAT,WEB_CHAT_ADDRESS,"#6366F1");
             var mail=inbox(inboxes,"Orders mailbox",Channel.EMAIL,"orders@onnobooks.local","#0EA5E9");
             var insta=inbox(inboxes,"Instagram · @onnobooks",Channel.INSTAGRAM,"@onnobooks","#EC4899");
-            var now=java.time.LocalDateTime.now();
+            var now=su.onno.types.InfrastructureTime.toStorage(su.onno.types.InfrastructureTime.now(su.onno.types.InfrastructureTime.SYSTEM_CLOCK));
             for(var t:SAMPLE_THREADS) {
                 var customer=new Customer();customer.setDescription(t.name());customer.setEmail(t.email());customer.setPhone(t.phone());customer.setCity(t.city());
                 customers.save(customer);
@@ -108,7 +108,7 @@ public class InboxConfiguration {
             .orElseGet(()->inbox(inboxes,"Website chat",Channel.WEB_CHAT,WEB_CHAT_ADDRESS,"#6366F1"));
         var buyers=orders.findAllActive().stream().map(order->order.getCustomer()).filter(Objects::nonNull)
             .map(ref->ref.id()).distinct().limit(2).toList();
-        var now=java.time.LocalDateTime.now();
+        var now=su.onno.types.InfrastructureTime.toStorage(su.onno.types.InfrastructureTime.now(su.onno.types.InfrastructureTime.SYSTEM_CLOCK));
         int index=0;
         for(var buyerId:buyers) {
             var customer=customers.findActiveById(buyerId).orElse(null);

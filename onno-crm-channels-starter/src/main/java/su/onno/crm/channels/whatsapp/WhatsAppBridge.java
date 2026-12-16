@@ -1,5 +1,8 @@
 package su.onno.crm.channels.whatsapp;
 
+import su.onno.types.InfrastructureTime;
+import su.onno.crm.channels.ReplyWindow;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.annotation.PreDestroy;
 import java.nio.charset.StandardCharsets;
@@ -36,10 +39,29 @@ public class WhatsAppBridge implements CrmChannelConnection,CrmMessageTransport 
     private final su.onno.crm.service.CrmConversationStatuses statuses;
     private final su.onno.crm.service.CrmAttachments attachments;
     public su.onno.crm.service.CrmChannelDefinition definition() { return new su.onno.crm.service.CrmChannelDefinition("WHATSAPP","WhatsApp","/crm/channels/whatsapp.svg"); }
+    private final Clock clock;
+
     public WhatsAppBridge(WhatsAppClient client,JdbcTemplate jdbc,PlatformTransactionManager transactions,InboxRepository inboxes,
         ConversationRepository conversations,ConversationMessageRepository messages,
         ContactIdentityRepository identities,CrmContactService contacts,CrmWorkspaceService workspace, su.onno.crm.service.CrmConversationStatuses statuses,
         su.onno.crm.service.CrmAttachments attachments) {
+        this(client,jdbc,transactions,inboxes,conversations,messages,identities,contacts,workspace,statuses,attachments, InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public WhatsAppBridge(WhatsAppClient client,JdbcTemplate jdbc,PlatformTransactionManager transactions,InboxRepository inboxes,
+        ConversationRepository conversations,ConversationMessageRepository messages,
+        ContactIdentityRepository identities,CrmContactService contacts,CrmWorkspaceService workspace, su.onno.crm.service.CrmConversationStatuses statuses,
+        su.onno.crm.service.CrmAttachments attachments,
+        java.util.Optional<Clock> clock) {
+        this(client,jdbc,transactions,inboxes,conversations,messages,identities,contacts,workspace,statuses,attachments, clock.orElse(InfrastructureTime.SYSTEM_CLOCK));
+    }
+
+    public WhatsAppBridge(WhatsAppClient client,JdbcTemplate jdbc,PlatformTransactionManager transactions,InboxRepository inboxes,
+        ConversationRepository conversations,ConversationMessageRepository messages,
+        ContactIdentityRepository identities,CrmContactService contacts,CrmWorkspaceService workspace, su.onno.crm.service.CrmConversationStatuses statuses,
+        su.onno.crm.service.CrmAttachments attachments, Clock clock) {
+        this.clock=clock;
         this.statuses=statuses;this.attachments=attachments;
         this.client=client;this.jdbc=jdbc;this.tx=new TransactionTemplate(transactions);this.inboxes=inboxes;
         this.conversations=conversations;this.messages=messages;this.identities=identities;this.contacts=contacts;this.workspace=workspace;
@@ -71,8 +93,9 @@ public class WhatsAppBridge implements CrmChannelConnection,CrmMessageTransport 
 
     public Connection connection(Conversation c){if(!ready||!Channel.WHATSAPP.equals(c.getChannel())||c.getInbox()==null)return new Connection(false,"WhatsApp is not connected",4096);var a=account();
         if(a==null||!a.active||!a.inbox.equals(c.getInbox().id())||!client.configured()||!failure.isBlank())return new Connection(false,"WhatsApp is paused or unavailable",4096);
-        var times=jdbc.query("SELECT last_inbound FROM onno_crm_wa_peer WHERE account_id=? AND conversation_id=?",(r,n)->r.getTimestamp(1)==null?null:r.getTimestamp(1).toLocalDateTime(),a.id,c.getId());
-        boolean open=times.stream().anyMatch(t->t!=null&&t.atZone(ZoneId.systemDefault()).toInstant().isAfter(Instant.now().minus(Duration.ofHours(24))));
+        var times=jdbc.query("SELECT last_inbound FROM onno_crm_wa_peer WHERE account_id=? AND conversation_id=?",(r,n)->InfrastructureTime.fromStorage(r.getObject(1, LocalDateTime.class)),a.id,c.getId());
+        var now = clock.instant();
+        boolean open = times.stream().anyMatch(t -> ReplyWindow.isOpen(t, now));
         return new Connection(true,"WhatsApp",4096,open?ReplyCapability.AVAILABLE:ReplyCapability.WINDOW_CLOSED,open?"":"WhatsApp's 24-hour reply window has expired")
             .withAttachments(attachments.limit(),attachments.unavailableReason());
     }
@@ -90,10 +113,10 @@ public class WhatsAppBridge implements CrmChannelConnection,CrmMessageTransport 
         try{worker.execute(this::tick);}
         catch(RejectedExecutionException ignored){/* Shutdown: the durable queue is recovered on restart. */}
     }
-    synchronized void tick(){if(!ready||!client.configured()||Instant.now().isBefore(retryAt))return;
+    synchronized void tick(){if(!ready||!client.configured()||clock.instant().isBefore(retryAt))return;
         try{if(account()==null)connect();var a=account();if(!a.active)return;failure="";deliver(a);
-        }catch(WhatsAppClient.ApiFailure e){failure=e.status==401||e.status==400?"WhatsApp access failed; check permissions or generate a new token":"WhatsApp synchronization deferred";retryAt=Instant.now().plusSeconds(Math.max(60,e.retrySeconds));}
-        catch(Exception e){failure="WhatsApp synchronization failed; check connection";retryAt=Instant.now().plusSeconds(60);}
+        }catch(WhatsAppClient.ApiFailure e){failure=e.status==401||e.status==400?"WhatsApp access failed; check permissions or generate a new token":"WhatsApp synchronization deferred";retryAt=clock.instant().plusSeconds(Math.max(60,e.retrySeconds));}
+        catch(Exception e){failure="WhatsApp synchronization failed; check connection";retryAt=clock.instant().plusSeconds(60);}
     }
     public synchronized void receive(JsonNode payload){
         if(!ready||account()==null)throw new IllegalStateException("WhatsApp is starting");
@@ -152,8 +175,8 @@ public class WhatsAppBridge implements CrmChannelConnection,CrmMessageTransport 
         if(jdbc.update("UPDATE onno_crm_wa_outbox SET state='SENDING' WHERE message_id=? AND state='QUEUED'",id)!=1)continue;
         try{var m=messages.findActiveById(id).orElseThrow();var c=conversations.findActiveById(m.getConversation().id()).orElseThrow();if(!connection(c).canSend())throw new IllegalStateException();
             String peer=jdbc.queryForObject("SELECT peer_id FROM onno_crm_wa_outbox WHERE message_id=?",String.class,id);
-            var time=jdbc.queryForObject("SELECT last_inbound FROM onno_crm_wa_peer WHERE account_id=? AND peer_id=?",java.sql.Timestamp.class,a.id,peer);
-            if(time==null||time.toInstant().isBefore(Instant.now().minus(Duration.ofHours(24))))throw new IllegalStateException();
+            var time=jdbc.queryForObject("SELECT last_inbound FROM onno_crm_wa_peer WHERE account_id=? AND peer_id=?",(rs, n) -> InfrastructureTime.fromStorage(rs.getObject(1, LocalDateTime.class)),a.id,peer);
+            if (!ReplyWindow.isOpen(time, clock.instant())) throw new IllegalStateException();
             String external=send(a.id,peer,m);tx.executeWithoutResult(s->{finish(id,true,external);jdbc.update("INSERT INTO onno_crm_wa_seen VALUES (?,?)",a.id,external);});
         }catch(Exception e){
             if(e instanceof WhatsAppClient.ApiFailure api)log.warn("WhatsApp reply {} failed: HTTP {}, provider code {}, subcode {}",id,api.status,api.code,api.subcode);
@@ -187,7 +210,7 @@ public class WhatsAppBridge implements CrmChannelConnection,CrmMessageTransport 
     static LocalDateTime parseTime(String value){
         OffsetDateTime time;
         try{time=OffsetDateTime.parse(value);}catch(java.time.format.DateTimeParseException e){time=OffsetDateTime.parse(value,DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssZ"));}
-        return time.atZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime();
+        return InfrastructureTime.toStorage(time.toInstant());
     }
     private static String externalKey(String id){return "whatsapp:"+UUID.nameUUIDFromBytes(id.getBytes(StandardCharsets.UTF_8));}
     private static String cut(String text,int max){return text.substring(0,Math.min(text.length(),max));}

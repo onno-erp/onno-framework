@@ -1,5 +1,8 @@
 package su.onno.auth;
 
+import su.onno.types.InfrastructureTime;
+import java.time.Clock;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -224,10 +227,11 @@ public class OnnoAuthAutoConfiguration {
         @Bean
         @ConditionalOnMissingBean
         UserAccounts onnoUserAccounts(UserStore store, PasswordEncoder passwordEncoder, OnnoAuthProperties properties,
-                                      org.springframework.beans.factory.ObjectProvider<su.onno.access.RoleGrants> grants) {
+                                      org.springframework.beans.factory.ObjectProvider<su.onno.access.RoleGrants> grants, org.springframework.beans.factory.ObjectProvider<Clock> clocks) {
             return new UserAccounts(store, passwordEncoder,
                     new PasswordPolicy(properties.getDatabase().getPasswordMinLength()),
-                    grants.getIfAvailable(su.onno.access.RoleGrants::open));
+                    grants.getIfAvailable(su.onno.access.RoleGrants::open),
+                    clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
         }
 
         @Bean

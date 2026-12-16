@@ -20,7 +20,11 @@ import su.onno.validation.ValidationErrors;
 import org.jdbi.v3.core.Jdbi;
 import org.springframework.dao.OptimisticLockingFailureException;
 
+import su.onno.types.InfrastructureTime;
+
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -56,6 +60,7 @@ public class DocumentCommandService {
     private final AttributeValidator attributeValidator = new AttributeValidator();
     private final EntityBodyMapper mapper;
     private final RecordWriteGuard guard;
+    private final Clock clock;
     private final FieldWriteAccess fieldWrites;
     private PeriodCloseService periodClose;
 
@@ -69,6 +74,14 @@ public class DocumentCommandService {
     public DocumentCommandService(MetadataRegistry registry, Jdbi jdbi, WebProperties properties,
                                   PostingService postingService, DocumentQueryService query,
                                   AccessService access, EntityStore store, FieldWriteAccess fieldWrites) {
+        this(registry, jdbi, properties, postingService, query, access, store, fieldWrites,
+                InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    DocumentCommandService(MetadataRegistry registry, Jdbi jdbi, WebProperties properties,
+                           PostingService postingService, DocumentQueryService query,
+                           AccessService access, EntityStore store, FieldWriteAccess fieldWrites, Clock clock) {
+        this.clock = clock;
         this.jdbi = jdbi;
         this.properties = properties;
         this.postingService = postingService;
@@ -123,7 +136,7 @@ public class DocumentCommandService {
 
         ValidationErrors errors = new ValidationErrors();
         Object date = body.get("date");
-        LocalDateTime parsedDate = date == null ? LocalDateTime.now() : parseWriteDate(date, errors);
+        LocalDateTime parsedDate = date == null ? LocalDateTime.ofInstant(clock.instant(), ZoneId.systemDefault()) : parseWriteDate(date, errors);
         attributeValidator.validate(body, EntityBodyMapper.writable(desc.attributes(), "", locked), errors);
         DocumentObject doc = (DocumentObject) EntityBodyMapper.instantiate(desc.javaClass());
         doc.setId(UUID.randomUUID());
@@ -224,7 +237,7 @@ public class DocumentCommandService {
             doc.setId(UUID.randomUUID());
             doc.setNumber(strict ? EntityWriteSupport.initialIdentifier(body.get("number"), desc.autoNumber())
                     : asString(body.getOrDefault("number", "")));
-            if (doc.getDate() == null) doc.setDate(LocalDateTime.now());
+            if (doc.getDate() == null) doc.setDate(LocalDateTime.ofInstant(clock.instant(), ZoneId.systemDefault()));
         } else if (body.containsKey("number")) {
             doc.setNumber(asString(body.get("number")));
         }

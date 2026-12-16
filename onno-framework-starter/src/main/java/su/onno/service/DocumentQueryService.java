@@ -1,5 +1,7 @@
 package su.onno.service;
 
+import su.onno.query.TemporalRowMapper;
+
 import su.onno.access.AccessSubject;
 import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.MetadataRegistry;
@@ -118,14 +120,14 @@ public class DocumentQueryService {
                             " WHERE " + where +
                             " ORDER BY _date DESC LIMIT :limit")
                     .bind("limit", limit);
-            wf.bindings().forEach(q::bind);
+            SqlBind.values(q, wf.bindings());
             if (ids != null) {
                 q.bindList("ids", List.copyOf(ids));
             }
             EntityQuerySupport.bindSearch(q, query);
             search.bind(q);
             scope.bind(q);
-            return q.mapToMap().list();
+            return q.map(TemporalRowMapper.INSTANCE).list();
         });
         EntityQuerySupport.decorateRows(refResolver, desc.attributes(), rows, subject);
         return rows;
@@ -223,8 +225,8 @@ public class DocumentQueryService {
                     searchClause.bind(q);
                     if (from != null) q.bind("from", from);
                     if (to != null) q.bind("to", to);
-                    filter.bindings().forEach(q::bind);
-                    wf.bindings().forEach(q::bind);
+                    SqlBind.values(q, filter.bindings());
+                    SqlBind.values(q, wf.bindings());
                     scope.bind(q);
                 };
         String source = sorting.source(desc.tableName(), desc.tableName());
@@ -289,8 +291,8 @@ public class DocumentQueryService {
             searchClause.bind(q);
             if (from != null) q.bind("from", from);
             if (to != null) q.bind("to", to);
-            filter.bindings().forEach(q::bind);
-            wf.bindings().forEach(q::bind);
+            SqlBind.values(q, filter.bindings());
+            SqlBind.values(q, wf.bindings());
             scope.bind(q);
             return q.mapTo(Long.class).one();
         });
@@ -349,10 +351,10 @@ public class DocumentQueryService {
             searchClause.bind(q);
             if (from != null) q.bind("from", from);
             if (to != null) q.bind("to", to);
-            filter.bindings().forEach(q::bind);
-            wf.bindings().forEach(q::bind);
+            SqlBind.values(q, filter.bindings());
+            SqlBind.values(q, wf.bindings());
             scope.bind(q);
-            return q.mapToMap().list();
+            return q.map(TemporalRowMapper.INSTANCE).list();
         });
         boolean capped = rows.size() > ListGroups.MAX_GROUPS;
         if (capped) {
@@ -419,7 +421,7 @@ public class DocumentQueryService {
         Map<String, Object> doc = jdbi.withHandle(h ->
                 scope.bind(h.createQuery("SELECT * FROM " + desc.tableName() + " WHERE _id = :id" + scope.and()))
                         .bind("id", id)
-                        .mapToMap()
+                        .map(TemporalRowMapper.INSTANCE)
                         .findOne()
                         .orElseThrow(() -> new ServiceException(ServiceException.Status.NOT_FOUND))
         );
@@ -430,7 +432,7 @@ public class DocumentQueryService {
                     h.createQuery("SELECT * FROM " + ts.tableName() +
                                     " WHERE _parent_id = :parentId ORDER BY _line_number")
                             .bind("parentId", id)
-                            .mapToMap()
+                            .map(TemporalRowMapper.INSTANCE)
                             .list()
             );
             EntityQuerySupport.numberLines(rows);
