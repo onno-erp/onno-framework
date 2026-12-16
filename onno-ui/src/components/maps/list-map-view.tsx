@@ -8,6 +8,7 @@ import { MapView } from "./map-view";
 import { useMessages } from "../../providers/messages-provider";
 import { cn } from "../../lib/utils";
 import type { EntityRecord } from "../../lib/types";
+import { parseApiError } from "../../lib/api-error";
 
 /**
  * The map alternative to the list grid (see {@link EntityListView}): fetches the entity's rows and
@@ -98,7 +99,7 @@ export function ListMapView({
           const params = new URLSearchParams({ limit: String(PAGE) });
           if (cursor) params.set("cursor", cursor);
           const r = await fetch(`/api/list/${kind}/${name}?${params.toString()}`, { credentials: "include" });
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          if (!r.ok) throw await parseApiError(r);
           const data: {
             total?: number;
             rows: EntityRecord[];

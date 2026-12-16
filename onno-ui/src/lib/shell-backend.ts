@@ -1,4 +1,4 @@
-import { api, streamUiEvents, type NotificationPage, type PresenceSnapshot, type PresenceState } from "./api";
+import { api, parseApiError, streamUiEvents, type NotificationPage, type PresenceSnapshot, type PresenceState } from "./api";
 import { normalizeRole, type AppModel } from "./app-model";
 import type { AppConfig, AuthUser, Branding, UiEvent } from "./types";
 import type { LoginMethods } from "../components/auth/sign-in";
@@ -84,7 +84,7 @@ export type ShellBackend = {
 async function fetchOnnoJson<T>(url: string): Promise<T> {
   // The shell's own bootstrap reads, kept off the toast-reporting api layer.
   const response = await fetch(url, { credentials: "include" });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!response.ok) throw await parseApiError(response);
   return (await response.json()) as T;
 }
 

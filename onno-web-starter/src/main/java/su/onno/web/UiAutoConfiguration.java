@@ -172,6 +172,14 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
                 access, messages, properties, journal, transactionManager);
     }
 
+    /** An insufficient-balance problem's key and shortfall only for a caller who may read the whole register. */
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean(su.onno.error.http.BalanceDisclosure.class)
+    public su.onno.error.http.BalanceDisclosure registerBalanceDisclosure(MetadataRegistry registry,
+            AccessService access, su.onno.access.RecordPolicies policies, AccessSubjectResolver subjects) {
+        return new RegisterBalanceDisclosure(registry, access, policies, subjects);
+    }
+
     @Bean
     public ProcessController processController(
             su.onno.process.ProcessEngine processEngine,
@@ -194,24 +202,6 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
             AccessSubjectResolver accessSubjectResolver) {
         return new TaskAssigneeDirectory(
                 registry, catalogQueryService, access, identityBinding, commentAuthorAvatars, accessSubjectResolver);
-    }
-
-    @Bean
-    @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
-    public OnnoValidationExceptionHandler onnoValidationExceptionHandler() {
-        return new OnnoValidationExceptionHandler();
-    }
-
-    @Bean
-    @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
-    public ServiceExceptionHandler serviceExceptionHandler() {
-        return new ServiceExceptionHandler();
-    }
-
-    @Bean
-    @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
-    public CommandRejectedExceptionHandler commandRejectedExceptionHandler() {
-        return new CommandRejectedExceptionHandler();
     }
 
     @Bean
@@ -359,12 +349,6 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
     @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
     public su.onno.web.period.PeriodCloseAccess periodCloseAccess(AccessService access) {
         return new su.onno.web.period.PeriodCloseAccess(access);
-    }
-
-    @Bean
-    @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
-    public su.onno.web.period.PeriodClosedExceptionHandler periodClosedExceptionHandler() {
-        return new su.onno.web.period.PeriodClosedExceptionHandler();
     }
 
     @Bean

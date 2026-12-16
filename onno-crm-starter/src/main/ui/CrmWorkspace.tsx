@@ -1,4 +1,4 @@
-import { api, locale, text as t, useTranslate } from "@onno/ui";
+import { api, locale, parseApiError, text as t, useTranslate } from "@onno/ui";
 import { createContext, useContext, type ComponentType, type ReactNode } from "react";
 import { ContactAvatarImage } from "./ContactAvatarImage";
 import { ExtensionSlot, openRoute } from "@onno/ui";
@@ -106,7 +106,7 @@ export async function request<T>(path: string, body?: unknown): Promise<T> {
   if (body === undefined) return api.getJson<T>(`/api/crm${path}`);
   const token = document.cookie.split(";").map(s => s.trim()).find(s => s.startsWith("XSRF-TOKEN="))?.slice(11);
   const response = await fetch(`/api/crm${path}`, { credentials: "same-origin", ...(body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", ...(token ? { "X-XSRF-TOKEN": decodeURIComponent(token) } : {}) }, body: JSON.stringify(body) }) });
-  if (!response.ok) { const error = await response.json().catch(() => ({})); throw new Error(error.message || error.detail || `Request failed (${response.status})`); }
+  if (!response.ok) throw new Error((await parseApiError(response)).detail ?? `Request failed (${response.status})`);
   return response.json();
 }
 export function useWorkspace() {

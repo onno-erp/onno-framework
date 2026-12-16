@@ -96,6 +96,8 @@ public final class OnnoRules {
             "javax.transaction.Transactional");
 
     static final String CONTROLLER = "org.springframework.stereotype.Controller";
+    static final String CONTROLLER_ADVICE = "org.springframework.web.bind.annotation.ControllerAdvice";
+    static final String RESPONSE_STATUS_EXCEPTION = "org.springframework.web.server.ResponseStatusException";
     static final String GET_MAPPING = "org.springframework.web.bind.annotation.GetMapping";
     static final String REQUEST_MAPPING = "org.springframework.web.bind.annotation.RequestMapping";
     static final String RESPONSE_ENTITY = "org.springframework.http.ResponseEntity";
@@ -227,6 +229,21 @@ public final class OnnoRules {
                     + "ProcessActor.system() for trusted background work")
             .allowEmptyShould(true);
 
+    /**
+     * Core, service, repository and SPI classes must stay transport-independent: throw a typed
+     * {@code su.onno.error.OnnoException} subclass instead of Spring's
+     * {@code ResponseStatusException}. Adapters may still catch {@code ResponseStatusException};
+     * only constructing it outside a controller or controller advice fails.
+     */
+    public static final ArchRule NO_HTTP_EXCEPTIONS_OUTSIDE_CONTROLLERS = classes()
+            .that(DescribedPredicate.not(areControllersOrAdvices()))
+            .should(notConstructResponseStatusException())
+            .because("service, SPI and domain code must stay transport-independent: throw a typed "
+                    + "su.onno.error exception (NotFoundException, AccessDeniedException, "
+                    + "InvalidRequestException, ConflictException, OperationRejectedException, ...) "
+                    + "instead of ResponseStatusException; onno-error-starter maps it to HTTP")
+            .allowEmptyShould(true);
+
     /** Every rule recommended for an onno application. */
     public static ArchRule all() {
         return CompositeArchRule.of(POSTING_RUNS_OUTSIDE_SPRING_TRANSACTIONS)
@@ -235,6 +252,7 @@ public final class OnnoRules {
                 .and(RECORDS_REFERENCE_RECORDS_BY_REF)
                 .and(FULL_LISTS_DRAIN_KEYSET_WINDOWS)
                 .and(PROCESS_ACTORS_COME_FROM_SUBJECT)
+                .and(NO_HTTP_EXCEPTIONS_OUTSIDE_CONTROLLERS)
                 .allowEmptyShould(true);
     }
 
@@ -459,6 +477,37 @@ public final class OnnoRules {
                             && target.getRawParameterTypes().get(1).getName().equals(Set.class.getName())) {
                         events.add(SimpleConditionEvent.violated(call, javaClass.getName()
                                 + " calls deprecated ProcessActor(String, Set): " + call.getDescription()));
+                    }
+                }
+            }
+        };
+    }
+
+    private static DescribedPredicate<JavaClass> areControllersOrAdvices() {
+        return new DescribedPredicate<>("are controllers or controller advices") {
+            @Override
+            public boolean test(JavaClass javaClass) {
+                for (JavaClass current = javaClass; current != null;
+                     current = current.getEnclosingClass().orElse(null)) {
+                    if (current.isMetaAnnotatedWith(CONTROLLER)
+                            || current.isMetaAnnotatedWith(CONTROLLER_ADVICE)) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        };
+    }
+
+    private static ArchCondition<JavaClass> notConstructResponseStatusException() {
+        return new ArchCondition<>("not construct ResponseStatusException") {
+            @Override
+            public void check(JavaClass javaClass, ConditionEvents events) {
+                for (JavaConstructorCall call : javaClass.getConstructorCallsFromSelf()) {
+                    if (call.getTarget().getOwner().isAssignableTo(RESPONSE_STATUS_EXCEPTION)) {
+                        events.add(SimpleConditionEvent.violated(call, javaClass.getName()
+                                + " constructs ResponseStatusException outside a controller: "
+                                + call.getDescription()));
                     }
                 }
             }

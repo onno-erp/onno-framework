@@ -10,6 +10,7 @@ import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.MetadataRegistry;
 import su.onno.model.CatalogObject;
 import su.onno.model.HierarchicalCatalogObject;
+import su.onno.repository.OptimisticLockException;
 import su.onno.types.Ref;
 import su.onno.validation.AttributeValidator;
 import su.onno.validation.ValidationErrors;
@@ -131,15 +132,14 @@ public class CatalogCommandService {
         applyHierarchy(entity, body, errors, false);
         Object expectedVersion = body.containsKey("version") ? body.get("version") : body.get("_version");
         if (expectedVersion != null && !Objects.equals(entity.getVersion(), parseInt(expectedVersion))) {
-            throw new ServiceException(ServiceException.Status.CONFLICT, "Catalog item was changed by another transaction: " + id);
+            throw new OptimisticLockException("Catalog item was changed by another transaction: " + id);
         }
         mapBody(desc, entity, body, false, errors, locked);
 
         try {
             save(desc, entity, subject);
         } catch (OptimisticLockingFailureException stale) {
-            throw new ServiceException(ServiceException.Status.CONFLICT,
-                    "Catalog item was changed by another transaction: " + id);
+            throw new OptimisticLockException("Catalog item was changed by another transaction: " + id, stale);
         }
         return query.get(subject, desc, id);
     }
@@ -239,7 +239,11 @@ public class CatalogCommandService {
         // The same soft delete as a repository delete (EntityDeleteService): the domain's
         // BeforeDeleteHandler may veto it (a ValidationException maps to the standard 4xx), then the
         // deletion mark is saved without beforeWrite or validation.
-        store.delete(load(desc, id));
+        try {
+            store.delete(load(desc, id));
+        } catch (OptimisticLockingFailureException stale) {
+            throw new OptimisticLockException("Catalog item was changed by another transaction: " + id, stale);
+        }
     }
 
     /**

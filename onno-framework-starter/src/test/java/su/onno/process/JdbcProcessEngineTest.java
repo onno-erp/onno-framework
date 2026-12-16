@@ -54,6 +54,16 @@ class JdbcProcessEngineTest {
     }
 
     @Test
+    void missingWorkItemsAndInstancesHaveTypedNotFoundFailures() {
+        ProcessActor manager = ProcessActor.from(AccessSubject.user("mara", Set.of("MANAGER")));
+        assertThatThrownBy(() -> engine.claim(UUID.randomUUID(), manager))
+                .isInstanceOf(su.onno.error.NotFoundException.class);
+        assertThatThrownBy(() -> engine.cancel(UUID.randomUUID(), "Cancelled", manager))
+                .isInstanceOf(su.onno.error.NotFoundException.class);
+        assertThat(events).isEmpty();
+    }
+
+    @Test
     void persistsClaimsCompletionsAndRoleScopedInbox() {
         ProcessActor manager = ProcessActor.from(AccessSubject.user("mara", Set.of("MANAGER")));
         ProcessActor finance = ProcessActor.from(AccessSubject.user("finn", Set.of("FINANCE")));
@@ -76,7 +86,7 @@ class JdbcProcessEngineTest {
         assertThat(events.getLast().audienceUsers()).containsExactly("mara");
         assertThatThrownBy(() ->
                 engine.complete(managerTask.id(), Outcome.APPROVED, finance))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(su.onno.error.ConflictException.class)
                 .hasMessageContaining("claimed by");
         assertThat(events).as("failed mutations publish nothing").hasSize(2);
 
@@ -120,10 +130,10 @@ class JdbcProcessEngineTest {
         assertThatThrownBy(() ->
                 engine.delegate(
                         task.id(), target, "Covering leave", outsider))
-                .isInstanceOf(SecurityException.class);
+                .isInstanceOf(su.onno.error.AccessDeniedException.class);
         assertThatThrownBy(() ->
                 engine.delegate(task.id(), target, " ", manager))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(su.onno.error.InvalidRequestException.class)
                 .hasMessageContaining("reason");
 
         ProcessWorkItem delegated =
@@ -151,7 +161,7 @@ class JdbcProcessEngineTest {
         assertThat(transfer.toAssigneeId()).isEqualTo(ProcessActorId.of("employee-mina"));
         assertThat(transfer.reason()).isEqualTo("Covering leave");
         assertThatThrownBy(() -> engine.workItemHistory(task.id(), outsider))
-                .isInstanceOf(SecurityException.class);
+                .isInstanceOf(su.onno.error.AccessDeniedException.class);
     }
 
     private static Request request(String number, String subject) {

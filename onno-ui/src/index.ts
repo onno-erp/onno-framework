@@ -344,6 +344,8 @@ export type { RefSelectProps } from "./components/fields/ref-select";
 export type { DatePickerProps } from "./components/fields/date-picker";
 export type { DateTimePickerProps } from "./components/fields/date-time-picker";
 export { ApiError, type FormFeedback } from "./lib/api";
+// Decode a failed response of your own fetch the way the api layer does (problem+json).
+export { parseApiError } from "./lib/api-error";
 /**
  * Hand a lapsed session (HTTP 401) noticed by an app's own `fetch` to the shell's auth recovery, so
  * it shows the login screen. onno's `api` and data hooks do this themselves.

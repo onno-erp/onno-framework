@@ -12,19 +12,22 @@ const { createCatalogItem, updateCatalogItem, validateRecord, uploadMedia, listC
   getCatalogItem: vi.fn(),
 }));
 
-vi.mock("@/lib/api", () => ({
-  api: {
-    createCatalogItem,
-    updateCatalogItem,
-    validateRecord,
-    listCatalogItems,
-    listRecentRefOptions,
-    getCatalogItem,
-  },
-  uploadMedia,
-  isSessionLapse: () => false,
-  ApiError: class ApiError extends Error {},
-}));
+vi.mock("@/lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api")>();
+  return {
+    api: {
+      createCatalogItem,
+      updateCatalogItem,
+      validateRecord,
+      listCatalogItems,
+      listRecentRefOptions,
+      getCatalogItem,
+    },
+    uploadMedia,
+    isSessionLapse: () => false,
+    ApiError: actual.ApiError,
+  };
+});
 
 vi.mock("@/lib/use-maplibre", () => ({
   useMapLibre: () => ({ containerRef: { current: null }, mapRef: { current: null } }),

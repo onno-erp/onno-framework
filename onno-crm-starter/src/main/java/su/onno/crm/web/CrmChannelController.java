@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import su.onno.crm.service.*;
+import su.onno.error.OperationRejectedException;
 import su.onno.service.AccessService;
 
 @RestController
@@ -45,10 +46,13 @@ public class CrmChannelController {
         var connection=connections.stream().filter(c->c.key().equals(key)).findFirst()
                 .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"String connector is not installed"));
         if(request==null || request.action==null || !connection.view().actions().contains(request.action))
-            throw new IllegalArgumentException("This channel action is unavailable");
-        connection.command(request.action,request.credential);
+            throw new OperationRejectedException("This channel action is unavailable");
+        try {
+            connection.command(request.action,request.credential);
+        } catch (IllegalArgumentException refused) {
+            // Connector SPI contract: IllegalArgumentException is a refusal the user can act on (422).
+            throw new OperationRejectedException(refused.getMessage(), refused);
+        }
         return connection.view();
     }
-    @ExceptionHandler(IllegalArgumentException.class) @ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
-    public Map<String,String> invalid(IllegalArgumentException error) { return Map.of("message",error.getMessage()); }
 }

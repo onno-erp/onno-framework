@@ -198,10 +198,23 @@ class OnnoRulesTest {
     }
 
     @Test
+    void nonControllersDoNotConstructResponseStatusException() {
+        assertThat(evaluate(OnnoRules.NO_HTTP_EXCEPTIONS_OUTSIDE_CONTROLLERS,
+                Fixtures.HttpThrowingController.class, Fixtures.HttpCatchingAdapter.class)
+                .hasViolation()).isFalse();
+        EvaluationResult service = evaluate(OnnoRules.NO_HTTP_EXCEPTIONS_OUTSIDE_CONTROLLERS,
+                Fixtures.HttpThrowingService.class);
+        assertThat(service.getFailureReport().getDetails()).singleElement().asString()
+                .contains("ResponseStatusException");
+        assertThat(service.getFailureReport().toString()).contains("su.onno.error");
+    }
+
+    @Test
     void allPassesOnCompliantClassesAndOnNothing() {
         assertThat(evaluate(OnnoRules.all(), Fixtures.Product.class, Fixtures.GoodLine.class,
                 Fixtures.SavesThenPosts.class, Fixtures.PagedController.class,
-                Fixtures.SubjectProcessStarter.class).hasViolation()).isFalse();
+                Fixtures.SubjectProcessStarter.class, Fixtures.HttpThrowingController.class,
+                Fixtures.HttpCatchingAdapter.class).hasViolation()).isFalse();
         assertThat(evaluate(OnnoRules.all(), String.class).hasViolation()).isFalse();
     }
 }

@@ -1,6 +1,10 @@
 package su.onno.web;
 
 import su.onno.access.AccessSubject;
+import su.onno.error.AccessDeniedException;
+import su.onno.error.ConflictException;
+import su.onno.error.FrameworkException;
+import su.onno.error.InvalidRequestException;
 import su.onno.service.AccessService;
 import su.onno.service.AccessSubjectResolver;
 import su.onno.service.CatalogQueryService;
@@ -110,12 +114,12 @@ public final class TaskAssigneeDirectory {
         try {
             id = UUID.fromString(actorId);
         } catch (RuntimeException exception) {
-            throw new IllegalArgumentException("targetActorId must be an identity record UUID");
+            throw new InvalidRequestException("targetActorId must be an identity record UUID");
         }
         AssigneeOption option = option(
                 catalogs.get(caller, directory.descriptor(), id), directory.loginColumn(), null);
         if (option.username() == null || option.username().isBlank()) {
-            throw new IllegalArgumentException("Selected identity has no configured login");
+            throw new InvalidRequestException("Selected identity has no configured login");
         }
         return new ProcessIdentity(
                 ProcessActorId.of(option.actorId()), option.username(), option.display());
@@ -139,19 +143,19 @@ public final class TaskAssigneeDirectory {
     private Directory directory(AccessSubject caller) {
         IdentityLink link = layout.identity();
         if (link == null) {
-            throw new IllegalStateException("An IdentityLink bean is required for task delegation");
+            throw new ConflictException("An IdentityLink bean is required for task delegation");
         }
         CatalogDescriptor descriptor = registry.allCatalogs().stream()
                 .filter(catalog -> catalog.javaClass().equals(link.javaClass()))
                 .findFirst().orElseThrow(() ->
-                        new IllegalStateException("Identity catalog is not registered"));
+                        new FrameworkException("Identity catalog is not registered"));
         if (!access.canRead(caller, descriptor)) {
-            throw new SecurityException("Current user cannot read the identity catalog");
+            throw new AccessDeniedException("Current user cannot read the identity catalog");
         }
         AttributeDescriptor login = descriptor.attributes().stream()
                 .filter(attribute -> attribute.fieldName().equals(link.loginField()))
                 .findFirst().orElseThrow(() ->
-                        new IllegalStateException("Identity login field is not registered"));
+                        new FrameworkException("Identity login field is not registered"));
         return new Directory(descriptor, login.columnName());
     }
 

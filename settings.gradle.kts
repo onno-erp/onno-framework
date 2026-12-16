@@ -13,6 +13,7 @@ rootProject.name = "onno-framework"
 include(
     "onno-framework",
     "onno-framework-starter",
+    "onno-error-starter",
     "onno-web-starter",
     "onno-auth-starter",
     "onno-mcp-starter",

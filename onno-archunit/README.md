@@ -38,6 +38,7 @@ With `com.tngtech.archunit:archunit-junit5` on the test classpath the same rules
 | `RECORDS_REFERENCE_RECORDS_BY_REF` | a domain class field holds a `CatalogObject`/`DocumentObject` (directly, in a collection, map, optional or array) | `Ref<T>`, or `PolyRef` with `@RefTargets` |
 | `FULL_LISTS_DRAIN_KEYSET_WINDOWS` | a method returning `List` reaches a single window's `rows()` or `envelope(page)`, directly or through a helper | `KeysetWindow.drain(c -> page(..., c, KeysetWindow.MAX_LIMIT))`, loop over successive cursors, or return the `Page` |
 | `PROCESS_ACTORS_COME_FROM_SUBJECT` | code calls deprecated `new ProcessActor(username, roles)` (dropping `IdentityLink` record id and `processes.administer`) | `ProcessActor.from(subject)` with the caller's resolved `AccessSubject`, or `ProcessActor.system()` for trusted background work |
+| `NO_HTTP_EXCEPTIONS_OUTSIDE_CONTROLLERS` | a non-controller, non-advice class constructs `ResponseStatusException` | throw a typed `su.onno.error` exception (`NotFoundException`, `AccessDeniedException`, `InvalidRequestException`, `ConflictException`, `OperationRejectedException`, …); `onno-error-starter` maps it to HTTP |
 
 Opt-in, not part of `all()`:
 

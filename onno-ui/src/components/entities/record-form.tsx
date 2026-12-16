@@ -518,8 +518,16 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   // "required" on every field the user simply hasn't reached yet, and painting those red while the
   // form is being filled top-to-bottom would be noise.
   const [touched, setTouched] = useState<Set<string>>(() => new Set());
-  // Monotonic guard so a slow validate response can't overwrite a newer one's verdict.
+  // Monotonic guard and timer handle so a slow or queued live validate can't overwrite Save's verdict.
   const validateSeq = useRef(0);
+  const validateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelPendingValidation = useCallback(() => {
+    if (validateTimer.current !== null) {
+      clearTimeout(validateTimer.current);
+      validateTimer.current = null;
+    }
+    ++validateSeq.current;
+  }, []);
   const asyncValidateSeq = useRef<Record<string, number>>({});
 
   const set = (key: string, value: unknown) => {
@@ -581,6 +589,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   // now equal the stored record). Used both for a silent in-place refresh and the banner's Reload.
   const applyRecord = useCallback(
     (fresh: EntityRecord) => {
+      cancelPendingValidation();
       ++refreshSeq.current;
       setRecord(fresh);
       setData(seedDataFrom(fresh, fields));
@@ -594,7 +603,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       setStaleExternal(false);
       dirty.clear();
     },
-    [fields, sections, dirty]
+    [cancelPendingValidation, fields, sections, dirty]
   );
 
   // Refresh the header and fields from the same saved row. A dirty form updates its actions
@@ -733,7 +742,8 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   // swallowed — this is advisory; the save path re-checks authoritatively.
   useEffect(() => {
     if (readOnly || !dirty.isDirty()) return;
-    const timer = setTimeout(() => {
+    validateTimer.current = setTimeout(() => {
+      validateTimer.current = null;
       const seq = ++validateSeq.current;
       api
         .validateRecord(kind, name, isEdit ? id : null, buildPayload())
@@ -750,7 +760,12 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
           /* background check; Save re-validates for real */
         });
     }, 500);
-    return () => clearTimeout(timer);
+    return () => {
+      if (validateTimer.current !== null) {
+        clearTimeout(validateTimer.current);
+        validateTimer.current = null;
+      }
+    };
   }, [data, rowsBySection, readOnly, formPath, kind, name, isEdit, id, buildPayload]);
 
   // Validate every attribute field against its constraints; returns key -> message.
@@ -792,10 +807,16 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
     // Instant client-side check first — don't round-trip a form we already know is invalid.
     const clientErrors = validateAll();
     if (Object.keys(clientErrors).length > 0) {
+      cancelPendingValidation();
       setErrors(clientErrors);
+      setServerFormErrors([]);
       return;
     }
+    // Discard any in-flight or queued live /validate so its older answer cannot clobber Save's result.
+    cancelPendingValidation();
     setErrors({});
+    setServerErrors({});
+    setServerFormErrors([]);
     setSaving(true);
     try {
       const payload = buildPayload();
@@ -850,12 +871,19 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       // owns it.
       // A relation row's errors name the join entity's fields, not this form's: toast them.
       const formKeys = new Set([...fields.map((f) => f.key), ...sections.map((ts) => ts.name)]);
-      if (e instanceof ApiError && e.fieldErrors && Object.keys(e.fieldErrors).some((field) => formKeys.has(field))) {
+      // Form-level errors (several fields together) show in the alert banner above the footer.
+      const ownFieldErrors = e instanceof ApiError && !!e.fieldErrors
+        && Object.keys(e.fieldErrors).some((field) => formKeys.has(field));
+      const formErrors = e instanceof ApiError ? (e.formErrors ?? []) : [];
+      if (e instanceof ApiError && (ownFieldErrors || formErrors.length)) {
+        // Also discard any /validate started while the save request itself was in flight.
+        cancelPendingValidation();
         const mapped: Record<string, string> = {};
-        for (const [field, messages] of Object.entries(e.fieldErrors)) {
+        for (const [field, messages] of Object.entries(e.fieldErrors ?? {})) {
           mapped[field] = Array.isArray(messages) ? messages[0] : String(messages);
         }
         setErrors(mapped);
+        setServerFormErrors(formErrors);
       } else {
         notifyError(e, { format: (error) => t("form.saveError", { error }) });
       }

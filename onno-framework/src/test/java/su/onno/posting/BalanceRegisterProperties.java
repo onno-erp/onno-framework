@@ -1,5 +1,6 @@
 package su.onno.posting;
 
+import su.onno.error.InsufficientBalanceException;
 import su.onno.fixtures.TestReceipt;
 import su.onno.fixtures.TestReceiptLine;
 import su.onno.fixtures.TestStockIssue;
@@ -123,7 +124,7 @@ class BalanceRegisterProperties {
 
     private static void assertRejectedUnchanged(Throwable failure, Map<List<Object>, List<BigDecimal>> before,
                                                 List<UUID> products) {
-        assertThat(failure).isInstanceOf(IllegalStateException.class).hasMessageContaining("negative balance");
+        assertThat(failure).isInstanceOf(InsufficientBalanceException.class).hasMessageContaining("negative balance");
         assertThat(totals(products)).isEqualTo(before);
     }
 

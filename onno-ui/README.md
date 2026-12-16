@@ -275,11 +275,11 @@ branding and the live-event stream. `defineApp({ backend })` replaces those read
 sidebar, workspace tabs, login screen, theme, toasts — runs on any server with a session of its own.
 
 ```tsx
-import { ApiError, defineApp, type AppBackend, type AuthUser } from "@onno/ui";
+import { defineApp, parseApiError, type AppBackend, type AuthUser } from "@onno/ui";
 
 const json = async <T,>(url: string, init?: RequestInit): Promise<T> => {
   const r = await fetch(url, { credentials: "include", ...init });
-  if (!r.ok) throw new ApiError((await r.json().catch(() => null))?.message ?? `${r.status}`, r.status);
+  if (!r.ok) throw await parseApiError(r);
   return r.json() as Promise<T>;
 };
 
@@ -537,3 +537,10 @@ Media uploads are bound to persisted records. Custom upload controls supply an o
 `url` the field stores); a new record must be saved first, and Duplicate starts with its media
 fields empty. Private storage implements `MediaStorage.load`. Dedicated record APIs may contribute `MediaOwnerPolicy`. See
 [media ownership and migration](../docs/MEDIA_UPLOADS.md#record-ownership-and-migration).
+
+A failed request of the `api` layer rejects with an `ApiError`: `status`, the problem's stable
+`code`, `fieldErrors`, `formErrors`, a command rejection's `feedback`, and `detail` — the server's
+message only when it says something specific (absent for a bare status, a title-only problem or a
+hidden 5xx). A component that calls an endpoint with its own `fetch` decodes the failure the same way
+with the exported `parseApiError(response)`, and shows `detail` when present, else its own localized
+text. A 5xx without a reason of its own carries the localized `error.unexpected` text as `message`. See [HTTP errors](../docs/HEADLESS_READ_API.md#http-errors-and-domain-exceptions).

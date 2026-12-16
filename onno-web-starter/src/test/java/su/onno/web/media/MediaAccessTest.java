@@ -6,11 +6,11 @@ import java.util.UUID;
 import org.jdbi.v3.core.Jdbi;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.web.server.ResponseStatusException;
 import su.onno.access.*;
 import su.onno.annotations.*;
+import su.onno.error.AccessDeniedException;
+import su.onno.error.NotFoundException;
 import su.onno.metadata.*;
 import su.onno.model.CatalogObject;
 import su.onno.schema.SchemaGenerator;
@@ -66,8 +66,7 @@ class MediaAccessTest {
     }
 
     private void denied(Runnable action) {
-        assertThatThrownBy(action::run).isInstanceOf(ResponseStatusException.class)
-                .extracting(e -> ((ResponseStatusException)e).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThatThrownBy(action::run).isInstanceOf(NotFoundException.class);
     }
 
     @Test void ownerBindingSurvivesRestartAndNeverGrantsAccessByKeyAlone() {
@@ -104,8 +103,7 @@ class MediaAccessTest {
         denied(() -> controller.serve("/file.png", bob, () -> "bob"));
         web.setReadOnly(true);
         assertThatThrownBy(() -> controller.upload(file, owner.kind(), owner.name(), id, alice, () -> "alice"))
-                .isInstanceOf(ResponseStatusException.class)
-                .extracting(e -> ((ResponseStatusException)e).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+                .isInstanceOf(AccessDeniedException.class);
         verifyNoInteractions(storage);
     }
 
@@ -166,6 +164,7 @@ class MediaAccessTest {
 
     private static org.springframework.test.web.servlet.MockMvc http(MediaController controller, AccessSubject caller) {
         return org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new su.onno.error.http.OnnoExceptionHandler())
                 .setCustomArgumentResolvers(new org.springframework.web.method.support.HandlerMethodArgumentResolver() {
                     @Override public boolean supportsParameter(org.springframework.core.MethodParameter parameter) {
                         return AccessSubject.class.isAssignableFrom(parameter.getParameterType());

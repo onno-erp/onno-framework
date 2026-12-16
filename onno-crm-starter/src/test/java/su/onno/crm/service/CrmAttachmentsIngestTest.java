@@ -47,6 +47,6 @@ class CrmAttachmentsIngestTest {
         assertThatThrownBy(() -> attachments.ingest("x.exe", "application/x-msdownload", new byte[1]))
                 .isInstanceOfSatisfying(CrmAttachments.RejectedAttachment.class,
                         e -> assertThat(e.reason()).isEqualTo(CrmAttachments.RejectedAttachment.Reason.TYPE_NOT_ALLOWED))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(su.onno.error.OperationRejectedException.class);
     }
 }

@@ -50,7 +50,7 @@ import {
   ContextMenuSub,
 } from "../ui/context-menu";
 import { Icon } from "../../lib/icons";
-import { api, ApiError, downloadJson, downloadSelection, handleUnauthorized, isSessionLapse } from "../../lib/api";
+import { api, ApiError, downloadJson, downloadSelection, handleUnauthorized, isSessionLapse, parseApiError } from "../../lib/api";
 import { useAuthUser } from "../../providers/auth-provider";
 import { useCommandFeedback } from "../../lib/command-feedback";
 import { errorMessage } from "../../lib/notify-error";
@@ -416,7 +416,7 @@ function fetchFeed(url: string): Promise<any> {
   return fetch(url, { credentials: "include" }).then((r) => {
     if (r.ok) return r.json();
     if (r.status === 401) handleUnauthorized();
-    return Promise.reject(new Error(`HTTP ${r.status}`));
+    return parseApiError(r).then((error) => Promise.reject(error));
   });
 }
 
@@ -2636,7 +2636,7 @@ export function EntityListView({
         const response = await fetch(`${feedBase}?${params}`, { credentials: "include", signal: controller.signal });
         if (!response.ok) {
           if (response.status === 401) handleUnauthorized();
-          throw new ApiError(`HTTP ${response.status}`, response.status);
+          throw await parseApiError(response);
         }
         const data: FeedWindow = await response.json();
         if (controller.signal.aborted) return;
@@ -2854,7 +2854,7 @@ export function EntityListView({
         if (!current || !current.some((r) => r && entityRowId(r) === id)) return current;
         // Fetch just this row (same decorated shape as a keyset row) and splice it in place.
         fetch(`${feedBase}?ids=${encodeURIComponent(id)}`, { credentials: "include" })
-          .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+          .then((r) => (r.ok ? r.json() : parseApiError(r).then((error) => Promise.reject(error))))
           .then((data: { rows: EntityRecord[] }) => {
             const fresh = data.rows?.find((row) => entityRowId(row) === id);
             if (fresh) {

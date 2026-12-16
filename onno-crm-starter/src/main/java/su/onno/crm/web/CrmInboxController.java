@@ -6,18 +6,17 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import su.onno.crm.domain.Conversation;
 import su.onno.crm.domain.ConversationMessage;
 import su.onno.crm.service.ConversationService;
 import su.onno.crm.service.CrmAgentIdentityResolver;
+import su.onno.error.OperationRejectedException;
 import su.onno.service.CurrentUserResolver;
 import su.onno.service.AccessService;
 import su.onno.web.comments.CommentAuthorAvatars;
@@ -61,17 +60,19 @@ public class CrmInboxController {
 
     @GetMapping("/{id}/messages")
     public List<MessageView> messages(@PathVariable UUID id, @org.springframework.web.bind.annotation.RequestParam(required=false) String workspace, Principal principal) {
-        requireCrmAccess(principal);
-        workspaces.requireConversation(workspace,id,principal,false);
-        // Resolved for the whole page in one lookup, the way internal notes already do it, so a long
-        // thread from one agent costs a single identity read rather than one per bubble.
-        List<ConversationMessage> thread = service.messages(id);
-        Map<String, String> avatars = authorAvatars.avatarsFor(thread.stream()
-                .map(ConversationMessage::getAuthorId).filter(Objects::nonNull).distinct().toList());
-        return thread.stream()
-                .map(message -> view(message, message.getAuthorId() == null
-                        ? null : avatars.get(message.getAuthorId())))
-                .toList();
+        return refusable(() -> {
+            requireCrmAccess(principal);
+            workspaces.requireConversation(workspace,id,principal,false);
+            // Resolved for the whole page in one lookup, the way internal notes already do it, so a long
+            // thread from one agent costs a single identity read rather than one per bubble.
+            List<ConversationMessage> thread = service.messages(id);
+            Map<String, String> avatars = authorAvatars.avatarsFor(thread.stream()
+                    .map(ConversationMessage::getAuthorId).filter(Objects::nonNull).distinct().toList());
+            return thread.stream()
+                    .map(message -> view(message, message.getAuthorId() == null
+                            ? null : avatars.get(message.getAuthorId())))
+                    .toList();
+        });
     }
 
     @PostMapping("/{id}/messages")
@@ -80,21 +81,23 @@ public class CrmInboxController {
             @RequestBody SendMessage request,
             @org.springframework.web.bind.annotation.RequestParam(required=false) String workspace, Principal principal
     ) {
-        requireCrmAccess(principal);
-        var conversation=workspaces.requireConversation(workspace,id,principal,true);
-        String recipient=request==null?null:request.recipient(), from=request==null?null:request.from();
-        if((recipient!=null && !recipient.isBlank()) || (from!=null && !from.isBlank())) {
-            var offered=withoutHiddenRecipients(conversation,service.delivery(id,principal),principal);
-            requireVisibleRecipient(offered,recipient);
-            requireOfferedSender(offered,from);
-        }
-        var user = currentUsers.resolve(principal);
-        return view(service.addMessage(id, new ConversationService.Reply(
-                request == null ? null : request.body(),
-                request == null ? java.util.List.of() : request.attachments(),
-                user.displayName(),
-                user.recordId(), request == null ? null : request.subject(), recipient, from,
-                request == null ? null : request.html(), request == null ? List.of() : request.cc()), principal), user.avatarUrl());
+        return refusable(() -> {
+            requireCrmAccess(principal);
+            var conversation=workspaces.requireConversation(workspace,id,principal,true);
+            String recipient=request==null?null:request.recipient(), from=request==null?null:request.from();
+            if((recipient!=null && !recipient.isBlank()) || (from!=null && !from.isBlank())) {
+                var offered=withoutHiddenRecipients(conversation,service.delivery(id,principal),principal);
+                requireVisibleRecipient(offered,recipient);
+                requireOfferedSender(offered,from);
+            }
+            var user = currentUsers.resolve(principal);
+            return view(service.addMessage(id, new ConversationService.Reply(
+                    request == null ? null : request.body(),
+                    request == null ? java.util.List.of() : request.attachments(),
+                    user.displayName(),
+                    user.recordId(), request == null ? null : request.subject(), recipient, from,
+                    request == null ? null : request.html(), request == null ? List.of() : request.cc()), principal), user.avatarUrl());
+        });
     }
 
     /**
@@ -122,9 +125,11 @@ public class CrmInboxController {
      */
     @GetMapping("/{id}/delivery")
     public su.onno.crm.service.CrmMessageTransport.Connection delivery(@PathVariable UUID id, @org.springframework.web.bind.annotation.RequestParam(required=false) String workspace, Principal principal) {
-        requireCrmAccess(principal);
-        var conversation=workspaces.requireConversation(workspace,id,principal,false);
-        return withoutHiddenRecipients(conversation,service.delivery(id,principal),principal);
+        return refusable(() -> {
+            requireCrmAccess(principal);
+            var conversation=workspaces.requireConversation(workspace,id,principal,false);
+            return withoutHiddenRecipients(conversation,service.delivery(id,principal),principal);
+        });
     }
 
     /**
@@ -156,46 +161,59 @@ public class CrmInboxController {
 
     @PostMapping("/{id}/messages/{messageId}/retry")
     public MessageView retry(@PathVariable UUID id, @PathVariable UUID messageId, @org.springframework.web.bind.annotation.RequestParam(required=false) String workspace, Principal principal) {
-        requireCrmAccess(principal);
-        workspaces.requireConversation(workspace,id,principal,true);
-        ConversationMessage retried = service.retryMessage(id, messageId);
-        return view(retried, retried.getAuthorId() == null
-                ? null : authorAvatars.avatarFor(retried.getAuthorId()));
+        return refusable(() -> {
+            requireCrmAccess(principal);
+            workspaces.requireConversation(workspace,id,principal,true);
+            ConversationMessage retried = service.retryMessage(id, messageId);
+            return view(retried, retried.getAuthorId() == null
+                    ? null : authorAvatars.avatarFor(retried.getAuthorId()));
+        });
     }
 
     public record StatusChange(UUID status) {}
     @PostMapping("/{id}/status")
     public ConversationState changeStatus(@PathVariable UUID id, @RequestBody(required=false) StatusChange change,
             @org.springframework.web.bind.annotation.RequestParam(required=false) String workspace, Principal principal) {
-        requireCrmAccess(principal);
-        workspaces.requireConversation(workspace,id,principal,true);
-        if(change==null || change.status()==null)
-            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,"Choose a conversation status");
-        return ConversationState.from(service.changeStatus(id, change.status()));
+        return refusable(() -> {
+            requireCrmAccess(principal);
+            workspaces.requireConversation(workspace,id,principal,true);
+            if(change==null || change.status()==null)
+                throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,"Choose a conversation status");
+            return ConversationState.from(service.changeStatus(id, change.status()));
+        });
     }
 
     @PostMapping("/{id}/read")
     public ConversationState markRead(@PathVariable UUID id, @org.springframework.web.bind.annotation.RequestParam(required=false) String workspace, Principal principal) {
-        requireCrmAccess(principal);
-        workspaces.requireConversation(workspace,id,principal,true);
-        return ConversationState.from(service.markRead(id));
+        return refusable(() -> {
+            requireCrmAccess(principal);
+            workspaces.requireConversation(workspace,id,principal,true);
+            return ConversationState.from(service.markRead(id));
+        });
+    }
+
+    /**
+     * The CRM services refuse what the user can correct (an invalid or too long Cc, too many
+     * attachments, formatting on a channel without it, an unknown status) with
+     * IllegalArgumentException; the inbox answers that 422 with the message, as it always has.
+     */
+    private static <T> T refusable(java.util.function.Supplier<T> action) {
+        try {
+            return action.get();
+        } catch (IllegalArgumentException refused) {
+            throw new OperationRejectedException(refused.getMessage(), refused);
+        }
     }
 
     private void requireCrmAccess(Principal principal) {
         workspaces.requireAccess(principal,false);
     }
 
-    @ExceptionHandler(IllegalArgumentException.class)
-    @ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
-    public ErrorView invalid(IllegalArgumentException error) {
-        return new ErrorView(error.getMessage());
-    }
-
     /**
      * {@code attachments} are media URLs from {@code POST /api/media}, never raw bytes or links.
      * {@code from} is the id of one of the delivery connection's {@code senders}; omit it to send
      * from the default {@code sender}. {@code html} is an email's formatted version of {@code body} (sanitized on
-     * receipt; a 400 on other channels). {@code cc} is who an email reply copies ({@code "Name <address>"} or bare
+     * receipt; a 422 on other channels). {@code cc} is who an email reply copies ({@code "Name <address>"} or bare
      * addresses, at most 20; any address, not only the suggested ones), a 422 when one is invalid or on other channels.
      */
     public record SendMessage(String body, List<String> attachments, String subject, String recipient, String from, String html,
@@ -211,10 +229,6 @@ public class CrmInboxController {
         public SendMessage(String body, List<String> attachments) { this(body, attachments, null); }
         public SendMessage(String body) { this(body, List.of()); }
     }
-
-
-
-    public record ErrorView(String message) {}
 
     public record ConversationState(String id, String status, int unreadCount) {
         static ConversationState from(Conversation conversation) {

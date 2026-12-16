@@ -39,7 +39,7 @@ Generated APIs are authenticated. Browser page routes are not a substitute for A
 - Commands answer `{refresh, feedback, navigateTo}`; `navigateTo` (from `CommandResult.open` /
   `navigate`) is an app path or `onno://` link.
 - Period close: `GET /api/period-close`, `/audit`, `POST /close`, `/reopen`; a write into a closed
-  period is `409 period-closed`. `/api/ui/model` reports `features.periodClose` and per-entity
+  period is `409 period_closed`. `/api/ui/model` reports `features.periodClose` and per-entity
   `history`.
 
 Read [references/examples.md](references/examples.md) for curl flows and response-shape examples.

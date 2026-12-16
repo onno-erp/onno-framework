@@ -80,7 +80,10 @@ function fakeOnno() {
     }
     if (p === "/api/commands/documents/orders/cancel" && req.method === "POST") {
       const body = JSON.parse(raw);
-      if (!body.inputs?.reason) return json(422, { message: "Reason is required" });
+      if (!body.inputs?.reason) {
+        return json(422, { type: "urn:onno:error:operation_rejected", title: "Unprocessable Entity", status: 422,
+          detail: "Reason is required", code: "operation_rejected" });
+      }
       return json(200, { refresh: true, feedback: { severity: "success", message: `Cancelled ${url.searchParams.get("id")}` } });
     }
     if (p === "/api/process-definitions") return error(404, "Not Found");
@@ -260,7 +263,8 @@ describe("REST wrappers", () => {
     const r = await drive("command", "documents", "orders", "cancel", "--id", "o1");
     assert.equal(r.code, 1);
     assert.match(r.stderr, /HTTP 422: Reason is required/);
-    assert.equal(r.json.message, "Reason is required");
+    assert.equal(r.json.detail, "Reason is required");
+    assert.equal(r.json.code, "operation_rejected");
   });
 
   test("HTTP 404 carries the Boot error message", async () => {

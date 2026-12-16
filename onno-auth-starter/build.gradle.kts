@@ -6,6 +6,7 @@ dependencies {
     // Shared auth↔UI contract (su.onno.auth.spi) lives here; exposed via api so the
     // AuthMethodsProvider bean's type is visible to consumers (the UI module).
     api(project(":onno-framework"))
+    api(project(":onno-error-starter"))
 
     implementation(libs.spring.boot.autoconfigure)
     api(libs.spring.boot.starter.security)

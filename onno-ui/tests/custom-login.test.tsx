@@ -22,6 +22,9 @@ function CodeLogin({ methods, error }: LoginPageProps) {
         Wrong code
       </button>
       <button onClick={() => void signIn.method("code", { email: "a@x", code: "1234" })}>Right code</button>
+      <button onClick={() => signIn.password("a@x", "wrong").catch((e: Error) => setProblem(e.message))}>
+        Wrong password
+      </button>
       {methods ? <SsoButtons providers={methods.providers} /> : null}
     </LoginLayout>
   );
@@ -54,6 +57,11 @@ beforeEach(() => {
         ? json(200, { authenticated: true, username: "a@x", roles: ["ROLE_MANAGER"], mode: "database" })
         : json(401, { message: "The code is wrong or has expired" });
     }
+    if (url.endsWith("/api/auth/login")) {
+      // What the server answers wrong credentials with: a problem with no detail of its own.
+      return json(401, { type: "urn:onno:error:unauthenticated", title: "Unauthorized", status: 401,
+        detail: "Unauthorized", code: "unauthenticated" });
+    }
     return json(200, {});
   }));
 });
@@ -84,6 +92,14 @@ describe("an app's own login page", () => {
       ["/api/auth/login/code", { email: "a@x", code: "0000" }],
       ["/api/auth/login/code", { email: "a@x", code: "1234" }],
     ]);
+  });
+
+  it("reads a refused password as the localized message, not the server's status title", async () => {
+    render(<App app={{ login: CodeLogin }} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Wrong password" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("The username or password is not correct.");
+    expect(window.location.pathname).toBe("/login");
   });
 
   it("keeps the framework's login page when the app supplies none", async () => {
