@@ -175,12 +175,14 @@ export function EntityList(props: EntityListProps) {
       selection: props.selectionToolbar,
       selectionCheckboxes: props.selectionCheckboxes,
       groupsExpanded: props.groupsExpanded,
+      widths: props.widths,
+      configurable: props.configurable,
     };
     return {
       ...customization, fields: props.overrides ?? customization?.fields, commands: props.commands ?? customization?.commands, rowStyle: props.rowStyle ?? customization?.rowStyle,
       list: { ...customization?.list, ...Object.fromEntries(Object.entries(listOptions).filter(([, v]) => v !== undefined)) },
     };
-  }, [customization, columns, labels, whereKey, title, props.overrides, props.commands, props.rowStyle, props.sort, props.groupBy, props.groupable, props.aggregates, props.filters, props.map, props.calendar, props.timeline, props.custom, props.selectionCheckboxes, props.groupsExpanded, props.selectionToolbar, props.onSortChange, props.onGroupByChange]);
+  }, [customization, columns, labels, whereKey, title, props.overrides, props.commands, props.rowStyle, props.sort, props.groupBy, props.groupable, props.aggregates, props.filters, props.map, props.calendar, props.timeline, props.custom, props.selectionCheckboxes, props.groupsExpanded, props.widths, props.configurable, props.selectionToolbar, props.onSortChange, props.onGroupByChange]);
   const customized = useCustomizedList(base, own);
 
   const list = useMemo(() => {

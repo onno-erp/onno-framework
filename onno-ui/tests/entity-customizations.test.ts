@@ -224,3 +224,37 @@ describe("list cell command groups and group bands", () => {
     expect(d.groupsExpanded).toBe(true);
   });
 });
+
+describe("user-configurable list columns (#625)", () => {
+  it("keeps every offered column available while the developer narrows the visible default", () => {
+    const d = listWith("c_avail", { list: { columns: ["total", "number"] } });
+    expect(d.columns.map((c) => c.fieldName)).toEqual(["total", "number"]);
+    expect(d.availableColumns?.map((c) => c.fieldName)).toEqual(["number", "customer", "total", "date"]);
+  });
+
+  it("relabels and resizes available columns like visible ones", () => {
+    const d = listWith("c_widths", { list: { columns: ["number"], labels: { customer: "Buyer" }, widths: { number: 96.4, customer: 180, total: 0 } } });
+    expect(d.columns[0].width).toBe("96");
+    const byField = Object.fromEntries((d.availableColumns ?? []).map((c) => [c.fieldName, c]));
+    expect(byField.customer.label).toBe("Buyer");
+    expect(byField.customer.width).toBe("180");
+    expect(byField.total.width).toBe("");
+  });
+
+  it("drops a field the developer hides from the Columns menu too", () => {
+    const d = listWith("c_hidden", { fields: { date: { hideInList: true } } });
+    expect(d.availableColumns?.map((c) => c.fieldName)).toEqual(["number", "customer", "total"]);
+  });
+
+  it("a later customization narrows columns but not what is available", () => {
+    const d = applyList(list("c_layers"), [{ list: { columns: ["number", "total"] } }, { list: { columns: ["total"] } }]);
+    expect(d.columns.map((c) => c.fieldName)).toEqual(["total"]);
+    expect(d.availableColumns).toHaveLength(4);
+  });
+
+  it("carries configurable, with the later layer winning", () => {
+    expect(listWith("c_cfg1", { list: {} }).configurable).toBeUndefined();
+    expect(listWith("c_cfg2", { list: { configurable: false } }).configurable).toBe(false);
+    expect(applyList(list("c_cfg3"), [{ list: { configurable: false } }, { list: { configurable: true } }]).configurable).toBe(true);
+  });
+});

@@ -323,6 +323,20 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
         return new RefRecentStore(jdbi, clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
     }
 
+    /** Per-user saved list presentation: visible columns, order and widths (#625). */
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
+    public su.onno.web.viewstate.ViewStateStore viewStateStore(Jdbi jdbi) {
+        return new su.onno.web.viewstate.ViewStateStore(jdbi);
+    }
+
+    @Bean
+    public su.onno.web.viewstate.ViewStateController viewStateController(
+            su.onno.web.viewstate.ViewStateStore viewStateStore,
+            com.fasterxml.jackson.databind.ObjectMapper objectMapper) {
+        return new su.onno.web.viewstate.ViewStateController(viewStateStore, objectMapper);
+    }
+
     @Bean
     public RefOptionController refOptionController(CatalogQueryService catalogQueryService,
                                                    DocumentQueryService documentQueryService,
