@@ -31,7 +31,7 @@ final class ChatGptPlanProvider implements AiAgentProvider {
     public String reply(HttpSession session, String owner, List<AiAgentController.Message> context,
                         AiAgentController.Send input, String instructions) {
         return withAccess(session, owner, token -> {
-            var model = OpenAiResponses.chooseModel(responses.planModels(token), input.model());
+            var model = AiAgentProvider.chooseModel(responses.planModels(token), input.model());
             return responses.reply(token, context, model, input.effort(), instructions, null);
         });
     }

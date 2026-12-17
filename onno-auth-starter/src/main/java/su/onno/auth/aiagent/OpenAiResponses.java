@@ -124,15 +124,6 @@ final class OpenAiResponses {
         }
     }
 
-    static Model chooseModel(List<Model> models, String requested) {
-        if (requested != null && !requested.isBlank()) {
-            return models.stream().filter(model -> model.id().equals(requested)).findFirst()
-                    .orElseThrow(() -> failure(HttpStatus.BAD_REQUEST, "aiagent.error.modelUnavailable"));
-        }
-        if (models.isEmpty()) throw failure(HttpStatus.BAD_GATEWAY, "aiagent.error.model");
-        return models.stream().filter(Model::preferred).findFirst().orElse(models.getFirst());
-    }
-
     private String readAnswer(InputStream stream) throws IOException {
         var answer = new StringBuilder();
         var data = new StringBuilder();

@@ -39,6 +39,28 @@ class AiAgentConfigurationTest {
         });
     }
 
+    @Test
+    void aCompatibleEndpointTakesPrecedenceOverTheExistingModes() {
+        runner.withPropertyValues(CHATGPT_HOST, "OPENAI_API_KEY=test-key",
+                "ONNO_AGENT_BASE_URL=https://example.invalid/v1/openai/",
+                "ONNO_AGENT_API_KEY=fixture-key", "ONNO_AGENT_MODEL=fixture-model").run(context -> {
+            var provider = context.getBean(AiAgentProvider.class);
+            assertThat(provider).isInstanceOf(ChatCompletionsProvider.class);
+            assertThat(provider.models(null, "alice")).extracting(AiAgentProvider.Model::id)
+                    .containsExactly("fixture-model");
+            assertThat(status(context.getBean(AiAgentController.class)))
+                    .isEqualTo(new AiAgentProvider.Status("api-key", true));
+        });
+    }
+
+    @Test
+    void aCompatibleEndpointRequiresItsOwnKey() {
+        runner.withPropertyValues("ONNO_AGENT_BASE_URL=https://example.invalid/v1",
+                "OPENAI_API_KEY=other-key", "ONNO_AGENT_MODEL=fixture-model").run(context ->
+                assertThat(context.getStartupFailure()).hasRootCauseMessage(
+                        "ONNO_AGENT_API_KEY is required when ONNO_AGENT_BASE_URL is set"));
+    }
+
     private static AiAgentProvider.Status status(AiAgentController controller) {
         return controller.status(() -> "alice", new org.springframework.mock.web.MockHttpServletRequest()).getBody();
     }

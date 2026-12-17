@@ -372,6 +372,7 @@ export const DEFAULT_MESSAGES: Record<string, string> = {
   "aiagent.error.effort": "Choose a reasoning level supported by this model.",
   "aiagent.agent": "Agent",
   "aiagent.title": "aichat",
+  "aiagent.error.providerAccess": "The configured provider denied access. Check its API key and permissions.",
   "aiagent.error.apiKeyRejected": "OpenAI rejected the server API key",
   "aiagent.error.invalidRequest": "OpenAI rejected the request. Ask your Onno administrator to check the model configuration.",
   "aiagent.error.forbidden": "OpenAI denied access. Check the API project's permissions and restrictions.",

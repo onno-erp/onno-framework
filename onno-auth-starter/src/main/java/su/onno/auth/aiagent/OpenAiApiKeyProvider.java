@@ -33,7 +33,7 @@ final class OpenAiApiKeyProvider implements AiAgentProvider {
     @Override
     public String reply(HttpSession session, String owner, List<AiAgentController.Message> context,
                         AiAgentController.Send input, String instructions) {
-        var model = OpenAiResponses.chooseModel(models, input.model());
+        var model = AiAgentProvider.chooseModel(models, input.model());
         try {
             return responses.reply(apiKey, context, model, input.effort(), instructions, MAX_OUTPUT_TOKENS);
         } catch (OpenAiResponses.RejectedToken rejected) {

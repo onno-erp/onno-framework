@@ -625,22 +625,28 @@ Set `OPENAI_API_KEY` in the backend environment to let signed-in Onno users use 
 without a separate sign-in. Requests use the configured OpenAI API project. Set `OPENAI_MODEL`
 to select a Responses-compatible model. The default is `gpt-6.1-terra`.
 
-A non-blank API key takes precedence. The ChatGPT connection is available when its host ID is
-configured and no API key is set. Keep API keys out of Git and browser configuration.
+With no custom endpoint, a non-blank OpenAI API key takes precedence over ChatGPT sign-in. Keep API keys out of Git and browser configuration.
+
+## External AI providers
+
+To connect an external provider that supports the Chat Completions API, set its API base URL,
+key, and model ID in the backend environment. Use the base URL and model ID documented by
+your provider. For local development, put the three settings in the repository's root `.env`.
+
+```dotenv
+ONNO_AGENT_BASE_URL=https://provider.example/v1
+ONNO_AGENT_API_KEY=your-provider-api-key
+ONNO_AGENT_MODEL=your-model-id
+```
+
+Onno appends `/chat/completions` to the base URL and sends recent text history to the configured
+endpoint. After signing in to Onno, users can chat with the configured model. The backend uses
+the server key for those requests. A configured `ONNO_AGENT_BASE_URL` takes precedence over
+the other chat modes.
 
 ### Local Bookstore startup
 
-To enable ChatGPT sign-in, generate a host ID once with `uuidgen` and reuse it on later starts.
-Pass it directly from the repository root:
-
-```bash
-env -u OPENAI_API_KEY ONNO_AUTH_CHATGPT_HOSTID=your-generated-uuid npm run dev:backend
-```
-
-To load settings from a local `.env`, put `ONNO_AUTH_CHATGPT_HOSTID` in the file for ChatGPT
-sign-in, or set `OPENAI_API_KEY` and optionally `OPENAI_MODEL` for API-key mode. Clear
-`OPENAI_API_KEY` from both the file and the terminal when testing ChatGPT sign-in. Load the
-file in a subshell before starting the backend:
+Load the root `.env` in a subshell before starting the backend:
 
 ```bash
 (
@@ -649,12 +655,21 @@ file in a subshell before starting the backend:
 )
 ```
 
-For either backend launch, run `npm run dev` in a second terminal.
+Run `npm run dev` in a second terminal.
 
 ## Experimental ChatGPT connection
 
 Set `onno.auth.chatgpt.host-id` to a generated UUID and keep it stable for the installation.
 For local Bookstore development, pass `ONNO_AUTH_CHATGPT_HOSTID` in the backend environment.
+Generate the UUID once with `uuidgen` and reuse it on later starts.
+
+```bash
+env -u ONNO_AGENT_BASE_URL -u OPENAI_API_KEY ONNO_AUTH_CHATGPT_HOSTID=your-generated-uuid npm run dev:backend
+```
+
+If you load `.env` before starting the backend, set `ONNO_AUTH_CHATGPT_HOSTID` there and leave
+`ONNO_AGENT_BASE_URL` and `OPENAI_API_KEY` unset in both the file and the terminal.
+
 Open the agent and select **Continue in browser** in the connection dialog. After approving
 the connection, paste the full `http://127.0.0.1:1455/auth/callback?…` address into the dialog.
 Pasting a complete callback address submits it automatically. The address may appear on a browser

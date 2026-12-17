@@ -1339,16 +1339,36 @@ for legacy files, custom storage and the `MediaOwnerPolicy` extension.
 
 ### AI agent chat
 
-The auth starter exposes aichat in an existing Onno web session when `OPENAI_API_KEY` or
-`onno.auth.chatgpt.host-id` is configured. `GET /api/ai-agent/status` reports the authentication
-mode and readiness. API-key deployments use the backend key and a configured model
-(`OPENAI_MODEL`, default `gpt-6.1-terra`). Otherwise, the chat uses the secondary ChatGPT OAuth connection.
-`GET /api/auth/chatgpt` reports its status, `POST /api/auth/chatgpt/attempt` returns the OpenAI
-authorization URL, `POST /api/auth/chatgpt/callback` accepts the pasted URL as `{"url":"…"}`,
-and `DELETE /api/auth/chatgpt` removes the session's connection. The server validates the
-attempt's state and PKCE parameters, exchanges the code with OpenAI and validates the ID
-token. The browser receives connection status and the display email. The connection controller
-delegates OAuth and token handling to OpenAiChatGptOAuth. The chat controller uses AiAgentProvider
-for model discovery and replies, with separate implementations for ChatGPT plans and OpenAI API keys.
-Chat endpoints under `/api/ai-agent/conversations` store conversations in the
-current Onno HTTP session. The ChatGPT provider refreshes OAuth tokens when needed and validates models and reasoning levels against the account catalog. The API-key provider uses the configured model. Both apply the instructions for the chosen mode and return completed answers from OpenAI Responses requests with `store: false`. Existing conversations remain available when a reply fails. A new conversation appears in history after its first reply. An idle conversation can be deleted from the current session.
+The auth starter enables aichat in an existing Onno web session when `ONNO_AGENT_BASE_URL`,
+`OPENAI_API_KEY`, or `onno.auth.chatgpt.host-id` is configured. `GET /api/ai-agent/status`
+reports the authentication mode and readiness. `AiAgentController` uses `AiAgentProvider`
+to discover models and request replies.
+
+Chat endpoints under `/api/ai-agent/conversations` store conversations in the current Onno HTTP
+session. Providers apply the instructions for the chosen mode. Existing conversations remain
+available when a reply fails. A new conversation appears in history after its first reply.
+Users can delete idle conversations from the current session.
+
+#### External AI providers
+
+A Chat Completions-compatible provider is configured with `ONNO_AGENT_BASE_URL`,
+`ONNO_AGENT_API_KEY`, and `ONNO_AGENT_MODEL`. The backend appends `/chat/completions` to the
+base URL, sends the configured model and recent text history, and returns the completed answer.
+This configuration takes precedence over the other chat modes. See the
+[shared configuration example](../onno-auth-starter/README.md#external-ai-providers).
+
+The OpenAI server-key mode takes precedence over ChatGPT sign-in. It uses
+`OPENAI_API_KEY` and `OPENAI_MODEL` (default `gpt-6.1-terra`) and sends requests
+to Responses with `store: false`.
+
+#### ChatGPT sign-in
+
+With neither server-key mode configured, a configured ChatGPT host ID enables OAuth.
+`GET /api/auth/chatgpt` reports the connection status, and `POST /api/auth/chatgpt/attempt`
+returns the authorization URL. `POST /api/auth/chatgpt/callback` accepts the pasted URL as
+`{"url":"…"}`. `DELETE /api/auth/chatgpt` removes the session's connection.
+
+`OpenAiChatGptOAuth` validates the attempt, exchanges the code with OpenAI, verifies the ID
+token, and refreshes OAuth tokens when needed. The ChatGPT provider validates models and
+reasoning levels against the connected account's catalog and uses Responses with
+`store: false`. The browser receives connection status and the display email.

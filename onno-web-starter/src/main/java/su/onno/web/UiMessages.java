@@ -397,6 +397,7 @@ public final class UiMessages {
         d.put("aiagent.error.effort", "Choose a reasoning level supported by this model.");
         d.put("aiagent.agent", "Agent");
         d.put("aiagent.title", "aichat");
+        d.put("aiagent.error.providerAccess", "The configured provider denied access. Check its API key and permissions.");
         d.put("aiagent.error.apiKeyRejected", "OpenAI rejected the server API key");
         d.put("aiagent.error.invalidRequest", "OpenAI rejected the request. Ask your Onno administrator to check the model configuration.");
         d.put("aiagent.error.forbidden", "OpenAI denied access. Check the API project's permissions and restrictions.");
