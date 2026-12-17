@@ -59,3 +59,6 @@ docs/public/api/
 
 # jqwik property-test failure database (configured into build/, this catches stray runs)
 .jqwik-database
+
+# Local environment variables and secrets
+.env

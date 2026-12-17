@@ -1,21 +1,21 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ArrowUp, Ellipsis, LoaderCircle, MessageCircle, X } from "lucide-react";
-import { api, ApiError, type ChatGptConversation, type ChatGptConversationSummary, type ChatGptModel, type ChatGptMode } from "../../lib/api";
+import { api, ApiError, type AiAgentConversation, type AiAgentConversationSummary, type AiAgentModel, type AiAgentMode } from "../../lib/api";
 import { useMessages } from "../../providers/messages-provider";
 import { Button } from "../ui/button";
 import { DialogShell } from "../ui/dialog-shell";
 import { Textarea } from "../ui/textarea";
 import { FloatingWindow } from "../ui/window-manager";
-import { ChatGptBar } from "./chatgpt-bar";
-import { ChatGptHistory } from "./chatgpt-history";
-import { ChatGptComposerOptions } from "./chatgpt-composer-options";
+import { AiAgentBar } from "./ai-agent-bar";
+import { AiAgentHistory } from "./ai-agent-history";
+import { AiAgentComposerOptions } from "./ai-agent-composer-options";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onReconnect: () => void;
-  onDisconnect: () => Promise<void>;
+  onReconnect?: () => void;
+  onDisconnect?: () => Promise<void>;
   disconnecting: boolean;
   connectionError: string;
 }
@@ -29,26 +29,26 @@ function withoutEntry<T>(entries: Record<string, T>, id: string) {
   return next;
 }
 
-export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, disconnecting, connectionError }: Props) {
+export function AiAgentChat({ open, onOpenChange, onReconnect, onDisconnect, disconnecting, connectionError }: Props) {
   const t = useMessages();
   const barRef = useRef<HTMLElement>(null);
-  const [chats, setChats] = useState<ChatGptConversationSummary[]>([]);
-  const [details, setDetails] = useState<Record<string, ChatGptConversation>>({});
+  const [chats, setChats] = useState<AiAgentConversationSummary[]>([]);
+  const [details, setDetails] = useState<Record<string, AiAgentConversation>>({});
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [tabIds, setTabIds] = useState<string[]>([]);
   const [activeId, setActiveId] = useState("");
   const [ready, setReady] = useState(false);
-  const [toDelete, setToDelete] = useState<ChatGptConversationSummary | null>(null);
+  const [toDelete, setToDelete] = useState<AiAgentConversationSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [pendingMessages, setPendingMessages] = useState<Record<string, string>>({});
   const [unreadIds, setUnreadIds] = useState<ReadonlySet<string>>(new Set());
   const [errors, setErrors] = useState<Record<string, string>>({});
   const draftCount = useRef(0);
   const visibleId = useRef("");
-  const [models, setModels] = useState<ChatGptModel[]>([]);
+  const [models, setModels] = useState<AiAgentModel[]>([]);
   const [model, setModel] = useState("");
   const [effort, setEffort] = useState("");
-  const [mode, setMode] = useState<ChatGptMode>("guided");
+  const [mode, setMode] = useState<AiAgentMode>("guided");
   const [modelsUnavailable, setModelsUnavailable] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const [activeTab, setActiveTab] = useState<HTMLDivElement | null>(null);
@@ -56,7 +56,7 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
 
   useEffect(() => {
     let living = true;
-    api.listChatGptModels().then(({ rows }) => {
+    api.listAiAgentModels().then(({ rows }) => {
       if (living) setModels(rows);
     }).catch(() => {
       if (living) setModelsUnavailable(true);
@@ -66,11 +66,11 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
 
   useEffect(() => {
     let living = true;
-    api.listChatGptConversations().then(({ rows }) => {
+    api.listAiAgentConversations().then(({ rows }) => {
       if (!living) return;
       setChats(rows);
     }).catch(() => {
-      if (living) setErrors(previous => ({ ...previous, "": "chatgpt.error.conversation" }));
+      if (living) setErrors(previous => ({ ...previous, "": "aiagent.error.conversation" }));
     }).finally(() => {
       if (living) setReady(true);
     });
@@ -80,10 +80,10 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
   useEffect(() => {
     if (!activeId || isLocalChat(activeId)) return;
     let living = true;
-    api.getChatGptConversation(activeId).then(chat => {
+    api.getAiAgentConversation(activeId).then(chat => {
       if (living) setDetails(previous => previous[chat.id] ? previous : { ...previous, [chat.id]: chat });
     }).catch(() => {
-      if (living) setErrors(previous => ({ ...previous, [activeId]: "chatgpt.error.conversation" }));
+      if (living) setErrors(previous => ({ ...previous, [activeId]: "aiagent.error.conversation" }));
     });
     return () => { living = false; };
   }, [activeId]);
@@ -106,16 +106,16 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
     activeTab?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [activeTab]);
 
-  function remember(chat: ChatGptConversation) {
+  function remember(chat: AiAgentConversation) {
     setDetails(previous => ({ ...previous, [chat.id]: chat }));
     const { id, title, updatedAt } = chat;
     setChats(previous => [{ id, title, updatedAt }, ...previous.filter(item => item.id !== id)]);
   }
 
   function showError(reason: unknown, id: string) {
-    const key = reason instanceof ApiError && reason.message.startsWith("chatgpt.error.")
-      ? reason.message : "chatgpt.error.generic";
-    if (key === "chatgpt.error.reconnect") {
+    const key = reason instanceof ApiError && (reason.message.startsWith("aiagent.error.") || reason.message.startsWith("aiagent.error."))
+      ? reason.message : "aiagent.error.generic";
+    if (key === "chatgpt.error.reconnect" && onReconnect) {
       onReconnect();
     } else {
       setErrors(previous => ({ ...previous, [id]: key }));
@@ -158,7 +158,7 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
     const { id } = toDelete;
     setDeleting(true);
     try {
-      await api.deleteChatGptConversation(id);
+      await api.deleteAiAgentConversation(id);
       setChats(previous => previous.filter(chat => chat.id !== id));
       closeTab(id);
       setDetails(previous => withoutEntry(previous, id));
@@ -186,7 +186,7 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
     setErrors(previous => withoutEntry(previous, id));
     setPendingMessages(previous => ({ ...previous, [id]: text }));
     try {
-      const chat = await api.sendChatGptMessage(local ? "" : id, text, selectedModel?.id, mode, effort || undefined);
+      const chat = await api.sendAiAgentMessage(local ? "" : id, text, selectedModel?.id, mode, effort || undefined);
       remember(chat);
       if (visibleId.current !== id) setUnreadIds(previous => new Set(previous).add(chat.id));
       if (local) {
@@ -201,11 +201,11 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
     }
   }
 
-  const title = chats.find(chat => chat.id === activeId)?.title || t("chatgpt.newChat");
-  const actions =
+  const title = chats.find(chat => chat.id === activeId)?.title || t("aiagent.newChat");
+  const actions = onDisconnect &&
     <Popover>
       <PopoverTrigger asChild>
-        <Button size="toolbar" variant="ghost" tooltip={t("chatgpt.settings")} aria-label={t("chatgpt.settings")}>
+        <Button size="toolbar" variant="ghost" tooltip={t("aiagent.settings")} aria-label={t("aiagent.settings")}>
           <Ellipsis />
         </Button>
       </PopoverTrigger>
@@ -216,13 +216,13 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
     </Popover>;
 
   return <>
-    <ChatGptBar barRef={barRef} agentOpen={open && !activeId} onAgent={() => toggleChat("")}
-      history={<ChatGptHistory chats={chats} activeId={open ? activeId : ""} busyIds={busyIds} unreadIds={unreadIds}
+    <AiAgentBar barRef={barRef} agentOpen={open && !activeId} onAgent={() => toggleChat("")}
+      history={<AiAgentHistory chats={chats} activeId={open ? activeId : ""} busyIds={busyIds} unreadIds={unreadIds}
         ready={ready} onSelect={openChat} onRequestDelete={setToDelete} />}
-      tabs={tabIds.length > 0 && <div role="group" aria-label={t("chatgpt.openChats")}
+      tabs={tabIds.length > 0 && <div role="group" aria-label={t("aiagent.openChats")}
         className="flex min-w-0 gap-1 overflow-x-auto p-0.5 [scrollbar-width:none]">
         {tabIds.map(id => {
-          const label = chats.find(chat => chat.id === id)?.title || t("chatgpt.newChat");
+          const label = chats.find(chat => chat.id === id)?.title || t("aiagent.newChat");
           const current = open && id === activeId;
           const loading = busyIds.has(id);
           const unread = unreadIds.has(id);
@@ -230,14 +230,14 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
             data-active={current || undefined}>
             <Button type="button" size="toolbar" variant="ghost"
               aria-pressed={current} aria-busy={loading || undefined}
-              aria-description={unread ? t("chatgpt.unreadReply") : undefined} tooltip={label}
+              aria-description={unread ? t("aiagent.unreadReply") : undefined} tooltip={label}
               className="h-9 max-w-48 justify-start px-2 font-normal text-muted-foreground aria-pressed:text-foreground group-data-[active=true]:bg-accent md:h-6"
               onClick={() => toggleChat(id)}>
               {loading ? <LoaderCircle aria-hidden className="animate-spin text-primary motion-reduce:animate-none" />
                 : unread && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-primary" />}
               <span className="truncate">{label}</span>
             </Button>
-            <Button type="button" size="toolbar" variant="ghost" aria-label={t("chatgpt.closeTab", { title: label })}
+            <Button type="button" size="toolbar" variant="ghost" aria-label={t("aiagent.closeTab", { title: label })}
               tooltip={false}
               className="h-9 w-7 px-0 text-muted-foreground [&_svg]:size-3 md:h-6 md:w-6 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
               onClick={() => closeTab(id)}>
@@ -253,7 +253,7 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
       footer={<form onSubmit={send} className="w-full space-y-2">
         {(error || connectionError) && <p role="alert" className="text-sm text-destructive">{error ? t(error) : connectionError}</p>}
         <div className="rounded-[18px] border border-border bg-background px-2 pb-1.5 pt-1">
-          <Textarea aria-label={t("chatgpt.message")} placeholder={t("chatgpt.message")} value={pending ? "" : drafts[activeId] ?? ""}
+          <Textarea aria-label={t("aiagent.message")} placeholder={t("aiagent.message")} value={pending ? "" : drafts[activeId] ?? ""}
             className="min-h-9 max-h-36 resize-none border-0 bg-transparent px-1 py-1.5 text-sm shadow-none [field-sizing:content] focus-visible:ring-0 focus-visible:ring-offset-0"
             rows={1}
             maxLength={8000} disabled={!ready || !!pending}
@@ -265,11 +265,11 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
               }
             }} />
           <div className="flex min-w-0 items-center gap-1">
-            <ChatGptComposerOptions mode={mode} onMode={setMode} models={models} selected={selectedModel}
+            <AiAgentComposerOptions mode={mode} onMode={setMode} models={models} selected={selectedModel}
               onModel={id => { setModel(id); setEffort(""); }} effort={effort} onEffort={setEffort}
               modelsUnavailable={modelsUnavailable} />
             <Button type="submit" size="icon" className="ml-auto size-8 shrink-0 rounded-full bg-foreground text-background hover:bg-foreground/85 disabled:opacity-50"
-              tooltip={t("chatgpt.send")} aria-label={t("chatgpt.send")}
+              tooltip={t("aiagent.send")} aria-label={t("aiagent.send")}
               disabled={!canSend || !drafts[activeId]?.trim()}>
               <ArrowUp />
             </Button>
@@ -281,7 +281,7 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
           <span className="grid size-12 place-items-center rounded-panel bg-primary/10 text-primary">
             <MessageCircle aria-hidden className="size-5" />
           </span>
-          <p className="text-sm font-medium">{t("chatgpt.empty")}</p>
+          <p className="text-sm font-medium">{t("aiagent.empty")}</p>
         </div>}
         <div className="space-y-4">
           {selected?.messages.map((message, index) => <p key={index}
@@ -291,14 +291,14 @@ export function ChatGptChat({ open, onOpenChange, onReconnect, onDisconnect, dis
           </p>)}
           {pending && <>
             <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-panel bg-accent px-3 py-2 text-sm">{pending}</p>
-            <p role="status" className="text-sm text-muted-foreground">{t("chatgpt.thinking")}</p>
+            <p role="status" className="text-sm text-muted-foreground">{t("aiagent.thinking")}</p>
           </>}
           <div ref={end} />
         </div>
       </div>
     </FloatingWindow>
     {toDelete && <DialogShell role="alertdialog" size="sm" tone="error"
-      title={t("chatgpt.deleteChat")} description={t("chatgpt.deleteConfirm", { title: toDelete.title || t("chatgpt.newChat") })}
+      title={t("aiagent.deleteChat")} description={t("aiagent.deleteConfirm", { title: toDelete.title || t("aiagent.newChat") })}
       dismissable={!deleting} onOpenChange={value => { if (!value && !deleting) setToDelete(null); }}
       footer={<>
         <Button type="button" variant="outline" tooltip={false} autoFocus disabled={deleting}

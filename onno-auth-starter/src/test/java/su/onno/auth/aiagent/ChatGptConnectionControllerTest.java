@@ -1,4 +1,4 @@
-package su.onno.auth.chatgpt;
+package su.onno.auth.aiagent;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,7 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class ChatGptConnectionControllerTest {
     private static final String API = "/api/auth/chatgpt";
-    private static final String ISSUER = ChatGptConnectionController.ISSUER;
+    private static final String ISSUER = OpenAiChatGptOAuth.ISSUER;
     private static final String CLIENT = "oaiapp_test";
     private final ObjectMapper json = new ObjectMapper();
     private final MockHttpSession session = new MockHttpSession();
@@ -44,12 +44,12 @@ class ChatGptConnectionControllerTest {
     void setup() {
         var builder = RestClient.builder();
         upstream = MockRestServiceServer.bindTo(builder).build();
-        var controller = new ChatGptConnectionController(UUID.randomUUID(), builder.build(), token ->
+        var oauth = new OpenAiChatGptOAuth(UUID.randomUUID(), builder.build(), token ->
                 Jwt.withTokenValue(token).header("alg", "RS256").issuer(ISSUER).audience(List.of(CLIENT))
                         .subject("chatgpt-user").claim("nonce", nonce).claim("email", "test@example.invalid")
                         .expiresAt(Instant.now().plusSeconds(120)).build());
-        mvc = MockMvcBuilders.standaloneSetup(controller, new ChatGptChatController(controller,
-                new ChatGptResponses(builder.build()))).build();
+        mvc = MockMvcBuilders.standaloneSetup(new ChatGptConnectionController(oauth), new AiAgentController(new ChatGptPlanProvider(oauth,
+                new OpenAiResponses(builder.build())))).build();
     }
 
     @Test
@@ -100,7 +100,7 @@ class ChatGptConnectionControllerTest {
         expectModels("access");
         expectReply("access", "second question", "second answer");
         expectModels("access");
-        upstream.expect(requestTo(ChatGptConnectionController.RESOURCE + "/responses"))
+        upstream.expect(requestTo(OpenAiResponses.RESOURCE + "/responses"))
                 .andRespond(withSuccess("""
                         data: {"type":"response.failed"}
 
@@ -146,10 +146,10 @@ class ChatGptConnectionControllerTest {
                            {"slug":"hidden","visibility":"none"}]}
                 """;
         for (int request = 0; request < 2; request++) {
-            upstream.expect(requestTo(ChatGptConnectionController.RESOURCE + "/models"))
+            upstream.expect(requestTo(OpenAiResponses.RESOURCE + "/models"))
                     .andRespond(withSuccess(catalogue, MediaType.APPLICATION_JSON));
         }
-        upstream.expect(requestTo(ChatGptConnectionController.RESOURCE + "/responses"))
+        upstream.expect(requestTo(OpenAiResponses.RESOURCE + "/responses"))
                 .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath("$.model").value("pick-me"))
                 .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath("$.instructions")
                         .value(containsString("Propose a plan")))
@@ -179,7 +179,7 @@ class ChatGptConnectionControllerTest {
     void firstMessageCreatesHistoryOnlyAfterSuccessAndOwnerCanDeleteIt() throws Exception {
         connectForChat(3600);
         expectModels("access");
-        upstream.expect(requestTo(ChatGptConnectionController.RESOURCE + "/responses"))
+        upstream.expect(requestTo(OpenAiResponses.RESOURCE + "/responses"))
                 .andRespond(withSuccess("""
                         data: {"type":"response.failed"}
 
@@ -227,7 +227,7 @@ class ChatGptConnectionControllerTest {
     }
 
     private void expectModels(String token) {
-        upstream.expect(requestTo(ChatGptConnectionController.RESOURCE + "/models"))
+        upstream.expect(requestTo(OpenAiResponses.RESOURCE + "/models"))
                 .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.header("Authorization", "Bearer " + token))
                 .andRespond(withSuccess("""
                         {"models":[{"slug":"fallback","visibility":"list"},{"slug":"gpt-6.2-sol","visibility":"list"}]}
@@ -235,12 +235,13 @@ class ChatGptConnectionControllerTest {
     }
 
     private void expectReply(String token, String prompt, String reply) {
-        upstream.expect(requestTo(ChatGptConnectionController.RESOURCE + "/responses"))
+        upstream.expect(requestTo(OpenAiResponses.RESOURCE + "/responses"))
                 .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.header("Authorization", "Bearer " + token))
                 .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath("$.input[0].content").value(prompt))
                 .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath("$.input.length()").value(1))
                 .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath("$.stream").value(true))
                 .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath("$.store").value(false))
+                .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath("$.max_output_tokens").doesNotExist())
                 .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath("$.model").value("gpt-6.2-sol"))
                 .andRespond(withSuccess("""
                         data: {"type":"response.output_text.delta","delta":"%s"}

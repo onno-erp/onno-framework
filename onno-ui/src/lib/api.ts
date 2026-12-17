@@ -626,9 +626,9 @@ export function normalizeExtensionApiPath(path: string): string {
   return url.pathname + url.search;
 }
 
-export type ChatGptMode = "guided" | "plan" | "builder";
+export type AiAgentMode = "guided" | "plan" | "builder";
 
-export interface ChatGptModel {
+export interface AiAgentModel {
   id: string;
   label: string;
   efforts: string[];
@@ -636,20 +636,40 @@ export interface ChatGptModel {
   preferred?: boolean;
 }
 
-export interface ChatGptConversationSummary {
+export interface AiAgentConversationSummary {
   id: string;
   title: string;
   updatedAt?: string;
 }
 
-export interface ChatGptConversation extends ChatGptConversationSummary {
+export interface AiAgentConversation extends AiAgentConversationSummary {
   messages: { role: "user" | "assistant"; text: string }[];
+}
+
+export interface AiAgentStatus {
+  authentication: "api-key" | "chatgpt";
+  ready: boolean;
 }
 
 export interface ChatGptConnectionStatus {
   connected: boolean;
   email?: string | null;
 }
+
+const aiAgentChats = {
+  listAiAgentModels: () =>
+    fetchJson<CollectionPage<AiAgentModel>>(`${BASE}/ai-agent/models`, undefined, { silent: true }),
+  listAiAgentConversations: () =>
+    fetchJson<CollectionPage<AiAgentConversationSummary>>(`${BASE}/ai-agent/conversations`, undefined, { silent: true }),
+  deleteAiAgentConversation: (id: string) =>
+    fetchJson<void>(`${BASE}/ai-agent/conversations/${encodeURIComponent(id)}`, { method: "DELETE" }, { silent: true }),
+  getAiAgentConversation: (id: string) =>
+    fetchJson<AiAgentConversation>(`${BASE}/ai-agent/conversations/${encodeURIComponent(id)}`, undefined, { silent: true }),
+  sendAiAgentMessage: (id: string, text: string, model?: string, mode?: AiAgentMode, effort?: string) =>
+    fetchJson<AiAgentConversation>(`${BASE}/ai-agent/conversations${id ? `/${encodeURIComponent(id)}` : ""}/messages`, {
+      method: "POST", body: JSON.stringify({ text, model, mode, effort }),
+    }, { silent: true }),
+};
 
 // Config & theme
 export const api = {
@@ -667,6 +687,7 @@ export const api = {
     return fetchJson<T>(normalized, undefined, {silent:true});
   },
   getCurrentUser: () => fetchJson<AuthUser>(`${BASE}/auth/me`),
+  getAiAgentStatus: () => fetchJson<AiAgentStatus>(`${BASE}/ai-agent/status`, undefined, { silent: true }),
   getChatGptConnection: () => fetchJson<ChatGptConnectionStatus>(`${BASE}/auth/chatgpt`, undefined, { silent: true }),
   startChatGptConnection: () =>
     fetchJson<{ authorizeUrl: string }>(`${BASE}/auth/chatgpt/attempt`, { method: "POST" }, { silent: true }),
@@ -724,18 +745,17 @@ export const api = {
       method: "POST",
     }, { silent: true }),
 
-  listChatGptModels: () =>
-    fetchJson<CollectionPage<ChatGptModel>>(`${BASE}/auth/chatgpt/models`, undefined, { silent: true }),
-  listChatGptConversations: () =>
-    fetchJson<CollectionPage<ChatGptConversationSummary>>(`${BASE}/auth/chatgpt/conversations`, undefined, { silent: true }),
-  deleteChatGptConversation: (id: string) =>
-    fetchJson<void>(`${BASE}/auth/chatgpt/conversations/${encodeURIComponent(id)}`, { method: "DELETE" }, { silent: true }),
-  getChatGptConversation: (id: string) =>
-    fetchJson<ChatGptConversation>(`${BASE}/auth/chatgpt/conversations/${encodeURIComponent(id)}`, undefined, { silent: true }),
-  sendChatGptMessage: (id: string, text: string, model?: string, mode?: ChatGptMode, effort?: string) =>
-    fetchJson<ChatGptConversation>(`${BASE}/auth/chatgpt/conversations${id ? `/${encodeURIComponent(id)}` : ""}/messages`, {
-      method: "POST", body: JSON.stringify({ text, model, mode, effort }),
-    }, { silent: true }),
+  ...aiAgentChats,
+  /** @deprecated Use listAiAgentModels. */
+  listChatGptModels: aiAgentChats.listAiAgentModels,
+  /** @deprecated Use listAiAgentConversations. */
+  listChatGptConversations: aiAgentChats.listAiAgentConversations,
+  /** @deprecated Use deleteAiAgentConversation. */
+  deleteChatGptConversation: aiAgentChats.deleteAiAgentConversation,
+  /** @deprecated Use getAiAgentConversation. */
+  getChatGptConversation: aiAgentChats.getAiAgentConversation,
+  /** @deprecated Use sendAiAgentMessage. */
+  sendChatGptMessage: aiAgentChats.sendAiAgentMessage,
 
   getConfig: () => fetchJson<AppConfig>(`${BASE}/config`),
   getTheme: () => fetchJson<Record<string, string>>(`${BASE}/theme`),

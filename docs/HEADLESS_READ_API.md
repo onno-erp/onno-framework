@@ -995,12 +995,15 @@ New record forms require saving before uploading. CRM attachments follow convers
 and personal-account permissions. See [media ownership and migration](MEDIA_UPLOADS.md#record-ownership-and-migration)
 for legacy files, custom storage and the `MediaOwnerPolicy` extension.
 
-### ChatGPT connection status
+### AI agent status
+
+Authenticated `GET /api/ai-agent/status` returns the `authentication` mode (`api-key`
+or `chatgpt`) and whether the agent is `ready` for the current Onno session.
 
 When the experimental ChatGPT connection is enabled, authenticated `GET /api/auth/chatgpt`
 returns `connected` and an optional `email` for the current browser session. Connection requests
 and pasted callbacks use the endpoints in the [auth starter guide](../onno-auth-starter/README.md#experimental-chatgpt-connection).
 
-Authenticated `GET /api/auth/chatgpt/conversations` lists conversations in the current Onno
-session using the standard collection envelope, with each conversation’s last update time. `GET /api/auth/chatgpt/conversations/{id}` includes their messages.
-Authenticated `GET /api/auth/chatgpt/models` returns available models and their supported reasoning levels in the same envelope.
+Authenticated `GET /api/ai-agent/conversations` lists conversations in the current Onno
+session using the standard collection envelope, with each conversation’s last update time. `GET /api/ai-agent/conversations/{id}` includes their messages.
+Authenticated `GET /api/ai-agent/models` returns the configured API model or the ChatGPT account's available models and reasoning levels in the same envelope.

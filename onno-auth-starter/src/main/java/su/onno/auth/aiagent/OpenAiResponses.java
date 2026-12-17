@@ -1,4 +1,4 @@
-package su.onno.auth.chatgpt;
+package su.onno.auth.aiagent;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -6,8 +6,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import su.onno.auth.aiagent.AiAgentProvider.Model;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -19,28 +21,31 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static su.onno.auth.chatgpt.ChatGptConnectionController.RESOURCE;
-import static su.onno.auth.chatgpt.ChatGptConnectionController.failure;
+import static su.onno.auth.aiagent.AiAgentHttp.failure;
 
-final class ChatGptResponses {
+final class OpenAiResponses {
+    static final String RESOURCE = "https://api.openai.com/v1";
     private static final String PREFERRED_MODEL = "gpt-6.2-sol";
     private final RestClient rest;
     private final ObjectMapper json = new ObjectMapper();
 
-    ChatGptResponses(RestClient rest) {
+    OpenAiResponses(RestClient rest) {
         this.rest = rest;
     }
 
-    String reply(String token, List<ChatGptChatController.Message> context, String requestedModel, String effort, String instructions) {
+    String reply(String token, List<AiAgentController.Message> context, Model model,
+                 String effort, String instructions, Integer maxOutputTokens) {
         var input = context.stream().map(message -> Map.of("role", message.role(), "content", message.text())).toList();
         try {
-            Model model = chooseModel(models(token), requestedModel);
             var payload = new LinkedHashMap<String, Object>(Map.of(
                     "model", model.id(), "input", input, "instructions", instructions,
-                    "store", false, "stream", true, "max_output_tokens", 2048));
+                    "store", false, "stream", true));
+            if (maxOutputTokens != null) {
+                payload.put("max_output_tokens", maxOutputTokens);
+            }
             if (effort != null && !effort.isBlank()) {
                 if (!model.efforts().contains(effort)) {
-                    throw failure(HttpStatus.BAD_REQUEST, "chatgpt.error.effort");
+                    throw failure(HttpStatus.BAD_REQUEST, "aiagent.error.effort");
                 }
                 payload.put("reasoning", Map.of("effort", effort));
             }
@@ -49,21 +54,48 @@ final class ChatGptResponses {
                     .body(payload)
                     .exchange((request, response) -> {
                         HttpStatusCode status = response.getStatusCode();
-                        if (status.value() == 401) throw new RejectedToken();
-                        if (status.value() == 429) throw failure(HttpStatus.TOO_MANY_REQUESTS, "chatgpt.error.rate");
-                        if (!status.is2xxSuccessful()) throw failure(HttpStatus.BAD_GATEWAY, "chatgpt.error.reply");
+                        if (!status.is2xxSuccessful()) {
+                            throw responseFailure(status, response.getBody());
+                        }
                         return readAnswer(response.getBody());
                     });
-        } catch (HttpClientErrorException.Unauthorized e) {
-            throw new RejectedToken();
-        } catch (HttpClientErrorException.TooManyRequests e) {
-            throw failure(HttpStatus.TOO_MANY_REQUESTS, "chatgpt.error.rate");
+        } catch (ResourceAccessException e) {
+            throw failure(HttpStatus.BAD_GATEWAY, "aiagent.error.network");
         } catch (RestClientException e) {
-            throw failure(HttpStatus.BAD_GATEWAY, "chatgpt.error.reply");
+            throw failure(HttpStatus.BAD_GATEWAY, "aiagent.error.reply");
         }
     }
 
-    List<Model> models(String token) {
+    private RuntimeException responseFailure(HttpStatusCode status, InputStream body) {
+        return switch (status.value()) {
+            case 401 -> new RejectedToken();
+            case 400 -> failure(HttpStatus.BAD_GATEWAY, "aiagent.error.invalidRequest");
+            case 403 -> failure(HttpStatus.BAD_GATEWAY, "aiagent.error.forbidden");
+            case 404 -> failure(HttpStatus.BAD_GATEWAY, "aiagent.error.modelAccess");
+            case 429 -> failure(HttpStatus.TOO_MANY_REQUESTS,
+                    quotaExceeded(body) ? "aiagent.error.quota" : "aiagent.error.rate");
+            default -> failure(HttpStatus.BAD_GATEWAY, "aiagent.error.reply");
+        };
+    }
+
+    private boolean quotaExceeded(InputStream body) {
+        try {
+            var response = json.readTree(body.readNBytes(8192));
+            if (response == null) return false;
+            var error = response.path("error");
+            if ("insufficient_quota".equals(error.path("type").asText())) return true;
+            return switch (error.path("code").asText()) {
+                case "insufficient_quota", "credit_balance_exhausted", "billing_hard_limit_reached",
+                     "organization_spend_limit_exceeded", "project_spend_limit_exceeded",
+                     "api_key_spend_limit_exceeded", "organization_usage_limit_exceeded" -> true;
+                default -> false;
+            };
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    List<Model> planModels(String token) {
         try {
             JsonNode response = rest.get().uri(RESOURCE + "/models").headers(h -> h.setBearerAuth(token))
                     .retrieve().body(JsonNode.class);
@@ -86,22 +118,20 @@ final class ChatGptResponses {
         } catch (HttpClientErrorException.Unauthorized e) {
             throw new RejectedToken();
         } catch (HttpClientErrorException.TooManyRequests e) {
-            throw failure(HttpStatus.TOO_MANY_REQUESTS, "chatgpt.error.rate");
+            throw failure(HttpStatus.TOO_MANY_REQUESTS, "aiagent.error.rate");
         } catch (RestClientException e) {
-            throw failure(HttpStatus.BAD_GATEWAY, "chatgpt.error.models");
+            throw failure(HttpStatus.BAD_GATEWAY, "aiagent.error.models");
         }
     }
 
-    private static Model chooseModel(List<Model> models, String requested) {
+    static Model chooseModel(List<Model> models, String requested) {
         if (requested != null && !requested.isBlank()) {
             return models.stream().filter(model -> model.id().equals(requested)).findFirst()
-                    .orElseThrow(() -> failure(HttpStatus.BAD_REQUEST, "chatgpt.error.modelUnavailable"));
+                    .orElseThrow(() -> failure(HttpStatus.BAD_REQUEST, "aiagent.error.modelUnavailable"));
         }
-        if (models.isEmpty()) throw failure(HttpStatus.BAD_GATEWAY, "chatgpt.error.model");
+        if (models.isEmpty()) throw failure(HttpStatus.BAD_GATEWAY, "aiagent.error.model");
         return models.stream().filter(Model::preferred).findFirst().orElse(models.getFirst());
     }
-
-    record Model(String id, String label, List<String> efforts, String defaultEffort, boolean preferred) {}
 
     private String readAnswer(InputStream stream) throws IOException {
         var answer = new StringBuilder();
@@ -122,13 +152,18 @@ final class ChatGptResponses {
                     case "response.completed" -> {
                         if (!answer.toString().isBlank()) return answer.toString();
                     }
-                    case "response.failed", "response.incomplete", "error" ->
-                            throw failure(HttpStatus.BAD_GATEWAY, "chatgpt.error.reply");
+                    case "response.incomplete" -> {
+                        var reason = event.path("response").path("incomplete_details").path("reason").asText();
+                        throw failure(HttpStatus.BAD_GATEWAY, "max_output_tokens".equals(reason)
+                                ? "aiagent.error.outputLimit" : "aiagent.error.incomplete");
+                    }
+                    case "response.failed", "error" ->
+                            throw failure(HttpStatus.BAD_GATEWAY, "aiagent.error.reply");
                     default -> { }
                 }
             }
         }
-        throw failure(HttpStatus.BAD_GATEWAY, "chatgpt.error.reply");
+        throw failure(HttpStatus.BAD_GATEWAY, "aiagent.error.reply");
     }
 
     static final class RejectedToken extends RuntimeException { }

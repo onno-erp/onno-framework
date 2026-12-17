@@ -3,7 +3,7 @@ import { MousePointer2 } from "lucide-react";
 import { useMessages } from "../../providers/messages-provider";
 import { Button } from "../ui/button";
 
-export function ChatGptBar({ tabs, history, agentOpen, onAgent, barRef }: {
+export function AiAgentBar({ tabs, history, agentOpen, onAgent, barRef }: {
   barRef: RefObject<HTMLElement | null>;
   tabs?: ReactNode;
   history?: ReactNode;
@@ -17,7 +17,7 @@ export function ChatGptBar({ tabs, history, agentOpen, onAgent, barRef }: {
     <Button type="button" variant="ghost" size="toolbar" tooltip={false} aria-pressed={agentOpen}
       className="h-10 gap-1.5 px-2 font-normal text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground [&_svg]:size-3.5 md:h-7"
       onClick={onAgent}>
-      <MousePointer2 aria-hidden />{t("chatgpt.agent")}
+      <MousePointer2 aria-hidden />{t("aiagent.agent")}
     </Button>
     {history}
   </footer>;

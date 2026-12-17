@@ -1,27 +1,16 @@
-package su.onno.auth.chatgpt;
+package su.onno.auth.aiagent;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
-import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
 import org.springframework.web.util.WebUtils;
 
@@ -30,25 +19,23 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.security.Principal;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-@RestController
-@RequestMapping("/api/auth/chatgpt")
-final class ChatGptConnectionController {
+import static su.onno.auth.aiagent.AiAgentHttp.failure;
+import static su.onno.auth.aiagent.OpenAiResponses.RESOURCE;
+
+final class OpenAiChatGptOAuth {
 
     static final String ISSUER = "https://auth.openai.com";
-    static final String RESOURCE = "https://api.openai.com/v1";
     private static final String REDIRECT_URI = "http://127.0.0.1:1455/auth/callback";
     private static final String PLAN_SCOPE = "chatgpt.tokens.use.direct";
     private static final String CLIENT = "dynamic_agent_client";
-    private static final String ATTEMPT = ChatGptConnectionController.class.getName() + ".attempt";
-    private static final String CONNECTION = ChatGptConnectionController.class.getName() + ".connection";
+    private static final String ATTEMPT = OpenAiChatGptOAuth.class.getName() + ".attempt";
+    private static final String CONNECTION = OpenAiChatGptOAuth.class.getName() + ".connection";
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Base64.Encoder BASE64 = Base64.getUrlEncoder().withoutPadding();
 
@@ -56,25 +43,19 @@ final class ChatGptConnectionController {
     private final RestClient rest;
     private final JwtDecoder decoder;
 
-    ChatGptConnectionController(UUID hostId, RestClient rest, JwtDecoder decoder) {
+    OpenAiChatGptOAuth(UUID hostId, RestClient rest, JwtDecoder decoder) {
         this.hostId = "urn:uuid:" + Objects.requireNonNull(hostId);
         this.rest = rest;
         this.decoder = decoder;
     }
 
-    @GetMapping
-    ResponseEntity<Status> status(HttpServletRequest request, Principal principal) {
-        String owner = owner(principal);
-        HttpSession session = request.getSession(false);
+    Status status(HttpSession session, String owner) {
         var connection = session == null ? null : (Connection) session.getAttribute(CONNECTION);
         boolean connected = connection != null && connection.owner().equals(owner);
-        return noStore(new Status(connected, connected ? connection.email() : null));
+        return new Status(connected, connected ? connection.email() : null);
     }
 
-    @PostMapping("/attempt")
-    ResponseEntity<Start> start(Principal principal, HttpServletRequest request) {
-        String owner = owner(principal);
-        HttpSession session = request.getSession();
+    String start(HttpSession session, String owner) {
         var attempt = new Attempt(owner, random(), random(), random(), Instant.now().plusSeconds(300), false);
         synchronized (WebUtils.getSessionMutex(session)) {
             session.setAttribute(ATTEMPT, attempt);
@@ -92,14 +73,11 @@ final class ChatGptConnectionController {
                 .queryParam("code_challenge", challenge(attempt.verifier()))
                 .queryParam("code_challenge_method", "S256")
                 .build().encode().toUriString();
-        return noStore(new Start(url));
+        return url;
     }
 
-    @PostMapping("/callback")
-    ResponseEntity<Status> finish(Principal principal, HttpServletRequest request, @RequestBody Callback input) {
-        String owner = owner(principal);
-        HttpSession session = request.getSession(false);
-        var callback = parseCallback(input.url());
+    Status finish(HttpSession session, String owner, String url) {
+        var callback = parseCallback(url);
         if (session == null) {
             throw failure(HttpStatus.CONFLICT, "chatgpt.error.attempt");
         }
@@ -135,7 +113,7 @@ final class ChatGptConnectionController {
                 }
                 session.setAttribute(CONNECTION, connection);
             }
-            return noStore(new Status(true, connection.email()));
+            return new Status(true, connection.email());
         } finally {
             synchronized (WebUtils.getSessionMutex(session)) {
                 if (claimed.equals(session.getAttribute(ATTEMPT))) {
@@ -145,23 +123,13 @@ final class ChatGptConnectionController {
         }
     }
 
-    @DeleteMapping
-    ResponseEntity<Void> disconnect(HttpServletRequest request, Principal principal) {
-        owner(principal);
-        HttpSession session = request.getSession(false);
+    void disconnect(HttpSession session) {
         if (session != null) {
             synchronized (WebUtils.getSessionMutex(session)) {
                 session.removeAttribute(ATTEMPT);
                 session.removeAttribute(CONNECTION);
             }
         }
-        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
-    }
-
-    @ExceptionHandler(ConnectionFailure.class)
-    ResponseEntity<Map<String, String>> reportFailure(ConnectionFailure failure) {
-        return ResponseEntity.status(failure.status).cacheControl(CacheControl.noStore())
-                .body(Map.of("message", failure.messageKey));
     }
 
     private Connection exchange(Attempt attempt, String code, String clientId) {
@@ -223,7 +191,7 @@ final class ChatGptConnectionController {
                 session.removeAttribute(CONNECTION);
                 throw failure(HttpStatus.CONFLICT, "chatgpt.error.reconnect");
             } catch (RestClientException unavailable) {
-                throw failure(HttpStatus.BAD_GATEWAY, "chatgpt.error.reply");
+                throw failure(HttpStatus.BAD_GATEWAY, "aiagent.error.reply");
             }
         }
     }
@@ -289,11 +257,6 @@ final class ChatGptConnectionController {
         throw failure(HttpStatus.BAD_REQUEST, "chatgpt.error.url");
     }
 
-    static String owner(Principal principal) {
-        if (principal == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
-        return principal.getName();
-    }
-
     private static String random() {
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
@@ -309,28 +272,10 @@ final class ChatGptConnectionController {
         }
     }
 
-    static <T> ResponseEntity<T> noStore(T body) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
-    }
-
-    static ConnectionFailure failure(HttpStatus status, String messageKey) {
-        return new ConnectionFailure(status, messageKey);
-    }
-
     private record Attempt(String owner, String state, String nonce, String verifier, Instant expiresAt,
                            boolean exchanging) implements Serializable {}
     private record Connection(String owner, String clientId, String email, String accessToken,
                               String refreshToken, Instant expiresAt) implements Serializable {}
-    record Callback(String url) {}
-    record Start(String authorizeUrl) {}
     record Status(boolean connected, String email) {}
 
-    static final class ConnectionFailure extends RuntimeException {
-        private final HttpStatus status;
-        private final String messageKey;
-        ConnectionFailure(HttpStatus status, String messageKey) {
-            this.status = status;
-            this.messageKey = messageKey;
-        }
-    }
 }

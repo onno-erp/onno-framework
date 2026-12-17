@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { ChatGptChat } from "@/components/shell/chatgpt-chat";
-import { api, type ChatGptConversation } from "@/lib/api";
+import { AiAgent } from "@/components/shell/ai-agent";
+import { AiAgentChat } from "@/components/shell/ai-agent-chat";
+import { api, type AiAgentConversation } from "@/lib/api";
 
 afterEach(() => {
   cleanup();
@@ -12,7 +13,7 @@ afterEach(() => {
 
 function ChatHarness() {
   const [open, setOpen] = useState(false);
-  return <ChatGptChat open={open} onOpenChange={setOpen} onReconnect={vi.fn()} onDisconnect={vi.fn()}
+  return <AiAgentChat open={open} onOpenChange={setOpen} onReconnect={vi.fn()} onDisconnect={vi.fn()}
     disconnecting={false} connectionError="" />;
 }
 
@@ -27,10 +28,10 @@ it("switches chat tabs, distinguishes minimize and close, and can delete a chat 
   const send = vi.fn();
   const remove = vi.fn();
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
-    if (path === "/api/auth/chatgpt/models") {
+    if (path === "/api/ai-agent/models") {
       return Response.json({ rows: [{ id: "listed-model", label: "Listed Model", efforts: ["medium", "high"], defaultEffort: "medium" }], nextCursor: null, hasMore: false });
     }
-    const suffix = path.replace("/api/auth/chatgpt/conversations", "");
+    const suffix = path.replace("/api/ai-agent/conversations", "");
     if (suffix === "") return Response.json({ rows: [...chats.values()], nextCursor: null, hasMore: false });
     if (suffix === "/messages") {
       const payload = JSON.parse(String(init?.body)) as { text: string };
@@ -149,10 +150,10 @@ it("switches chat tabs, distinguishes minimize and close, and can delete a chat 
 
 it("allows two first messages in flight and keeps a closed tab closed when its reply arrives", async () => {
   const emptyPage = { rows: [], nextCursor: null, hasMore: false };
-  vi.spyOn(api, "listChatGptModels").mockResolvedValue(emptyPage);
-  vi.spyOn(api, "listChatGptConversations").mockResolvedValue(emptyPage);
-  const replies = new Map<string, (chat: ChatGptConversation) => void>();
-  vi.spyOn(api, "sendChatGptMessage").mockImplementation((_id, text) => (
+  vi.spyOn(api, "listAiAgentModels").mockResolvedValue(emptyPage);
+  vi.spyOn(api, "listAiAgentConversations").mockResolvedValue(emptyPage);
+  const replies = new Map<string, (chat: AiAgentConversation) => void>();
+  vi.spyOn(api, "sendAiAgentMessage").mockImplementation((_id, text) => (
     new Promise(resolve => { replies.set(text, resolve); })
   ));
   render(<ChatHarness />);
@@ -181,4 +182,26 @@ it("allows two first messages in flight and keeps a closed tab closed when its r
   expect(tabs.queryByRole("button", { name: "First saved" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Chat history" }));
   expect(screen.getByRole("button", { name: "First saved" }).getAttribute("aria-description")).toBe("Unread reply");
+});
+
+it("opens the composer with server credentials and offers ChatGPT sign-in in the fallback mode", async () => {
+  const page = { rows: [], nextCursor: null, hasMore: false };
+  vi.spyOn(api, "listAiAgentModels").mockResolvedValue(page);
+  vi.spyOn(api, "listAiAgentConversations").mockResolvedValue(page);
+  const status = vi.spyOn(api, "getAiAgentStatus").mockResolvedValue({ authentication: "api-key", ready: true });
+  const start = vi.spyOn(api, "startChatGptConnection");
+
+  const active = render(<AiAgent />);
+  fireEvent.click(await screen.findByRole("button", { name: "Agent" }));
+  expect(screen.getByRole("textbox", { name: "Write a message" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Connect ChatGPT" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Chat settings" })).toBeNull();
+  expect(start).not.toHaveBeenCalled();
+
+  active.unmount();
+  status.mockResolvedValue({ authentication: "chatgpt", ready: false });
+  render(<AiAgent />);
+  fireEvent.click(await screen.findByRole("button", { name: "Agent" }));
+  expect(screen.getByRole("dialog", { name: "Connect ChatGPT" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Continue in browser" })).toBeTruthy();
 });

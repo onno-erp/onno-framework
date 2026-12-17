@@ -619,13 +619,46 @@ normalized name) and matched to the declared roles, or to other names through `f
 Every `EntityAccessPolicy` constrains every role — that is how privacy boundaries hold for everyone
 (for example, CRM personal-account records must use owner-scoped APIs).
 
+## aichat with a server API key
+
+Set `OPENAI_API_KEY` in the backend environment to let signed-in Onno users use aichat
+without a separate sign-in. Requests use the configured OpenAI API project. Set `OPENAI_MODEL`
+to select a Responses-compatible model. The default is `gpt-6.1-terra`.
+
+A non-blank API key takes precedence. The ChatGPT connection is available when its host ID is
+configured and no API key is set. Keep API keys out of Git and browser configuration.
+
+### Local Bookstore startup
+
+To enable ChatGPT sign-in, generate a host ID once with `uuidgen` and reuse it on later starts.
+Pass it directly from the repository root:
+
+```bash
+env -u OPENAI_API_KEY ONNO_AUTH_CHATGPT_HOSTID=your-generated-uuid npm run dev:backend
+```
+
+To load settings from a local `.env`, put `ONNO_AUTH_CHATGPT_HOSTID` in the file for ChatGPT
+sign-in, or set `OPENAI_API_KEY` and optionally `OPENAI_MODEL` for API-key mode. Clear
+`OPENAI_API_KEY` from both the file and the terminal when testing ChatGPT sign-in. Load the
+file in a subshell before starting the backend:
+
+```bash
+(
+  set -a
+  . ./.env && npm run dev:backend
+)
+```
+
+For either backend launch, run `npm run dev` in a second terminal.
+
 ## Experimental ChatGPT connection
 
 Set `onno.auth.chatgpt.host-id` to a generated UUID and keep it stable for the installation.
-The authenticated UI will show a ChatGPT window. **Connect ChatGPT** opens the OpenAI sign-in page.
-After approving the connection, paste the full `http://127.0.0.1:1455/auth/callback?…` address into
-the Onno window. The address may appear on a browser error page because the callback is entered
-manually. Onno exchanges the code on the server and keeps the connection in the current Onno
+For local Bookstore development, pass `ONNO_AUTH_CHATGPT_HOSTID` in the backend environment.
+Open the agent and select **Continue in browser** in the connection dialog. After approving
+the connection, paste the full `http://127.0.0.1:1455/auth/callback?…` address into the dialog.
+Pasting a complete callback address submits it automatically. The address may appear on a browser
+error page. Onno exchanges the code on the server and keeps the connection in the current Onno
 session. The server refreshes expiring tokens before sending a message. The window supports
 new conversations, title search, switching and deletion within the current Onno session.
 The window starts a new conversation in history when its first message receives an answer. The composer exposes available models, each model’s supported reasoning levels, and three
@@ -636,15 +669,18 @@ and returns the completed answer. Conversation history lasts for the Onno sessio
 
 | Method | Path | Purpose |
 | --- | --- | --- |
+| GET | `/api/ai-agent/status` | Report the configured authentication mode and whether the chat is ready. |
 | GET | `/api/auth/chatgpt` | Read the current session’s connection status. |
 | POST | `/api/auth/chatgpt/attempt` | Start a connection attempt and return its authorization URL. |
 | POST | `/api/auth/chatgpt/callback` | Finish the current attempt with a JSON body containing `url`. |
 | DELETE | `/api/auth/chatgpt` | Cancel a pending attempt and disconnect the current session. |
-| GET | `/api/auth/chatgpt/models` | Read the connected account’s available models. |
-| GET / POST | `/api/auth/chatgpt/conversations` | List or create conversations. |
-| GET / DELETE | `/api/auth/chatgpt/conversations/{id}` | Read a conversation with its messages or delete it from the current session. |
-| POST | `/api/auth/chatgpt/conversations/messages` | Send the first message and save the conversation after a successful reply. |
-| POST | `/api/auth/chatgpt/conversations/{id}/messages` | Send `text` with optional `model`, supported `effort`, and `mode` (`guided`, `plan`, or `builder`). |
+| GET | `/api/ai-agent/models` | Read the connected account’s available models. |
+| GET / POST | `/api/ai-agent/conversations` | List or create conversations. |
+| GET / DELETE | `/api/ai-agent/conversations/{id}` | Read a conversation with its messages or delete it from the current session. |
+| POST | `/api/ai-agent/conversations/messages` | Send the first message and save the conversation after a successful reply. |
+| POST | `/api/ai-agent/conversations/{id}/messages` | Send `text` with optional `model`, supported `effort`, and `mode` (`guided`, `plan`, or `builder`). |
+
+The previous `/api/auth/chatgpt/models` and `/api/auth/chatgpt/conversations` routes remain aliases.
 
 See the [Sign in with ChatGPT developer guide](https://developers.openai.com/siwc/token-sharing-open-source)
 for access to ChatGPT plans in remotely hosted apps.
