@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, type AiAgentStatus } from "../../lib/api";
 import { useMessages } from "../../providers/messages-provider";
 import { AiAgentBar } from "./ai-agent-bar";
@@ -21,6 +21,8 @@ export function AiAgent() {
     return () => { active = false; };
   }, []);
 
+  const reconnect = useCallback(() => setStatus({ authentication: "chatgpt", ready: false }), []);
+
   if (!status) return null;
 
   function showError(reason: unknown) {
@@ -34,8 +36,9 @@ export function AiAgent() {
     setError("");
     try {
       await api.disconnectChatGpt();
-      setStatus({ authentication: "chatgpt", ready: false });
+      reconnect();
     } catch (reason) {
+      if (reason instanceof ApiError && reason.message === "chatgpt.error.revocation") reconnect();
       showError(reason);
     } finally {
       setBusy(false);
@@ -44,13 +47,13 @@ export function AiAgent() {
 
   const usesChatGpt = status.authentication === "chatgpt";
   if (status.ready) return <AiAgentChat open={open} onOpenChange={setOpen}
-    onReconnect={usesChatGpt ? () => setStatus({ authentication: "chatgpt", ready: false }) : undefined}
+    onReconnect={usesChatGpt ? reconnect : undefined}
     onDisconnect={usesChatGpt ? disconnect : undefined}
     disconnecting={busy} connectionError={error} />;
 
   return <>
     <AiAgentBar barRef={barRef} agentOpen={open} onAgent={() => setOpen(previous => !previous)} />
-    {open && <ChatGptSignInDialog onClose={() => setOpen(false)}
-      onConnected={() => setStatus({ authentication: "chatgpt", ready: true })} />}
+    {open && <ChatGptSignInDialog warning={error} onClose={() => { setOpen(false); setError(""); }}
+      onConnected={() => { setError(""); setStatus({ authentication: "chatgpt", ready: true }); }} />}
   </>;
 }

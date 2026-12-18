@@ -49,7 +49,7 @@ class ChatGptConnectionControllerTest {
                         .subject("chatgpt-user").claim("nonce", nonce).claim("email", "test@example.invalid")
                         .expiresAt(Instant.now().plusSeconds(120)).build());
         mvc = MockMvcBuilders.standaloneSetup(new ChatGptConnectionController(oauth), new AiAgentController(new ChatGptPlanProvider(oauth,
-                new OpenAiResponses(builder.build())))).build();
+                new OpenAiResponses(builder.build())), new AiAgentQuota(0, 0))).build();
     }
 
     @Test
@@ -73,6 +73,15 @@ class ChatGptConnectionControllerTest {
         mvc.perform(finish(session, "alice", callback)).andExpect(status().isConflict());
         mvc.perform(get(API).session(session).principal(() -> "bob")).andExpect(jsonPath("$.connected").value(false));
         mvc.perform(get(API).session(session).principal(() -> "alice")).andExpect(jsonPath("$.connected").value(true));
+        upstream.verify();
+        upstream.reset();
+        mvc.perform(delete(API).session(session).principal(() -> "bob")).andExpect(status().isNoContent());
+        expectDiscovery(ISSUER + "/revoke");
+        upstream.expect(requestTo(ISSUER + "/revoke")).andExpect(method(HttpMethod.POST))
+                .andExpect(content().string(containsString("token=refresh")))
+                .andExpect(content().string(containsString("token_type_hint=refresh_token")))
+                .andExpect(content().string(containsString("client_id=" + CLIENT)))
+                .andRespond(withSuccess());
         mvc.perform(delete(API).session(session).principal(() -> "alice")).andExpect(status().isNoContent());
         mvc.perform(get(API).session(session).principal(() -> "alice")).andExpect(jsonPath("$.connected").value(false));
         upstream.verify();
@@ -201,6 +210,23 @@ class ChatGptConnectionControllerTest {
         mvc.perform(get(path).session(session).principal(() -> "alice")).andExpect(status().isNotFound());
         mvc.perform(get(API + "/conversations").session(session).principal(() -> "alice"))
                 .andExpect(jsonPath("$.rows.length()").value(0));
+        upstream.verify();
+    }
+
+    private void expectDiscovery(String endpoint) {
+        upstream.expect(requestTo(ISSUER + "/.well-known/openid-configuration"))
+                .andRespond(withSuccess("""
+                        {"issuer":"%s","revocation_endpoint":"%s"}
+                        """.formatted(ISSUER, endpoint), MediaType.APPLICATION_JSON));
+    }
+
+    @Test
+    void untrustedRevocationEndpointStillClearsLocalConnectionAndReportsWarning() throws Exception {
+        connectForChat(3600);
+        expectDiscovery("https://example.invalid/revoke");
+        mvc.perform(delete(API).session(session).principal(() -> "alice"))
+                .andExpect(status().isBadGateway()).andExpect(jsonPath("$.message").value("chatgpt.error.revocation"));
+        mvc.perform(get(API).session(session).principal(() -> "alice")).andExpect(jsonPath("$.connected").value(false));
         upstream.verify();
     }
 

@@ -371,9 +371,10 @@ function layout(entry: Entry, spec: WindowSpec, all: Entry[], view: { width: num
   }
 
   if (spec.anchorRef && entry.state === "floating") {
-    const right = clamp((anchor?.right ?? view.width - GAP) - 8, GAP, view.width - GAP);
+    const width = Math.min(Math.max(spec.width ?? DEFAULT_WIDTH, spec.minWidth ?? DEFAULT_MIN_WIDTH),
+      Math.max(0, view.width - 2 * GAP));
+    const right = clamp((anchor?.right ?? view.width - GAP) - 8, GAP + width, view.width - GAP);
     const bottom = clamp((anchor?.top ?? view.height - 40) - 8, GAP, view.height - GAP);
-    const width = Math.min(spec.width ?? DEFAULT_WIDTH, right - GAP);
     const maxHeight = bottom - GAP;
     const boxHeight = clamp(entry.geometry?.height ?? height, spec.minHeight ?? DEFAULT_MIN_HEIGHT, maxHeight);
     return { left: right - width, top: bottom - boxHeight, width, height: boxHeight };

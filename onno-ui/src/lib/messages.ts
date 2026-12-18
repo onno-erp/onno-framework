@@ -396,6 +396,7 @@ export const DEFAULT_MESSAGES: Record<string, string> = {
   "chatgpt.finish": "Finish connecting",
   "chatgpt.open": "Open ChatGPT sign-in",
   "chatgpt.restart": "Start again",
+  "chatgpt.error.revocation": "Disconnected locally. Revocation could not be confirmed. Disconnect the app in ChatGPT settings.",
   "chatgpt.error.generic": "Could not connect ChatGPT. Try again.",
   "chatgpt.error.attempt": "This sign-in attempt has ended. Start again.",
   "chatgpt.error.url": "Paste the full 127.0.0.1 address from the browser.",

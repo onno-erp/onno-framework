@@ -27,7 +27,7 @@ import java.util.Optional;
  *       {@code /api/**}) when the account is gone, disabled, or its security stamp moved — so
  *       disabling an account, resetting its password, changing its roles or "sign out everywhere"
  *       takes effect on the very next request, not at session expiry;</li>
- *   <li>answers {@code 403 password_change_required} for API calls other than {@code /api/auth/**}
+ *   <li>answers {@code 403 password_change_required} for API calls other than non-chat {@code /api/auth/**}
  *       and the public paths while a password change is pending, so a one-time password only opens
  *       the change-password screen.</li>
  * </ul>
@@ -48,7 +48,9 @@ public class AccountSessionGuardFilter extends OncePerRequestFilter {
         this.store = store;
         this.rememberMe = rememberMe;
         List<RequestMatcher> allowed = new ArrayList<>();
-        allowed.add(new AntPathRequestMatcher("/api/auth/**"));
+        var auth = new AntPathRequestMatcher("/api/auth/**");
+        var chat = new AntPathRequestMatcher("/api/auth/chatgpt/**");
+        allowed.add(request -> auth.matches(request) && !chat.matches(request));
         publicPaths.forEach(p -> allowed.add(new AntPathRequestMatcher(p)));
         this.allowedWhileChangeRequired = new OrRequestMatcher(allowed);
     }

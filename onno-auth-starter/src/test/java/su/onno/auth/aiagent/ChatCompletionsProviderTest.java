@@ -28,7 +28,7 @@ class ChatCompletionsProviderTest {
     private final ChatCompletionsProvider provider =
             new ChatCompletionsProvider(ENDPOINT, "fixture-key", "fixture-model", client.build());
     private final org.springframework.test.web.servlet.MockMvc mvc =
-            MockMvcBuilders.standaloneSetup(new AiAgentController(provider)).build();
+            MockMvcBuilders.standaloneSetup(new AiAgentController(provider, new AiAgentQuota(0, 0))).build();
 
     @Test
     void sendsChatCompletionsAndSavesTheReply() throws Exception {

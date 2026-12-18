@@ -29,14 +29,15 @@ public class AiAgentConfiguration {
         factory.setConnectTimeout(Duration.ofSeconds(5));
         factory.setReadTimeout(Duration.ofMinutes(2));
         var client = RestClient.builder().requestFactory(factory).build();
-        var baseUrl = environment.getProperty(COMPATIBLE_BASE_URL, "").strip();
+        boolean enabled = serverKeysEnabled(environment);
+        var baseUrl = enabled ? environment.getProperty(COMPATIBLE_BASE_URL, "").strip() : "";
         if (!baseUrl.isEmpty()) {
             var endpoint = chatCompletionsEndpoint(baseUrl);
             return new ChatCompletionsProvider(endpoint, required(environment, "ONNO_AGENT_API_KEY"),
                     required(environment, "ONNO_AGENT_MODEL"), client);
         }
         var responses = new OpenAiResponses(client);
-        var key = environment.getProperty("OPENAI_API_KEY", "").strip();
+        var key = enabled ? environment.getProperty("OPENAI_API_KEY", "").strip() : "";
         if (!key.isEmpty()) {
             var model = environment.getProperty("OPENAI_MODEL", "").strip();
             return new OpenAiApiKeyProvider(key, model.isEmpty() ? DEFAULT_MODEL : model, responses);
@@ -45,8 +46,14 @@ public class AiAgentConfiguration {
     }
 
     @Bean
-    AiAgentController aiAgentController(AiAgentProvider provider) {
-        return new AiAgentController(provider);
+    AiAgentController aiAgentController(AiAgentProvider provider, Environment environment) {
+        return new AiAgentController(provider, new AiAgentQuota(
+                environment.getProperty("ONNO_AGENT_REQUESTS_PER_MINUTE", Integer.class, 0),
+                environment.getProperty("ONNO_AGENT_REQUESTS_PER_DAY", Integer.class, 0)));
+    }
+
+    private static boolean serverKeysEnabled(Environment environment) {
+        return environment.getProperty("ONNO_AGENT_ENABLED", Boolean.class, false);
     }
 
     private static URI chatCompletionsEndpoint(String baseUrl) {
@@ -80,9 +87,9 @@ public class AiAgentConfiguration {
         @Override
         public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
             var environment = context.getEnvironment();
-            return StringUtils.hasText(environment.getProperty(COMPATIBLE_BASE_URL))
-                    || StringUtils.hasText(environment.getProperty("OPENAI_API_KEY"))
-                    || ChatGptConnectionConfiguration.configured(environment);
+            return ChatGptConnectionConfiguration.configured(environment)
+                    || serverKeysEnabled(environment) && (StringUtils.hasText(environment.getProperty(COMPATIBLE_BASE_URL))
+                    || StringUtils.hasText(environment.getProperty("OPENAI_API_KEY")));
         }
     }
 }

@@ -58,11 +58,13 @@ export function AiAgentChat({ open, onOpenChange, onReconnect, onDisconnect, dis
     let living = true;
     api.listAiAgentModels().then(({ rows }) => {
       if (living) setModels(rows);
-    }).catch(() => {
-      if (living) setModelsUnavailable(true);
+    }).catch(reason => {
+      if (!living) return;
+      if (reason instanceof ApiError && reason.message === "chatgpt.error.reconnect" && onReconnect) onReconnect();
+      else setModelsUnavailable(true);
     });
     return () => { living = false; };
-  }, []);
+  }, [onReconnect]);
 
   useEffect(() => {
     let living = true;
@@ -78,15 +80,20 @@ export function AiAgentChat({ open, onOpenChange, onReconnect, onDisconnect, dis
   }, []);
 
   useEffect(() => {
-    if (!activeId || isLocalChat(activeId)) return;
+    if (!open || !activeId || isLocalChat(activeId)) return;
     let living = true;
     api.getAiAgentConversation(activeId).then(chat => {
-      if (living) setDetails(previous => previous[chat.id] ? previous : { ...previous, [chat.id]: chat });
+      if (!living) return;
+      // History is append-only. A delayed read must never replace a newer send result.
+      setDetails(previous => (previous[chat.id]?.messages.length ?? -1) >= chat.messages.length
+        ? previous : { ...previous, [chat.id]: chat });
+      setErrors(previous => previous[chat.id] === "aiagent.error.conversation"
+        ? withoutEntry(previous, chat.id) : previous);
     }).catch(() => {
       if (living) setErrors(previous => ({ ...previous, [activeId]: "aiagent.error.conversation" }));
     });
     return () => { living = false; };
-  }, [activeId]);
+  }, [activeId, open]);
 
   const selectedModel = models.find(option => option.id === model) ?? models.find(option => option.preferred) ?? models[0];
   const selected = details[activeId];
@@ -113,7 +120,7 @@ export function AiAgentChat({ open, onOpenChange, onReconnect, onDisconnect, dis
   }
 
   function showError(reason: unknown, id: string) {
-    const key = reason instanceof ApiError && (reason.message.startsWith("aiagent.error.") || reason.message.startsWith("aiagent.error."))
+    const key = reason instanceof ApiError && (reason.message.startsWith("aiagent.error.") || reason.message.startsWith("chatgpt.error."))
       ? reason.message : "aiagent.error.generic";
     if (key === "chatgpt.error.reconnect" && onReconnect) {
       onReconnect();

@@ -18,6 +18,9 @@ final class ChatGptPlanProvider implements AiAgentProvider {
     }
 
     @Override
+    public boolean usesServerKey() { return false; }
+
+    @Override
     public Status status(HttpSession session, String owner) {
         return new Status("chatgpt", oauth.status(session, owner).connected());
     }

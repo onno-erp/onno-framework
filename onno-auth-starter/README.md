@@ -286,7 +286,7 @@ onno:
 - **Immediate effect.** Each change bumps the account's security stamp. A guard filter re-reads the
   account on every request and signs out sessions issued under an older stamp (`401
   session_revoked`); remember-me cookies are bound to the stamp too.
-- **Forced change.** While a one-time password is pending, every API call other than `/api/auth/**`
+- **Forced change.** While a one-time password is pending, every API call including chat (both route prefixes) other than non-chat `/api/auth/**`
   and the public paths answers `403 password_change_required`, and the SPA shows a change-password
   screen.
 - **Policy.** Minimum length (`onno.auth.database.password-min-length`), at most 72 bytes (bcrypt),
@@ -621,8 +621,14 @@ Every `EntityAccessPolicy` constrains every role — that is how privacy boundar
 
 ## aichat with a server API key
 
-Set `OPENAI_API_KEY` in the backend environment to let signed-in Onno users use aichat
-without a separate sign-in. Requests use the configured OpenAI API project. Set `OPENAI_MODEL`
+Set `ONNO_AGENT_ENABLED=true` to allow signed-in users to chat using the configured server key.
+Onno applies no request quota by default. To limit send attempts per username, set
+`ONNO_AGENT_REQUESTS_PER_MINUTE` or `ONNO_AGENT_REQUESTS_PER_DAY` to a positive integer.
+Zero or an unset variable disables that limit. Each instance counts attempts across sessions
+by UTC minute and UTC day. Counters reset on restart. Requests over a configured limit return HTTP 429.
+Provider limits still apply.
+
+Set `OPENAI_API_KEY` in the backend environment to use the configured OpenAI API project. Set `OPENAI_MODEL`
 to select a Responses-compatible model. The default is `gpt-6.1-terra`.
 
 With no custom endpoint, a non-blank OpenAI API key takes precedence over ChatGPT sign-in. Keep API keys out of Git and browser configuration.
@@ -634,6 +640,7 @@ key, and model ID in the backend environment. Use the base URL and model ID docu
 your provider. For local development, put the three settings in the repository's root `.env`.
 
 ```dotenv
+ONNO_AGENT_ENABLED=true
 ONNO_AGENT_BASE_URL=https://provider.example/v1
 ONNO_AGENT_API_KEY=your-provider-api-key
 ONNO_AGENT_MODEL=your-model-id
@@ -688,7 +695,7 @@ and returns the completed answer. Conversation history lasts for the Onno sessio
 | GET | `/api/auth/chatgpt` | Read the current session’s connection status. |
 | POST | `/api/auth/chatgpt/attempt` | Start a connection attempt and return its authorization URL. |
 | POST | `/api/auth/chatgpt/callback` | Finish the current attempt with a JSON body containing `url`. |
-| DELETE | `/api/auth/chatgpt` | Cancel a pending attempt and disconnect the current session. |
+| DELETE | `/api/auth/chatgpt` | Cancel the pending attempt, disconnect locally and revoke the refresh token. HTTP 502 with `chatgpt.error.revocation` means local disconnect succeeded but remote revocation is unconfirmed. |
 | GET | `/api/ai-agent/models` | Read the connected account’s available models. |
 | GET / POST | `/api/ai-agent/conversations` | List or create conversations. |
 | GET / DELETE | `/api/ai-agent/conversations/{id}` | Read a conversation with its messages or delete it from the current session. |

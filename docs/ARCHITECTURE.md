@@ -1339,8 +1339,9 @@ for legacy files, custom storage and the `MediaOwnerPolicy` extension.
 
 ### AI agent chat
 
-The auth starter enables aichat in an existing Onno web session when `ONNO_AGENT_BASE_URL`,
-`OPENAI_API_KEY`, or `onno.auth.chatgpt.host-id` is configured. `GET /api/ai-agent/status`
+Server-key chat is available to signed-in users when `ONNO_AGENT_ENABLED=true` and provider
+credentials are configured. Per-user minute and daily quotas are disabled by default.
+Personal ChatGPT connections use `onno.auth.chatgpt.host-id`. `GET /api/ai-agent/status`
 reports the authentication mode and readiness. `AiAgentController` uses `AiAgentProvider`
 to discover models and request replies.
 
@@ -1366,7 +1367,7 @@ to Responses with `store: false`.
 With neither server-key mode configured, a configured ChatGPT host ID enables OAuth.
 `GET /api/auth/chatgpt` reports the connection status, and `POST /api/auth/chatgpt/attempt`
 returns the authorization URL. `POST /api/auth/chatgpt/callback` accepts the pasted URL as
-`{"url":"…"}`. `DELETE /api/auth/chatgpt` removes the session's connection.
+`{"url":"…"}`. `DELETE /api/auth/chatgpt` clears the local connection and requests refresh token revocation. A 502 with `chatgpt.error.revocation` signals unconfirmed remote revocation.
 
 `OpenAiChatGptOAuth` validates the attempt, exchanges the code with OpenAI, verifies the ID
 token, and refreshes OAuth tokens when needed. The ChatGPT provider validates models and

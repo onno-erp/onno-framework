@@ -39,9 +39,11 @@ final class AiAgentController {
     private static final int MAX_INPUT_LENGTH = 8000;
 
     private final AiAgentProvider provider;
+    private final AiAgentQuota quota;
 
-    AiAgentController(AiAgentProvider provider) {
+    AiAgentController(AiAgentProvider provider, AiAgentQuota quota) {
         this.provider = provider;
+        this.quota = quota;
     }
 
     @GetMapping("/status")
@@ -103,13 +105,15 @@ final class AiAgentController {
 
     @PostMapping("/conversations/messages")
     ResponseEntity<Details> sendFirst(Principal principal, HttpServletRequest request, @RequestBody Send input) {
-        return sendMessage(request.getSession(), owner(principal), null, input);
+        String owner = owner(principal);
+        return sendMessage(request.getSession(), owner, null, input);
     }
 
     @PostMapping("/conversations/{id}/messages")
     ResponseEntity<Details> send(Principal principal, HttpServletRequest request, @PathVariable UUID id,
                                  @RequestBody Send input) {
-        return sendMessage(session(request), owner(principal), id, input);
+        String owner = owner(principal);
+        return sendMessage(session(request), owner, id, input);
     }
 
     private ResponseEntity<Details> sendMessage(HttpSession session, String owner, UUID id, Send input) {
@@ -135,6 +139,7 @@ final class AiAgentController {
             var messages = new ArrayList<>(pending.messages());
             messages.add(new Message("user", text));
             List<Message> context = messages.subList(Math.max(0, pending.messages().size() - CONTEXT_MESSAGES), messages.size());
+            if (provider.usesServerKey()) quota.acquire(owner, Instant.now());
             String answer = provider.reply(session, owner, context, input, instructions);
             messages.add(new Message("assistant", answer));
             String title = pending.title().isEmpty() ? title(text) : pending.title();

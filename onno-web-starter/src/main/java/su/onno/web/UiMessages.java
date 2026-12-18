@@ -421,6 +421,7 @@ public final class UiMessages {
         d.put("chatgpt.finish", "Finish connecting");
         d.put("chatgpt.open", "Open ChatGPT sign-in");
         d.put("chatgpt.restart", "Start again");
+        d.put("chatgpt.error.revocation", "Disconnected locally. Revocation could not be confirmed. Disconnect the app in ChatGPT settings.");
         d.put("chatgpt.error.generic", "Could not connect ChatGPT. Try again.");
         d.put("chatgpt.error.attempt", "This sign-in attempt has ended. Start again.");
         d.put("chatgpt.error.url", "Paste the full 127.0.0.1 address from the browser.");

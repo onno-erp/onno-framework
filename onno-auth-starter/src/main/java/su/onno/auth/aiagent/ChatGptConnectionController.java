@@ -45,8 +45,7 @@ final class ChatGptConnectionController {
 
     @DeleteMapping
     ResponseEntity<Void> disconnect(HttpServletRequest request, Principal principal) {
-        owner(principal);
-        oauth.disconnect(request.getSession(false));
+        oauth.disconnect(request.getSession(false), owner(principal));
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 

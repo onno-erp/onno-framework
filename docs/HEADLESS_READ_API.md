@@ -997,6 +997,8 @@ for legacy files, custom storage and the `MediaOwnerPolicy` extension.
 
 ### AI agent status
 
+A pending password change blocks both chat route prefixes.
+
 Authenticated `GET /api/ai-agent/status` returns the `authentication` mode (`api-key`
 or `chatgpt`) and whether the agent is `ready` for the current Onno session.
 

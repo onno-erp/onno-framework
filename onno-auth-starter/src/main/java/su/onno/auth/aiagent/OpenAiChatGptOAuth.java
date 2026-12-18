@@ -123,13 +123,49 @@ final class OpenAiChatGptOAuth {
         }
     }
 
-    void disconnect(HttpSession session) {
-        if (session != null) {
-            synchronized (WebUtils.getSessionMutex(session)) {
-                session.removeAttribute(ATTEMPT);
-                session.removeAttribute(CONNECTION);
+    void disconnect(HttpSession session, String owner) {
+        if (session == null) return;
+        Connection connection;
+        synchronized (WebUtils.getSessionMutex(session)) {
+            var attempt = (Attempt) session.getAttribute(ATTEMPT);
+            if (attempt != null && attempt.owner().equals(owner)) session.removeAttribute(ATTEMPT);
+            connection = (Connection) session.getAttribute(CONNECTION);
+            if (connection == null || !connection.owner().equals(owner)) return;
+            session.removeAttribute(CONNECTION);
+        }
+        revoke(connection);
+    }
+
+    private void revoke(Connection connection) {
+        var form = new LinkedMultiValueMap<String, String>();
+        form.add("token", connection.refreshToken());
+        form.add("token_type_hint", "refresh_token");
+        form.add("client_id", connection.clientId());
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try {
+                var metadata = rest.get().uri(ISSUER + "/.well-known/openid-configuration")
+                        .retrieve().body(JsonNode.class);
+                if (metadata == null || !ISSUER.equals(metadata.path("issuer").asText())) break;
+                var endpoint = URI.create(metadata.path("revocation_endpoint").asText());
+                if (!"https".equals(endpoint.getScheme()) || !"auth.openai.com".equals(endpoint.getRawAuthority())
+                        || endpoint.getRawFragment() != null) break;
+                var response = rest.post().uri(endpoint).contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .body(form).retrieve().toBodilessEntity();
+                if (response.getStatusCode().value() == 200) return;
+                break;
+            } catch (HttpClientErrorException | IllegalArgumentException invalid) {
+                break;
+            } catch (RestClientException unavailable) {
+                if (attempt > 0) break;
+                try {
+                    Thread.sleep(250);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
             }
         }
+        throw failure(HttpStatus.BAD_GATEWAY, "chatgpt.error.revocation");
     }
 
     private Connection exchange(Attempt attempt, String code, String clientId) {

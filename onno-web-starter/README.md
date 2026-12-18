@@ -567,8 +567,8 @@ and send `Cache-Control: no-store`. See [ownership and migration](../docs/MEDIA_
 
 ### aichat window
 
-Applications with the auth starter can configure a server `OPENAI_API_KEY` for immediate chat
-access after Onno login. With no key, `onno.auth.chatgpt.host-id` enables the optional user
+Server-key chat is available to signed-in users when `ONNO_AGENT_ENABLED=true` and a key is configured.
+Without an enabled server key, `onno.auth.chatgpt.host-id` enables the optional user
 connection. See the [auth starter guide](../onno-auth-starter/README.md#aichat-with-a-server-api-key)
 for both modes.
 

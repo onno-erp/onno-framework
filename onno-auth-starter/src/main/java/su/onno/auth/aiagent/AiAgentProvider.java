@@ -8,6 +8,9 @@ import java.util.List;
 import static su.onno.auth.aiagent.AiAgentHttp.failure;
 
 interface AiAgentProvider {
+    /** Only server-key requests count toward optional per-user quotas. */
+    default boolean usesServerKey() { return true; }
+
     Status status(HttpSession session, String owner);
 
     List<Model> models(HttpSession session, String owner);

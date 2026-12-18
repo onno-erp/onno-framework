@@ -15,7 +15,8 @@ function isCompleteCallback(value: string) {
   return !!query.get("state") && (query.has("error") || (!!query.get("code") && !!query.get("client_id")));
 }
 
-export function ChatGptSignInDialog({ onClose, onConnected }: {
+export function ChatGptSignInDialog({ onClose, onConnected, warning }: {
+  warning?: string;
   onClose: () => void;
   onConnected: () => void;
 }) {
@@ -88,6 +89,7 @@ export function ChatGptSignInDialog({ onClose, onConnected }: {
   return <DialogShell size="sm" title={t("chatgpt.connect")} dismissable={!action}
     icon={<MessageCircle aria-hidden className="size-5" />}
     onOpenChange={open => { if (!open && !pending.current) onClose(); }}>
+    {warning && <p role="alert" className="text-sm text-destructive">{warning}</p>}
     <ol className="list-decimal space-y-4 pl-5 text-sm">
       <li aria-current={!authorizeUrl ? "step" : undefined} className="space-y-2 pl-1">
         <p>{t("chatgpt.stepAuthorize")}</p>

@@ -26,12 +26,51 @@ class AiAgentApiKeyTest {
     private MockMvc mvc;
     private MockRestServiceServer upstream;
 
+    @Test
+    void bothRoutesAcceptSignedInUsersWithoutRoleGrants() throws Exception {
+        for (String base : java.util.List.of("/api/ai-agent", "/api/auth/chatgpt")) {
+            mvc.perform(get(base + "/status").principal(() -> "alice")).andExpect(status().isOk());
+            mvc.perform(get(base + "/status")).andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Test
+    void zeroDisablesEachLimitIndependently() {
+        var unlimited = new AiAgentQuota(0, 0);
+        var daily = new AiAgentQuota(0, 101);
+        var minute = new AiAgentQuota(1, 0);
+        var now = java.time.Instant.EPOCH;
+        for (int i = 0; i < 101; i++) {
+            unlimited.acquire("alice", now);
+            daily.acquire("alice", now);
+            minute.acquire("alice", now.plusSeconds(60L * i));
+        }
+        org.junit.jupiter.api.Assertions.assertThrows(AiAgentHttp.Failure.class, () -> daily.acquire("alice", now));
+        org.junit.jupiter.api.Assertions.assertThrows(AiAgentHttp.Failure.class,
+                () -> minute.acquire("alice", now.plusSeconds(6000)));
+    }
+
+    @Test
+    void quotaResetsByMinuteAndUtcDayAndSeparatesUsers() {
+        var quota = new AiAgentQuota(10, 100);
+        var now = java.time.Instant.EPOCH;
+        for (int minute = 0; minute < 10; minute++) {
+            var time = now.plusSeconds(60L * minute);
+            for (int i = 0; i < 10; i++) quota.acquire("alice", time);
+            org.junit.jupiter.api.Assertions.assertThrows(AiAgentHttp.Failure.class, () -> quota.acquire("alice", time));
+        }
+        org.junit.jupiter.api.Assertions.assertThrows(AiAgentHttp.Failure.class,
+                () -> quota.acquire("alice", now.plusSeconds(600)));
+        quota.acquire("bob", now.plusSeconds(600));
+        quota.acquire("alice", now.plusSeconds(86400));
+    }
+
     @BeforeEach
     void setup() {
         var builder = RestClient.builder();
         upstream = MockRestServiceServer.bindTo(builder).build();
         var provider = new OpenAiApiKeyProvider("server-test-key", "configured-model", new OpenAiResponses(builder.build()));
-        mvc = MockMvcBuilders.standaloneSetup(new AiAgentController(provider)).build();
+        mvc = MockMvcBuilders.standaloneSetup(new AiAgentController(provider, new AiAgentQuota(0, 0))).build();
     }
 
     @Test

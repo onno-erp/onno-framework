@@ -119,6 +119,13 @@ it("drags a floating window by its title bar and resizes it from an edge, never 
   expect(box(panel).height).toBe(500);
 });
 
+it("shifts an anchored window right when its tab is near the left edge", () => {
+  const tab = document.createElement("div");
+  vi.spyOn(tab, "getBoundingClientRect").mockReturnValue(new DOMRect(15, 700, 130, 32));
+  render(<FloatingWindow title="Agent" width={480} minWidth={330} anchorRef={{ current: tab }}>x</FloatingWindow>);
+  expect(box(frame("Agent"))).toMatchObject({ left: 12, width: 480 });
+});
+
 it("anchors a window above its bar and resizes upward without moving its bottom edge", () => {
   const bar = document.createElement("footer");
   vi.spyOn(bar, "getBoundingClientRect").mockReturnValue(new DOMRect(8, 760, 1264, 32));

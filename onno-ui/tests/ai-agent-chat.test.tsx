@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, expect, it, vi } from "vitest";
 import { AiAgent } from "@/components/shell/ai-agent";
 import { AiAgentChat } from "@/components/shell/ai-agent-chat";
-import { api, type AiAgentConversation } from "@/lib/api";
+import { api, ApiError, type AiAgentConversation } from "@/lib/api";
 
 afterEach(() => {
   cleanup();
@@ -126,8 +126,9 @@ it("switches chat tabs, distinguishes minimize and close, and can delete a chat 
     expect(screen.queryByText("Second reply")).toBeNull();
     fireEvent.click(restoredSecondTab);
     await screen.findByText("Second reply");
+    chats.get("first")!.messages.push({ role: "user", text: "Other tab" }, { role: "assistant", text: "Updated reply" });
     fireEvent.click(tabs().getByRole("button", { name: "First chat" }));
-    await screen.findByText("First reply");
+    await screen.findByText("Updated reply");
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(tabs().queryByRole("button", { name: "First chat" })).toBeNull();
     expect(remove).not.toHaveBeenCalled();
@@ -204,4 +205,33 @@ it("opens the composer with server credentials and offers ChatGPT sign-in in the
   fireEvent.click(await screen.findByRole("button", { name: "Agent" }));
   expect(screen.getByRole("dialog", { name: "Connect ChatGPT" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Continue in browser" })).toBeTruthy();
+});
+
+it("prompts for sign-in after the server rejects a ChatGPT session", async () => {
+  const page = { rows: [], nextCursor: null, hasMore: false };
+  vi.spyOn(api, "getAiAgentStatus").mockResolvedValue({ authentication: "chatgpt", ready: true });
+  vi.spyOn(api, "listAiAgentModels").mockResolvedValue(page);
+  vi.spyOn(api, "listAiAgentConversations").mockResolvedValue(page);
+  vi.spyOn(api, "sendAiAgentMessage").mockRejectedValue(new ApiError("chatgpt.error.reconnect", 409));
+  render(<AiAgent />);
+  fireEvent.click(await screen.findByRole("button", { name: "Agent" }));
+  const field = screen.getByRole("textbox", { name: "Write a message" });
+  await waitFor(() => expect(field).toHaveProperty("disabled", false));
+  fireEvent.change(field, { target: { value: "Hello" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await screen.findByRole("dialog", { name: "Connect ChatGPT" });
+});
+
+it("warns about unconfirmed revocation after local disconnect", async () => {
+  const page = { rows: [], nextCursor: null, hasMore: false };
+  vi.spyOn(api, "getAiAgentStatus").mockResolvedValue({ authentication: "chatgpt", ready: true });
+  vi.spyOn(api, "listAiAgentModels").mockResolvedValue(page);
+  vi.spyOn(api, "listAiAgentConversations").mockResolvedValue(page);
+  vi.spyOn(api, "disconnectChatGpt").mockRejectedValue(new ApiError("chatgpt.error.revocation", 502));
+  render(<AiAgent />);
+  fireEvent.click(await screen.findByRole("button", { name: "Agent" }));
+  fireEvent.click(screen.getByRole("button", { name: "Chat settings" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
+  const dialog = await screen.findByRole("dialog", { name: "Connect ChatGPT" });
+  expect(within(dialog).getByRole("alert").textContent).toContain("Revocation could not be confirmed");
 });
