@@ -27,6 +27,10 @@ for (const [label, root] of [["Default shell", ui], ["Application template", tem
           initial.add(file);
           if (chunk.type !== "chunk") return;
           for (const id of Object.keys(chunk.modules)) {
+            if (chunk.modules[id].renderedLength > 0) {
+              assert.ok(!/\/components\/(entities\/record-form|lists\/entity-list)\.tsx$/.test(id),
+                `${label}: workspace renderer loaded eagerly: ${id}`);
+            }
             assert.ok(!heavy.test(id), `${label}: heavy dependency loaded eagerly: ${id}`);
           }
           chunk.imports.forEach(visit);
@@ -35,6 +39,7 @@ for (const [label, root] of [["Default shell", ui], ["Application template", tem
         const entries = Object.values(bundle).filter((item) => item.type === "chunk" && item.isEntry);
         assert.ok(entries.length, "No entry chunks found");
         entries.forEach((chunk) => visit(chunk.fileName));
+        assert.ok([...initial].some((file) => file.endsWith(".css")), `${label}: missing initial styles`);
         let bytes = 0;
         for (const file of initial) {
           const item = bundle[file];

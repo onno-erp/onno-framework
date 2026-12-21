@@ -1,7 +1,6 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { forwardRef } from "react";
-import { lazyComponent } from "@/lib/lazy-component";
 import { Icon } from "@/lib/icons";
 
 const registry = vi.hoisted(() => ({ reads: vi.fn(), loadTruck: vi.fn(), loadFlaky: vi.fn() }));
@@ -40,21 +39,17 @@ describe("on-demand named icons", () => {
     expect(view.container.querySelector("svg")).toHaveAttribute("width", "20");
   });
 
-  it("evicts a rejected icon so retrying its parent widget can recover", async () => {
-    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
-    try {
-      registry.loadFlaky.mockRejectedValue(new Error("Icon request failed"));
-      const Widget = lazyComponent(async () => ({ default: () => <Icon name="retry-icon" /> }), "Chart");
-      render(<Widget />);
-      expect(await screen.findByRole("alert")).toHaveTextContent("Icon request failed");
-      const failedAttempts = registry.loadFlaky.mock.calls.length;
-      registry.loadFlaky.mockResolvedValue({ default: () => <svg data-testid="recovered-icon" /> });
-      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-      expect(await screen.findByTestId("recovered-icon")).toBeInTheDocument();
-      expect(registry.loadFlaky).toHaveBeenCalledTimes(failedAttempts + 1);
-    } finally {
-      errorLog.mockRestore();
-    }
-  });
+  it("keeps navigation usable after a failed import and retries on remount", async () => {
+    registry.loadFlaky.mockRejectedValueOnce(new Error("Icon request failed"));
+    const view = render(<button><Icon name="retry-icon" size={18} />Orders</button>);
+    const button = screen.getByRole("button", { name: "Orders" });
+    await vi.waitFor(() => expect(button.querySelector("svg.lucide-circle")).toHaveAttribute("width", "18"));
+    expect(button).toBeEnabled();
+    view.unmount();
 
+    registry.loadFlaky.mockResolvedValueOnce({ default: () => <svg data-testid="recovered-icon" /> });
+    render(<Icon name="retry-icon" />);
+    expect(await screen.findByTestId("recovered-icon")).toBeInTheDocument();
+    expect(registry.loadFlaky).toHaveBeenCalledTimes(2);
+  });
 });

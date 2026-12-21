@@ -25,10 +25,10 @@ function lucideFor(name: string): ComponentType<LucideProps> {
           ? (imports as unknown as Record<string, IconLoader>)[name]
           : undefined;
         return loader ? await loader() : { default: Circle };
-      } catch (error) {
-        // A parent widget's retry must not encounter this same rejected lazy icon again.
+      } catch {
+        // Keep navigation usable and let the next mount retry the import.
         lazyCache.delete(name);
-        throw error;
+        return { default: Circle };
       }
     });
     lazyCache.set(name, Component);

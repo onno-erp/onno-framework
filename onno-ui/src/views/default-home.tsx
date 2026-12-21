@@ -5,7 +5,7 @@ import { openRoute } from "../lib/navigation";
 import { useModel } from "../lib/model-store";
 import { useMessages } from "../providers/messages-provider";
 import { useBranding } from "../providers/branding-provider";
-import { PageHeader } from "./route-view";
+import { PageHeader } from "./page-header";
 import type { ModelEntity } from "../lib/app-model";
 import { entityIcon, useAppConfig } from "../lib/app-config";
 

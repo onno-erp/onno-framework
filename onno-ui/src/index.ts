@@ -111,7 +111,7 @@ export const { Page, Row, DefaultView } = blocks;
 export const RecordPage = recordBlocks.RecordPage as unknown as <E extends EntityName>(props: RecordPageLayoutProps<E>) => El;
 export const RecordFields = recordBlocks.RecordFields as unknown as <E extends EntityName>(props: RecordFieldsProps<E>) => El;
 export const RecordLines = recordBlocks.RecordLines as unknown as <E extends EntityName, S extends SectionOf<E>>(props: RecordLinesProps<E, S>) => El;
-export { PageHeader } from "./views/route-view";
+export { PageHeader } from "./views/page-header";
 export { DefaultHome } from "./views/default-home";
 /** An entity's full interactive list, defaulted from the model; props only for what differs. */
 export const EntityList = blocks.EntityList as unknown as <E extends EntityName>(props: EntityListProps<E>) => El;
