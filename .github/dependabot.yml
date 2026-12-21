@@ -1,0 +1,26 @@
+version: 2
+
+updates:
+  # Root Gradle build and the included UI plugin build.
+  - package-ecosystem: "gradle"
+    directories:
+      - "/"
+      - "/onno-ui-gradle-plugin"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+
+  # Frontend workspaces and the standalone documentation site.
+  - package-ecosystem: "npm"
+    directories:
+      - "/"
+      - "/docs"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 2
