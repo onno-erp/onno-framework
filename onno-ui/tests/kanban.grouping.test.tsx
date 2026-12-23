@@ -3,6 +3,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { setModel } from "@/lib/model-store";
 import { queryClient } from "@/lib/query";
+import { MessagesProvider } from "@/providers/messages-provider";
 
 // A board grouped by an enumeration (a column per value, in order) or a reference (a column per
 // referenced record plus "no value"); dropping a card in a column writes the field.
@@ -38,7 +39,7 @@ const model = () => setModel({
 const NEW = "u-new";
 const SHIPPED = "u-shipped";
 const rows = [
-  { id: "o-1", number: "SO-1", status: SHIPPED, assignedTo: "e-2", assignedToDisplay: "Zoe", assignedToRef: { id: "e-2" } },
+  { id: "o-1", number: "SO-1", date: "2026-12-05", status: SHIPPED, assignedTo: "e-2", assignedToDisplay: "Zoe", assignedToRef: { id: "e-2" } },
   { id: "o-2", number: "SO-2", status: NEW, assignedTo: "e-1", assignedToDisplay: "Ann", assignedToRef: { id: "e-1" } },
   { id: "o-3", number: "SO-3", status: null, assignedTo: null },
 ];
@@ -60,6 +61,10 @@ function serve() {
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const method = (init?.method ?? "GET").toUpperCase();
     requests.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    if (url === "/api/config") return json({
+      locale: "ru",
+      messages: { "status.draft": "Черновик", "status.posted": "Проведён", "kanban.noItems": "Нет записей" },
+    });
     if (url.startsWith("/api/list/documents/orders")) return json({ rows });
     if (url === "/api/ui/view/documents/orders") return json(view);
     if (url === "/api/documents/orders/o-2" && method === "PUT") return json({ ...rows[1], status: SHIPPED });
@@ -88,6 +93,15 @@ describe("Kanban grouping", () => {
     const columns = kanbanColumns("document", "assignedTo", { type: "ref" }, rows);
     expect(columns.map((c) => [c.key, c.label])).toEqual([["e-1", "Ann"], ["e-2", "Zoe"], ["__none__", "—"]]);
     expect(columns[2].optimistic!(rows[0])).toMatchObject({ assignedTo: null, assignedToDisplay: null });
+  });
+
+  it("uses the app locale for card dates and translates the board chrome", async () => {
+    serve();
+    render(<MessagesProvider><Kanban title="Orders" entity="Orders" /></MessagesProvider>);
+    expect(await screen.findByText("5 дек.")).toBeTruthy();
+    expect(screen.getByText("Черновик")).toBeTruthy();
+    expect(screen.getByText("Проведён")).toBeTruthy();
+    expect(screen.getByText("Нет записей")).toBeTruthy();
   });
 
   it("keeps Draft / Posted for documents", () => {

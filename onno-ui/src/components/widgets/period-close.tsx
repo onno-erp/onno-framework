@@ -1,7 +1,10 @@
+import { useFormatters } from "../../hooks/use-formatters";
+import { useMessages } from "../../providers/messages-provider";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Lock, LockOpen } from "lucide-react";
 import { api, type PeriodCloseAuditEntry, type PeriodCloseState } from "../../lib/api";
 import { notifyError } from "../../lib/notify-error";
+import { SHORT_DATE } from "../../lib/format";
 import { formatTimestampDefault } from "../../lib/cell-format";
 import { useModel } from "../../lib/model-store";
 import { Boundary } from "../pages/boundary";
@@ -46,6 +49,8 @@ export function PeriodClose(props: PeriodCloseProps) {
 
 function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
   const model = useModel();
+  const t = useMessages();
+  const { date: formatDate } = useFormatters();
   const [state, setState] = useState<PeriodCloseState | null>(null);
   const [audit, setAudit] = useState<PeriodCloseAuditEntry[]>([]);
   const [mode, setMode] = useState<Mode>("close");
@@ -77,14 +82,16 @@ function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
   }, [load]);
 
   const submit = async () => {
-    if (mode === "close" && !date) return toast.error("Pick a close date");
-    if (mode === "reopen" && !reason.trim()) return toast.error("Give a reason for reopening");
+    if (mode === "close" && !date) return toast.error(t("periodClose.pickDate"));
+    if (mode === "reopen" && !reason.trim()) return toast.error(t("periodClose.reasonRequired"));
     setBusy(true);
     try {
       const lock = mode === "close"
         ? await api.closePeriod({ scope, closedThrough: date, hard, reason: reason.trim() || undefined })
         : await api.reopenPeriod({ scope, closedThrough: date || null, reason: reason.trim() });
-      toast.success(lock.closedThrough ? `${lock.label ?? scope} closed through ${lock.closedThrough}` : `${lock.label ?? scope} reopened`);
+      toast.success(lock.closedThrough
+        ? t("periodClose.closed", { name: lock.label ?? scope, date: formatDate(lock.closedThrough, SHORT_DATE) || lock.closedThrough })
+        : t("periodClose.reopened", { name: lock.label ?? scope }));
       setDate("");
       setReason("");
       await load();
@@ -115,7 +122,7 @@ function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
                 <Lock className="size-4 text-muted-foreground" aria-hidden="true" />
                 <span className="font-medium">{capitalize(lock.label ?? lock.scope)}</span>
                 <span className="text-muted-foreground">
-                  {lock.state === "hard" ? "hard-closed" : "closed"} through {lock.closedThrough}
+                  {lock.state === "hard" ? "hard-closed" : "closed"} through {formatDate(lock.closedThrough, SHORT_DATE) || lock.closedThrough}
                   {lock.updatedBy ? ` by ${lock.updatedBy}` : ""}
                 </span>
               </li>

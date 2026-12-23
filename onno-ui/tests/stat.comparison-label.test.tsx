@@ -29,6 +29,7 @@ vi.mock("@/components/ui/animated-number", () => ({
 
 // A deployment on a non-English locale: the server's messages map is what `t` resolves against.
 vi.mock("@/providers/messages-provider", () => ({
+  useAppLocale: () => "ru",
   useMessages: () => (key: string) =>
     key === "widget.stat.comparison" ? "к прошлому периоду" : key,
 }));
@@ -56,7 +57,13 @@ describe("Stat comparison caption", () => {
 
     expect(screen.getByText("к прошлому периоду, %")).toBeTruthy();
     // 150 vs 100: the badge reads +50%.
-    expect(screen.getByText(/50\.0%/)).toBeTruthy();
+    expect(screen.getByText(/50,0\s*%/)).toBeTruthy();
+  });
+
+  it("keeps an explicit locale for both the amount and the percentage", () => {
+    render(<Stat title="Total" value={1125.5} previous={1000} locale="en-US" />);
+    expect(screen.getByText("1,125.50")).toBeTruthy();
+    expect(screen.getByText(/12\.6%/)).toBeTruthy();
   });
 
   it("falls back to the message catalogue, not an English literal, on both paths", () => {

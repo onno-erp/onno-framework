@@ -4,7 +4,7 @@ import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import interactionPlugin from "@fullcalendar/interaction";
-import ruLocale from "@fullcalendar/core/locales/ru";
+import { CALENDAR_LOCALES } from "../../lib/calendar-locales";
 import type {
   EventApi,
   EventInput,
@@ -13,13 +13,13 @@ import type {
   EventDropArg,
 } from "@fullcalendar/core";
 import type { EventResizeDoneArg } from "@fullcalendar/interaction";
-import { format, endOfMonth, startOfMonth, addMonths, subMonths, addYears, subYears, startOfYear, endOfYear, getDaysInMonth, addDays, addWeeks, startOfWeek, differenceInCalendarDays, type Locale } from "date-fns";
-import { ru } from "date-fns/locale";
+import { format, endOfMonth, startOfMonth, addMonths, subMonths, addYears, subYears, startOfYear, endOfYear, getDaysInMonth, addDays, addWeeks, startOfWeek, differenceInCalendarDays } from "date-fns";
 import { ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Lock, X } from "lucide-react";
 import { api } from "../../lib/api";
 import { notifyError } from "../../lib/notify-error";
 import { toSnakeCase, cn } from "../../lib/utils";
-import { formatAmount, toNumber } from "../../lib/format";
+import { CLOCK_TIME, SHORT_DAY, toNumber, type Formatters } from "../../lib/format";
+import { useFormatters } from "../../hooks/use-formatters";
 import { whereParam, type WhereClause } from "../../lib/measure";
 import type { EntityRecord } from "../../lib/types";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
@@ -27,7 +27,7 @@ import { HintIcon } from "../ui/hint-icon";
 import { Button } from "../ui/button";
 import { Segmented } from "../ui/segmented";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "../ui/popover";
-import { useAppLocale, useMessages } from "../../providers/messages-provider";
+import { useMessages } from "../../providers/messages-provider";
 import { logicalEntityKey } from "../../lib/entity-keys";
 import { useEntityVersion } from "../../lib/aggregate-data";
 import { useEntitySource } from "../../lib/entity-source";
@@ -81,7 +81,7 @@ export interface CalendarProps {
   unitPosition?: "prefix" | "suffix";
   /** Fraction-digit policy of the amount. */
   format?: "integer" | "decimal";
-  /** BCP-47 locale for the amount; default the browser's. */
+  /** BCP-47 locale for the amount; defaults to the app locale. */
   locale?: string;
   /** Disable drag-to-reschedule (it is also off when the viewer may not write the entity). */
   readOnly?: boolean;
@@ -153,13 +153,9 @@ function focusDate(view: string, date: Date): Date {
   return view === "timeGridWeek" ? mondayOf(date) : startOfMonth(date);
 }
 
-/** "Oct 12 – 18, 2026" / "Sep 28 – Oct 4, 2026" / "Dec 28, 2026 – Jan 3, 2027" for seven visible days. */
-export function weekTitle(first: Date, dateLocale?: Locale): string {
-  const last = addDays(first, 6);
-  const o = { locale: dateLocale };
-  if (first.getFullYear() !== last.getFullYear()) return `${format(first, "MMM d, yyyy", o)} – ${format(last, "MMM d, yyyy", o)}`;
-  if (first.getMonth() !== last.getMonth()) return `${format(first, "MMM d", o)} – ${format(last, "MMM d, yyyy", o)}`;
-  return `${format(first, "MMM d", o)} – ${format(last, "d, yyyy", o)}`;
+/** Localized date range for the seven visible days. */
+export function weekTitle(first: Date, dateRange: Formatters["dateRange"]): string {
+  return dateRange(first, addDays(first, 6), { ...SHORT_DAY, year: "numeric" });
 }
 
 /**
@@ -418,8 +414,9 @@ function useEntityCalendar(props: CalendarProps, range: Range): CalendarData {
 // ─── Shared chrome: header, month/week grid, agenda ───────────────────────────
 
 export function Calendar(props: CalendarProps) {
+  const t = useMessages();
   return (
-    <Boundary label={props.title || "Calendar"}>
+    <Boundary label={props.title || t("calendar.title")}>
       <EntityCalendar {...props} />
     </Boundary>
   );
@@ -513,13 +510,12 @@ function CalendarChrome({ props, state, data }: {
   state: ReturnType<typeof useCalendarState>;
   data: CalendarData;
 }) {
-  const locale = useAppLocale();
+  const { locale, date: formatDate, dateRange, number } = useFormatters();
   const t = useMessages();
   const calendarRef = useRef<FullCalendar | null>(null);
   const [gridTitle, setGridTitle] = useState("");
   // The card beside a clicked item or day: a day lists its items, an item shows everything about it.
   const [card, setCard] = useState<CardState | null>(null);
-  const dateLocale = locale?.startsWith("ru") ? ru : undefined;
   const readOnly = props.readOnly === true;
   // fill: the widget takes the rest of the tab and scrolls inside, so the page never scrolls.
   const fill = props.fill === true;
@@ -533,10 +529,10 @@ function CalendarChrome({ props, state, data }: {
   // are dimmed), or the first fully visible day of the week grid. Drives the title and the buttons.
   const [focus, setFocus] = useState<Date>(() => focusDate(view, anchor));
   const focusMonth = monthGrid ? startOfMonth(focus) : null;
-  const title = agenda ? format(anchor, "LLLL yyyy", { locale: dateLocale })
-    : year ? format(anchor, "yyyy")
-    : monthGrid ? format(focus, "LLLL yyyy", { locale: dateLocale })
-    : week ? weekTitle(focus, dateLocale)
+  const title = agenda ? formatDate(anchor, { month: "long", year: "numeric" })
+    : year ? formatDate(anchor, { year: "numeric" })
+    : monthGrid ? formatDate(focus, { month: "long", year: "numeric" })
+    : week ? weekTitle(focus, dateRange)
     : gridTitle;
   // A scroll to apply once FullCalendar has rendered a new window: bring a date into view, or
   // compensate a window shift so the content stays put.
@@ -681,7 +677,7 @@ function CalendarChrome({ props, state, data }: {
   const buckets = useMemo(() => bucketByDay(data.events, state.range), [data.events, state.range]);
 
   const fmtAmount = (ext: EventExtendedProps) =>
-    formatAmount(ext.amount as number, {
+    number(ext.amount as number, {
       currency: ext.currency,
       unit: props.unit,
       unitPosition: props.unitPosition,
@@ -743,8 +739,8 @@ function CalendarChrome({ props, state, data }: {
           return (
             <div key={key} className="onno-agenda-day">
               <div className={cn("onno-agenda-date", key === today && "is-today")}>
-                <span className="onno-agenda-dow">{format(date, "EEE", { locale: dateLocale })}</span>
-                <span className="onno-agenda-dom">{format(date, "d")}</span>
+                <span className="onno-agenda-dow">{formatDate(date, { weekday: "short" })}</span>
+                <span className="onno-agenda-dom">{formatDate(date, { day: "numeric" })}</span>
               </div>
               <div className="onno-agenda-events">
                 {events.map((ev) => {
@@ -879,7 +875,7 @@ function CalendarChrome({ props, state, data }: {
             {readOnly && (
               <span
                 className="inline-flex items-center gap-0.5 rounded-control bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
-                aria-label="Read only"
+                aria-label={t("calendar.readOnly")}
               >
                 <Lock className="h-2.5 w-2.5" /> {t("calendar.readOnly")}
               </span>
@@ -942,7 +938,11 @@ function CalendarChrome({ props, state, data }: {
               stickyHeaderDates
               allDayMaintainDuration
               firstDay={1}
-              locale={locale?.startsWith("ru") ? ruLocale : undefined}
+              locales={CALENDAR_LOCALES}
+              locale={locale ?? "en"}
+              allDayText={t("calendar.allDay")}
+              moreLinkText={(count) => t("calendar.more", { count: number(count, { format: "integer" }) })}
+              moreLinkHint={(count) => t("calendar.more", { count: number(count, { format: "integer" }) })}
               events={data.events}
               editable={data.editable}
               eventStartEditable={data.editable}
@@ -969,14 +969,14 @@ function CalendarChrome({ props, state, data }: {
               // Week columns carry their date ("MON 12", today circled); the month grid keeps weekdays.
               dayHeaderContent={(arg) => week ? (
                 <span className="onno-week-head">
-                  <span className="onno-week-dow">{format(arg.date, "EEE", { locale: dateLocale })}</span>
-                  <span className={cn("onno-week-dom", arg.isToday && "is-today")}>{arg.date.getDate()}</span>
+                  <span className="onno-week-dow">{formatDate(arg.date, { weekday: "short" })}</span>
+                  <span className={cn("onno-week-dom", arg.isToday && "is-today")}>{formatDate(arg.date, { day: "numeric" })}</span>
                 </span>
               ) : arg.text}
               // The first of each month names it, so the endless grid reads clearly as it scrolls.
               dayCellContent={(arg) => (monthGrid && arg.date.getDate() === 1
-                ? format(arg.date, "d MMM", { locale: dateLocale })
-                : monthGrid ? String(arg.date.getDate()) : arg.dayNumberText)}
+                ? formatDate(arg.date, SHORT_DAY)
+                : monthGrid ? formatDate(arg.date, { day: "numeric" }) : arg.dayNumberText)}
             />
             </div>
           </div>
@@ -1005,9 +1005,9 @@ function CalendarChrome({ props, state, data }: {
 }
 
 /** "All day" or "10:00–10:30". */
-function timeRange(item: Pick<CardItem, "start" | "end" | "allDay">, t: (key: string) => string): string {
+function timeRange(item: Pick<CardItem, "start" | "end" | "allDay">, t: (key: string) => string, formatDate: Formatters["date"]): string {
   if (item.allDay || !item.start) return t("calendar.allDay");
-  return `${format(item.start, "HH:mm")}${item.end ? `–${format(item.end, "HH:mm")}` : ""}`;
+  return `${formatDate(item.start, CLOCK_TIME)}${item.end ? `–${formatDate(item.end, CLOCK_TIME)}` : ""}`;
 }
 
 /** Card header shared by the day and item cards: an optional back arrow, the heading, and close. */
@@ -1047,12 +1047,11 @@ function DayCard({ date, items, onPick, onClose }: {
   onClose: () => void;
 }) {
   const t = useMessages();
-  const locale = useAppLocale();
-  const dateLocale = locale?.startsWith("ru") ? ru : undefined;
+  const { date: formatDate } = useFormatters();
   const sorted = [...items].sort((a, b) => Number(b.allDay) - Number(a.allDay) || (a.start?.getTime() ?? 0) - (b.start?.getTime() ?? 0));
   return (
-    <div className="onno-calendar-card" role="dialog" aria-label={format(date, "EEEE d MMMM", { locale: dateLocale })}>
-      <CardHeading eyebrow={format(date, "EEEE", { locale: dateLocale })} title={format(date, "d MMMM yyyy", { locale: dateLocale })} onClose={onClose} />
+    <div className="onno-calendar-card" role="dialog" aria-label={formatDate(date, { weekday: "long", day: "numeric", month: "long" })}>
+      <CardHeading eyebrow={formatDate(date, { weekday: "long" })} title={formatDate(date, { day: "numeric", month: "long", year: "numeric" })} onClose={onClose} />
       <ul className="max-h-80 space-y-0.5 overflow-y-auto px-2 pb-2 pt-1">
         {sorted.map((item) => (
           <li key={item.id}>
@@ -1064,7 +1063,7 @@ function DayCard({ date, items, onPick, onClose }: {
                   {item.ext.primary || item.title}
                 </span>
                 <span className="block truncate text-[11px] tabular-nums text-muted-foreground">
-                  {[timeRange(item, t), item.ext.secondary].filter(Boolean).join(" · ")}
+                  {[timeRange(item, t, formatDate), item.ext.secondary].filter(Boolean).join(" · ")}
                 </span>
               </span>
             </button>
@@ -1088,16 +1087,15 @@ function EventCard({ item, fallbackLabel, amount, onBack, onOpen, onClose }: {
   onClose: () => void;
 }) {
   const t = useMessages();
-  const locale = useAppLocale();
-  const dateLocale = locale?.startsWith("ru") ? ru : undefined;
+  const { date: formatDate } = useFormatters();
   const { ext, start, end } = item;
   const minutes = timedMinutes(start, end, item.allDay);
   const lastDay = end ? new Date(end.getTime() - (item.allDay ? 1 : 0)) : null;
   const multiDay = Boolean(start && lastDay && day(lastDay) !== day(start));
   const dateText = start
     ? multiDay && lastDay
-      ? `${format(start, "EEE d MMM", { locale: dateLocale })} – ${format(lastDay, "EEE d MMM", { locale: dateLocale })}`
-      : format(start, "EEEE d MMMM yyyy", { locale: dateLocale })
+      ? `${formatDate(start, { weekday: "short", ...SHORT_DAY })} – ${formatDate(lastDay, { weekday: "short", ...SHORT_DAY })}`
+      : formatDate(start, { weekday: "long", day: "numeric", month: "long", year: "numeric" })
     : "";
   return (
     <div className="onno-calendar-card" role="dialog" aria-label={ext.primary || item.title}>
@@ -1105,7 +1103,7 @@ function EventCard({ item, fallbackLabel, amount, onBack, onOpen, onClose }: {
         onBack={onBack} onClose={onClose} />
       <dl className="space-y-1.5 px-4 py-3 text-xs">
         <div><dt className="sr-only">{t("calendar.when")}</dt><dd>{dateText}</dd></div>
-        <div className="text-muted-foreground"><dd className="tabular-nums">{timeRange(item, t)}{minutes > 0 && ` · ${formatDuration(minutes, t)}`}</dd></div>
+        <div className="text-muted-foreground"><dd className="tabular-nums">{timeRange(item, t, formatDate)}{minutes > 0 && ` · ${formatDuration(minutes, t)}`}</dd></div>
         {ext.secondary && <div><dd className="break-words">{ext.secondary}</dd></div>}
         {typeof ext.amount === "number" && <div className="tabular-nums"><dd>{amount(ext)}</dd></div>}
       </dl>
@@ -1128,13 +1126,12 @@ function YearView({ anchor, buckets, onDay, onMonth }: {
   onDay: (date: Date, anchor: HTMLElement) => void;
   onMonth: (month: Date) => void;
 }) {
-  const locale = useAppLocale();
+  const { date: formatDate } = useFormatters();
   const t = useMessages();
-  const dateLocale = locale?.startsWith("ru") ? ru : undefined;
   const year = anchor.getFullYear();
   const today = day(new Date());
   // Monday-first weekday initials (2024-01-01 was a Monday).
-  const weekdays = Array.from({ length: 7 }, (_, i) => format(new Date(2024, 0, 1 + i), "EEEEE", { locale: dateLocale }));
+  const weekdays = Array.from({ length: 7 }, (_, i) => formatDate(new Date(2024, 0, 1 + i), { weekday: "narrow" }));
   return (
     <div className="onno-year" role="grid" aria-label={String(year)}>
       {Array.from({ length: 12 }, (_, m) => {
@@ -1145,7 +1142,7 @@ function YearView({ anchor, buckets, onDay, onMonth }: {
         return (
           <section key={m} className="onno-year-month">
             <button type="button" className={cn("onno-year-title", current && "is-current")} onClick={() => onMonth(first)}>
-              {format(first, "LLLL", { locale: dateLocale })}
+              {formatDate(first, { month: "long" })}
             </button>
             <div className="onno-year-grid">
               {weekdays.map((w, i) => <span key={`w${i}`} className="onno-year-dow" aria-hidden>{w}</span>)}
@@ -1158,7 +1155,7 @@ function YearView({ anchor, buckets, onDay, onMonth }: {
                 return (
                   <button key={key} type="button" disabled={!items.length}
                     className={cn("onno-year-day", key === today && "is-today", items.length > 0 && "has-items")}
-                    aria-label={`${format(date, "d MMMM", { locale: dateLocale })}${items.length ? ` · ${t("calendar.itemCount", { count: items.length })}` : ""}`}
+                    aria-label={`${formatDate(date, { day: "numeric", month: "long" })}${items.length ? ` · ${t("calendar.itemCount", { count: items.length })}` : ""}`}
                     onClick={(e) => onDay(date, e.currentTarget)}>
                     <span className="onno-year-num">{d + 1}</span>
                     <span className="onno-year-dots" aria-hidden>
@@ -1186,8 +1183,7 @@ function PeriodPicker({ title, focus, yearOnly, onPick }: {
   onPick: (date: Date, wholeYear: boolean) => void;
 }) {
   const t = useMessages();
-  const locale = useAppLocale();
-  const dateLocale = locale?.startsWith("ru") ? ru : undefined;
+  const { date: formatDate } = useFormatters();
   const [open, setOpen] = useState(false);
   const [pickerYear, setPickerYear] = useState(focus.getFullYear());
   const now = new Date();
@@ -1222,7 +1218,7 @@ function PeriodPicker({ title, focus, yearOnly, onPick }: {
               <button key={m} type="button"
                 className={cn("onno-period-month", selected && "is-selected", current && "is-current")}
                 onClick={() => { onPick(month, false); setOpen(false); }}>
-                {format(month, "LLL", { locale: dateLocale })}
+                {formatDate(month, { month: "short" })}
               </button>
             );
           })}

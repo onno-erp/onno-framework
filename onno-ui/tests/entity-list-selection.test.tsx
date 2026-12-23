@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MessagesProvider } from "@/providers/messages-provider";
 import { EntityListView, type ListDescriptor, type ListRendererProps } from "@/components/lists/entity-list";
 
 vi.mock("@/lib/presence-store", () => ({ useViewersById: () => new Map() }));
@@ -213,5 +214,37 @@ describe("optional list selection checkboxes", () => {
     fireEvent.click(await screen.findByRole("checkbox", { name: "Select First" }));
     fireEvent.click(screen.getByRole("button", { name: "Name" }));
     await waitFor(() => expect(screen.queryByRole("group", { name: "Actions for selected" })).not.toBeInTheDocument());
+  });
+});
+
+describe("localized list group headers", () => {
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+  it.each([
+    ["ru", "month", "2026-08", "август 2026 г."],
+    ["en", "month", "2026-08", "August 2026"],
+    ["ru", "day", "2026-08-03", "3 авг. 2026 г."],
+    ["en", "day", "2026-08-03", "Aug 3, 2026"],
+    ["ru", "year", "2026", "2026"],
+    ["ru", "month", "2026-13", "2026-13"],
+    ["ru", "", "2026-08", "2026-08"],
+  ] as const)("renders %s %s group %s and preserves its expansion filter", async (locale, granularity, label, expected) => {
+    vi.stubGlobal("ResizeObserver", ResizeObserverMock);
+    const expand = [{ op: "ge", column: "date", value: "2026-08-01" }];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === "/api/config") return response({ locale });
+      if (String(input).includes("/groups")) return response({ groups: [{ label, count: 2, values: [], expand }] });
+      return response({ rows, total: 2, hasMore: false });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<MessagesProvider><EntityListView list={list({
+      groupable: [{ columnName: "date", label: "Date", date: !!granularity }],
+      defaultGroupBy: "date",
+      defaultGroupByDateGranularity: granularity || undefined,
+    })} /></MessagesProvider>);
+    fireEvent.click(await screen.findByText(expected));
+    await screen.findByText("First");
+    expect(fetchMock.mock.calls.some(([url]) =>
+      new URL(String(url), "http://localhost").searchParams.get("ge") === "date,2026-08-01")).toBe(true);
   });
 });

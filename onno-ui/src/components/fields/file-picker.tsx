@@ -1,3 +1,4 @@
+import { useMessages } from "../../providers/messages-provider";
 import { useRef, useState } from "react";
 import { toast } from "../ui/toast";
 import { FileUp, Loader2, Paperclip, Trash2, Upload } from "lucide-react";
@@ -46,6 +47,7 @@ export function FilePicker({
   onChange: (val: string) => void;
   disabled?: boolean;
 }) {
+  const t = useMessages();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -55,7 +57,7 @@ export function FilePicker({
   const accept = async (file: File | undefined | null) => {
     if (disabled || !file || busy) return;
     if (file.size > MAX_BYTES) {
-      toast.error(`"${file.name}" is too large (max ${Math.round(MAX_BYTES / 1024 / 1024)} MB).`);
+      toast.error(t("upload.tooLarge", { name: file.name, max: MAX_BYTES / 1024 / 1024 }));
       return;
     }
     setUploadName(file.name);
@@ -65,7 +67,7 @@ export function FilePicker({
       onChange(stored.url);
     } catch (error) {
       // A lapsed session is left to the auth recovery.
-      if (!isSessionLapse(error)) toast.error(`Couldn't upload "${file.name}".`);
+      if (!isSessionLapse(error)) toast.error(t("upload.failed", { name: file.name }));
     } finally {
       setBusy(false);
       setUploadName(null);
@@ -123,14 +125,14 @@ export function FilePicker({
         </AttachmentMedia>
         <AttachmentContent>
           <AttachmentTitle>
-            {hasFile ? leafOf(value!) : uploadName ?? "Choose a file"}
+            {hasFile ? leafOf(value!) : uploadName ?? t("upload.choose")}
           </AttachmentTitle>
           <AttachmentDescription>
             {busy
-              ? "Uploading"
+              ? t("upload.busy")
               : hasFile
-                ? "Open, replace, or remove attachment"
-                : "Drop a file here, or click to choose"}
+                ? t("upload.actions")
+                : t("upload.drop")}
           </AttachmentDescription>
         </AttachmentContent>
         {hasFile ? (
@@ -140,7 +142,7 @@ export function FilePicker({
                 href={value}
                 target="_blank"
                 rel="noreferrer"
-                aria-label={`Open ${leafOf(value!)}`}
+                aria-label={t("upload.open", { name: leafOf(value!) })}
                 title={value}
               />
             </AttachmentTrigger>
@@ -149,7 +151,7 @@ export function FilePicker({
                 type="button"
                 onClick={openPicker}
                 disabled={disabled || busy}
-                aria-label="Replace file"
+                aria-label={t("upload.replaceFile")}
               >
                 {busy ? <Loader2 className="animate-spin" /> : <Upload />}
               </AttachmentAction>
@@ -157,7 +159,7 @@ export function FilePicker({
                 type="button"
                 onClick={() => onChange("")}
                 disabled={disabled || busy}
-                aria-label="Remove file"
+                aria-label={t("upload.removeFile")}
                 className="hover:text-destructive"
               >
                 <Trash2 aria-hidden="true" />
@@ -169,7 +171,7 @@ export function FilePicker({
             type="button"
             onClick={openPicker}
             disabled={disabled || busy}
-            aria-label="Choose file"
+            aria-label={t("upload.chooseFile")}
           />
         )}
       </Attachment>

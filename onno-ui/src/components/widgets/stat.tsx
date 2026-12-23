@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { format } from "date-fns";
 import { ArrowDownRight, ArrowRight, ArrowUpRight } from "lucide-react";
-import { formatCompact, formatNumber } from "../../lib/format";
+import { useFormatters } from "../../hooks/use-formatters";
 import { resolveColor } from "../../lib/chart-colors";
 import {
   seriesFromBuckets,
@@ -163,7 +163,7 @@ export interface StatProps {
   unitPosition?: "prefix" | "suffix";
   /** Number style (default `integer` for `count`). */
   format?: "integer" | "decimal";
-  /** BCP 47 locale for number formatting (default: the browser's). */
+  /** BCP 47 locale for number formatting (default: the app locale). */
   locale?: string;
 }
 
@@ -269,11 +269,12 @@ function StatCard({ props, headline, delta, points, showTrend, showComparison, i
   integer: boolean;
 }) {
   const t = useMessages();
+  const { number, compact, percentage } = useFormatters();
   const { title, hint, compareLabel } = props;
   const color = resolveColor(props.colors?.join(","));
   const fmtNum = (n: number) => {
     if (percent && !props.unit && !props.currency && !props.format) {
-      return new Intl.NumberFormat(props.locale || undefined, { style: "percent", maximumFractionDigits: 1 }).format(n / 100);
+      return percentage(n / 100, props.locale);
     }
     const options = {
       currency: props.currency,
@@ -284,7 +285,7 @@ function StatCard({ props, headline, delta, points, showTrend, showComparison, i
     } as const;
     // A trend card needs a compact headline to leave room for its delta and sparkline; a
     // headline-only KPI has the space to show the exact value.
-    return showTrend ? formatCompact(n, options) : formatNumber(n, options);
+    return showTrend ? compact(n, options) : number(n, options);
   };
 
   const Arrow = delta == null || delta === 0 ? ArrowRight : delta > 0 ? ArrowUpRight : ArrowDownRight;
@@ -318,14 +319,14 @@ function StatCard({ props, headline, delta, points, showTrend, showComparison, i
             {status === "ready" && showTrend && delta != null && (
               <span className={`flex items-center gap-0.5 text-xs font-medium ${deltaClass}`}>
                 <Arrow size={13} />
-                {Math.abs(delta * 100).toFixed(1)}%
+                {percentage(Math.abs(delta), props.locale, 1)}
               </span>
             )}
           </div>
           {status === "ready" && !showTrend && showComparison && delta != null && (
             <span className={`flex items-center gap-1 rounded-control border border-border/70 bg-muted/30 px-2 py-0.5 text-[11px] font-medium tabular-nums ${deltaClass}`}>
               <Arrow size={12} />
-              {delta > 0 ? "+" : delta < 0 ? "−" : ""}{Math.abs(delta * 100).toFixed(1)}%
+              {delta > 0 ? "+" : delta < 0 ? "−" : ""}{percentage(Math.abs(delta), props.locale, 1)}
               <span className="text-muted-foreground">{compareLabel ?? t("widget.stat.comparison")}</span>
             </span>
           )}

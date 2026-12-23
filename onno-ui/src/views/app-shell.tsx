@@ -606,9 +606,9 @@ function Shell() {
   // detail, list, page, dashboard, register), so every screen the app can show is shareable by URL.
   const copyLink = useCallback((path: string) => {
     void copyToClipboard(shareableUrl(path)).then((ok) =>
-      ok ? toast.success("Link copied") : toast.error("Couldn't copy link")
+      ok ? toast.success(t("clipboard.linkCopied")) : toast.error(t("clipboard.linkFailed"))
     );
-  }, []);
+  }, [t]);
 
   // All navigation sources use the same pane placement and existing-tab reuse rules.
   const openSurface = useCallback((path: string, explicitMain = false, newTab = false) => {
@@ -1826,7 +1826,7 @@ function Shell() {
                 </button>
                 <button
                   type="button"
-                  aria-label={`Close ${label}`}
+                  aria-label={t("workspace.closeTab", { label })}
                   className="mr-1 grid size-5 shrink-0 place-items-center rounded-md opacity-60 transition hover:bg-foreground/10 hover:opacity-100"
                   onClick={(event) => {
                     event.stopPropagation();
@@ -1863,7 +1863,7 @@ function Shell() {
         <div className="relative min-h-0 flex-1">
           {pane.tabs.length === 0 ? (
             <div className="grid h-full place-items-center">
-              <p className="text-sm text-muted-foreground">No open tabs</p>
+              <p className="text-sm text-muted-foreground">{t("workspace.noOpenTabs")}</p>
             </div>
           ) : (
             pane.tabs.map((tab) => (

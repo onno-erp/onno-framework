@@ -1,3 +1,4 @@
+import { useMessages } from "../../providers/messages-provider";
 import { useEffect, useState } from "react";
 import { toast } from "../ui/toast";
 import { Check } from "lucide-react";
@@ -39,14 +40,16 @@ export interface SettingProps {
 }
 
 export function Setting(props: SettingProps) {
+  const t = useMessages();
   return (
-    <Boundary label={props.title || props.label || "Setting"}>
+    <Boundary label={props.title || props.label || t("setting.title")}>
       <SettingBody {...props} />
     </Boundary>
   );
 }
 
 function SettingBody({ constant, title, hint, label: labelProp }: SettingProps) {
+  const t = useMessages();
   const name = constant ?? "";
   const [meta, setMeta] = useState<SettingMeta | null>(null);
   const [value, setValue] = useState<unknown>("");
@@ -56,7 +59,7 @@ function SettingBody({ constant, title, hint, label: labelProp }: SettingProps) 
 
   useEffect(() => {
     if (!name) {
-      setError('This setting widget has no `constant` configured.');
+      setError(t("setting.missing"));
       return;
     }
     let cancelled = false;
@@ -66,7 +69,7 @@ function SettingBody({ constant, title, hint, label: labelProp }: SettingProps) 
         if (cancelled) return;
         const found = all.find((s) => s.name === name) ?? null;
         if (!found) {
-          setError(`No @Constant named "${name}" is registered.`);
+          setError(t("setting.unknown", { name }));
           return;
         }
         const v = isBool(found.type) ? found.value === true : found.value ?? "";
@@ -80,7 +83,7 @@ function SettingBody({ constant, title, hint, label: labelProp }: SettingProps) 
     return () => {
       cancelled = true;
     };
-  }, [name]);
+  }, [name, t]);
 
   const dirty = String(value) !== String(baseline);
 
@@ -90,11 +93,11 @@ function SettingBody({ constant, title, hint, label: labelProp }: SettingProps) 
     try {
       // Silent: this widget owns the failure toast (with its "Couldn't save" context).
       await api.saveSettings({ [meta.name]: value }, { silent: true });
-      toast.success("Setting saved");
+      toast.success(t("setting.saved"));
       setBaseline(value);
       void queryClient.invalidateQueries({ queryKey: settingsKey });
     } catch (e) {
-      notifyError(e, { format: (m) => `Couldn't save: ${m}` });
+      notifyError(e, { format: (error) => t("form.saveError", { error }) });
     } finally {
       setSaving(false);
     }
@@ -149,7 +152,7 @@ function SettingBody({ constant, title, hint, label: labelProp }: SettingProps) 
               className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-control bg-primary px-3.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
             >
               <Check className="size-4" aria-hidden="true" />
-              {saving ? "Saving…" : "Save"}
+              {saving ? t("action.saving") : t("setting.save")}
             </button>
           </div>
         )}

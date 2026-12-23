@@ -1,3 +1,4 @@
+import { useMessages } from "../../providers/messages-provider";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Copy, KeyRound, LogOut, Plus, UserRoundCheck, UserRoundX } from "lucide-react";
 import { api, ApiError } from "../../lib/api";
@@ -45,6 +46,7 @@ export interface UserAccountsProps {
 }
 
 function UserAccountsBody({ title, hint }: UserAccountsProps) {
+  const t = useMessages();
   const [accounts, setAccounts] = useState<UserAccountView[] | null>(null);
   const [unavailable, setUnavailable] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -184,7 +186,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
                           className="h-8 w-8"
                           tooltip="End every session of this user, on all devices"
                           aria-label={`Sign out ${a.username} everywhere`}
-                          onClick={() => void run("Signed out everywhere", () => api.signOutUserAccount(a.id))}
+                          onClick={() => void run(t("account.signedOut"), () => api.signOutUserAccount(a.id))}
                         >
                           <LogOut />
                         </Button>
@@ -195,7 +197,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
                           tooltip={a.enabled ? "Block sign-in for this account (its data stays)" : "Allow this account to sign in again"}
                           aria-label={`${a.enabled ? "Disable" : "Enable"} ${a.username}`}
                           onClick={() =>
-                            void run(a.enabled ? "Account disabled" : "Account enabled", () =>
+                            void run(t(a.enabled ? "account.disabled" : "account.enabled"), () =>
                               api.updateUserAccount(a.id, { enabled: !a.enabled })
                             )
                           }
@@ -219,7 +221,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
           onCreated={(username, password) => {
             setCreating(false);
             if (password) setSecret({ username, password });
-            else toast.success("User created");
+            else toast.success(t("account.created"));
             load();
           }}
         />
@@ -232,7 +234,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
-            toast.success("Roles updated");
+            toast.success(t("account.rolesUpdated"));
             load();
           }}
         />
@@ -256,7 +258,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
               tooltip="Copy the password to the clipboard"
               aria-label="Copy password"
               onClick={() =>
-                navigator.clipboard?.writeText(secret.password).then(() => toast.success("Copied"), () => {})
+                navigator.clipboard?.writeText(secret.password).then(() => toast.success(t("clipboard.secretCopied")), () => {})
               }
             >
               <Copy />
@@ -427,6 +429,7 @@ export interface ChangePasswordProps {
 }
 
 function ChangePasswordBody({ title, hint }: ChangePasswordProps) {
+  const t = useMessages();
   const [supported, setSupported] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -447,7 +450,7 @@ function ChangePasswordBody({ title, hint }: ChangePasswordProps) {
           {supported === null ? (
             <div className="h-24 animate-pulse rounded-control bg-muted/40" />
           ) : supported ? (
-            <ChangePasswordForm onChanged={() => { toast.success("Password changed"); }} />
+            <ChangePasswordForm onChanged={() => { toast.success(t("account.passwordChanged")); }} />
           ) : (
             <p className="text-sm text-muted-foreground">Passwords are managed by your identity provider.</p>
           )}

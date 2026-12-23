@@ -1,5 +1,6 @@
 import { PolarAngleAxis, RadialBar, RadialBarChart, ResponsiveContainer } from "recharts";
-import { formatCompact } from "../../lib/format";
+import { useFormatters } from "../../hooks/use-formatters";
+import { useMessages } from "../../providers/messages-provider";
 import { resolveColor } from "../../lib/chart-colors";
 import type { MeasureSpec } from "../../lib/measure";
 import { Boundary } from "../pages/boundary";
@@ -43,7 +44,7 @@ export interface GaugeProps {
   unitPosition?: "prefix" | "suffix";
   /** Number style (default `integer` for `count`). */
   format?: "integer" | "decimal";
-  /** BCP 47 locale for number formatting (default: the browser's). */
+  /** BCP 47 locale for number formatting (default: the app locale). */
   locale?: string;
 }
 
@@ -68,8 +69,10 @@ function GaugeBody(props: GaugeProps) {
   // No ring fill until there is a figure: a full ring would read as "100% reached".
   const pct = status !== "ready" ? 0 : hasTarget ? Math.max(0, Math.min(100, (value / target) * 100)) : 100;
 
+  const t = useMessages();
+  const { compact, percentage } = useFormatters();
   const fmtNum = (n: number) =>
-    formatCompact(n, {
+    compact(n, {
       currency: props.currency,
       unit: props.unit,
       unitPosition: props.unitPosition,
@@ -111,7 +114,7 @@ function GaugeBody(props: GaugeProps) {
                 )}
                 {status === "ready" && source && hasTarget && (
                   <span className="mt-1.5 text-[11px] text-muted-foreground">
-                    {Math.round(pct)}% of {fmtNum(target!)}
+                    {t("gauge.progress", { percent: percentage(pct / 100, props.locale, 0), target: fmtNum(target!) })}
                   </span>
                 )}
               </div>

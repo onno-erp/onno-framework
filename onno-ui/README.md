@@ -160,6 +160,12 @@ Everything an app can import is in [`src/index.ts`](src/index.ts); the types are
 | Text | `useTranslate`, `useLocale`, `text`, `locale`, `formatMoney`, `formatDate`, `displayOf`. |
 | Mobile, outlets | `useMobileDetail`, `usePageSlide`, `ExtensionSlot`. |
 
+**Widget localization.** Chart date buckets, calendar dates and the dates on Kanban and
+RecentRecords cards use the application locale (`onno.ui.locale`). The widgets' existing
+`locale` prop overrides number and amount formatting. Framework labels come from the locale's
+message bundle and can be overridden with `onno.ui.messages`. Relative timestamps in comments,
+notifications and the task inbox use the same locale; comments older than a week show a localized date.
+
 **Record widgets.** `Calendar`, `Kanban` and `RecentRecords` use the framework's record identity
 (`description`, `number`, `code`) for their default headline. Secondary text and reference photos
 follow the entity list descriptor's declared columns, without guessing application field names.
