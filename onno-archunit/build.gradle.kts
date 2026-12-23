@@ -7,9 +7,11 @@ plugins {
 // has no onno dependency: an application adds it as a test dependency next to its starters.
 dependencies {
     api(libs.archunit)
+    implementation(libs.asm.analysis)
 
     // The rule tests compile small fixtures against the real onno and Spring types.
     testImplementation(project(":onno-framework"))
+    testImplementation(project(":onno-framework-starter"))
     testImplementation(libs.spring.context)
     testImplementation(libs.spring.tx)
     testImplementation(libs.spring.web)

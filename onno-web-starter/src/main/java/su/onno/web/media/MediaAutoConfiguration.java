@@ -39,8 +39,17 @@ public class MediaAutoConfiguration {
     }
 
     @Bean
-    public MediaController mediaController(MediaStorage storage, MediaProperties properties) {
-        return new MediaController(storage, properties);
+    public MediaController mediaController(MediaStorage storage, MediaProperties properties, MediaAccessService access) {
+        return new MediaController(storage, properties, access);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public MediaAccessService mediaAccessService(org.jdbi.v3.core.Jdbi jdbi,
+            su.onno.metadata.MetadataRegistry registry, su.onno.service.RecordAccess records,
+            su.onno.service.WebProperties web, MediaProperties media,
+            org.springframework.beans.factory.ObjectProvider<MediaOwnerPolicy> policies) {
+        return new MediaAccessService(jdbi, registry, records, web, media, () -> policies.orderedStream().toList());
     }
 
     @Bean

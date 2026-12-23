@@ -8,16 +8,15 @@ import su.onno.service.CommandService;
 import su.onno.service.EntityJsonRepresentation;
 import su.onno.service.KeysetWindow;
 import su.onno.access.AccessSubject;
-import su.onno.metadata.AttributeDescriptor;
 import su.onno.metadata.CatalogDescriptor;
-import su.onno.metadata.TabularSectionDescriptor;
 
 import org.springframework.web.bind.annotation.*;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
@@ -29,6 +28,16 @@ public class GenericCatalogController {
     private final CatalogCommandService commands;
     private final UiMessages messages;
     private final BatchRunner batch;
+
+    // Absent when onno.media.enabled=false. A copy never points at the source's uploaded files:
+    // a file's permissions and lifetime follow the record it was uploaded for.
+    private org.springframework.beans.factory.ObjectProvider<su.onno.web.media.MediaProperties> mediaProperties;
+
+    public void setMediaProperties(
+            org.springframework.beans.factory.ObjectProvider<su.onno.web.media.MediaProperties> mediaProperties) {
+        this.mediaProperties = mediaProperties;
+    }
+
     private su.onno.service.RelationWriteService relations;
 
     public GenericCatalogController(CatalogQueryService query,
@@ -150,40 +159,18 @@ public class GenericCatalogController {
         access.requireRead(subject, desc); // create() enforces write below
         EntityJsonRepresentation.Mode mode = EntityJsonRepresentation.parse(representation);
         Map<String, Object> row = query.get(subject, desc, id);
+        Set<String> locked = Objects.requireNonNullElse(commands.lockedFields(desc, subject), Set.of());
         Map<String, Object> body = new LinkedHashMap<>();
         if (row.get("_description") != null) {
             // Same-named copies are indistinguishable in pickers and lists — suffix the clone
             // (localizable via onno.ui.messages "duplicate.copySuffix"; blank disables).
             body.put("description", row.get("_description") + messages.get("duplicate.copySuffix"));
         }
-        if (row.get("_parent") != null) {
+        if (desc.hierarchical() && row.get("_parent") != null) {
             body.put("parent", row.get("_parent"));
         }
-        for (AttributeDescriptor attr : desc.attributes()) {
-            if (attr.secret()) {
-                continue;
-            }
-            Object v = row.get(attr.columnName());
-            if (v != null) {
-                body.put(attr.fieldName(), v);
-            }
-        }
-        // Match document duplication: copy declared row attributes, never row identities or secrets.
-        for (TabularSectionDescriptor section : desc.tabularSections()) {
-            if (!(row.get(section.name()) instanceof List<?> rows)) continue;
-            List<Map<String, Object>> copies = new ArrayList<>();
-            for (Object value : rows) {
-                if (!(value instanceof Map<?, ?> source)) continue;
-                Map<String, Object> copy = new LinkedHashMap<>();
-                for (AttributeDescriptor attr : section.attributes()) {
-                    if (!attr.secret() && source.get(attr.columnName()) != null) {
-                        copy.put(attr.fieldName(), source.get(attr.columnName()));
-                    }
-                }
-                copies.add(copy);
-            }
-            body.put(section.name(), copies);
-        }
+        DuplicateCopySupport.copyWriteBody(
+                row, desc.attributes(), desc.tabularSections(), locked, mediaProperties, body);
         return EntityJsonRepresentation.catalog(desc, commands.create(desc, body, subject),
                 mode);
     }
@@ -201,7 +188,7 @@ public class GenericCatalogController {
 
     /**
      * Dry-run validation for the form's live (as-you-type) feedback: runs the full write lifecycle —
-     * declarative constraints, hooks, {@code Validated} business rules — against the submitted
+     * declarative constraints, hooks, {@code HasBusinessRules} business rules — against the submitted
      * values without persisting, and reports {@code {valid, fieldErrors, formErrors}} with 200
      * either way. The id-less form validates a create; with {@code id}, the changes are overlaid
      * onto the stored record first, exactly like {@code PUT}.

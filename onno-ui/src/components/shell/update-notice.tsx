@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { toast } from "../ui/toast";
-import { api } from "../../lib/api";
+import { shellBackend } from "../../lib/shell-backend";
 import { DEFAULT_MESSAGES, makeTranslate } from "../../lib/messages";
 
 // Remembers the version a user already dismissed, so the notice doesn't nag on every load but
@@ -34,8 +34,8 @@ export function UpdateNotice() {
   useEffect(() => {
     let cancelled = false;
 
-    api
-      .getConfig()
+    shellBackend()
+      .config()
       .then((config) => {
         const update = config.update;
         if (cancelled || !update?.available || !update.latest) return;

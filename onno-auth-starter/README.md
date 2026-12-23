@@ -68,7 +68,18 @@ to contribute nothing and wire your own security.
 | `onno.auth.session.remember-me.enabled` | `true` | In-memory only: issue a persistent remember-me cookie on login and re-authenticate from it after the session lapses. |
 | `onno.auth.session.remember-me.validity` | `14d` | How long the remember-me cookie stays valid. |
 | `onno.auth.session.remember-me.key` | — | Secret signing the remember-me cookie. **Set a stable value** so cookies survive restarts and can't be forged. When blank, startup **fails fast** unless `allow-ephemeral-key=true`. |
-| `onno.auth.session.remember-me.allow-ephemeral-key` | `false` | Dev escape hatch: when `true`, a blank `key` uses a built-in fixed (non-secret) dev key instead of failing startup. It is deliberately constant — not random — so remember-me cookies still survive restarts in dev. Never enable in production (the key is public). |
+| `onno.auth.session.remember-me.allow-ephemeral-key` | `false` | Dev escape hatch: when `true`, a blank `key` uses a built-in fixed (non-secret) dev key instead of failing startup. In-memory cookies still depend on the startup password hash when you use this fallback. Never enable in production (the key is public). |
+
+For built-in in-memory users, set an explicit secret to keep remember-me cookies valid across restarts
+and across nodes configured with the same users and secret. Changing a user's password or the secret
+invalidates their existing cookies. Cookies issued by an earlier release use the previous signature
+and require a fresh sign-in after upgrade. Custom user-details services keep password-hash-based signatures.
+
+A restart therefore no longer signs these users out: a cookie stays valid for its full `validity`
+until the password or the secret changes, so rotate the secret to revoke every outstanding cookie.
+Treat the secret as password-equivalent and give it high entropy (32+ random bytes): the cookie
+signature covers a PBKDF2 derivation of the configured password, so a leaked secret plus a captured
+cookie allows offline (if slow) password guessing.
 
 Framework public paths (always public):
 
@@ -97,7 +108,7 @@ which always stays public.
   saves the `SecurityContext` into the HTTP session and returns the standard `JSESSIONID` cookie.
   Send that cookie on subsequent requests.
 - **Session creation policy is `IF_REQUIRED`** — a session is created on successful login.
-- **Unauthorized `/api/**` requests get `401` with JSON** `{"error":"unauthenticated"}` (no redirect
+- **Unauthorized `/api/**` requests get `401` with an RFC 9457 problem** (`code: "unauthenticated"`, no redirect
   to a login page).
 
 ### Public demo auto-login and iframe embedding
@@ -215,9 +226,9 @@ Contributors affect the default onno chains, not an application-owned `SecurityF
 
 | Method | Path | Auth | Body | Response |
 |--------|------|------|------|----------|
-| `POST` | `/api/auth/login` | public, CSRF-exempt | `{"username":"...","password":"...","remember":true}` | `200` `{"authenticated":true,"username":"...","roles":["ROLE_ADMIN",...]}`; `401` on bad credentials; `400` if username/password missing. `remember` is optional (default `true`) and, when remember-me is enabled, controls whether the persistent cookie is issued |
-| `POST` | `/api/auth/login/{method}/challenge` | public, CSRF-protected | the method's own JSON | The first step of an application [`LoginMethod`](#application-login-methods) (e.g. send a code): `200` with its non-secret result; `401` `{"message":…}` when it refuses; `404` for an unknown method; `409` in `oidc`/`resource-server` mode |
-| `POST` | `/api/auth/login/{method}` | public, CSRF-protected | the method's own JSON (+ optional `remember`) | Signs in the account the `LoginMethod` names: `200` `AuthUser`; `401` (with the method's `message` when it refuses) for wrong credentials and for an unknown, disabled or locked account; `404` for an unknown method; `409` in `oidc`/`resource-server` mode |
+| `POST` | `/api/auth/login` | public, CSRF-exempt | `{"username":"...","password":"...","remember":true}` | `200` `{"authenticated":true,"username":"...","roles":["ROLE_ADMIN",...]}`; `401` problem without a detail of its own on bad credentials (the login page shows its own localized text); `400` if username/password missing. `remember` is optional (default `true`) and, when remember-me is enabled, controls whether the persistent cookie is issued |
+| `POST` | `/api/auth/login/{method}/challenge` | public, CSRF-protected | the method's own JSON | The first step of an application [`LoginMethod`](#application-login-methods) (e.g. send a code): `200` with its non-secret result; `401` with the method's message as `detail` when it refuses; `404` for an unknown method; `409` in `oidc`/`resource-server` mode |
+| `POST` | `/api/auth/login/{method}` | public, CSRF-protected | the method's own JSON (+ optional `remember`) | Signs in the account the `LoginMethod` names: `200` `AuthUser`; `401` (with the method's message as `detail` when it refuses) for wrong credentials and for an unknown, disabled or locked account; `404` for an unknown method; `409` in `oidc`/`resource-server` mode |
 | `GET` | `/api/auth/me` | public | — | Current user, or `{"authenticated":false,"username":"","roles":[]}` when anonymous |
 | `GET` | `/api/auth/csrf` | public | — | This session's CSRF token: `{"token":"...","headerName":"X-XSRF-TOKEN","parameterName":"_csrf"}`. For clients that can't read the `XSRF-TOKEN` cookie; `token` is `null` in `resource-server` mode (CSRF off) |
 | `POST` | `/api/auth/logout` | authenticated (needs CSRF header) | — | `204 No Content`; cancels the remember-me cookie, clears the security context, and invalidates the session |
@@ -289,7 +300,7 @@ onno:
 | Method | Path | Auth | Body | Response |
 |--------|------|------|------|----------|
 | `GET` | `/api/auth/password-policy` | authenticated | — | `{"minLength":8}` |
-| `POST` | `/api/auth/password` | authenticated | `{"currentPassword":"…","newPassword":"…"}` | `204`; the session and remember-me cookie are re-issued under the new stamp. `400` with `message` on a wrong current password or a policy breach |
+| `POST` | `/api/auth/password` | authenticated | `{"currentPassword":"…","newPassword":"…"}` | `204`; the session and remember-me cookie are re-issued under the new stamp. `400` with `detail` on a wrong current password or a policy breach |
 | `GET` | `/api/auth/users` | `users.manage` | — | Accounts (`id`, `username`, `roles`, `enabled`, `passwordChangeRequired`, `createdAt`, `passwordChangedAt`, `lastLoginAt`) |
 | `POST` | `/api/auth/users` | `users.manage` | `{"username":"…","roles":["…"],"password":null}` | `201` `{account, temporaryPassword}` — the generated one-time password is returned only here. `409` on a duplicate username |
 | `PATCH` | `/api/auth/users/{id}` | `users.manage` | `{"roles":[…]?,"enabled":bool?}` | The account. `409` when it would remove the last enabled holder of `users.manage` |
@@ -607,3 +618,11 @@ normalized the same way (`ROLE_manager` → `MANAGER`; the configured `roles.pre
 normalized name) and matched to the declared roles, or to other names through `fromIdp(...)`.
 Every `EntityAccessPolicy` constrains every role — that is how privacy boundaries hold for everyone
 (for example, CRM personal-account records must use owner-scoped APIs).
+
+## Error contract
+
+Errors, from the controllers and from the security filters alike, are RFC 9457
+`application/problem+json` through `onno-error-starter`: human-readable `detail`, stable `code`
+(`unauthenticated`, `access_denied`, `password_policy`, `conflict`, …). No `server.error.*` opt-in is
+needed. See the
+[HTTP error contract](../docs/HEADLESS_READ_API.md#http-errors-and-domain-exceptions).

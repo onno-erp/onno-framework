@@ -1,5 +1,7 @@
 package su.onno.web;
 
+import su.onno.error.http.OnnoExceptionHandler;
+import su.onno.error.http.OnnoFrameworkExceptionHandler;
 import su.onno.service.AccessService;
 import su.onno.service.BatchRunner;
 import su.onno.service.CatalogCommandService;
@@ -49,9 +51,8 @@ class GenericCatalogControllerRepresentationTest {
     void setUp() {
         mvc = MockMvcBuilders.standaloneSetup(
                 new GenericCatalogController(query, access, commands, messages, batch))
-                .setControllerAdvice(new ServiceExceptionHandler())
                 .setCustomArgumentResolvers(AccessSubjectArgumentResolver.fixed(AccessSubject.system()))
-                .build();
+                .setControllerAdvice(new OnnoExceptionHandler(), new OnnoFrameworkExceptionHandler(new OnnoExceptionHandler())).build();
     }
 
     @Test

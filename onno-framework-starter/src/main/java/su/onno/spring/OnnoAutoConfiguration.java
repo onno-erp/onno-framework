@@ -14,6 +14,8 @@ import org.jdbi.v3.spring5.SpringConnectionFactory;
 import org.jobrunr.scheduling.JobScheduler;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigurationPackages;
+import su.onno.types.InfrastructureTime;
+import java.time.Clock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
@@ -140,10 +142,10 @@ public class OnnoAutoConfiguration extends AbstractJdbcConfiguration {
             @NonNull @org.springframework.context.annotation.Lazy org.springframework.data.jdbc.core.convert.RelationResolver relationResolver,
             @NonNull org.springframework.data.jdbc.core.convert.JdbcCustomConversions conversions,
             @NonNull org.springframework.data.relational.core.dialect.Dialect dialect) {
-        org.springframework.data.jdbc.core.convert.JdbcArrayColumns arrayColumns =
+        org.springframework.data.jdbc.core.dialect.JdbcArrayColumns arrayColumns =
                 dialect instanceof org.springframework.data.jdbc.core.dialect.JdbcDialect jdbcDialect
                         ? jdbcDialect.getArraySupport()
-                        : org.springframework.data.jdbc.core.convert.JdbcArrayColumns.DefaultSupport.INSTANCE;
+                        : org.springframework.data.jdbc.core.dialect.JdbcArrayColumns.DefaultSupport.INSTANCE;
         org.springframework.data.jdbc.core.convert.DefaultJdbcTypeFactory jdbcTypeFactory =
                 new org.springframework.data.jdbc.core.convert.DefaultJdbcTypeFactory(
                         operations.getJdbcOperations(), arrayColumns);
@@ -151,14 +153,20 @@ public class OnnoAutoConfiguration extends AbstractJdbcConfiguration {
     }
 
     @Bean
+    @ConditionalOnMissingBean(Clock.class)
+    public Clock onnoClock() {
+        return InfrastructureTime.SYSTEM_CLOCK;
+    }
+
+    @Bean
     public SchemaInitializer schemaInitializer(DataSource dataSource, OnnoProperties properties,
                                                ApplicationContext context,
-                                               ObjectProvider<su.onno.migration.AppMigration> migrations) {
+                                               ObjectProvider<su.onno.migration.AppMigration> migrations, Clock clock) {
         return new SchemaInitializer(dataSource, resolvePackages(properties, context),
                 su.onno.schema.SchemaMode.fromString(properties.getSchema().getMode()),
                 properties.getSchema().isAllowDestructive(),
                 su.onno.schema.SearchIndexMode.fromString(properties.getSchema().getSearchIndexes()),
-                migrations.orderedStream().toList());
+                migrations.orderedStream().toList(), clock);
     }
 
     @Bean
@@ -194,6 +202,7 @@ public class OnnoAutoConfiguration extends AbstractJdbcConfiguration {
                 new OnnoBeforeConvertCallback(registry, numberGenerator, secretCipher, metrics);
         callback.setPeriodCloseService(periodClose.getIfAvailable());
         callback.setJdbi(jdbi);
+        callback.setCatalogHierarchyValidator(new su.onno.service.CatalogHierarchyValidator(jdbi));
         return callback;
     }
 
@@ -208,8 +217,8 @@ public class OnnoAutoConfiguration extends AbstractJdbcConfiguration {
             prefix = "onno.period-close", name = "enabled", havingValue = "true", matchIfMissing = true)
     public su.onno.period.PeriodCloseService periodCloseService(
             Jdbi jdbi, MetadataRegistry registry,
-            org.springframework.beans.factory.ObjectProvider<su.onno.period.PeriodCloseOverridePolicy> overridePolicy) {
-        su.onno.period.PeriodCloseService service = new su.onno.period.PeriodCloseService(jdbi, registry);
+            org.springframework.beans.factory.ObjectProvider<su.onno.period.PeriodCloseOverridePolicy> overridePolicy, Clock clock) {
+        su.onno.period.PeriodCloseService service = new su.onno.period.PeriodCloseService(jdbi, registry, clock);
         service.ensureSchema();
         service.setOverridePolicy(overridePolicy.getIfAvailable());
         return service;
@@ -283,14 +292,14 @@ public class OnnoAutoConfiguration extends AbstractJdbcConfiguration {
     public su.onno.history.RecordHistory recordHistory(
             Jdbi jdbi, MetadataRegistry registry, su.onno.security.SecretCipher secretCipher,
             OnnoProperties properties,
-            org.springframework.beans.factory.ObjectProvider<su.onno.history.HistoryActorResolver> actorResolver) {
+            org.springframework.beans.factory.ObjectProvider<su.onno.history.HistoryActorResolver> actorResolver, Clock clock) {
         if (!properties.getHistory().isEnabled()) {
             return su.onno.history.RecordHistory.disabled();
         }
         return new su.onno.history.RecordHistory(jdbi, registry, secretCipher, () -> {
             su.onno.history.HistoryActorResolver resolver = actorResolver.getIfAvailable();
             return resolver == null ? null : resolver.resolve();
-        });
+        }, clock);
     }
 
     /** Records history for typed repository saves/deletes of opted-in entities. */
@@ -365,14 +374,14 @@ public class OnnoAutoConfiguration extends AbstractJdbcConfiguration {
             su.onno.process.ProcessDefinitions definitions,
             MetadataRegistry metadataRegistry,
             su.onno.process.ProcessPayloadCodec payloadCodec,
-            su.onno.process.ProcessEventPublisher events) {
+            su.onno.process.ProcessEventPublisher events, Clock clock) {
         return new su.onno.process.JdbcProcessEngine(
-                jdbi, definitions, metadataRegistry, payloadCodec, events);
+                jdbi, definitions, metadataRegistry, payloadCodec, clock, events);
     }
 
     @Bean
-    public OutboxWriter outboxWriter(Jdbi jdbi) {
-        return new OutboxWriter(jdbi);
+    public OutboxWriter outboxWriter(Jdbi jdbi, Clock clock) {
+        return new OutboxWriter(jdbi, clock);
     }
 
     @Bean

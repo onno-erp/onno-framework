@@ -11,6 +11,7 @@ import su.onno.events.EntityChangedEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import su.onno.error.InvalidRequestException;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -107,9 +108,9 @@ class TagServiceTest {
     }
     @Test void rejectsForeignTagsAndInvalidDefinitions() {
         var tag=tags.create("catalogs:customers","VIP",null);
-        assertThatThrownBy(() -> tags.assign("documents:orders",UUID.randomUUID(),tag.id())).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> tags.create("catalogs:customers"," ",null)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> tags.create("catalogs:customers","VIP","red")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> tags.assign("documents:orders",UUID.randomUUID(),tag.id())).isInstanceOf(InvalidRequestException.class);
+        assertThatThrownBy(() -> tags.create("catalogs:customers"," ",null)).isInstanceOf(InvalidRequestException.class);
+        assertThatThrownBy(() -> tags.create("catalogs:customers","VIP","red")).isInstanceOf(InvalidRequestException.class);
     }
     @Test void importsLegacyOnlyOnceAndPreservesNamesWithCommasInNewTags() {
         var id=UUID.randomUUID(); String scope="catalogs:customers";

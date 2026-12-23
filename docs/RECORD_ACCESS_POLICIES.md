@@ -36,12 +36,16 @@ on: they are active as soon as `RecordAccessPolicy` beans exist.
 
 Every scoped read and write runs for an `AccessSubject`:
 
-- `AccessSubject.User(username, roles, recordId, attributes)` — a signed-in user, resolved once per
-  request by `AccessSubjectResolver`: login and roles as before, `recordId` from the identity link,
-  and `attributes` from any `AccessSubjectContributor` beans.
+- `AccessSubject.User` represents a signed-in user resolved once per request by
+  `AccessSubjectResolver`. It carries the login, roles, linked record id and display name, explicit
+  permission grants, and attributes from any `AccessSubjectContributor` beans.
 - `AccessSubject.system()` — trusted code (posting, jobs, processes, migrations, connectors). Never
   scoped, and never inferred: a request without an authenticated user resolves to an anonymous user
   with no roles, not to `system()`.
+
+The four-argument `AccessSubject.User` constructor remains available for manually created subjects.
+It uses the login as the display name and supplies an empty set of explicit grants. Java record
+patterns matching the previous four components can use the existing accessors.
 
 App-defined attributes come from contributors:
 
@@ -142,8 +146,10 @@ check entity grants or existence for an unnarrowed subject, so authorize with `c
 such links with `RecordRoute.parse(route)`, and check many at once with
 `recordAccess.readable(subject, routes)` (one query per narrowed entity).
 
-Not covered in this release: field-level masking, and **media** (`/api/media/{key}` is not bound to a
-record — do not store customer-private files as media when external users exist).
+Not covered in this release: field-level masking. **Media** is covered: an uploaded file is bound
+to the record it was uploaded for, and `/api/media/{key}` rechecks that record's read access (grant
+and policy) on every request — see
+[media ownership and migration](MEDIA_UPLOADS.md#record-ownership-and-migration).
 
 ## Startup validation
 

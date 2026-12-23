@@ -226,6 +226,10 @@ export function createFormatters(appLocale?: string) {
       }
       return relative.format(seconds === 0 ? 0 : seconds, "second");
     },
+    percentage: (ratio: number, override?: string, digits?: number) =>
+      new Intl.NumberFormat(normalizeLocale(override) ?? locale, {
+        style: "percent", minimumFractionDigits: digits ?? 0, maximumFractionDigits: digits ?? 1,
+      }).format(ratio),
     number: (value: number, options?: NumberFormatOptions) =>
       formatNumber(value, { ...options, locale: normalizeLocale(options?.locale) ?? locale }),
     compact: (value: number, options?: NumberFormatOptions) =>

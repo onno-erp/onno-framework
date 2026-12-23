@@ -1,5 +1,7 @@
 package su.onno.service;
 
+import su.onno.query.TemporalRowMapper;
+
 import su.onno.access.AccessSubject;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.MetadataRegistry;
@@ -120,14 +122,14 @@ public class CatalogQueryService {
                             " WHERE " + where +
                             " ORDER BY _description LIMIT :limit")
                     .bind("limit", limit);
-            wf.bindings().forEach(q::bind);
+            SqlBind.values(q, wf.bindings());
             if (ids != null) {
                 q.bindList("ids", List.copyOf(ids));
             }
             EntityQuerySupport.bindSearch(q, query);
             search.bind(q);
             scope.bind(q);
-            return q.mapToMap().list();
+            return q.map(TemporalRowMapper.INSTANCE).list();
         });
         if (desc.hierarchical()) EntityQuerySupport.maskParents(jdbi, desc.tableName(), rows, scope);
         EntityQuerySupport.decorateRows(refResolver, desc.attributes(), rows, subject);
@@ -214,7 +216,9 @@ public class CatalogQueryService {
         EntitySurfaceDescriptor surface = surface(desc);
         String fingerprint = su.onno.query.Cursor.context(EntityQuerySupport.cursorSubject(subject),
                 scopes.policies().fingerprint(subject), search, eq, in, like, prefix, ge, le, whereJson);
-        String col = surface.safeSort(sortColumn);
+        var terms = ListSort.parse(sortColumn, descending, surface::storageColumn, surface.sortableColumns(),
+                "_description", false);
+        var sorting = new ListSortProjection(jdbi, registry, scopes, access, subject, desc.attributes(), terms);
 
         ListFilter.Result filter = ListFilter.parse(eq, in, like, prefix, ge, le,
                 surface.filterableColumns(), surface.numericColumns());
@@ -225,23 +229,27 @@ public class CatalogQueryService {
                 + filterClause(filter) + filterClause(wf) + scope.and();
 
         java.util.function.Consumer<org.jdbi.v3.core.statement.Query> bind = q -> {
+                    sorting.bind(q);
                     EntityQuerySupport.bindSearch(q, search);
                     searchClause.bind(q);
-                    filter.bindings().forEach(q::bind);
-                    wf.bindings().forEach(q::bind);
+                    SqlBind.values(q, filter.bindings());
+                    SqlBind.values(q, wf.bindings());
                     scope.bind(q);
                 };
+        String source = sorting.source(desc.tableName(), desc.tableName());
+        var order = sorting.order(List.of("_id"), terms.getFirst().descending());
+        String context = sorting.context(fingerprint);
         if (group != null) {
-            KeysetPage grouped = group.page(jdbi, desc.tableName(), where, bind, col, descending,
-                    surface.isNonNullableSort(col), cursorToken, limit, fingerprint);
+            KeysetPage grouped = group.page(jdbi, source, where, bind, order, sorting.collations(), cursorToken, limit, context);
+            sorting.clean(grouped.rows());
             if (desc.hierarchical()) EntityQuerySupport.maskParents(jdbi, desc.tableName(), grouped.rows(), scope);
             EntityQuerySupport.decorateRows(refResolver, desc.attributes(), grouped.rows(), subject);
             return grouped;
         }
-        KeysetWindow.Raw window = KeysetWindow.fetch(jdbi, desc.tableName(), where, bind, col,
-                descending, !surface.isNonNullableSort(col),
-                new KeysetWindow.Position(cursorToken, beforeToken, focus), limit, fingerprint);
+        KeysetWindow.Raw window = KeysetWindow.fetch(jdbi, source, where, bind, order, sorting.collations(),
+                new KeysetWindow.Position(cursorToken, beforeToken, focus), limit, context);
 
+        sorting.clean(window.rows());
         // Cursors were minted from the raw rows; ref-resolution/redaction reshape the maps after.
         List<Map<String, Object>> rows = window.rows();
         if (desc.hierarchical()) EntityQuerySupport.maskParents(jdbi, desc.tableName(), rows, scope);
@@ -295,8 +303,8 @@ public class CatalogQueryService {
             var q = h.createQuery("SELECT COUNT(*) FROM " + desc.tableName() + " WHERE " + where);
             EntityQuerySupport.bindSearch(q, search);
             searchClause.bind(q);
-            filter.bindings().forEach(q::bind);
-            wf.bindings().forEach(q::bind);
+            SqlBind.values(q, filter.bindings());
+            SqlBind.values(q, wf.bindings());
             scope.bind(q);
             return q.mapTo(Long.class).one();
         });
@@ -349,10 +357,10 @@ public class CatalogQueryService {
             var q = h.createQuery(sql).bind("limit", ListGroups.MAX_GROUPS + 1);
             EntityQuerySupport.bindSearch(q, search);
             searchClause.bind(q);
-            filter.bindings().forEach(q::bind);
-            wf.bindings().forEach(q::bind);
+            SqlBind.values(q, filter.bindings());
+            SqlBind.values(q, wf.bindings());
             scope.bind(q);
-            return q.mapToMap().list();
+            return q.map(TemporalRowMapper.INSTANCE).list();
         });
         boolean capped = rows.size() > ListGroups.MAX_GROUPS;
         if (capped) {
@@ -527,7 +535,7 @@ public class CatalogQueryService {
                             "SELECT * FROM " + desc.tableName()
                                     + " WHERE _deletion_mark = false AND _id IN (<ids>)" + scope.and()))
                     .bindList("ids", batch)
-                    .mapToMap().list());
+                    .map(TemporalRowMapper.INSTANCE).list());
             wanted.clear();
             for (Map<String, Object> row : rows) {
                 UUID id = parseUuid(row.get("_id"));
@@ -559,7 +567,7 @@ public class CatalogQueryService {
         Map<String, Object> row = jdbi.withHandle(h ->
                 scope.bind(h.createQuery("SELECT * FROM " + desc.tableName() + " WHERE _id = :id" + scope.and()))
                         .bind("id", id)
-                        .mapToMap()
+                        .map(TemporalRowMapper.INSTANCE)
                         .findOne()
                         .orElseThrow(() -> new ServiceException(ServiceException.Status.NOT_FOUND))
         );
@@ -569,7 +577,7 @@ public class CatalogQueryService {
             List<Map<String, Object>> lines = jdbi.withHandle(h -> h.createQuery(
                             "SELECT * FROM " + section.tableName()
                                     + " WHERE _parent_id = :id ORDER BY _line_number")
-                    .bind("id", id).mapToMap().list());
+                    .bind("id", id).map(TemporalRowMapper.INSTANCE).list());
             EntityQuerySupport.numberLines(lines);
             EntityQuerySupport.decorateRows(refResolver, section.attributes(), lines, subject);
             row.put(section.name(), lines);

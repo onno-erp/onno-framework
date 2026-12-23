@@ -16,7 +16,6 @@ import org.springframework.security.web.authentication.RememberMeServices;
 import org.springframework.security.web.authentication.rememberme.AbstractRememberMeServices;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -27,9 +26,12 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+
+import su.onno.error.AccessDeniedException;
+import su.onno.error.InvalidRequestException;
+import su.onno.error.UnauthenticatedException;
 
 /**
  * HTTP surface of {@link UserAccounts} in {@code onno.auth.mode=database}: the holder's own
@@ -77,10 +79,10 @@ public class UserAccountsController {
     ResponseEntity<Void> changePassword(@RequestBody ChangePasswordRequest body, Authentication authentication,
                                         HttpServletRequest request, HttpServletResponse response) {
         if (!(authentication != null && authentication.getPrincipal() instanceof AccountUserDetails)) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+            throw new UnauthenticatedException("Authentication failed");
         }
         if (body == null) {
-            return ResponseEntity.badRequest().build();
+            throw new InvalidRequestException("Request body is required");
         }
         accounts.changePassword(authentication.getName(), body.currentPassword(), body.newPassword());
 
@@ -113,7 +115,7 @@ public class UserAccountsController {
     ResponseEntity<CreatedView> create(@RequestBody CreateRequest body, Authentication authentication) {
         requireManager(authentication);
         if (body == null) {
-            return ResponseEntity.badRequest().build();
+            throw new InvalidRequestException("Request body is required");
         }
         if (body.password() == null || body.password().isEmpty()) {
             UserAccounts.Created created = accounts.createWithTemporaryPassword(body.username(), body.roles());
@@ -151,28 +153,6 @@ public class UserAccountsController {
         return AccountView.of(accounts.signOutEverywhere(id));
     }
 
-    @ExceptionHandler(UserAccountException.class)
-    ResponseEntity<Map<String, String>> refused(UserAccountException e) {
-        HttpStatus status = switch (e.reason()) {
-            case NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case INVALID -> HttpStatus.BAD_REQUEST;
-            case CONFLICT -> HttpStatus.CONFLICT;
-        };
-        return ResponseEntity.status(status).body(Map.of("error", e.reason().name().toLowerCase(),
-                "message", e.getMessage()));
-    }
-
-    @ExceptionHandler(PasswordPolicy.InvalidPasswordException.class)
-    ResponseEntity<Map<String, String>> weakPassword(PasswordPolicy.InvalidPasswordException e) {
-        return ResponseEntity.badRequest().body(Map.of("error", "password_policy", "message", e.getMessage()));
-    }
-
-    @ExceptionHandler(ForbiddenException.class)
-    ResponseEntity<Map<String, String>> forbidden(ForbiddenException e) {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                .body(Map.of("error", "forbidden", "message", "Managing accounts needs the users.manage permission."));
-    }
-
     private void requireManager(Authentication authentication) {
         // Authorities carry the ROLE_ prefix; canManage resolves them through the one normalization.
         boolean manager = authentication != null && accounts.canManage(authentication.getAuthorities().stream()
@@ -196,9 +176,9 @@ public class UserAccountsController {
         return false;
     }
 
-    static final class ForbiddenException extends RuntimeException {
+    static final class ForbiddenException extends AccessDeniedException {
         ForbiddenException() {
-            super(null, null, false, false);
+            super("Managing accounts needs the users.manage permission.");
         }
     }
 

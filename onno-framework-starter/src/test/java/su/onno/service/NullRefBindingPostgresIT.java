@@ -10,7 +10,7 @@ import su.onno.metadata.DefaultNamingStrategy;
 import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.MetadataRegistry;
 import su.onno.metadata.MetadataScanner;
-import su.onno.model.CatalogObject;
+import su.onno.model.HierarchicalCatalogObject;
 import su.onno.model.DocumentObject;
 import su.onno.numbering.NumberGenerator;
 import su.onno.posting.PostingService;
@@ -50,8 +50,8 @@ class NullRefBindingPostgresIT {
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
 
-    @Catalog(name = "Pg Telegram Users", autoNumber = false, codeLength = 15)
-    public static class PgTelegramUser extends CatalogObject {
+    @Catalog(name = "Pg Telegram Users", hierarchical = true, autoNumber = false, codeLength = 15)
+    public static class PgTelegramUser extends HierarchicalCatalogObject<PgTelegramUser> {
         @Attribute(length = 64) private String username;
         @Attribute private Boolean active;
         @Attribute private Ref<PgTelegramUser> manager; // nullable ref attribute
@@ -121,6 +121,7 @@ class NullRefBindingPostgresIT {
         Map<String, Object> top = new HashMap<>();
         top.put("code", "boss");
         top.put("description", "Boss");
+        top.put("folder", true);
         UUID bossId = (UUID) catalogCommands.create(userDesc, top, admin).get("_id");
 
         Map<String, Object> child = new HashMap<>();

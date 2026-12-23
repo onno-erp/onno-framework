@@ -132,8 +132,9 @@ describe("api layer error toast", () => {
   });
 
   it("does not toast a validation error with field detail, so a surface without inline fields reports it once", async () => {
-    // The shape OnnoValidationExceptionHandler answers with: 400 + fieldErrors.
-    failWith(400, { error: "validation", message: "Name is required", fieldErrors: { name: ["Name is required"] } });
+    // The validation problem the server answers with: 400 + fieldErrors.
+    failWith(400, { title: "Bad Request", status: 400, detail: "Name is required", code: "validation",
+      fieldErrors: { name: ["Name is required"] } });
 
     const error = await rejection(api.createCatalogItem("tags", {}));
 
@@ -187,7 +188,7 @@ describe("api layer error toast", () => {
     it("an upload hands a lapsed session to the recovery handler", async () => {
       failWith(401, { error: "unauthenticated" });
 
-      const error = await rejection(uploadMedia(new File(["x"], "a.txt")));
+      const error = await rejection(uploadMedia(new File(["x"], "a.txt"), { kind: "catalogs", name: "Books", id: "book-1" }));
 
       expect((error as ApiError).status).toBe(401);
       expect(onUnauthorized).toHaveBeenCalledOnce();

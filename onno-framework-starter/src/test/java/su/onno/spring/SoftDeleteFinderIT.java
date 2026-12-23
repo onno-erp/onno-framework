@@ -144,7 +144,7 @@ class SoftDeleteFinderIT {
         posted.setPosted(true);
         documentRepository.save(posted);
         assertThatThrownBy(() -> documentRepository.delete(posted))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(su.onno.error.DocumentStateException.class)
                 .hasMessageContaining("must be unposted");
         assertThat(documentRepository.findById(posted.getId()))
                 .get()
@@ -290,7 +290,7 @@ class SoftDeleteFinderIT {
                                            Dialect dialect) {
             var arrayColumns = dialect instanceof org.springframework.data.jdbc.core.dialect.JdbcDialect jdbcDialect
                     ? jdbcDialect.getArraySupport()
-                    : org.springframework.data.jdbc.core.convert.JdbcArrayColumns.DefaultSupport.INSTANCE;
+                    : org.springframework.data.jdbc.core.dialect.JdbcArrayColumns.DefaultSupport.INSTANCE;
             var jdbcTypeFactory = new org.springframework.data.jdbc.core.convert.DefaultJdbcTypeFactory(
                     operations.getJdbcOperations(), arrayColumns);
             return new OnnoJdbcConverter(mappingContext, relationResolver, conversions, jdbcTypeFactory);

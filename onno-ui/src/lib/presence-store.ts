@@ -1,5 +1,6 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, type PresenceViewer } from "./api";
+import type { PresenceViewer } from "./api";
+import { shellBackend } from "./shell-backend";
 import { useUiEvents } from "../hooks/use-ui-events";
 import type { UiEvent } from "./types";
 
@@ -70,11 +71,14 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
   youRef.current = you;
 
   useEffect(() => {
+    const presence = shellBackend().presence;
+    // The backend has no presence: nobody is ever shown viewing anything.
+    if (!presence) return;
     let stopped = false;
     let timer: number | undefined;
     // (Re)load the authoritative snapshot.
-    const load = () => api
-      .getPresenceSnapshot()
+    const load = () => presence
+      .snapshot()
       .then((snap) => {
         if (stopped) return;
         setYou(snap.you || null);
@@ -210,7 +214,8 @@ const HEARTBEAT_MS = 15_000;
 export function usePanePresence(path: string) {
   const { setMyRoute, removeSelfFrom } = useContext(PresenceContext);
   useEffect(() => {
-    if (!path) {
+    const presence = shellBackend().presence;
+    if (!path || !presence) {
       setMyRoute(null); // no focused route → nothing is "this tab's own"
       return;
     }
@@ -223,9 +228,9 @@ export function usePanePresence(path: string) {
     const onFailure = (error: unknown) => {
       if ((error as { status?: number })?.status === 403) denied = true;
     };
-    api.presence(path, "enter").catch(onFailure);
+    presence.send(path, "enter").catch(onFailure);
     const beat = window.setInterval(() => {
-      if (active && !denied) api.presence(path, "heartbeat").catch(onFailure);
+      if (active && !denied) presence.send(path, "heartbeat").catch(onFailure);
     }, HEARTBEAT_MS);
     // Closing the browser tab (or navigating the whole document away) does NOT run React cleanup, so the
     // unmount-time leave below never fires — the viewer would linger until the server TTL reaps them.
@@ -233,7 +238,7 @@ export function usePanePresence(path: string) {
     // request outlives the unloading document. TTL still backstops a crash / lost network.
     const onPageHide = () => {
       active = false;
-      if (!denied) api.leavePresence(path);
+      if (!denied) presence.leave(path);
     };
     window.addEventListener("pagehide", onPageHide);
     return () => {
@@ -243,7 +248,7 @@ export function usePanePresence(path: string) {
       removeSelfFrom(myId); // optimistically drop self from the route we're leaving (no flash)
       // Don't clear myRouteId here — on a path change the next effect sets the new route directly, so it
       // never passes through null (the !path branch above clears it when there is genuinely no focused route).
-      if (!denied) api.leavePresence(path);
+      if (!denied) presence.leave(path);
     };
   }, [path, setMyRoute, removeSelfFrom]);
 }

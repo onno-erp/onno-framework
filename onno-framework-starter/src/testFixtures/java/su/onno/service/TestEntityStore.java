@@ -25,7 +25,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.jdbc.core.JdbcAggregateOperations;
 import org.springframework.data.jdbc.core.convert.DefaultJdbcTypeFactory;
-import org.springframework.data.jdbc.core.convert.JdbcArrayColumns;
+import org.springframework.data.jdbc.core.dialect.JdbcArrayColumns;
 import org.springframework.data.jdbc.core.convert.JdbcConverter;
 import org.springframework.data.jdbc.core.convert.JdbcCustomConversions;
 import org.springframework.data.jdbc.core.convert.RelationResolver;
@@ -197,10 +197,11 @@ public final class TestEntityStore {
         }
 
         @Bean
-        OnnoBeforeConvertCallback onnoBeforeConvertCallback() {
+        OnnoBeforeConvertCallback onnoBeforeConvertCallback(Jdbi jdbi) {
             OnnoBeforeConvertCallback callback =
                     new OnnoBeforeConvertCallback(options.registry(), options.numbers(), options.cipher());
             callback.setPeriodCloseService(options.periodClose());
+            callback.setCatalogHierarchyValidator(new CatalogHierarchyValidator(jdbi));
             return callback;
         }
 

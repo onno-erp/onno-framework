@@ -135,6 +135,27 @@ public final class UiMessages {
         d.put("account.created", "User created");
         d.put("account.rolesUpdated", "Roles updated");
         d.put("account.passwordChanged", "Password changed");
+        d.put("action.moreActions", "More actions");
+        d.put("setting.unknown", "No @Constant named \"{name}\" is registered.");
+        d.put("setting.missing", "This setting widget has no `constant` configured.");
+        d.put("setting.save", "Save");
+        d.put("upload.open", "Open {name}");
+        d.put("upload.choose", "Choose a file");
+        d.put("upload.busy", "Uploading");
+        d.put("upload.actions", "Open, replace, or remove attachment");
+        d.put("upload.drop", "Drop a file here, or click to choose");
+        d.put("upload.replaceFile", "Replace file");
+        d.put("upload.removeFile", "Remove file");
+        d.put("upload.chooseFile", "Choose file");
+        d.put("upload.images", "Images: {count} — drop more or click Add");
+        d.put("upload.progress", "Uploading…");
+        d.put("upload.photo", "Add photo");
+        d.put("upload.image", "Drop an image here, or click to choose");
+        d.put("upload.replace", "Replace");
+        d.put("upload.remove", "Remove");
+        d.put("upload.dropImages", "Drop images here, or click Add");
+        d.put("upload.removeImage", "Remove image {index}");
+        d.put("gauge.progress", "{percent} of {target}");
         d.put("upload.notImage", "\"{name}\" isn't an image.");
         d.put("upload.tooLarge", "\"{name}\" is too large (max {max} MB).");
         d.put("upload.failed", "Couldn't upload \"{name}\".");
@@ -477,6 +498,8 @@ public final class UiMessages {
         d.put("workspace.back", "Back");
         d.put("workspace.forward", "Forward");
         d.put("workspace.openInNewTab", "Open in new tab");
+        d.put("workspace.closeTab", "Close {label}");
+        d.put("workspace.noOpenTabs", "No open tabs");
         d.put("workspace.closeOtherTabs", "Close other tabs");
         d.put("workspace.newTab", "New tab");
         d.put("workspace.openBeside", "Open beside");
@@ -513,6 +536,12 @@ public final class UiMessages {
         d.put("history.value.no", "No");
         d.put("value.yes", "Yes");
         d.put("value.no", "No");
+        d.put("tooltip.list.export", "Download the rows matching the current search and filters");
+        d.put("widget.loadError", "Couldn't load this data.");
+        d.put("widget.chart.truncated", "Showing part of the data: there are more groups than the chart can load.");
+        d.put("widget.map.empty", "No locations yet");
+        d.put("list.loadError", "Couldn't load the records.");
+        d.put("comments.loadError", "Couldn't load the comments.");
         // Button tooltips: what the action does (Button's `tooltip`).
         d.put("tooltip.calendar.today", "Jump to today");
         d.put("tooltip.calendar.openItem", "Open this record in a tab");
@@ -684,6 +713,8 @@ public final class UiMessages {
         d.put("list.searchLabel", "Search");
         d.put("list.all", "All");
         d.put("list.sortBy", "Sort by {column}");
+        d.put("list.sortPriority", "Sort priority {priority}");
+        d.put("list.sortHint", "Click to replace sorting; Shift+click to add a column");
         d.put("list.tableView", "Table");
         d.put("list.mapView", "Map");
         // Fallback toggle label for a custom list view (`list.custom`) without a label.
@@ -778,6 +809,7 @@ public final class UiMessages {
         d.put("error.unauthorized.body", "Your session has expired. Sign in again to continue.");
         d.put("error.generic.title", "Something went wrong");
         d.put("error.generic.body", "The page couldn't be loaded. This may be temporary — try again.");
+        d.put("error.unexpected", "Something went wrong on the server. Try again.");
         d.put("error.retry", "Try again");
         d.put("error.home", "Go to home");
         d.put("error.signIn", "Sign in");
@@ -822,6 +854,7 @@ public final class UiMessages {
         d.put("form.reload", "Reload");
         d.put("form.newTitle", "New {name}");
         d.put("form.duplicateTitle", "Duplicate {name}");
+        d.put("form.saveBeforeUpload", "Save the record before uploading files.");
         d.put("form.tabularEmptyHint", "Add the first row to start filling this section.");
         d.put("ref.new", "New {name}");
         d.put("ref.recent", "Recent");

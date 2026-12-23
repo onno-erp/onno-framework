@@ -58,8 +58,8 @@ class NotificationStoreTest {
         insert(alice, "A1"); insert(alice, "A2");
         var page=store.list(alice,false,null,1);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> store.list(bob,false,page.nextCursor(),1))
-                .isInstanceOfSatisfying(org.springframework.web.server.ResponseStatusException.class,
-                        e -> assertThat(e.getStatusCode().value()).isEqualTo(400));
+                .isInstanceOfSatisfying(su.onno.error.InvalidRequestException.class,
+                        e -> assertThat(e.kind()).isEqualTo(su.onno.error.OnnoException.Kind.INVALID_REQUEST));
         assertThat(store.list(alice,false,"damaged",1).items()).isEqualTo(page.items());
         insert(alice,"A3");
         var remaining=store.list(alice,false,page.nextCursor(),10);

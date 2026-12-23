@@ -25,7 +25,7 @@ The `su.onno.process` model applies the same typed-Java principle to durable bus
 the starter persists instances/work and the web starter exposes an authenticated human task inbox.
 
 Java packages are always `su.onno.*`. The published Maven group is `su.onno` (core,
-Apache-2.0) and `su.onno.enterprise` (commercial connectors). The UI Gradle plugin id is
+AGPL-3.0) and `su.onno.enterprise` (commercial connectors). The UI Gradle plugin id is
 `su.onno.ui`.
 
 ## Modules
@@ -34,7 +34,8 @@ Apache-2.0) and `su.onno.enterprise` (commercial connectors). The UI Gradle plug
 | --- | --- | --- |
 | `onno-framework` | `su.onno` | Core: annotations, metadata scanners + registry, schema diff/migration, JDBI persistence, posting engine, complete typed process graph/runtime/schema, repository contracts, events, outbox, and the behaviour beans the web layer serves: commands (`su.onno.command`), live checks (`su.onno.validation`), picker options (`su.onno.picker`) and the login identity link (`su.onno.identity`). |
 | `onno-framework-starter` | `su.onno` | Spring Boot auto-configuration that wires the core: metadata registry, repositories, schema initializer, posting and process services, timer/subprocess polling, number generation, secret cipher, background jobs, the transport-neutral service layer (`su.onno.service`: generic catalog/document/register query and command services, `CommandService`, `AccessService`, record-policy enforcement — `RecordAccess`, `RecordScopeCompiler`, `RecordWriteGuard` — and `AccessSubjectResolver`; refusals are a `ServiceException` carrying a status), and the cross-node `ClusterEventBus` (Postgres `LISTEN`/`NOTIFY` on a Postgres datasource, no-op on H2) that keeps SSE live UI, task inboxes, presence and notifications in sync across instances. |
-| `onno-web-starter` | `su.onno` (package `su.onno.web`) | The web layer over the service layer: generic REST controllers under `/api/**` (mapping `ServiceException` to HTTP statuses), commands/checks/picker endpoints, media uploads, SSE event stream, comment threads, per-user notifications; serves the bundled default UI and the `/api/ui` model. |
+| `onno-error-starter` | `su.onno` (package `su.onno.error.http`) | The one HTTP error contract: RFC 9457 problem bodies for typed `su.onno.error` exceptions and the framework controllers' remaining failures, and the problem writer API security filters use. The web and auth starters depend on it. See [HTTP errors](HEADLESS_READ_API.md#http-errors-and-domain-exceptions). |
+| `onno-web-starter` | `su.onno` (package `su.onno.web`) | The web layer over the service layer: generic REST controllers under `/api/**`, commands/checks/picker endpoints, media uploads, SSE event stream, comment threads, per-user notifications; serves the bundled default UI and the `/api/ui` model. |
 | `onno-ui` | (npm `@onno/ui`) | The UI: the React shell, default screens, page building blocks and typed data hooks apps import. `onno-web-starter` builds it into the default shell. |
 | `onno-crm-starter` | `su.onno` | Composable messaging: inboxes, conversations/messages, channel identities, and the `@onno/crm` React components. Explicit host customer bindings enable it; customers, employees, sales models and navigation remain host-owned. |
 | `onno-auth-starter` | `su.onno` | Spring Security: database (runtime-managed accounts), in-memory, OIDC/SSO, and resource-server (JWT) modes; JSON login/logout; CSRF; per-request principal. |
@@ -42,7 +43,7 @@ Apache-2.0) and `su.onno.enterprise` (commercial connectors). The UI Gradle plug
 | `onno-import-starter` | `su.onno` | CSV import (preview, mapping, upsert, dry-run, document grouping) through the same command path as the UI. |
 | `onno-print-starter` | `su.onno` | Print forms: `PrintForm<T>` beans fill Word (`.docx`) / Excel (`.xlsx`) templates via Apache POI; record-menu actions, list batch printing (zip), admin-uploaded template overrides (`onno_print_templates`), optional PDF via a `PdfConverter` (Gotenberg / LibreOffice). |
 | `onno-ui-gradle-plugin` | (`su.onno.ui` plugin) | Builds an app's own React UI (`src/main/ui`, a Vite app on `@onno/ui`) into its jar and generates `model.gen.ts` from the Java model. |
-| `onno-archunit` | `su.onno` | Test-scope ArchUnit rules encoding onno's invariants (`OnnoRules`): posting runs outside Spring transactions, request handlers use the record-scoped service layer, domain classes stay plain Java and reference records by `Ref<T>`, `List` methods drain keyset windows. The framework's modules check themselves with the same rules plus core-specific ones (core uses only Spring Data's mapping and repository contracts; service-layer operations take an `AccessSubject`). |
+| `onno-archunit` | `su.onno` | Test-scope ArchUnit rules encoding onno's invariants (`OnnoRules`): posting runs outside Spring transactions, request handlers use the record-scoped service layer, domain classes stay plain Java and reference records by `Ref<T>`, `List` methods drain keyset windows, process actors come from `ProcessActor.from(subject)` / `ProcessActor.system()`. The framework's modules check themselves with the same rules plus core-specific ones (core uses only Spring Data's mapping and repository contracts; service-layer operations take an `AccessSubject`). |
 | `example` | (not published) | The Onno Books retailer app: a compact end-to-end consumer and smoke-test fixture. |
 | `onno-tochka-starter`, `onno-yookassa-starter`, `onno-ozon-starter`, … | `su.onno.enterprise` | Commercial connectors in the separate [onno-enterprise](https://github.com/onno-erp/onno-enterprise) repo. |
 
@@ -80,7 +81,18 @@ In brief:
 
 - **`@Catalog`** — stable reference data (Products, Customers). `codeLength`, `codePrefix`,
   `autoNumber`, `hierarchical`, `previousNames`, `context`. Base class `CatalogObject`
-  (`id`, `code`, `description`, `deletionMark`, `folder`, `parent`, `@Version version`, `isNew`).
+  (`id`, `code`, `description`, `deletionMark`, `@Version version`, `isNew`). A hierarchical catalog
+  extends `HierarchicalCatalogObject<Self>` instead, adding `boolean folder` and `Ref<Self> parent`.
+  Catalog attributes and tabular sections reserve `parent`/`folder` and the hierarchy's system names.
+  Hierarchical catalogs also reserve `parentRestricted`/`hasChildFolders`, which flat catalogs can
+  use for business data.
+  The scanner checks the hierarchy flag and concrete self type. Only hierarchical desired tables
+  contain `_is_folder` and `_parent`; parent storage remains UUID, preserving existing links.
+  Old flat hierarchy columns remain by default, while validation and schema history continue to
+  reflect current metadata and other applied changes. Plan mode reports optional cleanup of
+  previously managed columns. Preserve or migrate meaningful values before opting into destructive
+  changes. Enabling hierarchy on a fresh flat catalog adds nullable parent and false-default folder
+  columns without rewriting existing rows.
 - **`@Document`** — business events (Sales Order, Invoice). `numberPrefix`, `numberLength`,
   `autoNumber`, `previousNames`, `context`. Base class `DocumentObject`
   (`id`, `number`, `date`, `posted`, `deletionMark`, `version`, `isNew`).
@@ -160,8 +172,11 @@ candidate users/roles and admins, so every open inbox refetches automatically.
 
 `HumanTask.assignment(payload)` is the automatic-routing seam. It may use an injected application
 service and return `TaskAssignment.identities(selectedEmployeeRef)`. The employee record UUID is
-the stable task owner; login and display name are mutable snapshots only. The authenticated
-principal is resolved through the `IdentityLink` bean to that same UUID.
+the stable task owner. Java callers and the HTTP controller use `ProcessActor.from(subject)` with
+the resolved `AccessSubject`, so both use the same linked UUID and display name. An unlinked
+user's login identifies the actor. The factory reads `processes.administer` from the subject's
+explicit permission grants. Trusted background jobs and listeners with no signed-in user pass
+`ProcessActor.system()` (or `ProcessActor.system("job-name")`).
 
 The typed Java definition remains the source of truth. Stable definition/step keys and the exact
 definition version are persisted; HTTP outcomes are enum constant names validated against the
@@ -240,7 +255,12 @@ MCP). It runs `BeforeDeleteHandler.beforeDelete()` (throw to veto), sets the mar
 Spring Data JDBC, so the optimistic version, period close, record history, the `AFTER_DELETE` outbox
 row and the change event all happen in the delete's transaction. `beforeWrite`, attribute
 validation, business rules and `afterWrite` do not run: a record that no longer passes today's rules
-can still be deleted. A posted document is rejected (`PostedDocumentDeletionException`; the generic
+can still be deleted. A rejected delete restores the aggregate's in-memory deletion mark, allowing
+another delete on that instance after the obstruction is removed. Hierarchy writes touch ancestor
+rows without changing their public versions, making stale repeatable-read deletes/demotions fail
+with a serialization conflict after a concurrent child commits.
+Only the structural hierarchy rule remains: a folder with active children
+cannot be deleted. A posted document is rejected (`PostedDocumentDeletionException`; the generic
 path answers `409`) — unpost it explicitly first; the stored `_posted` flag is re-checked under a
 row lock during the save. Repositories for ordinary, non-onno aggregates keep Spring Data JDBC's
 physical-delete behavior.
@@ -337,10 +357,14 @@ vetoes the unpost and leaves the document posted. It does not run on a re-post o
 reverse/replay of later documents during chronological restoration.
 
 `PostingEngine` (`onno-framework/src/main/java/su/onno/posting/PostingEngine.java`) runs
-`beforeWrite` → `beforePost` → business-rule validation, then **inside its own JDBI transaction**
+`beforePost` → business-rule validation, then **inside its own JDBI transaction**
 atomically claims an existing unposted document, inserts movements, updates register totals, rejects
 negative `BALANCE` results on dimension tuples touched by that post unless the register declares
-`allowNegative = true`, and writes back computed fields. Posting a missing or already-posted document
+`allowNegative = true`. It does not call `beforeWrite` or write document attributes or tabular-section
+rows: save derived fields through the ordinary write pipeline and commit before posting. Keep
+posting calculations in local variables (or non-persisted helper fields) rather than mutating
+persistent attributes or rows, because posting hooks may replay (including during chronological
+restoration) and the same instance is passed to `afterPost` / `DocumentPostedEvent`. Posting a missing or already-posted document
 is rejected before any movement is persisted, so retries cannot double-count registers. Inside that
 same transaction it appends `@DomainEvent` outbox rows; after commit it calls `afterPost` and
 publishes a Spring
@@ -375,7 +399,8 @@ Two semantics that bite every integration:
   inside `handlePosting`. The domain `AfterPostHandler.afterPost()` hook has no Spring access.
 
 `GET /api/documents/{name}/{id}/posting-preview` (and the MCP `posting_preview` tool) dry-run the
-movements without writing them.
+movements without writing them. It runs `beforePost`, business rules and `handlePosting`, but never
+`beforeWrite`; these posting hooks must be safe to replay and free of external side effects.
 
 ### Period close
 
@@ -388,7 +413,7 @@ inside the posting transaction (and for every later document a chronological res
 repost, so a backdated change cannot cascade into a closed period), `OnnoBeforeConvertCallback`
 runs it on every catalog/document save — repository and generic UI/REST/import/MCP writes alike —
 and `DocumentCommandService` checks a delete before unposting a posted document.
-Rejections throw `PeriodClosedException` (HTTP 409 `period-closed`, including from
+Rejections throw `PeriodClosedException` (HTTP 409 `period_closed`, including from
 `posting-preview`). Close/reopen (the `periodClose.manage` permission; reopen needs a
 reason) and overrides (an explicit `periodClose.override` grant, or an explicit
 `PeriodCloseService.override(...)` block) are audited in `onno_period_close_audit`. The web starter
@@ -433,6 +458,50 @@ SQL projection; `_candidates_indexed` supports resumable 500-row backfill of old
 paged reads. Notification startup similarly backfills normalized `_target_kind`, `_target_name`,
 `_target_id` and `_target_indexed`, enabling record visibility in SQL before LIMIT. Process mutations
 and posting semantics otherwise retain their existing contracts.
+
+## Business dates and infrastructure time
+
+Business dates, document dates and register periods are calendar values. A `LocalDateTime` field
+stores its wall-clock fields in `TIMESTAMP`. The read API returns offset-free ISO text, including
+for a period that falls inside a daylight-saving gap in the server's zone. An application field
+declared as `Instant` stores an absolute moment in `TIMESTAMP WITH TIME ZONE` and reads as ISO UTC.
+Entity and register queries use the same JDBC and ISO conversion.
+
+Infrastructure code obtains the current instant from the Spring `Clock` bean. The framework
+provides a UTC system clock when the application supplies none. Persistence normalizes instants to
+microseconds. Existing infrastructure columns of type `TIMESTAMP` store UTC calendar fields.
+Their JDBC reads and writes supply explicit time types, so a change of JVM or database session
+zone does not move a deadline. Process timer due dates and CRM reply deadlines are compared as
+instants. Changing an infrastructure clock's zone does not change how those instants are stored.
+CRM message and inbox timestamps and the period-close audit timestamps are returned as ISO UTC
+instants. A document date in the period-close audit still represents business wall time.
+
+### Upgrading non-UTC infrastructure data
+
+Existing infrastructure timestamps written in UTC require no data conversion. Before upgrading
+a deployment that wrote those columns in a non-UTC zone, stop its writers and convert the existing
+values once, using the zone that encoded each row. The schema contains only calendar fields, so
+the application cannot determine that zone or recover which occurrence of an ambiguous local
+time was intended. For a database that has used more than one zone, determine the affected rows
+from deployment history.
+
+For example, in PostgreSQL a process token written in `Europe/Moscow` can be converted with
+`(_due_at AT TIME ZONE 'Europe/Moscow') AT TIME ZONE 'UTC'`. Use that expression in an update to
+the plain timestamp column, inside a transaction with the other affected columns. Copy existing
+values before conversion and verify a known timestamp after conversion.
+
+These infrastructure columns use the UTC convention.
+
+| Area | Plain timestamp columns |
+|---|---|
+| Processes | `onno_process_instances` (`_started_at`, `_updated_at`, `_completed_at`, `_cancelled_at`), `onno_process_tokens` (`_due_at`, `_entered_at`, `_updated_at`), `onno_process_work_items` (`_created_at`, `_claimed_at`, `_completed_at`), `onno_process_transitions` and `onno_process_work_item_events` (`_occurred_at`) |
+| Framework | `onno_outbox` (`_created_at`, `_published_at`), `onno_schema_history._applied_at`, `onno_record_history._at`, `onno_period_close._updated_at`, `onno_period_close_audit._at` |
+| Web, print, auth | `onno_comments` (`_created_at`, `_edited_at`), `onno_comment_reactions._created_at`, `onno_notifications` (`_created_at`, `_read_at`), `onno_ref_recent._used_at`, `onno_print_templates.uploaded_at`, `onno_auth_user` (`created_at`, `password_changed_at`, `last_login_at`) |
+| CRM | Conversation `last_message_at` and message `sent_at`, the WhatsApp and Instagram peer `last_inbound` columns, `onno_crm_tg_business_chats.last_inbound`, `onno_crm_tg_business_auth.expires_at`, `onno_crm_gmail_thread.last_received`, `onno_crm_gmail_failed.retry_at`, `onno_crm_gmail_history_import` (`started_at`, `finished_at`) |
+| Telegram metadata previously written by SQL | `onno_crm_tg_business_connections.updated_at`, `onno_crm_tg_business_outbox.updated_at`, `onno_crm_telegram_outbox.updated_at`, `onno_crm_telegram_avatar.checked_at`. Use the old database session zone for these columns. |
+
+Limit the conversion to infrastructure columns. Business values such as `_date`, register
+`_period` and `onno_period_close_audit._document_date` retain their wall-clock meaning.
 
 ## Generic REST API
 
@@ -504,20 +573,88 @@ The catalog/document `POST`/`PUT` writes (`CatalogCommandService`/`DocumentComma
 the REST API, the generated UI, CSV import, and the MCP tools) map the request body onto the typed
 entity (`EntityBodyMapper`) and save it through `EntityStore` — Spring Data JDBC's aggregate
 template, the same persistence path and entity callbacks as `repository.save(...)`. Numbering,
-`onFilling()` (create), `beforeWrite()`, attribute and `Validated` rule validation, secret
+`onFilling()` (create), `beforeWrite()`, field-constraint and `HasBusinessRules` rule validation, secret
 encryption, period close, record history, `afterWrite()`, domain events and the commit-deferred
 `EntityChangedEvent` are therefore one implementation for every write path. The command services
 add only the caller-facing checks around the save (read-only mode, entity and record access, the
 post-write scope check, all in one transaction). Validation previews run only the pre-write phase
 and never call `afterWrite()`; posting still runs its own lifecycle in `PostingEngine`.
+For hierarchical catalogs the save callback also validates the persisted parent chain after the
+hooks: parents are live folders in the same catalog, cycles are rejected, and a folder with active
+children cannot be demoted or soft-deleted. The written row and ancestors are locked through the
+transaction-bound JDBI connection so concurrent moves cannot commit a cycle. Generic live
+validation repeats these rules without locks or writes. Failures are field-scoped on `parent`.
 Tabular-section `lineNumber` in read payloads is the 1-based position in stored order.
 
-The same pipeline backs **live form validation**: `POST /api/{catalogs,documents}/{name}[/{id}]/validate`
-dry-runs it — constraints, hooks, `Validated` rules (a Java conflict check included) — against the
-submitted values without persisting or consuming a number, and returns
-`{valid, fieldErrors, formErrors}` with 200 either way. The generated form calls it debounced while
-the user edits, painting a field-scoped rule (`BusinessRule.onField`) inline on its input and
-cross-field messages as a form-level notice, before Save is ever pressed.
+**Field write access.** Declare a system-owned attribute with `@Attribute(readOnly = true)` or
+register a `FieldWritePolicy` bean for a catalog or document. A bean can protect a getter or a
+tabular column using its logical `section.field` path.
+
+```java
+@Bean
+FieldWritePolicy<Order> orderFieldWrites() {
+    return FieldWritePolicy.of(Order.class, fields -> {
+        fields.field(Order::getTotal).readOnly();
+        fields.field(Order::getDiscount).editableBy(AppRole.MANAGER);
+        fields.field("items.price").editableBy(AppRole.MANAGER);
+    });
+}
+```
+
+`editableBy` takes `RoleKey` values and requires one listed role in addition to the write grant
+and record scope. `@Attribute(readOnly = true)` takes precedence over role rules. The mapper
+compares submitted values with the stored aggregate before lifecycle hooks run. A changed
+protected value yields HTTP 400 with `fieldErrors`. Omitted or equivalent values are accepted.
+Creation ignores protected input and uses server defaults, initializers and lifecycle hooks.
+Hooks and typed repositories can assign protected values. CSV import and its dry run report
+`fieldErrors` per failed row, and MCP reports them in the tool error. Command handlers using the
+generic command services with the caller's subject share the same checks.
+
+Record form descriptors at `/api/ui/view` expose `readOnly: true` on protected attributes and
+tabular columns for the current subject. The React form disables those controls. In a duplicate
+form draft or `POST .../duplicate` copy, protected values are omitted and a section starts empty
+if all its columns are protected for the caller.
+When updating a stored section that already has rows and columns protected for the caller, include each retained
+row's `id` and use an explicit `id: null` for a new row. The mapper preserves protected values by
+UUID across reordering. New rows use server defaults for protected columns. A submitted section
+must be an array of row objects, and an empty array requests that the section be cleared.
+
+For `@relations`, adding a link requires write access to the join entity's `via` field.
+A protected `via` prevents creation of new links (HTTP 400). Existing links can still be
+updated or removed subject to the usual record and field permissions.
+
+Persistence checks required tabular fields for null values after the write hooks. Previews assign
+temporary IDs to rows that still need them before `beforeWrite`, at the same stage as persistence.
+Both paths also assign missing IDs to rows added by the hook before validating the final rows.
+CSV dry runs report failures from the hooks they execute. When a new record still needs a
+generated code or number after `onFilling`, the dry run defers `beforeWrite` and business rules
+when present and lists the affected CSV row numbers in `deferredRows`.
+
+**Live form validation** at `POST /api/{catalogs,documents}/{name}[/{id}]/validate` evaluates
+constraints, hooks and `HasBusinessRules` rules against in-progress input. It leaves persistence and number
+allocation to Save. A validation report returns HTTP 200 with `{valid, fieldErrors, formErrors}`.
+The generated form calls it as the user edits, displaying errors inline for touched header
+fields and showing form-level messages separately.
+
+**Field constraints are Jakarta Bean Validation.** Single-field rules are the standard annotations
+(`@NotNull`, `@NotBlank`, `@Size`, `@Min`/`@Max`, `@Pattern`, `@Email`, `@Past`, custom
+`@Constraint`s); cross-field and business rules are `HasBusinessRules`. With a provider on the
+classpath (`spring-boot-starter-validation`), `su.onno.validation.BeanValidation` validates the entity
+and each tabular-section row in `OnnoBeforeConvertCallback` (every save) and in the dry-run, keying
+violations by field (`items[0].quantity`; class-level ones are form errors), using the Spring
+context's `Validator` (`OnnoBeanValidationAutoConfiguration`). `MetadataScanner` merges the
+representable constraints into `AttributeDescriptor.required`/`Constraints` (`minLength`,
+`maxLength`, inclusive `min`/`max`, `pattern`, `email`) for the UI model and MCP; rules taken from
+Jakarta are marked `beanValidated`, and `AttributeValidator` leaves them to the provider so each
+failure is reported once, keeping only the column-length check and the deprecated `@Attribute`
+flags. A flag that contradicts a Jakarta annotation, or `@Size(max)` above the column `length`,
+fails startup; so does `@Attribute(required = true)` beside `@NotNull`/`@NotEmpty` on a String,
+which would let blank text through where the flag rejected it (use `@NotBlank`). Jakarta constraints
+never reach the schema: `AttributeDescriptor.required` is the validation view, while
+`AttributeDescriptor.notNull` — set only by `@Attribute(required = true)` — drives the `NOT NULL`
+column and the keyset sort's non-null assumption, so a Jakarta-only `@NotNull` leaves the column
+nullable. `jakarta.validation` is `compileOnly`; only `su.onno.validation.JakartaBridge`
+references it (guarded by `CoreArchitectureTest`), so applications without it are unaffected.
 
 ## UI layer
 
@@ -582,8 +719,8 @@ header/footer. Custom links share model/page gates and the shell dispatcher. See
   prefill.
   `<RouteLink to>` and `openRoute(route, { newTab: true })` open app paths or `onno://` links in the
   workspace; a command's `navigateTo` goes through the same dispatcher.
-- **Feature panels.** Record pages show `<RecordHistory />` for entities the model marks
-  `history: true`; an entity's `list` customization (or `EntityList` props) takes `calendar`/`timeline` for date-ranged records (read from
+- **Feature panels.** Record pages offer a History drawer from the header for entities the model
+  marks `history: true`. An entity's `list` customization (or `EntityList` props) takes `calendar`/`timeline` for date-ranged records (read from
   the list feed, drag saved as an ordinary record update); `<PeriodClose />` is the period-close
   admin screen. `LocalTime` fields edit with `TimePicker`, `Instant` fields with `InstantPicker`, and
   instants display in the zone `/api/config` reports (`onno.ui.time-zone`, else the browser's).
@@ -698,7 +835,8 @@ RecordAccessPolicy tenantsByOwner() {
 ```
 
 - **Subject.** Every read and write runs for an `AccessSubject` — a `User` (login, roles,
-  `IdentityLink` record id, `AccessSubjectContributor` attributes), resolved once per request
+  `IdentityLink` record id and display name, explicit permission grants, `AccessSubjectContributor`
+  attributes), resolved once per request
   by `AccessSubjectResolver`, or the trusted `AccessSubject.system()`. Controllers declare an
   `AccessSubject` parameter; the subject is captured explicitly into aggregate pools, batches, SSE
   subscriptions and MCP exchanges.
@@ -770,9 +908,10 @@ the request's authenticated user and identity record), else `system`.
 under the record's own read rules: entity read grant (403), history opted in (404), record inside
 the caller's `RecordAccessPolicy` read scope (404). Reference and enumeration values are resolved
 through `RefResolver` for the caller, so a reference they may not read is masked. The UI model marks
-opted-in entities `history: true`, and the default record page then shows `@onno/ui`'s
-`<RecordHistory />` panel (an authored `<RecordPage history={false}>` hides it). `onno.history.enabled=false` swaps in an
-inert recorder: no table, no panel, endpoint 404.
+opted-in entities `history: true`. The record header then offers a History button that opens a
+right-side drawer. An authored `<RecordPage history={false}>` hides the button.
+`onno.history.enabled=false` disables recording and the default history access in the UI. The
+history endpoint returns 404.
 
 Not covered yet: retention/purge, restoring an earlier version, a user-action journal (logins,
 reads), an MCP read tool, and history for registers and constants. Hand-written SQL against an
@@ -904,7 +1043,9 @@ Running more than one instance behind a load balancer needs these, beyond a shar
   skips the lock.
 - **Auth** — set a stable `onno.auth.session.remember-me.key`; a blank key fails fast (per-node random
   keys make cookies non-portable behind a load balancer). For single-node/dev, opt in with
-  `onno.auth.session.remember-me.allow-ephemeral-key=true`. Sessions are in-memory servlet sessions,
+  `onno.auth.session.remember-me.allow-ephemeral-key=true`. Built-in in-memory users need an explicit
+  key to keep remember-me cookies valid across restarts; password or key changes invalidate them.
+  Sessions are in-memory servlet sessions,
   so use sticky routing or a shared session store.
 - **Media** — `FilesystemMediaStorage` is per-node; supply a shared `MediaStorage` bean (object store)
   so uploads are reachable from any node.
@@ -925,7 +1066,7 @@ Running more than one instance behind a load balancer needs these, beyond a shar
 ## Open-core boundary
 
 The framework is open-core. Everything in this repo (Maven group `su.onno`) is
-Apache-2.0, **including authentication and OIDC/SSO** (`onno-auth-starter`). Separately licensed
+AGPL-3.0, **including authentication and OIDC/SSO** (`onno-auth-starter`). Separately licensed
 commercial connectors (Maven group `su.onno.enterprise`: Tochka, YooKassa, Ozon, Wildberries, …) live in
 the private [onno-enterprise](https://github.com/onno-erp/onno-enterprise) repo under the onno
 Commercial License and consume the core as published Maven artifacts. An enterprise connector is a
@@ -1301,6 +1442,36 @@ Filesystem media keeps private filename/content-type sidecars across restarts.
 
 CRM audio playback lives in the inbox component; common audio formats are served inline by `MediaController`. Audio files use the existing media upload and message attachment flow. Channel delivery remains attachment-based.
 
+### Ordered list sorting
+
+Catalog/document and accumulation-register list feeds accept an ordered comma-separated `sort`,
+with `-`/`+` prefixes for per-field directions (for example `sort=status,-total&dir=asc`).
+Existing one-column `sort=total&dir=desc` requests remain supported. Columns resolve from logical
+names or storage names through metadata allowlists; secret fields are excluded. Unrecognized keys
+are ignored and duplicates retain their first position. Catalog fallback order is description
+ascending; documents retain date descending.
+
+`ListSortProjection` creates SQL cursor keys for case-folded text, visible reference names and
+enumeration labels before seeking/LIMIT. Target RBAC and record scopes apply to reference label
+lookups; masked targets share a null key. Internal projection columns are removed before returning
+rows. Native code/number, numeric, date and boolean values retain their storage ordering.
+Entity `KeysetWindow` supports mixed-direction tuples for forward, backward and focus reads; the
+complete tuple and feed context are encoded in v2 cursors. Unique id/dimension tails break ties.
+The UI stores the full ordered sequence, shows arrow/priority in each header, and cycles each key
+ascending → descending → removed. An ordinary click replaces the other criteria; Shift+click
+adds or changes one while preserving the others.
+
+Date-only local date/time columns request a `:day` sort modifier (e.g.
+`sort=date:day,total&dir=asc`). The server seeks on `CAST(date_column AS DATE)` so
+hidden time and fractional seconds do not override later criteria within a day. Plain
+`sort=date,total` retains timestamp precision. The derived date is included in the cursor.
+
+Instant date-only sorts use `field:day@Europe/Moscow` (an IANA zone id, or a zone offset).
+The SQL day key follows the requested display zone; `:day` without a zone uses UTC.
+LocalDate/LocalDateTime remain zone-less. The zone is validated, bound as a query value, and
+included in the cursor context. PolyRef columns sort by the readable label of each declared
+catalog/document target, applying target RBAC and record policies before looking up its label.
+
 Information registers have a standard read-only React list at `/information-registers/{name}`.
 Its CSV/XLSX export uses the same scoped query windows, filters, sorting and optional dated
 latest-values slice as the grid; requested secret columns are omitted from exports.
@@ -1309,3 +1480,26 @@ The descriptor comes from `/api/ui/view/information-registers/{name}`, while
 `/api/list/information-registers/{name}` pages scoped records or a dated latest-values slice.
 It reuses the standard list renderer, customizations, sorting and filters, without accumulation
 register tabs or record-write actions. The canonical information-register REST reads stay unchanged.
+
+### Media owner authorization
+
+`POST /api/media` requires multipart `file`, `ownerKind`, `ownerName`, and `ownerId` for a persisted
+record. Uploads check WRITE; `GET /api/media/{key}` and HEAD recheck READ before opening bytes.
+Inaccessible, deleted, missing and unbound owners return 404; read-only mode rejects uploads.
+Responses use `Cache-Control: no-store`. The `onno_media_owners` table stores immutable bindings.
+New record forms require saving before uploading. CRM attachments follow conversation workspace
+and personal-account permissions. See [media ownership and migration](MEDIA_UPLOADS.md#record-ownership-and-migration)
+for legacy files, custom storage and the `MediaOwnerPolicy` extension.
+
+## HTTP errors and domain exceptions
+
+Core and service code report expected failures as typed `su.onno.error.OnnoException` subclasses
+(`NotFoundException`, `AccessDeniedException`, `ConflictException`, `DocumentStateException`,
+`InsufficientBalanceException`, `ValidationException`, …) and never throw HTTP types; the service
+layer's `ServiceException` is one of them. `onno-error-starter` turns them into RFC 9457 problem
+bodies with a stable `code`: `OnnoExceptionHandler` wherever they are thrown,
+`OnnoFrameworkExceptionHandler` for every other failure of the framework's own controllers only, so
+an application controller's Spring Security denials and other exceptions stay with Spring, and
+`OnnoApiRoutingErrors` for a request under `/api/` that no controller takes (404, 405, 415). A 5xx
+never exposes its cause. The mapping table, extensions, client parsing (`parseApiError`) and
+migration notes are in [HEADLESS_READ_API.md](HEADLESS_READ_API.md#http-errors-and-domain-exceptions).

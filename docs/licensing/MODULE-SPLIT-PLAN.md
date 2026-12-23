@@ -3,6 +3,9 @@
 > **Historical.** This plan is complete. `onno-guesty-starter` and `onno-hospedajes-starter`
 > were later removed from onno-enterprise altogether; see that repo's README for the current
 > module list.
+>
+> **License change.** The core later moved from Apache-2.0 to AGPL-3.0 with the onno Linking Exception.
+> Apache-2.0 below describes the license at the time of this plan; see the root `NOTICE`.
 
 Goal: make **this repo** a clean Apache-2.0 open-source project, and move the commercial
 modules into a separate **private `onno-enterprise` repo** that consumes the OSS core as
@@ -149,3 +152,9 @@ The optional `onno-crm-channels-starter` (Telegram, Gmail, Instagram and WhatsAp
 
 The CRM artifact supplies composable messaging through explicit host catalog bindings. Customer,
 employee and sales business models remain in consuming applications; this changes no license boundary.
+
+### Shared HTTP errors
+
+`onno-error-starter`, added after this plan, is part of the open-source core under the core's
+license. It depends only on `onno-framework` and Spring MVC and owns the RFC 9457 error boundary;
+the web and auth starters depend on it. It changes no license boundary.

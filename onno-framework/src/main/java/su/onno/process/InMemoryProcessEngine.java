@@ -1,8 +1,10 @@
 package su.onno.process;
 
 import java.time.Clock;
-import java.time.Instant;
+import su.onno.types.InfrastructureTime;
 import java.util.Objects;
+import su.onno.error.ConflictException;
+import su.onno.error.InvalidRequestException;
 
 /**
  * Legacy single-token graph test helper.
@@ -17,7 +19,7 @@ public final class InMemoryProcessEngine {
     private final Clock clock;
 
     public InMemoryProcessEngine() {
-        this(Clock.systemUTC());
+        this(InfrastructureTime.SYSTEM_CLOCK);
     }
 
     public InMemoryProcessEngine(Clock clock) {
@@ -31,7 +33,7 @@ public final class InMemoryProcessEngine {
         ProcessGraph<P, S> graph = Objects.requireNonNull(definition, "definition").graph();
         ProcessNode<P, S> first = graph.start().target();
         ProcessInstance<P, S> instance = new ProcessInstance<>(payload, graph, first);
-        instance.advance(first, new ProcessTransition<>(null, first.step(), null, Instant.now(clock)));
+        instance.advance(first, new ProcessTransition<>(null, first.step(), null, InfrastructureTime.now(clock)));
         return instance;
     }
 
@@ -48,23 +50,23 @@ public final class InMemoryProcessEngine {
 
         synchronized (instance) {
             if (instance.status() != ProcessStatus.ACTIVE) {
-                throw new IllegalStateException("Process instance is already completed");
+                throw new ConflictException("Process instance is already completed");
             }
             if (instance.graph() != task.graph()) {
-                throw new IllegalArgumentException("Task belongs to a different process definition");
+                throw new InvalidRequestException("Task belongs to a different process definition");
             }
             if (instance.current() != task) {
-                throw new IllegalStateException(
+                throw new ConflictException(
                         "Step " + task.step().key() + " is not active; current step is "
                                 + instance.currentStep().key());
             }
             ProcessNode<P, S> target = task.target(outcome);
             if (target == null) {
-                throw new IllegalArgumentException(
+                throw new InvalidRequestException(
                         "Outcome " + outcome.name() + " has no transition from " + task.step().key());
             }
             instance.advance(target, new ProcessTransition<>(
-                    task.step(), target.step(), outcome, Instant.now(clock)));
+                    task.step(), target.step(), outcome, InfrastructureTime.now(clock)));
         }
     }
 }

@@ -1,6 +1,6 @@
 plugins {
     java
-    id("org.springframework.boot") version "3.4.4" apply false
+    id("org.springframework.boot") version "3.5.16" apply false
     id("io.spring.dependency-management") version "1.1.7" apply false
     // Publishes the open-source modules to Maven Central (Central Portal). Applied only to the
     // published subprojects below; the host (CENTRAL_PORTAL) and signing are driven by the
@@ -67,6 +67,7 @@ java {
 val publishedModules = mapOf(
     "onno-framework" to "Core domain model, JDBI persistence, and entity-change events for the onno ERP toolkit.",
     "onno-framework-starter" to "Spring Boot autoconfiguration for the onno core: datasource, JDBC repositories, JobRunr background jobs, and the transport-neutral query/command/access service layer.",
+    "onno-error-starter" to "Shared RFC 9457 HTTP error contract (problem+json) for onno Spring MVC controllers and API security filters.",
     "onno-web-starter" to "Web layer for onno: the generic REST API, live events and the endpoints the React UI calls over the core service layer; serves the bundled default UI.",
     "onno-auth-starter" to "Authentication starter for onno: in-memory and OIDC / OAuth2 (Keycloak, Zitadel) single sign-on.",
     "onno-mcp-starter" to "Model Context Protocol (MCP) server starter exposing onno query and command services to AI agents.",
@@ -80,6 +81,11 @@ val publishedModules = mapOf(
 configure(subprojects.filter { it.name in publishedModules.keys }) {
     apply(plugin = "com.vanniktech.maven.publish")
 
+    // AGPL §4/§6: every conveyed jar carries the license, the linking exception and the notice.
+    tasks.withType<Jar>().configureEach {
+        from(rootProject.files("LICENSE", "LICENSE-EXCEPTION", "NOTICE")) { into("META-INF") }
+    }
+
     configure<com.vanniktech.maven.publish.MavenPublishBaseExtension> {
         pom {
             name.set(project.name)
@@ -88,8 +94,8 @@ configure(subprojects.filter { it.name in publishedModules.keys }) {
             url.set("https://github.com/onno-erp/onno-framework")
             licenses {
                 license {
-                    name.set("The Apache License, Version 2.0")
-                    url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+                    name.set("GNU Affero General Public License v3.0 only, with the onno Linking Exception 1.0")
+                    url.set("https://github.com/onno-erp/onno-framework/blob/main/LICENSE-EXCEPTION")
                     distribution.set("repo")
                 }
             }

@@ -1,5 +1,8 @@
+import { daySortColumn, parseSort, serializeSort, sortColumns, toggleListSort, writeSortParams, type ListSort } from "../../lib/list-sort";
+
 import { shortRecordNumber } from "../../lib/record-number";
 import { openRoute } from "../../lib/navigation";
+import type { ListRoute } from "../../lib/list-route";
 import { notifyError } from "../../lib/notify-error";
 import { ResponsiveActionPanel } from "../ui/responsive-action-panel";
 import { nearestScrollAncestor, trailingPaddingTo } from "../../lib/fill-height";
@@ -47,7 +50,7 @@ import {
   ContextMenuSub,
 } from "../ui/context-menu";
 import { Icon } from "../../lib/icons";
-import { api, ApiError, downloadJson, downloadSelection, handleUnauthorized, isSessionLapse } from "../../lib/api";
+import { api, ApiError, downloadJson, downloadSelection, handleUnauthorized, isSessionLapse, parseApiError } from "../../lib/api";
 import { useAuthUser } from "../../providers/auth-provider";
 import { useCommandFeedback } from "../../lib/command-feedback";
 import { errorMessage } from "../../lib/notify-error";
@@ -179,6 +182,10 @@ export type ListRendererProps = {
   selectingAll?: boolean;
   allSelected?: boolean | "indeterminate";
   loading?: boolean;
+  /** The initial window failed to load; custom renderers that embed the toolbar should show an error with retry. */
+  loadFailed?: boolean;
+  /** Retry the initial window load when `loadFailed` is true. */
+  retryLoad?: () => void;
   toolbar?: ReactNode;
   /** More keyset windows remain. Renderers with an inner scroll pane should request them there. */
   hasMore?: boolean;
@@ -273,8 +280,8 @@ export type ListStateProps = {
   /** The grouping column ("" = flat). */
   groupBy?: string;
   onGroupByChange?: (column: string) => void;
-  sort?: { column: string | null; descending: boolean };
-  onSortChange?: (sort: { column: string | null; descending: boolean }) => void;
+  sort?: ListSort;
+  onSortChange?: (sort: ListSort) => void;
   search?: string;
   onSearchChange?: (search: string) => void;
   /** Selected record ids. */
@@ -288,7 +295,7 @@ export type ListDescriptor = {
   title: string;
   columns: ListColumn[];
   searchable: boolean;
-  sort: { column: string | null; descending: boolean };
+  sort: ListSort;
   newUrl: string | null;
   /**
    * The viewer's write access on the entity (server-stamped from RBAC). When false the list
@@ -399,6 +406,20 @@ function hoveredRowId(kind: string, name: string): string | null {
   return url.slice(url.lastIndexOf("/") + 1);
 }
 
+/**
+ * One window of a list feed. The feed is read with `fetch` (its URL is the descriptor's), so the
+ * session recovery the api layer does for every other read is done here: a 401 hands over to
+ * {@link handleUnauthorized} (re-auth or the login screen) instead of looking like an empty list.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- each caller types the window it asked for
+function fetchFeed(url: string): Promise<any> {
+  return fetch(url, { credentials: "include" }).then((r) => {
+    if (r.ok) return r.json();
+    if (r.status === 401) handleUnauthorized();
+    return parseApiError(r).then((error) => Promise.reject(error));
+  });
+}
+
 /** The underlying cell string: a resolved ref/enum label, the posted badge, or the raw value. */
 function rawCellValue(row: EntityRecord, col: ListColumn, t: Translate): string {
   const key = responseKey(col);
@@ -421,6 +442,17 @@ function displayCellValue(raw: string, col: ListColumn): string {
   const key = responseKey(col);
   if (key === "code" || key === "number" || key === "_code" || key === "_number") return shortRecordNumber(raw);
   return formatTimestampDefault(raw) ?? raw;
+}
+
+/** The list body when its first window could not be loaded: the reason is unknown, the way out is a retry. */
+export function ListLoadError({ onRetry }: { onRetry: () => void }) {
+  const t = useMessages();
+  return (
+    <div role="alert" className="flex flex-col items-center gap-2 px-4 py-10 text-center text-sm text-muted-foreground">
+      <span>{t("list.loadError")}</span>
+      <Button variant="outline" size="toolbar" tooltip={false} onClick={onRetry}>{t("error.retry")}</Button>
+    </div>
+  );
 }
 
 /** One list cell: an image thumbnail for image/avatar columns, otherwise formatted text. */
@@ -1581,6 +1613,7 @@ export function EntityListView({
   toolbarPlacement = "header",
   toolbarOptions,
   queryParams,
+  route,
   renderer,
   refreshKey,
   initialPage,
@@ -1601,6 +1634,8 @@ export function EntityListView({
   initialPage?: { feed: string; query: string; rows: EntityRecord[]; total?: number; nextCursor: string | null; hasMore: boolean };
   /** Additional server-validated constraints supplied by a composed workspace. */
   queryParams?: Record<string, string[]>;
+  /** Internal: persist this list's query in its own workspace tab. */
+  route?: ListRoute;
   // Host-provided control rendered in the toolbar right after the title — the register
   // surface parks its Balance/Movements toggle here so the view switch lives with the list's own
   // controls instead of floating above the card.
@@ -1687,9 +1722,12 @@ export function EntityListView({
   // bookmarkable link. Embedded lists (dashboard cards, master-detail panes) keep purely local state
   // — several of them on one page would collide on the single shared URL.
   const urlSynced = !list.embedded;
+  const routeRef = useRef(route);
+  routeRef.current = route;
+  const persistedRouteState = useRef<string | null>(null);
   // Captured once at mount; used only to seed the initial state below.
   const initialParams = useMemo(
-    () => new URLSearchParams(urlSynced ? window.location.search : ""),
+    () => new URLSearchParams(urlSynced ? route ? route.path.split("?")[1] ?? "" : window.location.search : ""),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
@@ -1707,6 +1745,8 @@ export function EntityListView({
   const [loadingMore, setLoadingMore] = useState(false);
   const loadingMoreRef = useRef(false);
   const [loadMoreFailed, setLoadMoreFailed] = useState(false);
+  // The first window failed: the body says so with a retry, instead of "No records".
+  const [loadFailed, setLoadFailed] = useState(false);
   // "Open in list" (#410). A window opened on a record does not start at the top of the list: the
   // feed's prevCursor loads the rows above it as the body scrolls up (prepended, scroll position
   // kept). `pendingFocus` is consumed by the first full load only; `focusedId` is the highlighted row.
@@ -1734,10 +1774,16 @@ export function EntityListView({
   const [viewportH, setViewportH] = useState(0);
   // Sort + search seed from the URL on a standalone list (see urlSynced), so a shared/bookmarked link
   // restores them; an embedded list starts from the descriptor default.
-  const [sort, setSort] = useControllable<{ column: string | null; descending: boolean }>(state?.sort, state?.onSortChange, () => {
+  const [sort, setSort] = useControllable<ListSort>(state?.sort, state?.onSortChange, () => {
     const col = urlSynced ? initialParams.get("sort") : null;
-    return col ? { column: col, descending: initialParams.get("dir") === "desc" } : list.sort;
+    return col !== null ? parseSort(col, initialParams.get("dir") === "desc") : list.sort;
   });
+  const sortColumnForQuery = (column: string) => {
+    const definition = list.columns.find(c => c.columnName === column);
+    return definition && !definition.render ? daySortColumn(column, definition.format) : column;
+  };
+  const sortKey = serializeSort(sort, sortColumnForQuery);
+
   const [query, setQuery] = useControllable(state?.search, state?.onSearchChange, () => (urlSynced ? initialParams.get("q") ?? "" : ""));
   const [debouncedSearch, setDebounced] = useState(() => (urlSynced ? initialParams.get("q") ?? "" : ""));
   // The picker already debounces its search together with its folder constraint. Read both
@@ -1910,9 +1956,9 @@ export function EntityListView({
   // Rebuild filter state from the URL (each filter's `f.<key>` param, mirroring the write below).
   // Unknown/blank params yield an empty {} for that filter, i.e. no constraint.
   const readFiltersFromUrl = useCallback(
-    (params: URLSearchParams) =>
+    (params: URLSearchParams, targetFilters: ListFilterControl[] = filters) =>
       Object.fromEntries(
-        filters.map((f) => {
+        targetFilters.map((f) => {
           const p = `f.${f.key}`;
           if (f.type === "dateRange" || f.type === "numberRange") {
             const raw = (bound: string) => params.get(`${p}.${bound}`) ?? "";
@@ -1942,6 +1988,14 @@ export function EntityListView({
   const [filterState, setFilterState] = useState<FilterState>(() =>
     urlSynced ? readFiltersFromUrl(initialParams) : initialFilterState(filters, list.defaultFilters)
   );
+  // Restore any URL-backed filter that was hidden at mount (e.g. _period while a register opened
+  // on a dated slice) the moment that facet becomes active again.
+  const missingUrlFilters = urlSynced ? filters.filter((f) => !(f.key in filterState)) : [];
+  if (missingUrlFilters.length) {
+    const currentParams = new URLSearchParams(route ? route.path.split("?")[1] ?? "" : window.location.search);
+    const restored = readFiltersFromUrl(currentParams, missingUrlFilters);
+    setFilterState((prev) => ({ ...restored, ...prev }));
+  }
   const filterSig = JSON.stringify(filterState);
   const filterStateRef = useRef(filterState);
   filterStateRef.current = filterState;
@@ -1953,14 +2007,24 @@ export function EntityListView({
   // not the raw box, so the URL reflects what's actually queried.
   useEffect(() => {
     if (!urlSynced) return;
-    const params = new URLSearchParams(window.location.search);
+    const tabRoute = routeRef.current;
+    // The initial state was just read from this tab. Persist subsequent edits only, avoiding
+    // a navigation while the shell is mounting/restoring its route, including StrictMode's
+    // repeated mount effect. Only a change to the applied list state needs persistence.
+    const routeState = JSON.stringify([filterSig, debounced, sortKey, mapMode, customMode, calendarMode, timelineMode]);
+    const previousRouteState = persistedRouteState.current;
+    persistedRouteState.current = routeState;
+    if (tabRoute && (previousRouteState === null || previousRouteState === routeState)) return;
+    const params = new URLSearchParams(tabRoute ? tabRoute.path.split("?")[1] : window.location.search);
+    // A slice temporarily hides the period facet. Retain its route value for a return to History.
     const managed = (k: string) =>
-      k === "q" || k === "sort" || k === "dir" || k === "view" || k.startsWith("f.");
+      k === "q" || k === "sort" || k === "dir" || k === "view"
+        || (k.startsWith("f.") && (!tabRoute || filters.some(f => k === `f.${f.key}` || k === `f.${f.key}.from` || k === `f.${f.key}.to`)));
     for (const k of new Set([...params.keys()].filter(managed))) params.delete(k);
     if (debounced) params.set("q", debounced);
-    if (sort.column && (sort.column !== list.sort.column || sort.descending !== list.sort.descending)) {
-      params.set("sort", sort.column);
-      params.set("dir", sort.descending ? "desc" : "asc");
+    if (sortKey !== serializeSort(list.sort, sortColumnForQuery)) {
+      // Keep an explicit empty sort when the viewer removed a configured default, without leaking :day@zone into browser URLs.
+      writeSortParams(params, sort);
     }
     const defaultViewName = defaultViewOf(list);
     const currentViewName: ListView =
@@ -1982,13 +2046,19 @@ export function EntityListView({
       }
     }
     const qs = params.toString();
+    if (tabRoute) {
+      const path = tabRoute.path.split("?")[0];
+      const next = qs ? `${path}?${qs}` : path;
+      if (next !== tabRoute.path) tabRoute.change(next, true);
+      return;
+    }
     window.history.replaceState(
       window.history.state,
       "",
       qs ? `${window.location.pathname}?${qs}` : window.location.pathname
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [urlSynced, filterSig, debounced, sort.column, sort.descending, mapMode, customMode, calendarMode, timelineMode]);
+  }, [urlSynced, filterSig, debounced, sortKey, mapMode, customMode, calendarMode, timelineMode]);
 
   // How many filters currently constrain the query — drives the "Clear all" affordance on the
   // filter bar. A filter counts as active only when it actually narrows rows (a picked option, some
@@ -2075,9 +2145,8 @@ export function EntityListView({
     // A default-view base filter (PageBuilder.list) is a server-side constraint applied on top of the
     // viewer's own filters/search — sent on every window fetch, grouped or flat.
     if (list.baseWhere && Object.keys(list.baseWhere).length) params.set("where", JSON.stringify(list.baseWhere));
-    if (sort.column) {
-      params.set("sort", sort.column);
-      params.set("dir", sort.descending ? "desc" : "asc");
+    if (sortKey) {
+      writeSortParams(params, sort, sortColumnForQuery);
     }
     if (search) params.set("q", search);
     // Declarative filters → eq/in/like/prefix/ge/le params (column,value); the server re-validates
@@ -2100,7 +2169,7 @@ export function EntityListView({
     }
     return params;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queryParamSig, baseWhereSig, sort.column, sort.descending, debounced, filters, filterSig]);
+  }, [queryParamSig, baseWhereSig, sortKey, debounced, filters, filterSig]);
 
   const standardFeed = `/api/list/${kind}/${name}`;
   const encodedFeed = `/api/list/${kind}/${encodeURIComponent(name)}`;
@@ -2171,6 +2240,7 @@ export function EntityListView({
       setLoadingMore(false);
       setLoadMoreFailed(false);
       if (!soft) {
+        setLoadFailed(false);
         cursorRef.current = null;
         prevCursorRef.current = null;
         setHasPrevious(false);
@@ -2214,10 +2284,10 @@ export function EntityListView({
       const want = soft ? Math.min(MAX_WINDOW, Math.max(pageSize, loaded)) : pageSize;
       params.set("limit", String(want));
       params.set("count", "exact"); // real total for the header — an estimate drifts (and is absent on H2)
-      fetch(`${feedBase}?${params.toString()}`, { credentials: "include" })
-        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      fetchFeed(`${feedBase}?${params.toString()}`)
         .then((data: FeedWindow) => {
           if (myGen !== gen.current) return;
+          setLoadFailed(false);
           setTotal(typeof data.total === "number" ? data.total : null);
           cursorRef.current = data.nextCursor ?? null;
           setHasMore(data.hasMore);
@@ -2239,7 +2309,13 @@ export function EntityListView({
           if (!soft && !data.focus && scrollRef.current) scrollRef.current.scrollTop = 0;
         })
         .catch(() => {
-          if (myGen === gen.current && !soft) setPageRows([]);
+          // A failed live refresh keeps the rows on screen. A failed first load has nothing to
+          // show: say so (with the count gone), never an empty list that reads as "no records".
+          if (myGen !== gen.current || soft) return;
+          setPageRows([]);
+          setTotal(null);
+          setHasMore(false);
+          setLoadFailed(true);
         })
         .finally(() => finishWindow(myGen));
     },
@@ -2271,8 +2347,7 @@ export function EntityListView({
     const params = buildParams();
     params.set("limit", String(pageSize));
     params.set("before", prevCursorRef.current);
-    fetch(`${feedBase}?${params.toString()}`, { credentials: "include" })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+    fetchFeed(`${feedBase}?${params.toString()}`)
       .then((data: FeedWindow) => {
         if (myGen !== gen.current) return;
         prevCursorRef.current = data.prevCursor ?? null;
@@ -2316,8 +2391,7 @@ export function EntityListView({
     const params = buildParams();
     params.set("limit", String(pageSize));
     params.set("cursor", cursorRef.current);
-    fetch(`${feedBase}?${params.toString()}`, { credentials: "include" })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+    fetchFeed(`${feedBase}?${params.toString()}`)
       .then((data: { rows: EntityRecord[]; nextCursor: string | null; hasMore: boolean }) => {
         if (myGen !== gen.current) return; // a newer query superseded this window
         cursorRef.current = data.nextCursor ?? null;
@@ -2350,7 +2424,7 @@ export function EntityListView({
     setHasMore(true);
     loadInitial(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [feedBase, pageSize, sort.column, sort.descending, debounced, filterSig, queryParamSig, baseWhereSig]);
+  }, [feedBase, pageSize, sortKey, debounced, filterSig, queryParamSig, baseWhereSig]);
 
   useEffect(() => { if (refreshKey) loadInitial(true); }, [refreshKey, loadInitial]);
   useEffect(() => { if (queuedRefresh) loadInitial(true); }, [queuedRefresh]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -2562,7 +2636,7 @@ export function EntityListView({
         const response = await fetch(`${feedBase}?${params}`, { credentials: "include", signal: controller.signal });
         if (!response.ok) {
           if (response.status === 401) handleUnauthorized();
-          throw new ApiError(`HTTP ${response.status}`, response.status);
+          throw await parseApiError(response);
         }
         const data: FeedWindow = await response.json();
         if (controller.signal.aborted) return;
@@ -2627,7 +2701,7 @@ export function EntityListView({
   // A changed query invalidates the selection's row set — indices shift, rows drop out.
   useEffect(() => {
     clearSelection();
-  }, [kind, name, feedBase, debounced, filterSig, queryParamSig, baseWhereSig, sort.column, sort.descending, groupBy, granularity, view, clearSelection]);
+  }, [kind, name, feedBase, debounced, filterSig, queryParamSig, baseWhereSig, sortKey, groupBy, granularity, view, clearSelection]);
 
   // A confirmation applies only to the exact selection that armed it.
   useEffect(() => { setArmedDelete(false); }, [selected]);
@@ -2780,7 +2854,7 @@ export function EntityListView({
         if (!current || !current.some((r) => r && entityRowId(r) === id)) return current;
         // Fetch just this row (same decorated shape as a keyset row) and splice it in place.
         fetch(`${feedBase}?ids=${encodeURIComponent(id)}`, { credentials: "include" })
-          .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+          .then((r) => (r.ok ? r.json() : parseApiError(r).then((error) => Promise.reject(error))))
           .then((data: { rows: EntityRecord[] }) => {
             const fresh = data.rows?.find((row) => entityRowId(row) === id);
             if (fresh) {
@@ -2899,14 +2973,55 @@ export function EntityListView({
     [openable, kind, name]
   );
 
-  // Cycle a column through three states on repeated clicks: ascending → descending → off
-  // (off clears the sort entirely, so the list falls back to the server's default order).
-  const toggleSort = (col: string) => {
-    setSort((s) => {
-      if (s.column !== col) return { column: col, descending: false }; // new column → ascending
-      if (!s.descending) return { column: col, descending: true }; // ascending → descending
-      return { column: null, descending: false }; // descending → off
-    });
+  const toggleSort = (col: string, additive: boolean) => {
+    setSort(s => toggleListSort(s, col, additive));
+  };
+
+  const renderColumnHeader = (c: ListColumn) => {
+    const criteria = sortColumns(sort);
+    const priority = criteria.findIndex(s => s.column === c.columnName);
+    const active = priority >= 0;
+    const criterion = criteria[priority];
+    if (c.sortable === false) {
+      return (
+        <div key={c.columnName} className="flex min-w-0 items-center gap-1">
+          <span className="truncate text-xs font-medium text-muted-foreground">{c.label}</span>
+          <HintIcon text={c.hint} size={13} />
+        </div>
+      );
+    }
+    // The help "?" sits beside (not inside) the sort button — nesting buttons is
+    // invalid HTML and would make the hint trigger a sort.
+    return (
+      <div key={c.columnName} className="flex min-w-0 items-center gap-1">
+        <button
+          type="button"
+          onMouseDown={(event) => {
+            if (event.shiftKey && event.button === 0) {
+              event.preventDefault();
+              event.currentTarget.focus();
+            }
+          }}
+          onClick={(event) => toggleSort(c.columnName, event.shiftKey)}
+          className={cn(
+            "flex min-w-0 select-none items-center gap-1 truncate text-left text-xs font-medium",
+            active ? "text-primary" : "text-muted-foreground hover:text-foreground"
+          )}
+          aria-label={c.label}
+          aria-description={active ? t("list.sortPriority", { priority: String(priority + 1) }) : undefined}
+          title={`${t("list.sortBy", { column: c.label })}. ${t("list.sortHint")}`}
+        >
+          <span className="truncate">{c.label}</span>
+          {active ? (
+            criterion.descending ? <ArrowDown className="size-3 shrink-0 text-primary" /> : <ArrowUp className="size-3 shrink-0 text-primary" />
+          ) : (
+            <ChevronsUpDown className="size-3 shrink-0 opacity-30" />
+          )}
+          {active && criteria.length > 1 ? <span className="tabular-nums" aria-label={t("list.sortPriority", { priority: String(priority + 1) })}>{priority + 1}</span> : null}
+        </button>
+        <HintIcon text={c.hint} size={13} />
+      </div>
+    );
   };
 
   // ⌘C / ⌘V on rows. Copy writes two clipboard flavours from the native `copy` event: text/plain
@@ -3507,7 +3622,7 @@ export function EntityListView({
             <Popover open={exportOpen} onOpenChange={setExportOpen}>
               <PopoverTrigger asChild>
                 <Button type="button" size="toolbar" variant="subtle" disabled={exportBusy}
-                  title={t("list.export")} aria-label={t("list.export")} aria-haspopup="menu">
+                  tooltip={t("tooltip.list.export")} aria-label={t("list.export")} aria-haspopup="menu">
                   {exportBusy ? <Loader2 className="animate-spin" /> : <Icon name="download" size={16} />}
                   {!compact && t("list.export")}
                 </Button>
@@ -3615,6 +3730,8 @@ export function EntityListView({
                 <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />
                 {t("loading.generic")}
               </div>
+            ) : loadFailed && !relocateToolbar ? (
+              <ListLoadError onRetry={() => loadInitial(false)} />
             ) : loadedRows.length === 0 && !relocateToolbar ? (
               <div className="px-4 py-10 text-center text-sm text-muted-foreground">
                 {debounced ? t("empty.noMatches") : t("empty.noRecords")}
@@ -3623,7 +3740,7 @@ export function EntityListView({
               <CustomRenderer selectedIds={rendererSelectedIds}
                 setSelection={openable && !picking ? setRendererSelection : undefined}
                 selectAll={openable && !picking ? selectAllMatching : undefined} clearSelection={openable && !picking ? clearSelection : undefined}
-                selectingAll={selectingAll} allSelected={allSelectionState} loading={pageRows == null} toolbar={relocateToolbar ? presentedToolbar : undefined} rows={loadedRows} total={total} list={rendererList} open={rendererOpen} openUrl={rendererOpenUrl}
+                selectingAll={selectingAll} allSelected={allSelectionState} loading={pageRows == null} loadFailed={loadFailed} retryLoad={() => loadInitial(false)} toolbar={relocateToolbar ? presentedToolbar : undefined} rows={loadedRows} total={total} list={rendererList} open={rendererOpen} openUrl={rendererOpenUrl}
                 hasMore={hasMore} loadingMore={loadingMore} loadMoreFailed={loadMoreFailed} loadMore={loadMore} />
             )}
             {loadingMore && !ownsLoadingMore ? (
@@ -3638,6 +3755,7 @@ export function EntityListView({
         // Grouped view: collapsible GROUP BY headers with subtotals; a group's rows lazily load
         // through the same feed. Shares the toolbar's search/filters/sort via groupParamsBase.
         <GroupedList
+          renderColumnHeader={renderColumnHeader}
           rowStyle={list.rowStyle}
           feedBase={feedBase}
           kind={kind}
@@ -3708,47 +3826,14 @@ export function EntityListView({
                 checked={allSelectionState}
                 onChange={toggleAllSelection}
               /> : null}
-              {columns.map((c) => {
-                const active = sort.column === c.columnName;
-                if (c.sortable === false) {
-                  return (
-                    <div key={c.columnName} className="flex min-w-0 items-center gap-1">
-                      <span className="truncate text-xs font-medium text-muted-foreground">{c.label}</span>
-                      <HintIcon text={c.hint} size={13} />
-                    </div>
-                  );
-                }
-                // The help "?" sits beside (not inside) the sort button — nesting buttons is
-                // invalid HTML and would make the hint trigger a sort.
-                return (
-                  <div key={c.columnName} className="flex min-w-0 items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => toggleSort(c.columnName)}
-                      className={cn(
-                        "flex min-w-0 items-center gap-1 truncate text-left text-xs font-medium",
-                        // The sorted column carries the brand (accent = state): which column orders
-                        // the list. Inactive headers stay muted and brighten on hover.
-                        active ? "text-primary" : "text-muted-foreground hover:text-foreground"
-                      )}
-                      title={t("list.sortBy", { column: c.label })}
-                    >
-                      <span className="truncate">{c.label}</span>
-                      {active ? (
-                        sort.descending ? <ArrowDown className="size-3 shrink-0" /> : <ArrowUp className="size-3 shrink-0" />
-                      ) : (
-                        <ChevronsUpDown className="size-3 shrink-0 opacity-30" />
-                      )}
-                    </button>
-                    <HintIcon text={c.hint} size={13} />
-                  </div>
-                );
-              })}
+              {columns.map(renderColumnHeader)}
               {rowButtonCommands.length ? <span aria-hidden="true" /> : null}
             </div>
 
             {/* body — a virtual window, with spacers standing in for off-screen rows. */}
-            {pageRows != null && loadedRows.length === 0 ? (
+            {loadFailed ? (
+              <ListLoadError onRetry={() => loadInitial(false)} />
+            ) : pageRows != null && loadedRows.length === 0 ? (
               <div className="px-4 py-10 text-center text-sm text-muted-foreground">
                 {debounced ? t("empty.noMatches") : t("empty.noRecords")}
               </div>

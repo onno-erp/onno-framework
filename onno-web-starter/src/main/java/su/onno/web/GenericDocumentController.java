@@ -7,17 +7,16 @@ import su.onno.service.DocumentCommandService;
 import su.onno.service.DocumentQueryService;
 import su.onno.service.EntityJsonRepresentation;
 import su.onno.access.AccessSubject;
-import su.onno.metadata.AttributeDescriptor;
 import su.onno.metadata.DocumentDescriptor;
-import su.onno.metadata.TabularSectionDescriptor;
 import su.onno.posting.PostingPreview;
 
 import org.springframework.web.bind.annotation.*;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
@@ -28,6 +27,16 @@ public class GenericDocumentController {
     private final DocumentQueryService query;
     private final DocumentCommandService commands;
     private final BatchRunner batch;
+
+    // Absent when onno.media.enabled=false. A copy never points at the source's uploaded files:
+    // a file's permissions and lifetime follow the record it was uploaded for.
+    private org.springframework.beans.factory.ObjectProvider<su.onno.web.media.MediaProperties> mediaProperties;
+
+    public void setMediaProperties(
+            org.springframework.beans.factory.ObjectProvider<su.onno.web.media.MediaProperties> mediaProperties) {
+        this.mediaProperties = mediaProperties;
+    }
+
     private su.onno.service.RelationWriteService relations;
 
     public GenericDocumentController(DocumentQueryService query,
@@ -96,40 +105,10 @@ public class GenericDocumentController {
         access.requireRead(subject, desc); // create() enforces write below
         EntityJsonRepresentation.Mode mode = EntityJsonRepresentation.parse(representation);
         Map<String, Object> row = query.get(subject, desc, id);
+        Set<String> locked = Objects.requireNonNullElse(commands.lockedFields(desc, subject), Set.of());
         Map<String, Object> body = new LinkedHashMap<>();
-        for (AttributeDescriptor attr : desc.attributes()) {
-            if (attr.secret()) {
-                continue;
-            }
-            Object v = row.get(attr.columnName());
-            if (v != null) {
-                body.put(attr.fieldName(), v);
-            }
-        }
-        // Line items ride under the section name as fieldName-keyed rows — the create() contract.
-        for (TabularSectionDescriptor ts : desc.tabularSections()) {
-            if (!(row.get(ts.name()) instanceof List<?> rows)) {
-                continue;
-            }
-            List<Map<String, Object>> copies = new ArrayList<>();
-            for (Object o : rows) {
-                if (!(o instanceof Map<?, ?> m)) {
-                    continue;
-                }
-                Map<String, Object> copy = new LinkedHashMap<>();
-                for (AttributeDescriptor attr : ts.attributes()) {
-                    if (attr.secret()) {
-                        continue;
-                    }
-                    Object v = m.get(attr.columnName());
-                    if (v != null) {
-                        copy.put(attr.fieldName(), v);
-                    }
-                }
-                copies.add(copy);
-            }
-            body.put(ts.name(), copies);
-        }
+        DuplicateCopySupport.copyWriteBody(
+                row, desc.attributes(), desc.tabularSections(), locked, mediaProperties, body);
         return EntityJsonRepresentation.document(desc, commands.create(desc, body, subject),
                 mode);
     }
@@ -147,7 +126,7 @@ public class GenericDocumentController {
 
     /**
      * Dry-run validation for the form's live (as-you-type) feedback: runs the full write lifecycle —
-     * declarative constraints, hooks, {@code Validated} business rules (tabular rows included) —
+     * declarative constraints, hooks, {@code HasBusinessRules} business rules (tabular rows included) —
      * against the submitted values without persisting, and reports
      * {@code {valid, fieldErrors, formErrors}} with 200 either way. The id-less form validates a
      * create; with {@code id}, the changes are overlaid onto the stored document first, exactly

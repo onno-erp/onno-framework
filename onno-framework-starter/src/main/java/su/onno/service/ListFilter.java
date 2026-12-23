@@ -44,7 +44,7 @@ public final class ListFilter {
     /** System columns a filter may reference even though they aren't business attributes. */
     private static final Set<String> SYSTEM_COLUMNS = Set.of(
             "_posted", "_deletion_mark", "_active", "_date", "_period",
-            "_number", "_code", "_description", "_is_folder");
+            "_number", "_code", "_description");
 
     private static final Pattern IDENTIFIER = Pattern.compile("^_?[a-z][a-z0-9_]*$");
 

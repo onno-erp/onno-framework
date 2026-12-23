@@ -3,13 +3,14 @@ import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import interactionPlugin from "@fullcalendar/interaction";
-import ruLocale from "@fullcalendar/core/locales/ru";
+import { CALENDAR_LOCALES } from "../../lib/calendar-locales";
 import type { DatesSetArg, EventDropArg, EventInput } from "@fullcalendar/core";
 import type { EventResizeDoneArg } from "@fullcalendar/interaction";
 import { addDays, format, isSameDay, startOfDay } from "date-fns";
-import { ru } from "date-fns/locale";
+import { useFormatters } from "../../hooks/use-formatters";
+import { CLOCK_TIME } from "../../lib/format";
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
-import { api } from "../../lib/api";
+import { api, parseApiError } from "../../lib/api";
 import { notifyError } from "../../lib/notify-error";
 import { openRoute } from "../../lib/navigation";
 import { useEntityChanges } from "../../lib/query";
@@ -18,7 +19,7 @@ import { cn, toSnakeCase } from "../../lib/utils";
 import type { EntityRecord } from "../../lib/types";
 import { Button } from "../ui/button";
 import { Segmented } from "../ui/segmented";
-import { useAppLocale, useMessages } from "../../providers/messages-provider";
+import { useMessages } from "../../providers/messages-provider";
 import {
   dateAtMinutes,
   dragResult,
@@ -75,7 +76,7 @@ async function fetchAll(feedBase: string, params: URLSearchParams, alive: () => 
     page.set("limit", String(PAGE));
     if (cursor) page.set("cursor", cursor);
     const r = await fetch(`${feedBase}?${page.toString()}`, { credentials: "include" });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    if (!r.ok) throw await parseApiError(r);
     const data: { rows?: EntityRecord[]; nextCursor?: string | null; hasMore?: boolean } = await r.json();
     if (!alive()) return { rows, truncated: false };
     rows.push(...(data.rows ?? []));
@@ -142,11 +143,6 @@ function useScheduleRows(
 
 function saveRecord(kind: Kind, name: string, id: string, payload: EntityRecord): Promise<unknown> {
   return kind === "catalogs" ? api.updateCatalogItem(name, id, payload) : api.updateDocument(name, id, payload);
-}
-
-function useDateLocale() {
-  const locale = useAppLocale();
-  return locale?.startsWith("ru") ? ru : undefined;
 }
 
 /** The shared header: previous / today / next, the period title, and the view's own controls. */
@@ -246,7 +242,7 @@ export function calendarMovePayload(
 
 export function ListCalendarView({ kind, name, feedBase, query, canWrite, config, height = 620, fill = false }: ViewProps & { config: ListCalendarConfig }) {
   const t = useMessages();
-  const locale = useAppLocale();
+  const { locale } = useFormatters();
   const calendarRef = useRef<FullCalendar | null>(null);
   const [mode, setMode] = useState<CalendarMode>(config.mode && config.mode in FC_VIEW ? config.mode : "month");
   const [range, setRange] = useState<{ from: Date; to: Date } | null>(null);
@@ -314,7 +310,8 @@ export function ListCalendarView({ kind, name, feedBase, query, canWrite, config
           headerToolbar={false}
           height="100%"
           firstDay={1}
-          locale={locale?.startsWith("ru") ? ruLocale : undefined}
+          locales={CALENDAR_LOCALES}
+          locale={locale ?? "en"}
           events={events}
           datesSet={onDatesSet}
           nowIndicator
@@ -444,7 +441,7 @@ type Drag = {
 
 export function ListTimelineView({ kind, name, feedBase, query, canWrite, config, height = 620, fill = false }: ViewProps & { config: ListTimelineConfig }) {
   const t = useMessages();
-  const dateLocale = useDateLocale();
+  const { date } = useFormatters();
   const [day, setDay] = useState(() => startOfDay(new Date()));
   const range = useMemo(() => ({ from: day, to: day }), [day]);
   const { rows, truncated, reload, patch } = useScheduleRows({ kind, name, feedBase, query }, config.startColumn, config.endColumn, range);
@@ -563,12 +560,12 @@ export function ListTimelineView({ kind, name, feedBase, query, canWrite, config
     backgroundSize: `100% ${60 * pxPerMinute}px, 100% ${step * pxPerMinute}px`,
     backgroundPosition: `0 ${-(bounds.start % 60) * pxPerMinute}px, 0 0`,
   };
-  const hhmm = (minutes: number) => format(dateAtMinutes(day, minutes), "HH:mm");
+  const hhmm = (minutes: number) => date(dateAtMinutes(day, minutes), CLOCK_TIME);
 
   return (
     <div className={cn("onno-list-timeline", frameClass, fill && "h-full min-h-[360px]")} style={fill ? undefined : { height }}>
       <ScheduleHeader
-        title={format(day, "EEEE, d MMMM yyyy", { locale: dateLocale })}
+        title={date(day, { dateStyle: "full" })}
         loading={rows === null}
         onStep={(d) => setDay((prev) => addDays(prev, d))}
         onToday={() => setDay(startOfDay(new Date()))}

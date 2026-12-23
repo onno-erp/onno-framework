@@ -1,5 +1,7 @@
 package su.onno.crm.web;
 
+import su.onno.types.InfrastructureTime;
+
 import java.security.Principal;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
@@ -33,6 +35,8 @@ public class CrmActivityController {
     private final CommentAuthorAvatars authorAvatars;
     private final su.onno.crm.service.CrmAttachments attachments;
     private final WebProperties webProperties;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private Clock clock = InfrastructureTime.SYSTEM_CLOCK;
     // The repository beans are registered by OnnoJdbcRepositoriesRegistrar at runtime.
     @SuppressWarnings("SpringJavaInjectionPointsAutowiringInspection")
     public CrmActivityController(CrmContactService contacts,ConversationRepository ignoredConversations,
@@ -49,7 +53,8 @@ public class CrmActivityController {
      * so a reply's files have to arrive here or they are nowhere.
      */
     public record Entry(String id,UUID conversationId,String subject,String channel,String kind,
-                        String direction,String authorName,String body,LocalDateTime at,String deliveryStatus,String authorAvatarUrl,boolean mine,String accountLabel,
+                        String direction,String authorName,String body,
+                        @com.fasterxml.jackson.databind.annotation.JsonSerialize(using = CrmTimestampSerializer.class) LocalDateTime at,String deliveryStatus,String authorAvatarUrl,boolean mine,String accountLabel,
                         List<su.onno.crm.service.CrmAttachments.View> attachments,
                         /* Sanitized email HTML; null for plain-text messages and notes. Render isolated. */
                         String bodyHtml,
@@ -126,7 +131,7 @@ public class CrmActivityController {
             String author=note.authorId();
             if(author!=null && !messageAvatars.containsKey(author))messageAvatars.putAll(authorAvatars.avatarsFor(List.of(author)));
             return new Entry("note:"+id,conversationId,conversation.getSubject(),channel,"NOTE","INTERNAL",
-                    note.authorName(),note.body(),LocalDateTime.ofInstant(note.createdAt(),ZoneId.systemDefault()),"NOT_APPLICABLE",
+                    note.authorName(),note.body(),InfrastructureTime.toStorage(note.createdAt()),"NOT_APPLICABLE",
                     author==null?null:messageAvatars.get(author),author!=null&&author.equals(me.recordId()),accountLabel);
         });
         return new Feed(page.rows(),page.nextCursor(),page.hasMore());
@@ -153,6 +158,7 @@ public class CrmActivityController {
         event.setKind(MessageKind.SYSTEM_EVENT);event.setDirection(MessageDirection.INTERNAL);event.setChannel(conversation.getChannel());
         event.setAuthorName(users.resolve(principal).displayName());event.setBody(body);event.setDescription(request.type().label);
         event.setDeliveryStatus(DeliveryStatus.NOT_APPLICABLE);
+        event.setSentAt(InfrastructureTime.toStorage(InfrastructureTime.now(clock)));
         var saved = messages.save(event);
         return Map.of("id", Objects.requireNonNull(saved.getId(), "Saved event must have an id"));
     }

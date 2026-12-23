@@ -83,8 +83,9 @@ Period is closed through 2026-10-31 for all documents: cannot post Sales Orders 
 Use a date after 2026-10-31, or ask an administrator to reopen the period.
 ```
 
-Over HTTP it is `409` with `{error: "period-closed", message, scope, closedThrough, operation,
-documentDate}`. `GET /api/documents/{name}/{id}/posting-preview` reports it the same way, so the
+Over HTTP it is a `409` problem with `code: "period_closed"`, the message as `detail`, and
+`scope`, `closedThrough`, `operation` and `documentDate` extensions
+([HTTP errors](HEADLESS_READ_API.md#http-errors-and-domain-exceptions)). `GET /api/documents/{name}/{id}/posting-preview` reports it the same way, so the
 user learns the post would be rejected before trying.
 
 ## Permissions, override and audit

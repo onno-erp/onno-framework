@@ -4,7 +4,7 @@ import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import interactionPlugin from "@fullcalendar/interaction";
-import ruLocale from "@fullcalendar/core/locales/ru";
+import { CALENDAR_LOCALES } from "../../lib/calendar-locales";
 import type {
   EventApi,
   EventInput,
@@ -39,9 +39,6 @@ import { pickAvatar, recordDetails, recordTitle, useRecordColumns, type RecordCo
 import { RecordsTruncated } from "./records-truncated";
 import type { CollectionPage } from "../../lib/api";
 import "./calendar.css";
-
-// FullCalendar rebuilds its date profile and emits datesSet when this array changes identity.
-const CALENDAR_LOCALES = [ruLocale];
 
 /**
  * A month/week/year/agenda calendar of one catalog's or document's records: each record is an item
@@ -369,9 +366,14 @@ function useEntityCalendar(props: CalendarProps, range: Range): CalendarData {
     setHasMore(page?.hasMore === true);
   }, [kind, name, where, start, range]);
 
+  // A new source or range starts empty; a live refresh keeps the rows on screen until the server
+  // answers, so editing (or dragging in) the calendar does not flash it blank.
   useEffect(() => {
     setItems([]);
     setHasMore(false);
+  }, [kind, name, where, start, range]);
+
+  useEffect(() => {
     void load().catch(notifyError);
     return cancelLoad;
   }, [load, live, cancelLoad]);

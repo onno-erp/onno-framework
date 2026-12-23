@@ -17,7 +17,11 @@ import org.jdbi.v3.core.statement.PreparedBatch;
 import java.math.BigDecimal;
 import java.sql.Clob;
 import java.sql.SQLException;
+import su.onno.types.InfrastructureTime;
+
 import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -77,12 +81,13 @@ public class RecordHistory {
     private final SecretCipher secretCipher;
     private final HistoryActorResolver actorResolver;
     private final boolean enabled;
+    private final Clock clock;
     private final ConcurrentHashMap<Class<?>, Optional<Target>> targets = new ConcurrentHashMap<>();
     private final AtomicReference<Instant> lastStamp = new AtomicReference<>(Instant.EPOCH);
 
     /** What the recorder needs to know about one tracked entity. */
     private record Target(String type, String name, String table, List<AttributeDescriptor> attributes,
-                          List<TabularSectionDescriptor> sections) {
+                          List<TabularSectionDescriptor> sections, boolean hierarchical) {
     }
 
     private RecordHistory() {
@@ -91,6 +96,7 @@ public class RecordHistory {
         this.secretCipher = null;
         this.actorResolver = null;
         this.enabled = false;
+        this.clock = InfrastructureTime.SYSTEM_CLOCK;
     }
 
     /**
@@ -101,6 +107,12 @@ public class RecordHistory {
      */
     public RecordHistory(Jdbi jdbi, MetadataRegistry registry, SecretCipher secretCipher,
                          HistoryActorResolver actorResolver) {
+        this(jdbi, registry, secretCipher, actorResolver, InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    public RecordHistory(Jdbi jdbi, MetadataRegistry registry, SecretCipher secretCipher,
+                         HistoryActorResolver actorResolver, Clock clock) {
+        this.clock = clock;
         this.jdbi = Objects.requireNonNull(jdbi, "jdbi");
         this.registry = Objects.requireNonNull(registry, "registry");
         this.secretCipher = secretCipher;
@@ -161,7 +173,7 @@ public class RecordHistory {
             for (CatalogDescriptor d : registry.allCatalogs()) {
                 if (d.javaClass().equals(entity)) {
                     return Optional.of(new Target(CATALOG, d.logicalName(), d.tableName(),
-                            d.attributes(), d.tabularSections()));
+                            d.attributes(), d.tabularSections(), d.hierarchical()));
                 }
             }
             return Optional.empty();
@@ -171,7 +183,7 @@ public class RecordHistory {
             for (DocumentDescriptor d : registry.allDocuments()) {
                 if (d.javaClass().equals(entity)) {
                     return Optional.of(new Target(DOCUMENT, d.logicalName(), d.tableName(),
-                            d.attributes(), d.tabularSections()));
+                            d.attributes(), d.tabularSections(), false));
                 }
             }
         }
@@ -204,8 +216,10 @@ public class RecordHistory {
         if (CATALOG.equals(target.type())) {
             fields.put("code", text(raw.get("_code")));
             fields.put("description", text(raw.get("_description")));
-            fields.put("parent", text(raw.get("_parent")));
-            fields.put("folder", text(raw.get("_is_folder")));
+            if (target.hierarchical()) {
+                fields.put("parent", text(raw.get("_parent")));
+                fields.put("folder", text(raw.get("_is_folder")));
+            }
         } else {
             fields.put("number", text(raw.get("_number")));
             fields.put("date", text(raw.get("_date")));
@@ -367,7 +381,7 @@ public class RecordHistory {
                         List<HistoryChange> changes) {
         HistoryActor who = actor != null ? actor : currentActor();
         UUID changeId = UUID.randomUUID();
-        Timestamp at = Timestamp.from(nextStamp());
+        Instant at = nextStamp();
         List<HistoryChange> rows = changes.isEmpty()
                 ? List.of(new HistoryChange(null, null, null, null, null, null, false))
                 : changes;
@@ -387,7 +401,7 @@ public class RecordHistory {
                     .bind("name", target.name())
                     .bind("recordId", recordId)
                     .bind("event", event)
-                    .bind("at", at)
+                    .bind("at", InfrastructureTime.bind(at))
                     .bind("actor", who.name())
                     .bindByType("actorId", who.recordId(), UUID.class)
                     .bindByType("section", change.section(), String.class)
@@ -422,7 +436,7 @@ public class RecordHistory {
 
     /** Strictly increasing microsecond stamps within this JVM, so same-instant events keep their order. */
     private Instant nextStamp() {
-        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        Instant now = InfrastructureTime.now(clock);
         return lastStamp.updateAndGet(last -> now.isAfter(last) ? now : last.plus(1, ChronoUnit.MICROS));
     }
 
@@ -479,7 +493,7 @@ public class RecordHistory {
                     if (entry == null) {
                         entry = new HistoryEntry(changeId, rs.getString("_entity_type"),
                                 rs.getString("_entity_name"), rs.getObject("_record_id", UUID.class),
-                                rs.getString("_event"), rs.getTimestamp("_at").toInstant(),
+                                rs.getString("_event"), InfrastructureTime.fromStorage(rs.getObject("_at", LocalDateTime.class)),
                                 rs.getString("_actor"), rs.getObject("_actor_id", UUID.class),
                                 new ArrayList<>());
                         entries.put(changeId, entry);

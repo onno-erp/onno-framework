@@ -63,6 +63,4 @@ public class TagController {
     @DeleteMapping("/{id}/{tag}") public void remove(@PathVariable String kind,@PathVariable String name,@PathVariable UUID id,@PathVariable UUID tag,Principal user,su.onno.access.AccessSubject subject) {
         tags.remove(require(kind,name,id,user,subject,true),id,tag);
     }
-    @ExceptionHandler(IllegalArgumentException.class) @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public Map<String,String> invalid(IllegalArgumentException error) { return Map.of("message",error.getMessage()); }
 }

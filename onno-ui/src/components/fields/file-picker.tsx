@@ -12,7 +12,7 @@ import {
   AttachmentTitle,
   AttachmentTrigger,
 } from "../ui/attachment";
-import { isSessionLapse, uploadMedia } from "../../lib/api";
+import { isSessionLapse, uploadMedia, type MediaOwner } from "../../lib/api";
 import { cn } from "../../lib/utils";
 
 /**
@@ -39,9 +39,13 @@ function leafOf(url: string): string {
 export function FilePicker({
   value,
   onChange,
+  owner,
+  disabled = false,
 }: {
+  owner: MediaOwner;
   value?: string;
   onChange: (val: string) => void;
+  disabled?: boolean;
 }) {
   const t = useMessages();
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -51,7 +55,7 @@ export function FilePicker({
   const hasFile = typeof value === "string" && value.length > 0;
 
   const accept = async (file: File | undefined | null) => {
-    if (!file || busy) return;
+    if (disabled || !file || busy) return;
     if (file.size > MAX_BYTES) {
       toast.error(t("upload.tooLarge", { name: file.name, max: MAX_BYTES / 1024 / 1024 }));
       return;
@@ -59,7 +63,7 @@ export function FilePicker({
     setUploadName(file.name);
     setBusy(true);
     try {
-      const stored = await uploadMedia(file);
+      const stored = await uploadMedia(file, owner);
       onChange(stored.url);
     } catch (error) {
       // A lapsed session is left to the auth recovery.
@@ -71,7 +75,7 @@ export function FilePicker({
   };
 
   const openPicker = () => {
-    if (!busy) inputRef.current?.click();
+    if (!disabled && !busy) inputRef.current?.click();
   };
 
   return (
@@ -79,6 +83,7 @@ export function FilePicker({
       <input
         ref={inputRef}
         type="file"
+        disabled={disabled}
         className="hidden"
         onChange={(e) => {
           void accept(e.target.files?.[0]);
@@ -91,9 +96,11 @@ export function FilePicker({
           "bg-muted/30",
           !hasFile && "min-h-20 border-dashed",
           dragging && "border-primary bg-primary/10",
-          busy && "opacity-80"
+          busy && "opacity-80",
+          disabled && "opacity-60"
         )}
         onDragOver={(e) => {
+          if (disabled) return;
           e.preventDefault();
           setDragging(true);
         }}
@@ -101,6 +108,7 @@ export function FilePicker({
           if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
         }}
         onDrop={(e) => {
+          if (disabled) return;
           e.preventDefault();
           setDragging(false);
           void accept(e.dataTransfer.files?.[0]);
@@ -117,14 +125,14 @@ export function FilePicker({
         </AttachmentMedia>
         <AttachmentContent>
           <AttachmentTitle>
-            {hasFile ? leafOf(value!) : uploadName ?? "Choose a file"}
+            {hasFile ? leafOf(value!) : uploadName ?? t("upload.choose")}
           </AttachmentTitle>
           <AttachmentDescription>
             {busy
-              ? "Uploading"
+              ? t("upload.busy")
               : hasFile
-                ? "Open, replace, or remove attachment"
-                : "Drop a file here, or click to choose"}
+                ? t("upload.actions")
+                : t("upload.drop")}
           </AttachmentDescription>
         </AttachmentContent>
         {hasFile ? (
@@ -134,7 +142,7 @@ export function FilePicker({
                 href={value}
                 target="_blank"
                 rel="noreferrer"
-                aria-label={`Open ${leafOf(value!)}`}
+                aria-label={t("upload.open", { name: leafOf(value!) })}
                 title={value}
               />
             </AttachmentTrigger>
@@ -142,16 +150,16 @@ export function FilePicker({
               <AttachmentAction
                 type="button"
                 onClick={openPicker}
-                disabled={busy}
-                aria-label="Replace file"
+                disabled={disabled || busy}
+                aria-label={t("upload.replaceFile")}
               >
                 {busy ? <Loader2 className="animate-spin" /> : <Upload />}
               </AttachmentAction>
               <AttachmentAction
                 type="button"
                 onClick={() => onChange("")}
-                disabled={busy}
-                aria-label="Remove file"
+                disabled={disabled || busy}
+                aria-label={t("upload.removeFile")}
                 className="hover:text-destructive"
               >
                 <Trash2 aria-hidden="true" />
@@ -162,8 +170,8 @@ export function FilePicker({
           <AttachmentTrigger
             type="button"
             onClick={openPicker}
-            disabled={busy}
-            aria-label="Choose file"
+            disabled={disabled || busy}
+            aria-label={t("upload.chooseFile")}
           />
         )}
       </Attachment>

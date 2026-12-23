@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Translates database-shaped entity rows into the stable logical JSON vocabulary exposed by the
@@ -40,6 +41,9 @@ public final class EntityJsonRepresentation {
             Map.entry("_actions", "actions"),
             Map.entry("_style", "style")
     );
+
+    private static final Set<String> HIERARCHY_STORAGE_KEYS = Set.of(
+            "_is_folder", "_parent", "_parent_restricted", "_has_child_folders");
 
     private static final Map<String, String> DOCUMENT_SYSTEM_KEYS = Map.ofEntries(
             Map.entry("_id", "id"),
@@ -139,7 +143,12 @@ public final class EntityJsonRepresentation {
 
     private static Map<String, Object> logicalCatalog(CatalogDescriptor descriptor,
                                                        Map<String, Object> row) {
-        Map<String, Object> logical = logicalRow(row, CATALOG_SYSTEM_KEYS, descriptor.attributes());
+        Map<String, Object> source = row;
+        if (!descriptor.hierarchical()) {
+            source = new LinkedHashMap<>(row);
+            source.keySet().removeIf(key -> HIERARCHY_STORAGE_KEYS.contains(key.toLowerCase(Locale.ROOT)));
+        }
+        Map<String, Object> logical = logicalRow(source, CATALOG_SYSTEM_KEYS, descriptor.attributes());
         sections(logical, row, descriptor.tabularSections());
         Object children = valueIgnoreCase(row, "children");
         if (children instanceof List<?> rows) {

@@ -145,7 +145,8 @@ class GmailSyncTest {
         try (var f = new GmailFixture()) {
             var gmail = f.mailbox("info@studio.test", Scope.SHARED, null, "Info");
             var conversation = f.conversation("info@studio.test", "t-known", "client@example.com");
-            long since = f.jdbc.queryForObject("SELECT last_received FROM onno_crm_gmail_thread", java.sql.Timestamp.class).toInstant()
+            long since = f.jdbc.queryForObject("SELECT last_received FROM onno_crm_gmail_thread", java.time.LocalDateTime.class)
+                    .toInstant(java.time.ZoneOffset.UTC)
                     .minus(Duration.ofDays(1)).getEpochSecond();
             when(gmail.get(HISTORY)).thenThrow(new GmailClient.ApiFailure(404));
             when(gmail.get("profile")).thenReturn(f.json.readTree("{\"historyId\":\"500\"}"));

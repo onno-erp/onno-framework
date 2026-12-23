@@ -103,15 +103,16 @@ describe("locale-bound formatters", () => {
 
   it("uses deployment message overrides in upload validation", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
-      locale: "ru-RU", messages: { "upload.notImage": "Изображение требуется: {name}" },
+      locale: "ru-RU", messages: { "upload.image": "Выберите изображение", "upload.notImage": "Изображение требуется: {name}" },
     }))));
     function Locale() {
       const { locale } = useFormatters();
       return <span>{locale}</span>;
     }
-    const { container } = render(<MessagesProvider><Locale /><ImagePicker onChange={vi.fn()} /></MessagesProvider>);
+    const { container } = render(<MessagesProvider><Locale /><ImagePicker owner={{ kind: "catalogs", name: "products", id: "1" }} onChange={vi.fn()} /></MessagesProvider>);
     // Wait for config to reach the provider before invoking the event handler.
     expect(await screen.findByText("ru-RU")).toBeTruthy();
+    expect(screen.getByText("Выберите изображение")).toBeTruthy();
     fireEvent.change(container.querySelector('input[type="file"]')!, {
       target: { files: [new File(["text"], "notes.txt", { type: "text/plain" })] },
     });

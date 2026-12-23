@@ -1,4 +1,4 @@
-import { text as t, type DraftFile } from "@onno/ui";
+import { parseApiError, text as t, type DraftFile } from "@onno/ui";
 import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
 import { composerState } from "./composerState";
 import { composerDrafts, installDraftUnloadGuard, EMPTY_DRAFT, type ComposerDraft, type ComposerMode } from "./composerDrafts";
@@ -126,12 +126,15 @@ export function useCrmComposer(conversation: CrmConversationState, config: Confi
       try {
         const form = new FormData();
         form.append("file", file);
+        form.append("ownerKind", "crm");
+        form.append("ownerName", "conversations");
+        form.append("ownerId", conversationId!);
         const token = document.cookie.split(";").map(part => part.trim()).find(part => part.startsWith("XSRF-TOKEN="))?.slice(11);
         const response = await fetch("/api/media", { method: "POST", credentials: "same-origin",
           headers: token ? { "X-XSRF-TOKEN": decodeURIComponent(token) } : undefined, body: form });
         if (!response.ok) {
-          const failure = await response.json().catch(() => ({}));
-          if (here()) setError(failure.message || failure.detail || t("crm.chat.uploadFailedFile", { name: file.name }));
+          const failure = await parseApiError(response);
+          if (here()) setError(failure.detail ?? t("crm.chat.uploadFailedFile", { name: file.name }));
           continue;
         }
         const stored = await response.json();

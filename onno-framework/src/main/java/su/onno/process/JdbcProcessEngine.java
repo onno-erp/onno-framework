@@ -2,11 +2,18 @@ package su.onno.process;
 
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
+import su.onno.error.AccessDeniedException;
+import su.onno.error.ConflictException;
+import su.onno.error.FrameworkException;
+import su.onno.error.InvalidRequestException;
+import su.onno.error.NotFoundException;
 import su.onno.metadata.MetadataRegistry;
+import su.onno.types.InfrastructureTime;
 import su.onno.types.Ref;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -43,10 +50,10 @@ public final class JdbcProcessEngine implements ProcessEngine {
             ProcessPayloadCodec payloadCodec,
             ProcessEventPublisher events
     ) {
-        this(jdbi, definitions, registry, payloadCodec, Clock.systemUTC(), events);
+        this(jdbi, definitions, registry, payloadCodec, InfrastructureTime.SYSTEM_CLOCK, events);
     }
 
-    JdbcProcessEngine(
+    public JdbcProcessEngine(
             Jdbi jdbi,
             ProcessDefinitions definitions,
             MetadataRegistry registry,
@@ -72,11 +79,11 @@ public final class JdbcProcessEngine implements ProcessEngine {
         Objects.requireNonNull(payload, "payload");
         Objects.requireNonNull(actor, "actor");
         if (definitions.require(definition.key()) != definition) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "Start the latest registered process definition bean for key "
                             + definition.key());
         }
-        Instant now = Instant.now(clock);
+        Instant now = InfrastructureTime.now(clock);
         Mutation<ProcessSnapshot> mutation = jdbi.inTransaction(handle -> {
             Audience audience = new Audience();
             UUID instanceId = startInternal(
@@ -267,14 +274,14 @@ public final class JdbcProcessEngine implements ProcessEngine {
                 if (actor.id().value().equals(row.assignee) || isAdmin(actor)) {
                     return new Mutation<>(toWorkItem(row), row.instanceId, new Audience());
                 }
-                throw new IllegalStateException(
+                throw new ConflictException(
                         "Work item is already claimed by " + row.assigneeDisplay);
             }
             if (row.status != WorkItemStatus.OPEN) {
-                throw new IllegalStateException("Work item is not open");
+                throw new ConflictException("Work item is not open");
             }
             requireCandidate(row, actor);
-            Instant now = Instant.now(clock);
+            Instant now = InfrastructureTime.now(clock);
             int changed = handle.createUpdate("""
                     update onno_process_work_items
                        set _status = 'CLAIMED', _assignee = :actor,
@@ -284,12 +291,12 @@ public final class JdbcProcessEngine implements ProcessEngine {
                     """)
                     .bind("actor", actor.id().value())
                     .bind("display", actor.displayName())
-                    .bind("now", now)
+                    .bind("now", InfrastructureTime.bind(now))
                     .bind("id", workItemId)
                     .bind("version", row.version)
                     .execute();
             if (changed != 1) {
-                throw new IllegalStateException("Work item was changed by another user");
+                throw new ConflictException("Work item was changed by another user");
             }
             insertWorkItemEvent(handle, row, WorkItemEventType.CLAIMED,
                     actor.identity(), null, actor.identity(), null, now);
@@ -313,23 +320,23 @@ public final class JdbcProcessEngine implements ProcessEngine {
         Objects.requireNonNull(actor, "actor");
         String explanation = reason == null ? "" : reason.trim();
         if (explanation.isEmpty()) {
-            throw new IllegalArgumentException("reason is required");
+            throw new InvalidRequestException("reason is required");
         }
         Mutation<ProcessWorkItem> mutation = jdbi.inTransaction(handle -> {
             WorkRow initial = requireWorkItem(handle, workItemId, false);
             requireInstance(handle, initial.instanceId, true);
             WorkRow row = requireWorkItem(handle, workItemId, true);
             if (row.status != WorkItemStatus.CLAIMED) {
-                throw new IllegalStateException("Claim the work item before delegating it");
+                throw new ConflictException("Claim the work item before delegating it");
             }
             if (!isAdmin(actor) && !actor.id().value().equals(row.assignee)) {
-                throw new SecurityException(
+                throw new AccessDeniedException(
                         "Only the current assignee may delegate this work item");
             }
             if (target.id().value().equals(row.assignee)) {
                 return new Mutation<>(toWorkItem(row), row.instanceId, new Audience());
             }
-            Instant now = Instant.now(clock);
+            Instant now = InfrastructureTime.now(clock);
             int changed = handle.createUpdate("""
                     update onno_process_work_items
                        set _assignee = :target, _assignee_display = :display,
@@ -342,7 +349,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                     .bind("version", row.version)
                     .execute();
             if (changed != 1) {
-                throw new IllegalStateException("Work item was changed by another user");
+                throw new ConflictException("Work item was changed by another user");
             }
             insertWorkItemEvent(handle, row, WorkItemEventType.DELEGATED,
                     actor.identity(), row.assigneeIdentity(), target, explanation, now);
@@ -385,7 +392,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                     .mapTo(Integer.class)
                     .one() > 0;
             if (!allowed) {
-                throw new SecurityException(
+                throw new AccessDeniedException(
                         "Current user cannot access this work item history");
             }
             return su.onno.query.KeysetWindow.fetch(handle, "onno_process_work_item_events", "*",
@@ -424,18 +431,18 @@ public final class JdbcProcessEngine implements ProcessEngine {
             InstanceRow instance = requireInstance(handle, initial.instanceId, true);
             WorkRow work = requireWorkItem(handle, workItemId, true);
             if (work.status == WorkItemStatus.COMPLETED) {
-                throw new IllegalStateException("Work item is already completed");
+                throw new ConflictException("Work item is already completed");
             }
             if (work.status == WorkItemStatus.CLAIMED) {
                 if (!isAdmin(actor) && !actor.id().value().equals(work.assignee)) {
-                    throw new IllegalStateException(
+                    throw new ConflictException(
                             "Work item is claimed by " + work.assigneeDisplay);
                 }
             } else {
                 requireCandidate(work, actor);
             }
             if (instance.status != ProcessStatus.ACTIVE) {
-                throw new IllegalStateException("Process instance is not active");
+                throw new ConflictException("Process instance is not active");
             }
 
             ProcessDefinition<?, ?> definition = exactDefinition(handle, instance);
@@ -445,11 +452,11 @@ public final class JdbcProcessEngine implements ProcessEngine {
                     ensureWorkToken(handle, instance, work), true);
             if (token.status != ProcessTokenStatus.WAITING_HUMAN
                     || !token.stepKey.equals(work.stepKey)) {
-                throw new IllegalStateException(
+                throw new ConflictException(
                         "The work item's execution token is not waiting at " + work.stepKey);
             }
 
-            Instant now = Instant.now(clock);
+            Instant now = InfrastructureTime.now(clock);
             int changed = handle.createUpdate("""
                     update onno_process_work_items
                        set _status = 'COMPLETED', _assignee = coalesce(_assignee, :actor),
@@ -462,13 +469,13 @@ public final class JdbcProcessEngine implements ProcessEngine {
                     """)
                     .bind("actor", actor.id().value())
                     .bind("display", actor.displayName())
-                    .bind("now", now)
+                    .bind("now", InfrastructureTime.bind(now))
                     .bind("outcome", outcomeName)
                     .bind("id", work.id)
                     .bind("version", work.version)
                     .execute();
             if (changed != 1) {
-                throw new IllegalStateException("Work item was changed by another user");
+                throw new ConflictException("Work item was changed by another user");
             }
             insertWorkItemEvent(handle, work, WorkItemEventType.COMPLETED,
                     actor.identity(), null, null, null, now);
@@ -499,7 +506,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
         Objects.requireNonNull(actor, "actor");
         String explanation = reason == null ? "" : reason.trim();
         if (explanation.isEmpty()) {
-            throw new IllegalArgumentException("reason is required");
+            throw new InvalidRequestException("reason is required");
         }
         Mutation<ProcessSnapshot> mutation = jdbi.inTransaction(handle -> {
             InstanceRow instance = requireInstance(handle, instanceId, true);
@@ -507,19 +514,19 @@ public final class JdbcProcessEngine implements ProcessEngine {
                 return new Mutation<>(snapshot(handle, instance), instanceId, new Audience());
             }
             if (instance.status == ProcessStatus.COMPLETED) {
-                throw new IllegalStateException("Completed process instances cannot be cancelled");
+                throw new ConflictException("Completed process instances cannot be cancelled");
             }
             ProcessDefinition<?, ?> definition = exactDefinition(handle, instance);
             Object payload = read(instance.payload, definition.payloadType());
             if (!isAdmin(actor)
                     && !actor.id().value().equals(instance.startedBy)
                     && cancellationDenied(definition, payload, actor)) {
-                throw new SecurityException(
+                throw new AccessDeniedException(
                         "Current user cannot cancel process " + instance.definitionKey);
             }
             Audience audience = new Audience();
             cancelInternal(handle, instance, explanation, actor.identity(),
-                    Instant.now(clock), audience);
+                    InfrastructureTime.now(clock), audience);
             return new Mutation<>(
                     snapshot(handle, requireInstance(handle, instanceId, false)),
                     instanceId, audience);
@@ -536,7 +543,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
         Mutation<ProcessSnapshot> mutation = jdbi.inTransaction(handle -> {
             InstanceRow instance = requireInstance(handle, instanceId, true);
             if (instance.status != ProcessStatus.ACTIVE) {
-                throw new IllegalStateException("Only active process instances can be migrated");
+                throw new ConflictException("Only active process instances can be migrated");
             }
             ProcessDefinition<?, ?> source = exactDefinition(handle, instance);
             ProcessDefinition<?, ?> latest = definitions.require(instance.definitionKey);
@@ -547,7 +554,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
             if (!isAdmin(actor)
                     && !actor.id().value().equals(instance.startedBy)
                     && cancellationDenied(source, sourcePayload, actor)) {
-                throw new SecurityException(
+                throw new AccessDeniedException(
                         "Current user cannot migrate process " + instance.definitionKey);
             }
 
@@ -556,9 +563,9 @@ public final class JdbcProcessEngine implements ProcessEngine {
                     instance, sourcePayload, live,
                     definitions.migrationPath(instance.definitionKey, instance.definitionVersion));
             Audience audience = cancelActiveWork(handle, instance.id, actor.identity(),
-                    "Definition migrated", Instant.now(clock));
+                    "Definition migrated", InfrastructureTime.now(clock));
 
-            Instant now = Instant.now(clock);
+            Instant now = InfrastructureTime.now(clock);
             handle.createUpdate("""
                     update onno_process_instances
                        set _definition_version = :definitionVersion,
@@ -570,7 +577,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                     .bind("definitionVersion", latest.version())
                     .bind("fingerprint", latest.fingerprint())
                     .bind("payload", write(migrated.payload))
-                    .bind("now", now)
+                    .bind("now", InfrastructureTime.bind(now))
                     .bind("id", instance.id)
                     .execute();
             InstanceRow updated = requireInstance(handle, instance.id, false);
@@ -585,7 +592,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
             for (TokenRow old : ordered) {
                 ProcessNode<?, ?> target = migrated.targets.get(old.id);
                 if (target == null) {
-                    throw new IllegalArgumentException(
+                    throw new InvalidRequestException(
                             "Process migration did not map token " + old.id);
                 }
                 if (old.childInstanceId != null) {
@@ -626,7 +633,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
         if (limit < 1) {
             return 0;
         }
-        Instant now = Instant.now(clock);
+        Instant now = InfrastructureTime.now(clock);
         List<UUID> tokenIds = jdbi.withHandle(handle -> handle.createQuery("""
                 select t._id
                   from onno_process_tokens t
@@ -637,7 +644,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                  order by coalesce(t._due_at, t._entered_at), t._id
                  limit :limit
                 """)
-                .bind("now", now)
+                .bind("now", InfrastructureTime.bind(now))
                 .bind("limit", limit)
                 .mapTo(UUID.class)
                 .list());
@@ -724,7 +731,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
             Audience audience
     ) {
         if (definitions.require(definition.key()) != definition) {
-            throw new IllegalArgumentException(
+            throw new FrameworkException(
                     "Subprocess must use the latest registered definition bean for key "
                             + definition.key());
         }
@@ -739,7 +746,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                      _started_by, _started_by_display, _started_at, _updated_at, _version)
                 values (:id, :definition, :definitionVersion, :fingerprint,
                         :payload, :step, 'ACTIVE',
-                        :root, :parentInstance, :parentToken,
+                        :root, cast(:parentInstance as uuid), cast(:parentToken as uuid),
                         :actor, :actorDisplay, :now, :now, 0)
                 """)
                 .bind("id", id)
@@ -753,7 +760,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                 .bind("parentToken", parentTokenId)
                 .bind("actor", id(actor))
                 .bind("actorDisplay", display(actor))
-                .bind("now", now)
+                .bind("now", InfrastructureTime.bind(now))
                 .execute();
         TokenRow token = insertToken(
                 handle, id, null, null, first, ProcessTokenStatus.READY, now);
@@ -809,7 +816,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                            set _attempt = _attempt + 1, _version = _version + 1,
                                _updated_at = :now
                          where _id = :id
-                        """).bind("now", now).bind("id", token.id).execute();
+                        """).bind("now", InfrastructureTime.bind(now)).bind("id", token.id).execute();
                 persistPayload(handle, state.instance.id, state.payload, now);
                 enter(handle, state, requireToken(handle, token.id, false),
                         automatic.target(), stepKey(target), null,
@@ -872,7 +879,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                          where _id = :id
                         """)
                         .bind("child", childId)
-                        .bind("now", now)
+                        .bind("now", InfrastructureTime.bind(now))
                         .bind("id", token.id)
                         .execute();
             }
@@ -917,7 +924,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                    and _step_key = :joinStep
                    and _status = 'WAITING_JOIN'
                 """)
-                .bind("now", state.now)
+                .bind("now", InfrastructureTime.bind(state.now))
                 .bind("parent", branchToken.parentTokenId)
                 .bind("joinStep", stepKey(join))
                 .execute();
@@ -952,7 +959,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                     """)
                     .bind("step", terminal)
                     .bind("payload", write(state.payload))
-                    .bind("now", state.now)
+                    .bind("now", InfrastructureTime.bind(state.now))
                     .bind("id", state.instance.id)
                     .execute();
             return;
@@ -967,7 +974,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                 """)
                 .bind("step", projection)
                 .bind("payload", write(state.payload))
-                .bind("now", state.now)
+                .bind("now", InfrastructureTime.bind(state.now))
                 .bind("id", state.instance.id)
                 .execute();
     }
@@ -1029,7 +1036,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                    set _status = 'CANCELLED', _updated_at = :now, _version = _version + 1
                  where _instance_id = :instance
                    and _status not in ('COMPLETED', 'CANCELLED')
-                """).bind("now", now).bind("instance", instance.id).execute();
+                """).bind("now", InfrastructureTime.bind(now)).bind("instance", instance.id).execute();
         handle.createUpdate("""
                 update onno_process_instances
                    set _status = 'CANCELLED', _cancel_reason = :reason,
@@ -1038,7 +1045,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                  where _id = :id and _status = 'ACTIVE'
                 """)
                 .bind("reason", reason)
-                .bind("now", now)
+                .bind("now", InfrastructureTime.bind(now))
                 .bind("id", instance.id)
                 .execute();
     }
@@ -1069,7 +1076,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                        set _status = 'CANCELLED', _completed_at = :now,
                            _version = _version + 1
                      where _id = :id and _status in ('OPEN', 'CLAIMED')
-                    """).bind("now", now).bind("id", row.id).execute();
+                    """).bind("now", InfrastructureTime.bind(now)).bind("id", row.id).execute();
             insertWorkItemEvent(
                     handle, row, WorkItemEventType.CANCELLED,
                     actor, null, null, reason, now);
@@ -1104,7 +1111,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                             currentPayload, migrationTokens)),
                     "Process migration returned null");
             if (!result.tokenSteps().keySet().equals(currentSteps.keySet())) {
-                throw new IllegalArgumentException(
+                throw new FrameworkException(
                         "Process migration from v" + raw.from().version()
                                 + " must map every active token exactly once; expected "
                                 + currentSteps.keySet() + " but got "
@@ -1119,7 +1126,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
             ProcessNode<?, ?> target =
                     currentDefinition.graph().node(entry.getValue());
             if (target == null) {
-                throw new IllegalArgumentException(
+                throw new FrameworkException(
                         "Migration target step is not in definition v"
                                 + currentDefinition.version() + ": " + entry.getValue());
             }
@@ -1165,7 +1172,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
             int sourceDefinitionVersion
     ) {
         if (!(target instanceof ParallelForkNode<?, ?, ?> fork)) {
-            throw new IllegalArgumentException(
+            throw new FrameworkException(
                     "Migration token " + old.id
                             + " coordinates active parallel branches and must map to a parallel fork");
         }
@@ -1178,7 +1185,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                 .map(token -> token.branchKey)
                 .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
         if (!expectedBranches.equals(activeBranches)) {
-            throw new IllegalArgumentException(
+            throw new FrameworkException(
                     "Migration of active parallel fork " + old.stepKey
                             + " must preserve branch keys; expected "
                             + expectedBranches + " but found " + activeBranches);
@@ -1209,7 +1216,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                 """)
                 .bind("step", target.step().key())
                 .bind("nodeType", target.type().name())
-                .bind("now", now)
+                .bind("now", InfrastructureTime.bind(now))
                 .bind("id", old.id)
                 .execute();
         return requireToken(handle, old.id, false);
@@ -1265,7 +1272,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
         try {
             outcome = Enum.valueOf(outcomeType, outcomeName);
         } catch (IllegalArgumentException exception) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "Unknown outcome " + outcomeName + "; expected "
                             + Arrays.toString(outcomeType.getEnumConstants()));
         }
@@ -1337,7 +1344,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                      _subject_kind, _subject_entity, _subject_id, _subject_label,
                      _created_at, _version)
                 values (:id, :instance, :token, :step, :title, 'OPEN',
-                        :users, :roles, :subjectKind, :subjectEntity, :subjectId, :subjectLabel,
+                        :users, :roles, :subjectKind, :subjectEntity, cast(:subjectId as uuid), :subjectLabel,
                         :now, 0)
                 """)
                 .bind("id", workItemId)
@@ -1352,7 +1359,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                 .bind("subjectEntity", subject == null ? null : subject.entityName())
                 .bind("subjectId", subject == null ? null : subject.id())
                 .bind("subjectLabel", subject == null ? null : subject.label())
-                .bind("now", now)
+                .bind("now", InfrastructureTime.bind(now))
                 .execute();
         indexCandidates(handle, workItemId, assignment.actors().stream().map(ProcessActorId::value)
                 .collect(java.util.stream.Collectors.toSet()), assignment.roles());
@@ -1398,7 +1405,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                 .bind("toAssignee", id(toAssignee))
                 .bind("toDisplay", display(toAssignee))
                 .bind("reason", reason)
-                .bind("now", now)
+                .bind("now", InfrastructureTime.bind(now))
                 .execute();
     }
 
@@ -1419,7 +1426,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                     (_id, _instance_id, _token_id, _definition_version, _transition_type,
                      _from_step, _to_step, _outcome, _actor,
                      _actor_display, _occurred_at, _sequence)
-                values (:id, :instance, :token, :definitionVersion, :transitionType,
+                values (:id, :instance, cast(:token as uuid), :definitionVersion, :transitionType,
                         :from, :to, :outcome, :actor, :actorDisplay, :now,
                         (select coalesce(max(t._sequence), 0) + 1
                            from onno_process_transitions t
@@ -1435,7 +1442,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                 .bind("outcome", outcome)
                 .bind("actor", id(actor))
                 .bind("actorDisplay", display(actor))
-                .bind("now", now)
+                .bind("now", InfrastructureTime.bind(now))
                 .execute();
     }
 
@@ -1454,7 +1461,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                     (_id, _instance_id, _parent_token_id, _branch_key,
                      _step_key, _node_type, _status,
                      _entered_at, _updated_at, _attempt, _version)
-                values (:id, :instance, :parent, :branch,
+                values (:id, :instance, cast(:parent as uuid), :branch,
                         :step, :nodeType, :status, :now, :now, 0, 0)
                 """)
                 .bind("id", id)
@@ -1464,7 +1471,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                 .bind("step", node.step().key())
                 .bind("nodeType", node.type().name())
                 .bind("status", status.name())
-                .bind("now", now)
+                .bind("now", InfrastructureTime.bind(now))
                 .execute();
         return requireToken(handle, id, false);
     }
@@ -1485,7 +1492,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                 """)
                 .bind("step", node.step().key())
                 .bind("nodeType", node.type().name())
-                .bind("now", now)
+                .bind("now", InfrastructureTime.bind(now))
                 .bind("id", tokenId)
                 .execute();
     }
@@ -1504,8 +1511,8 @@ public final class JdbcProcessEngine implements ProcessEngine {
                  where _id = :id
                 """)
                 .bind("status", status.name())
-                .bind("dueAt", dueAt)
-                .bind("now", now)
+                .bind("dueAt", InfrastructureTime.bind(dueAt))
+                .bind("now", InfrastructureTime.bind(now))
                 .bind("id", tokenId)
                 .execute();
     }
@@ -1522,7 +1529,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                  where _id = :id
                 """)
                 .bind("payload", write(payload))
-                .bind("now", now)
+                .bind("now", InfrastructureTime.bind(now))
                 .bind("id", instanceId)
                 .execute();
     }
@@ -1538,7 +1545,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
 
     private InstanceRow requireInstance(Handle handle, UUID id, boolean lock) {
         return findInstance(handle, id, lock)
-                .orElseThrow(() -> new IllegalArgumentException(
+                .orElseThrow(() -> new NotFoundException(
                         "Unknown process instance: " + id));
     }
 
@@ -1553,7 +1560,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
 
     private TokenRow requireToken(Handle handle, UUID id, boolean lock) {
         return findToken(handle, id, lock)
-                .orElseThrow(() -> new IllegalArgumentException(
+                .orElseThrow(() -> new NotFoundException(
                         "Unknown process token: " + id));
     }
 
@@ -1585,7 +1592,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                 .bind("id", id)
                 .map((rs, ctx) -> workRow(rs))
                 .findOne()
-                .orElseThrow(() -> new IllegalArgumentException(
+                .orElseThrow(() -> new NotFoundException(
                         "Unknown work item: " + id));
     }
 
@@ -1643,7 +1650,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
 
     private void requireCandidate(WorkRow row, ProcessActor actor) {
         if (!assignment(row).allows(actor)) {
-            throw new SecurityException("User is not a candidate for this work item");
+            throw new AccessDeniedException("User is not a candidate for this work item");
         }
     }
 
@@ -1675,7 +1682,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
                         .findFirst()
                         .map(descriptor -> new ProcessDomainLink(
                                 "documents", descriptor.logicalName(), ref.id(), label)))
-                .orElseThrow(() -> new IllegalArgumentException(
+                .orElseThrow(() -> new FrameworkException(
                         "Task subject must reference a registered catalog or document: "
                                 + ref.type().getName()));
     }
@@ -1725,8 +1732,7 @@ public final class JdbcProcessEngine implements ProcessEngine {
             java.sql.ResultSet rs,
             String column
     ) throws java.sql.SQLException {
-        java.sql.Timestamp value = rs.getTimestamp(column);
-        return value == null ? null : value.toInstant();
+        return InfrastructureTime.fromStorage(rs.getObject(column, LocalDateTime.class));
     }
 
     private static InstanceRow instanceRow(

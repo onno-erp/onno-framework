@@ -13,6 +13,7 @@ import org.springframework.core.MethodIntrospector;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.web.server.ResponseStatusException;
 import su.onno.access.AccessSubject;
+import su.onno.error.OnnoException;
 import su.onno.service.WebProperties;
 
 import java.lang.reflect.InvocationTargetException;
@@ -324,11 +325,17 @@ final class AnnotatedMcpToolProvider implements McpToolProvider {
     }
 
     private static CallToolResult invocationError(Throwable exception) {
-        if (exception instanceof su.onno.service.ServiceException refused) {
+        // An internal ServiceException falls through to the OnnoException branch, which hides it.
+        if (exception instanceof su.onno.service.ServiceException refused
+                && refused.kind() != OnnoException.Kind.INTERNAL) {
             return error(refused.getMessage() == null ? refused.status().name() : refused.getMessage());
         }
         if (exception instanceof ResponseStatusException status) {
             return error(status.getReason() == null ? status.getMessage() : status.getReason());
+        }
+        if (exception instanceof OnnoException domain) {
+            return error(domain.kind() == OnnoException.Kind.INTERNAL
+                    ? "An unexpected server error occurred" : domain.getMessage());
         }
         if (exception instanceof IllegalArgumentException) return error(exception.getMessage());
         return error(exception.getClass().getSimpleName() + ": " + exception.getMessage());

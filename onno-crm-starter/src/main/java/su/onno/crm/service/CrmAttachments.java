@@ -51,9 +51,9 @@ public class CrmAttachments {
      * An inbound file refused by the operator's media policy — {@code onno.media.max-file-size} or
      * {@code onno.media.allowed-content-types} — or an empty one. Thrown by {@link #ingest}; channel
      * adapters catch it to skip that file and keep the rest of the message. It extends
-     * {@link IllegalArgumentException}, so a handler written for the earlier behaviour still catches it.
+     * {@link su.onno.error.OperationRejectedException}; HTTP adapters preserve the 422 rejection status.
      */
-    public static final class RejectedAttachment extends IllegalArgumentException {
+    public static final class RejectedAttachment extends su.onno.error.OperationRejectedException {
         public enum Reason { EMPTY, TOO_LARGE, TYPE_NOT_ALLOWED }
         private final Reason reason;
 
@@ -62,6 +62,32 @@ public class CrmAttachments {
             this.reason = Objects.requireNonNull(reason, "reason");
         }
         public Reason reason() { return reason; }
+    }
+
+    private org.springframework.beans.factory.ObjectProvider<su.onno.web.media.MediaAccessService> mediaAccess;
+    private su.onno.service.AccessSubjectResolver subjects;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void configureMediaAccess(org.springframework.beans.factory.ObjectProvider<su.onno.web.media.MediaAccessService> access,
+                              su.onno.service.AccessSubjectResolver subjects) {
+        this.mediaAccess = access;
+        this.subjects = subjects;
+    }
+
+    /**
+     * Check submitted references before a reply can read or send their bytes. A null principal is
+     * trusted application code (a command handler, a background job), as everywhere in
+     * {@link ConversationService}: there is no caller whose read access could be checked.
+     */
+    public List<String> accept(List<String> urls, java.security.Principal principal) {
+        List<String> accepted = accept(urls);
+        if (principal != null && !accepted.isEmpty()) {
+            var access = mediaAccess == null ? null : mediaAccess.getIfAvailable();
+            if (access == null || subjects == null)
+                throw new IllegalStateException("Media access is not configured");
+            for (String url : accepted) access.requireReadUrl(url, subjects.resolve(principal), principal);
+        }
+        return accepted;
     }
 
     private final MediaStorage storage;

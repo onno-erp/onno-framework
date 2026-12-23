@@ -1,5 +1,7 @@
 package su.onno.service;
 
+import su.onno.query.TemporalRowMapper;
+
 import su.onno.metadata.AttributeDescriptor;
 
 import org.jdbi.v3.core.Jdbi;
@@ -36,7 +38,8 @@ public final class AggregateBuckets {
      * per entity kind, because allowlisting a column the kind's table doesn't have (a catalog
      * has no {@code _date}) would pass validation and then blow up in SQL.
      */
-    public static final Set<String> CATALOG_SYSTEM_COLUMNS = Set.of("_code", "_description", "_is_folder");
+    public static final Set<String> CATALOG_SYSTEM_COLUMNS = Set.of("_code", "_description");
+    static final Set<String> HIERARCHICAL_CATALOG_SYSTEM_COLUMNS = Set.of("_code", "_description", "_is_folder");
     public static final Set<String> DOCUMENT_SYSTEM_COLUMNS = Set.of("_number", "_date", "_posted");
 
     private static final Pattern IDENTIFIER = Pattern.compile("^_?[a-z][a-z0-9_]*$");
@@ -200,8 +203,8 @@ public final class AggregateBuckets {
         Query q = build(r, source, columns, wf);
         List<Map<String, Object>> rows = jdbi.withHandle(h -> {
             var query = h.createQuery(q.sql());
-            q.bindings().forEach(query::bind);
-            return query.mapToMap().list();
+            SqlBind.values(query, q.bindings());
+            return query.map(TemporalRowMapper.INSTANCE).list();
         });
         boolean truncated = rows.size() > MAX_BUCKETS;
         if (truncated) {
@@ -263,8 +266,8 @@ public final class AggregateBuckets {
             Query sq = span(r, source, columns, wf);
             Map<String, Object> span = jdbi.withHandle(h -> {
                 var query = h.createQuery(sq.sql());
-                sq.bindings().forEach(query::bind);
-                return query.mapToMap().one();
+                SqlBind.values(query, sq.bindings());
+                return query.map(TemporalRowMapper.INSTANCE).one();
             });
             if (span.get("_min") != null) {
                 out.put("span", Map.of("min", jsonValue(span.get("_min")),
@@ -393,9 +396,7 @@ public final class AggregateBuckets {
     /** Timestamps → ISO strings, UUIDs → strings; JSON-native scalars pass through. */
     private static Object jsonValue(Object v) {
         if (v == null || v instanceof Boolean || v instanceof Number || v instanceof String) return v;
-        if (v instanceof java.sql.Timestamp ts) return ts.toLocalDateTime().toString();
-        if (v instanceof java.time.temporal.Temporal) return v.toString();
-        return String.valueOf(v);
+        return String.valueOf(EntityQuerySupport.canonicalTemporal(v));
     }
 
     private static void appendWindow(StringBuilder sql, Map<String, Object> bindings,

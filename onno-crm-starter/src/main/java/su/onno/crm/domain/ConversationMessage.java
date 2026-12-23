@@ -1,5 +1,7 @@
 package su.onno.crm.domain;
 
+import su.onno.types.InfrastructureTime;
+
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.Getter;
@@ -8,13 +10,13 @@ import su.onno.annotations.Attribute;
 import su.onno.annotations.Catalog;
 import su.onno.model.CatalogObject;
 import su.onno.rules.BusinessRule;
-import su.onno.rules.Validated;
+import su.onno.rules.HasBusinessRules;
 import su.onno.types.Ref;
 
 @Catalog(name = "CrmConversationMessages", title = "Conversation message", codePrefix = "MSG-", context = "CRM")
 @Getter
 @Setter
-public class ConversationMessage extends CatalogObject implements Validated {
+public class ConversationMessage extends CatalogObject implements HasBusinessRules {
 
     @Attribute(displayName = "Conversation", required = true)
     private Ref<Conversation> conversation;
@@ -88,7 +90,7 @@ public class ConversationMessage extends CatalogObject implements Validated {
     private String bodyHtml;
 
     @Attribute(displayName = "Sent at", required = true)
-    private LocalDateTime sentAt = LocalDateTime.now();
+    private LocalDateTime sentAt = InfrastructureTime.toStorage(InfrastructureTime.now(InfrastructureTime.SYSTEM_CLOCK));
 
     @Attribute(displayName = "Delivery status", required = true)
     private DeliveryStatus deliveryStatus = DeliveryStatus.NOT_APPLICABLE;

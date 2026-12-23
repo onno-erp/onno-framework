@@ -40,7 +40,6 @@ vi.mock("@/components/widgets/trend-line", () => ({
 vi.mock("@/components/ui/animated-number", () => ({
   AnimatedNumber: ({ value }: { value: string }) => <span data-testid="value">{value}</span>,
 }));
-vi.mock("@/providers/messages-provider", () => ({ useMessages: () => (key: string) => key }));
 
 import { Stat } from "@/components/widgets/stat";
 import { Sparkline } from "@/components/widgets/sparkline";

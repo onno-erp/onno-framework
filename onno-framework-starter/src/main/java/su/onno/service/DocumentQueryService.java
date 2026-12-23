@@ -1,5 +1,7 @@
 package su.onno.service;
 
+import su.onno.query.TemporalRowMapper;
+
 import su.onno.access.AccessSubject;
 import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.MetadataRegistry;
@@ -118,14 +120,14 @@ public class DocumentQueryService {
                             " WHERE " + where +
                             " ORDER BY _date DESC LIMIT :limit")
                     .bind("limit", limit);
-            wf.bindings().forEach(q::bind);
+            SqlBind.values(q, wf.bindings());
             if (ids != null) {
                 q.bindList("ids", List.copyOf(ids));
             }
             EntityQuerySupport.bindSearch(q, query);
             search.bind(q);
             scope.bind(q);
-            return q.mapToMap().list();
+            return q.map(TemporalRowMapper.INSTANCE).list();
         });
         EntityQuerySupport.decorateRows(refResolver, desc.attributes(), rows, subject);
         return rows;
@@ -201,9 +203,9 @@ public class DocumentQueryService {
         EntitySurfaceDescriptor surface = surface(desc);
         String fingerprint = su.onno.query.Cursor.context(EntityQuerySupport.cursorSubject(subject),
                 scopes.policies().fingerprint(subject), search, eq, in, like, prefix, ge, le, whereJson, from, to);
-        boolean defaultSort = surface.isDefaultSort(sortColumn);
-        String col = surface.safeSort(sortColumn);
-        boolean dirDesc = defaultSort ? surface.defaultDescending() : descending;
+        var terms = ListSort.parse(sortColumn, descending, surface::storageColumn, surface.sortableColumns(),
+                surface.defaultSortColumn(), surface.defaultDescending());
+        var sorting = new ListSortProjection(jdbi, registry, scopes, access, subject, desc.attributes(), terms);
 
         ListFilter.Result filter = ListFilter.parse(eq, in, like, prefix, ge, le,
                 surface.filterableColumns(), surface.numericColumns());
@@ -218,24 +220,28 @@ public class DocumentQueryService {
         where.append(scope.and());
 
         java.util.function.Consumer<org.jdbi.v3.core.statement.Query> bind = q -> {
+                    sorting.bind(q);
                     EntityQuerySupport.bindSearch(q, search);
                     searchClause.bind(q);
                     if (from != null) q.bind("from", from);
                     if (to != null) q.bind("to", to);
-                    filter.bindings().forEach(q::bind);
-                    wf.bindings().forEach(q::bind);
+                    SqlBind.values(q, filter.bindings());
+                    SqlBind.values(q, wf.bindings());
                     scope.bind(q);
                 };
+        String source = sorting.source(desc.tableName(), desc.tableName());
+        var order = sorting.order(List.of("_id"), terms.getFirst().descending());
+        String context = sorting.context(fingerprint);
         if (group != null) {
-            KeysetPage grouped = group.page(jdbi, desc.tableName(), where.toString(), bind, col, dirDesc,
-                    surface.isNonNullableSort(col), cursorToken, limit, fingerprint);
+            KeysetPage grouped = group.page(jdbi, source, where.toString(), bind, order, sorting.collations(), cursorToken, limit, context);
+            sorting.clean(grouped.rows());
             EntityQuerySupport.decorateRows(refResolver, desc.attributes(), grouped.rows(), subject);
             return grouped;
         }
-        KeysetWindow.Raw window = KeysetWindow.fetch(jdbi, desc.tableName(), where.toString(), bind, col,
-                dirDesc, !surface.isNonNullableSort(col),
-                new KeysetWindow.Position(cursorToken, beforeToken, focus), limit, fingerprint);
+        KeysetWindow.Raw window = KeysetWindow.fetch(jdbi, source, where.toString(), bind, order, sorting.collations(),
+                new KeysetWindow.Position(cursorToken, beforeToken, focus), limit, context);
 
+        sorting.clean(window.rows());
         EntityQuerySupport.decorateRows(refResolver, desc.attributes(), window.rows(), subject);
         return window.decorated();
     }
@@ -285,8 +291,8 @@ public class DocumentQueryService {
             searchClause.bind(q);
             if (from != null) q.bind("from", from);
             if (to != null) q.bind("to", to);
-            filter.bindings().forEach(q::bind);
-            wf.bindings().forEach(q::bind);
+            SqlBind.values(q, filter.bindings());
+            SqlBind.values(q, wf.bindings());
             scope.bind(q);
             return q.mapTo(Long.class).one();
         });
@@ -345,10 +351,10 @@ public class DocumentQueryService {
             searchClause.bind(q);
             if (from != null) q.bind("from", from);
             if (to != null) q.bind("to", to);
-            filter.bindings().forEach(q::bind);
-            wf.bindings().forEach(q::bind);
+            SqlBind.values(q, filter.bindings());
+            SqlBind.values(q, wf.bindings());
             scope.bind(q);
-            return q.mapToMap().list();
+            return q.map(TemporalRowMapper.INSTANCE).list();
         });
         boolean capped = rows.size() > ListGroups.MAX_GROUPS;
         if (capped) {
@@ -415,7 +421,7 @@ public class DocumentQueryService {
         Map<String, Object> doc = jdbi.withHandle(h ->
                 scope.bind(h.createQuery("SELECT * FROM " + desc.tableName() + " WHERE _id = :id" + scope.and()))
                         .bind("id", id)
-                        .mapToMap()
+                        .map(TemporalRowMapper.INSTANCE)
                         .findOne()
                         .orElseThrow(() -> new ServiceException(ServiceException.Status.NOT_FOUND))
         );
@@ -426,7 +432,7 @@ public class DocumentQueryService {
                     h.createQuery("SELECT * FROM " + ts.tableName() +
                                     " WHERE _parent_id = :parentId ORDER BY _line_number")
                             .bind("parentId", id)
-                            .mapToMap()
+                            .map(TemporalRowMapper.INSTANCE)
                             .list()
             );
             EntityQuerySupport.numberLines(rows);

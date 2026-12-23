@@ -1,5 +1,7 @@
 import { whereParam, type WhereClause } from "./measure";
 import { toast } from "../components/ui/toast";
+import { ApiError, parseApiError } from "./api-error";
+export { ApiError, parseApiError } from "./api-error";
 import type {
   AppConfig,
   Branding,
@@ -14,7 +16,6 @@ import type {
   RefOptionSearch,
   RefOptionDecorateRequest,
   RefOptionDecorations,
-  CommandFeedback,
   ProcessSnapshot,
   ProcessWorkItem,
   ProcessWorkItemEvent,
@@ -29,14 +30,14 @@ import type { CommandDescriptor, CommandState, RecordActionDescriptor } from "./
 /** How many records a records read returns (default 500, the server's cap) and in which order. */
 export type RecordsPage = { limit?: number; sort?: string };
 
-/** A records read's query: `where` as JSON, `limit`, and `sort` (a field name, `-` prefix descending). */
+/** A records read's query: `where` as JSON, `limit`, and `sort` (ordered comma-separated field names, `-` prefix descending). */
 function recordsParams(where: WhereClause | undefined, page: RecordsPage | undefined): URLSearchParams {
   const params = new URLSearchParams({ limit: String(page?.limit ?? 500) });
   const w = whereParam(where);
   if (w) params.set("where", w);
   if (page?.sort) {
-    params.set("sort", page.sort.replace(/^-/, ""));
-    params.set("dir", page.sort.startsWith("-") ? "desc" : "asc");
+    params.set("sort", page.sort.includes(",") ? page.sort : page.sort.replace(/^-/, ""));
+    params.set("dir", !page.sort.includes(",") && page.sort.startsWith("-") ? "desc" : "asc");
   }
   return params;
 }
@@ -102,7 +103,7 @@ export async function streamUiEvents(
     // throw a typed error carrying the status, so the reconnect loop can stop instead of re-opening
     // /api/events every few seconds forever (a 401 flood). Other failures still reconnect.
     if (res.status === 401) onUnauthorized?.();
-    throw new ApiError(`${res.status} ${res.statusText}`, res.status);
+    throw await parseApiError(res);
   }
 
   const reader = res.body.getReader();
@@ -199,21 +200,7 @@ async function doFetch<T>(url: string, init?: RequestInit): Promise<T> {
     headers,
   });
   if (!res.ok) {
-    let message = `${res.status} ${res.statusText}`;
-    let fieldErrors: Record<string, string[]> | undefined;
-    let feedback: CommandFeedback | undefined;
-    try {
-      const body = await res.json();
-      if (body.message) message = body.message;
-      else if (body.error) message = body.error;
-      if (body.fieldErrors && typeof body.fieldErrors === "object" && Object.keys(body.fieldErrors).length) {
-        fieldErrors = body.fieldErrors as Record<string, string[]>;
-      }
-      if (typeof body.severity === "string" && ["info", "success", "warning", "error"].includes(body.severity)) {
-        feedback = body as CommandFeedback;
-      }
-    } catch { /* ignore parse errors */ }
-    const error = new ApiError(message, res.status, fieldErrors, feedback);
+    const error = await parseApiError(res);
     // Whether to toast is each caller's decision (reportFailure), not the request's.
     // A 401 here is a lapsed session (the login endpoint's bad-credentials 401 is handled by its
     // own caller and never reaches a logged-in tab). Hand off to the registered recovery handler.
@@ -279,9 +266,14 @@ export interface StoredMedia {
  * CSRF header rides along since this is a mutating request. Callers persist the returned {@code url}
  * instead of base64-ing the bytes through a field.
  */
-export async function uploadMedia(file: File): Promise<StoredMedia> {
+export interface MediaOwner { kind: "catalogs" | "documents" | "crm"; name: string; id: string }
+
+export async function uploadMedia(file: File, owner: MediaOwner): Promise<StoredMedia> {
   const form = new FormData();
   form.append("file", file);
+  form.append("ownerKind", owner.kind);
+  form.append("ownerName", owner.name);
+  form.append("ownerId", owner.id);
   const headers: Record<string, string> = {};
   const csrf = readCsrfToken();
   if (csrf) headers[CSRF_HEADER] = csrf;
@@ -293,14 +285,8 @@ export async function uploadMedia(file: File): Promise<StoredMedia> {
     body: form,
   });
   if (!res.ok) {
-    let message = `${res.status} ${res.statusText}`;
-    try {
-      const body = await res.json();
-      if (body.message) message = body.message;
-      else if (body.error) message = body.error;
-    } catch { /* ignore parse errors */ }
     if (res.status === 401) onUnauthorized?.();
-    throw new ApiError(message, res.status);
+    throw await parseApiError(res);
   }
   return (await res.json()) as StoredMedia;
 }
@@ -325,14 +311,9 @@ export async function downloadJson(url: string, body: object, fallbackName: stri
     body: JSON.stringify(body),
   });
   if (!res.ok) {
-    let message = `${res.status} ${res.statusText}`;
-    try {
-      const body = await res.json();
-      if (body.message) message = body.message;
-      else if (body.error) message = body.error;
-    } catch { /* ignore parse errors */ }
+    const error = await parseApiError(res);
     if (res.status === 401) onUnauthorized?.();
-    throw new ApiError(message, res.status);
+    throw error;
   }
   const disposition = res.headers.get("Content-Disposition") ?? "";
   const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
@@ -575,25 +556,6 @@ export interface FormFeedback {
   message: string;
 }
 
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    public status: number,
-    /** Per-field validation messages from a 422, keyed by attribute field name. */
-    public fieldErrors?: Record<string, string[]>,
-    /** Typed expected command rejection (a CommandRejectedException, HTTP 422). */
-    public feedback?: CommandFeedback
-  ) {
-    super(message);
-  }
-
-  /**
-   * True once this failure has been shown to the user — by the api layer's toast or by a caller's
-   * {@code notifyError}. Whoever shows it sets the flag, so nobody shows it a second time (#505).
-   */
-  notified = false;
-}
-
 /**
  * Validates an extension-supplied read path and returns its normalized same-origin form
  * (`/api/...` plus any query string). Rejects `..`/`.` segments (also percent-encoded), absolute or
@@ -774,10 +736,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify(pick),
     }, { silent: true }),
-  listCatalogPage: (name: string, where?: WhereClause, page?: RecordsPage & { cursor?: string | null }) => {
+  listCatalogPage: (name: string, where?: WhereClause, page?: RecordsPage & { cursor?: string | null }, opts?: FetchOptions) => {
     const params = recordsParams(where, { ...page, limit: page?.limit ?? 100 });
     if (page?.cursor) params.set("cursor", page.cursor);
-    return fetchJson<CollectionPage<EntityRecord>>(`${BASE}/list/catalogs/${toSnakeCase(name)}?${params}`);
+    return fetchJson<CollectionPage<EntityRecord>>(`${BASE}/list/catalogs/${toSnakeCase(name)}?${params}`, undefined, opts);
   },
   getCatalogItem: (name: string, id: string) =>
     fetchJson<EntityRecord>(`${BASE}/catalogs/${name}/${id}`),
@@ -809,12 +771,12 @@ export const api = {
     ).then((page) => page.rows ?? []);
   },
   listDocumentsPage: (name: string, from?: string, to?: string, where?: WhereClause,
-      page?: RecordsPage & { cursor?: string | null }) => {
+      page?: RecordsPage & { cursor?: string | null }, opts?: FetchOptions) => {
     const params = recordsParams(where, { ...page, limit: page?.limit ?? 100 });
     if (from) params.set("from", from);
     if (to) params.set("to", to);
     if (page?.cursor) params.set("cursor", page.cursor);
-    return fetchJson<CollectionPage<EntityRecord>>(`${BASE}/list/documents/${toSnakeCase(name)}?${params}`);
+    return fetchJson<CollectionPage<EntityRecord>>(`${BASE}/list/documents/${toSnakeCase(name)}?${params}`, undefined, opts);
   },
   getDocument: (name: string, id: string) =>
     fetchJson<EntityRecord>(`${BASE}/documents/${name}/${id}`),
@@ -865,11 +827,11 @@ export const api = {
   // returning O(buckets) rows instead of the entity's whole table (#199, see ListDataController).
   // `params` is the ready-to-send query — metric/field, groupBy/groupByDate, seriesBy, where,
   // dateField/from/to — exactly as built by the component (see useAggregateBuckets).
-  aggregate: (kind: "catalogs" | "documents" | "registers", name: string, params: Record<string, string>) => {
+  aggregate: (kind: "catalogs" | "documents" | "registers", name: string, params: Record<string, string>, opts?: FetchOptions) => {
     // See listCatalog: normalize so every caller shares one fetch.
     name = toSnakeCase(name);
     const qs = new URLSearchParams(params).toString();
-    return fetchJson<AggregateBuckets>(`${BASE}/list/${kind}/${name}/aggregate${qs ? "?" + qs : ""}`);
+    return fetchJson<AggregateBuckets>(`${BASE}/list/${kind}/${name}/aggregate${qs ? "?" + qs : ""}`, undefined, opts);
   },
   /**
    * The opening values of a command's inputs — its server-side `defaults` hook evaluated for this
@@ -927,8 +889,8 @@ export const api = {
     fetchJson<HistoryPage>(
       `${BASE}/history/${kind}/${name}/${id}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`
     ),
-  listComments: (kind: "catalogs" | "documents", name: string, id: string, cursor?: string | null) =>
-    fetchJson<CollectionPage<CommentView>>(`${BASE}/comments/${kind}/${name}/${id}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`),
+  listComments: (kind: "catalogs" | "documents", name: string, id: string, cursor?: string | null, opts?: FetchOptions) =>
+    fetchJson<CollectionPage<CommentView>>(`${BASE}/comments/${kind}/${name}/${id}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`, undefined, opts),
   addComment: (kind: "catalogs" | "documents", name: string, id: string, body: string, parentId?: string | null) =>
     fetchJson<CommentView>(`${BASE}/comments/${kind}/${name}/${id}`, {
       method: "POST",

@@ -3,6 +3,7 @@ import {
   SOFT_TAB_LIMIT,
   TAB_HISTORY_LIMIT,
   closeOtherTabs,
+  changeTabRoute,
   enforceSoftLimit,
   followBrowserHistory,
   leaveSurface,
@@ -32,6 +33,33 @@ const paths = (pane: Pane) => pane.tabs.map((t) => t.path);
 const active = (ws: Workspace, i = 0) => ws.panes[i].tabs.find((t) => t.path === ws.panes[i].activePath)!;
 
 describe("workspace navigation", () => {
+  it("reuses an already-open slice instead of creating duplicate route identities", () => {
+    const base = "/information-registers/prices";
+    const slice = `${base}?mode=latest&at=2026-11-16`;
+    const start = workspace([slice, base]);
+    const changed = changeTabRoute(start, base, slice, false);
+    expect(paths(changed.panes[0])).toEqual([slice, base]);
+    expect(changed.panes[0].activePath).toBe(slice);
+    const background = workspace([base, slice]);
+    expect(changeTabRoute(background, base, slice, true)).toBe(background);
+  });
+  it("records slice changes in the owning tab's history and replaces filters without a remount", () => {
+    const original = "/information-registers/prices?f.book=b7";
+    const slice = original + "&mode=latest&at=2026-11-16";
+    const start = workspace([original, "/reports"], ["/catalogs/books"]);
+    const changed = changeTabRoute(start, original, slice, false);
+    expect(changed.focused).toBe(start.focused);
+    expect(changed.panes[0].activePath).toBe("/reports");
+    expect(changed.panes[1]).toEqual(start.panes[1]);
+    expect(changed.panes[0].tabs[1]).toBe(start.panes[0].tabs[1]);
+    expect(changed.panes[0].tabs[0]).toMatchObject({ path: slice, back: [original], forward: [] });
+    const updated = changeTabRoute(changed, slice, slice + "&sort=rate", true);
+    expect(updated.panes[0].tabs[0]).toMatchObject({ renderKey: changed.panes[0].tabs[0].renderKey, back: [original], forward: [] });
+    const activeSlice = { ...updated, panes: updated.panes.map((pane, i) => i ? pane : { ...pane, activePath: slice + "&sort=rate" }) };
+    const back = tabBack(activeSlice, "p0");
+    expect(back.panes[0].activePath).toBe(original);
+    expect(tabForward(back, "p0").panes[0].activePath).toBe(slice + "&sort=rate");
+  });
   it("shows a new route in the active tab and remembers the previous one for Back", () => {
     const ws = navigateInTab(workspace(["/catalogs/customers"]), "p0", "/documents/orders", clean);
     expect(paths(ws.panes[0])).toEqual(["/documents/orders"]);

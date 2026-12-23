@@ -8,21 +8,21 @@ bytes without object-storage credentials of their own.
 ## Endpoint
 
 ```
-POST /api/media        multipart/form-data, part name "file"
+POST /api/media        multipart: file, ownerKind, ownerName, ownerId
   → 200 { "key", "url", "contentType", "size", "filename" }
 
-GET  /api/media/{key}  → the stored bytes (filesystem backend only)
+GET  /api/media/{key}  → authorized bytes; Cache-Control: no-store
 ```
 
 `POST` validates the content type against the allow-list and the size against the configured cap,
 streams the file to the active `MediaStorage`, and returns a reference. Persist the `url` into a
 `String` attribute (single value) or newline-join several for a gallery — the same attach-by-URL
-shape the generic catalog/document API already accepts. Both endpoints sit under `/api/**`, so they
-require an authenticated session; `POST` is CSRF-protected like every other mutating call.
+shape the generic catalog/document API already accepts. Both endpoints require authentication. `POST` also requires write access to the persisted owner
+and is CSRF-protected. `GET` checks current read access to that owner before opening storage.
 
 `GET /api/media/{key}` serves bytes for backends the framework streams (the filesystem default).
-Backends that hand out their own public URLs (e.g. a public S3 bucket) don't implement
-`MediaStorage.load`, and the persisted `url` points straight at them instead.
+Custom backends must implement `MediaStorage.load` and keep objects private. HTTP uploads return
+a framework URL, even if the storage backend returns a different URL internally.
 The response always sends `X-Content-Type-Options: nosniff`. Known safe raster image types
 (`png`, `jpeg`, `gif`, `webp`, and `avif`) render inline; every other type, including HTML and SVG,
 uses `Content-Disposition: attachment` so an uploaded active document cannot execute in the
@@ -81,10 +81,64 @@ bean, so swapping in S3-compatible object storage is done by addition, not by ed
 ```java
 @Bean
 MediaStorage s3MediaStorage(/* your S3 client + config */) {
-    return new MyS3MediaStorage(...);  // store() → PutObject; url() → the object's public/presigned URL
+    return new MyS3MediaStorage(...);  // store() → PutObject; load() → private GetObject stream
 }
 ```
 
-Such a backend typically returns an absolute object-store URL and leaves `load` unimplemented; for a
-private bucket, return a framework route and stream through `load` (as the filesystem default does),
-or hand back a presigned URL.
+The HTTP endpoint always returns a framework route. Implement `load` to stream from a private
+bucket; public or independently signed object URLs are outside the record authorization boundary.
+
+## Record ownership and migration
+
+Every upload supplies `ownerKind` (`catalogs` or `documents`), `ownerName` (model/logical name),
+and `ownerId` (a saved record UUID). The server checks entity grants, record scope, existence,
+soft deletion and read-only mode before storing bytes. The immutable key-to-owner association is
+kept in `onno_media_owners` in the application's database and survives restarts. A GET rechecks
+current permissions, so changing a tenant assignment or deleting the record revokes access.
+Missing, unbound and inaccessible files all return 404. Responses use `no-store`; immutable keys
+do not make permissions immutable. HEAD follows the same GET authorization.
+
+The built-in record form asks you to save a new record before uploading files. This is an intentional
+API change: upload fields that are mandatory at creation need a host-defined creation workflow.
+Custom controls import `uploadMedia` from `@onno/ui` and pass the owner:
+`uploadMedia(file, { kind: "catalogs", name: "Books", id })`.
+Replacing the URL in another record does not transfer ownership or grant access to the binary.
+For the same reason **Duplicate** does not copy uploaded files: the draft starts with its media
+fields empty, and the copy gets its own uploads once it is saved. The server-side copy
+(`POST /api/{catalogs|documents}/{name}/{id}/duplicate`, the list's clipboard paste) follows the
+same rule, so it answers 422 for an entity whose upload field is `required`.
+
+CRM uploads use `ownerKind=crm`, `ownerName=conversations`, and the conversation UUID. Reads and
+uploads apply the existing workspace/customer/personal-mailbox policy. Imported attachments,
+including Gmail's lazy media keys, derive their owner from persisted messages through the indexed
+`onno_crm_media_refs` projection (written with every message save; messages that predate it are
+projected on the first lookup after startup). The projection maps a key to messages, so an
+attachment follows a message that a consolidation moves to another conversation. Submitted reply
+attachments must be readable by the sender before they can be queued or sent; trusted code calling
+`ConversationService.addMessage` without a principal is not checked.
+
+Previously uploaded generic files have no trustworthy owner association and are denied by default,
+so **after upgrading, every existing cover, avatar and attachment returns 404 until it is bound**.
+`MediaAccessService.bindReferencedRecords()` does that for the common case: it scans the String
+attributes of every catalog and document (tabular-section rows count for their parent record) and
+binds each unbound key to the one record that refers to it. It never changes an existing binding,
+so it is safe to repeat. Run it once after the upgrade:
+
+```java
+@Bean
+ApplicationRunner bindLegacyMedia(MediaAccessService media) {
+    return args -> {
+        var report = media.bindReferencedRecords();
+        log.info("Media owners: {} bound, {} already bound, {} ambiguous: {}",
+                report.bound(), report.alreadyBound(), report.ambiguous().size(), report.ambiguous());
+    };
+}
+```
+
+It is not run automatically, because a stored reference could be written by anyone who could edit
+that record: adopting it as ownership is the application's decision. A key that several records
+refer to is left unbound and reported in `ambiguous()`; settle those, and anything stored outside
+record fields, with `MediaAccessService.bind(key, new MediaOwner("catalogs", "Books", recordId))`.
+Bind each key once; conflicting bindings fail. Do not infer ownership from an arbitrary
+caller-supplied URL. Keep the ownership table with the application's backups. Trusted imports can bind after storing, or supply a `MediaOwnerPolicy` for dedicated
+record types whose server-side associations and access checks they own.

@@ -4,7 +4,8 @@ import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
 
 import java.sql.SQLException;
-import java.time.LocalDateTime;
+import java.time.Clock;
+import su.onno.types.InfrastructureTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -22,6 +23,16 @@ public class SchemaHistoryRepository {
 
     static final String KIND_SCHEMA = "SCHEMA";
     static final String KIND_MIGRATION = "MIGRATION";
+
+    private final Clock clock;
+
+    public SchemaHistoryRepository() {
+        this(InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    public SchemaHistoryRepository(Clock clock) {
+        this.clock = clock;
+    }
 
     public void ensure(Jdbi jdbi) {
         jdbi.useHandle(handle -> handle.execute(
@@ -92,7 +103,7 @@ public class SchemaHistoryRepository {
                 .bind("kind", kind)
                 .bind("version", version)
                 .bind("description", description)
-                .bind("appliedAt", LocalDateTime.now())
+                .bind("appliedAt", InfrastructureTime.bind(InfrastructureTime.now(clock)))
                 .bind("snapshot", snapshot)
                 .bind("ddl", ddl)
                 .execute();

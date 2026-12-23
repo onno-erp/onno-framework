@@ -1,6 +1,7 @@
 package su.onno.mcp;
 
 import su.onno.access.AccessSubject;
+import su.onno.error.OnnoException;
 import su.onno.metadata.AccumulationRegisterDescriptor;
 import su.onno.metadata.AttributeDescriptor;
 import su.onno.metadata.CatalogDescriptor;
@@ -237,8 +238,9 @@ public class MetadataToolFactory implements McpToolProvider {
         if (properties.isWritesEnabled() && !webProperties.isReadOnly()) {
             tools.add(writeTool("create_catalog",
                     "Create a catalog record",
-                    "Creates a new catalog record. 'values' may include code, description, folder (boolean), "
-                            + "parent (id) and any attribute field. Returns the created record.",
+                    "Creates a new catalog record. 'values' may include code, description and any attribute field. "
+                            + "For hierarchical catalogs only (see describe_metadata), it can also include "
+                            + "folder (boolean) and parent (id). Returns the created record.",
                     valuesSchema("Catalog logical name (see describe_metadata).", false),
                     (exchange, args) -> {
                         CatalogDescriptor desc = catalogQuery.require(requireString(args, "name"));
@@ -248,7 +250,8 @@ public class MetadataToolFactory implements McpToolProvider {
             tools.add(writeTool("update_catalog",
                     "Update a catalog record",
                     "Updates fields of an existing catalog record by id. Only keys present in 'values' are "
-                            + "changed; include 'version' for optimistic locking. Returns the updated record.",
+                            + "changed; include 'version' for optimistic locking. "
+                            + "Folder and parent are available only for hierarchical catalogs. Returns the updated record.",
                     valuesSchema("Catalog logical name (see describe_metadata).", true),
                     (exchange, args) -> {
                         CatalogDescriptor desc = catalogQuery.require(requireString(args, "name"));
@@ -504,10 +507,17 @@ public class MetadataToolFactory implements McpToolProvider {
             Map<String, Object> args = request.arguments() == null ? Map.of() : request.arguments();
             try {
                 return body.apply(exchange, args);
-            } catch (su.onno.service.ServiceException refused) {
-                return error(refused.getMessage() == null ? refused.status().name() : refused.getMessage());
+            } catch (su.onno.validation.ValidationException invalid) {
+                return CallToolResult.builder().isError(true).addTextContent(invalid.getMessage())
+                        .structuredContent(Map.of("message", invalid.getMessage(),
+                                "fieldErrors", invalid.fieldErrors(), "formErrors", invalid.formErrors()))
+                        .build();
             } catch (org.springframework.web.server.ResponseStatusException e) {
                 return error(e.getReason() == null ? e.getMessage() : e.getReason());
+            } catch (OnnoException e) {
+                // ServiceException included: an internal failure never shows its message.
+                return error(e.kind() == OnnoException.Kind.INTERNAL ? "An unexpected server error occurred"
+                        : e.getMessage() == null ? e.code() : e.getMessage());
             } catch (IllegalArgumentException e) {
                 return error(e.getMessage());
             } catch (Exception e) {

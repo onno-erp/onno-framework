@@ -1,6 +1,8 @@
 package su.onno.auth;
 
 import org.junit.jupiter.api.Test;
+import jakarta.servlet.http.Cookie;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration;
 import org.springframework.boot.autoconfigure.web.servlet.WebMvcAutoConfiguration;
@@ -87,6 +89,28 @@ class OnnoAuthAutoConfigurationTest {
                     assertThat(context).doesNotHaveBean(UserDetailsService.class);
                     assertThat(context).hasSingleBean(SecurityFilterChain.class);
                     assertThat(context).hasSingleBean(AuthMethodsProvider.class);
+                });
+    }
+
+    @Test
+    void resourceServerAnswersMissingAndRejectedBearerTokensWithTheProblemBody() {
+        runner.withUserConfiguration(RejectingJwtDecoderConfig.class)
+                .withPropertyValues("onno.auth.mode=resource-server")
+                .run(context -> {
+                    var chain = new FilterChainProxy(List.of(context.getBean(SecurityFilterChain.class)));
+                    for (String authorization : new String[] {null, "Bearer not-a-jwt"}) {
+                        var request = new MockHttpServletRequest("GET", "/api/private");
+                        request.setServletPath("/api/private");
+                        if (authorization != null) request.addHeader("Authorization", authorization);
+                        var response = new MockHttpServletResponse();
+                        chain.doFilter(request, response, new MockFilterChain());
+                        assertThat(response.getStatus()).as(authorization).isEqualTo(401);
+                        assertThat(response.getContentType()).as(authorization).startsWith("application/problem+json");
+                        assertThat(response.getContentAsString()).as(authorization)
+                                .contains("\"code\":\"unauthenticated\"")
+                                .doesNotContain("signature secret");
+                        assertThat(response.getHeader("WWW-Authenticate")).as(authorization).startsWith("Bearer");
+                    }
                 });
     }
 
@@ -277,6 +301,61 @@ class OnnoAuthAutoConfigurationTest {
     }
 
     @Test
+    void inMemoryRememberMeSurvivesRestartUntilThePasswordOrSigningKeyChanges() {
+        var before = runner.withPropertyValues(
+                "onno.auth.users[0].username=alice",
+                "onno.auth.users[0].password=test-password",
+                "onno.auth.session.remember-me.key=stable-test-key");
+        var cookie = new java.util.concurrent.atomic.AtomicReference<Cookie>();
+        var originalHash = new java.util.concurrent.atomic.AtomicReference<String>();
+        before.run(context -> {
+            var user = context.getBean(UserDetailsService.class).loadUserByUsername("alice");
+            originalHash.set(user.getPassword());
+            var response = new MockHttpServletResponse();
+            context.getBean(TokenBasedRememberMeServices.class).loginSuccess(new MockHttpServletRequest(),
+                    response, UsernamePasswordAuthenticationToken.authenticated(user, null, user.getAuthorities()));
+            cookie.set(response.getCookie("remember-me"));
+            assertThat(cookie.get()).isNotNull();
+        });
+        before.run(context -> {
+            var user = context.getBean(UserDetailsService.class).loadUserByUsername("alice");
+            assertThat(user.getPassword()).isNotEqualTo(originalHash.get());
+            assertThat(context.getBean(TokenBasedRememberMeServices.class)
+                    .autoLogin(rememberedRequest(cookie.get()), new MockHttpServletResponse()))
+                    .isNotNull().extracting(authentication -> authentication.getName()).isEqualTo("alice");
+        });
+        for (String change : List.of("onno.auth.users[0].password=changed-password",
+                "onno.auth.session.remember-me.key=rotated-test-key")) {
+            before.withPropertyValues(change).run(context ->
+                    assertThat(context.getBean(TokenBasedRememberMeServices.class)
+                            .autoLogin(rememberedRequest(cookie.get()), new MockHttpServletResponse())).isNull());
+        }
+    }
+
+    @Test
+    void inMemoryUsersNormalizePrefixedAndDuplicateRolesWithAStableRememberMeKey() {
+        runner.withPropertyValues(
+                        "onno.auth.users[0].username=alice",
+                        "onno.auth.users[0].password=test-password",
+                        "onno.auth.users[0].roles[0]=ROLE_manager",
+                        "onno.auth.users[0].roles[1]=MANAGER",
+                        "onno.auth.session.remember-me.key=stable-test-key")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getBean(UserDetailsService.class).loadUserByUsername("alice")
+                            .getAuthorities())
+                            .extracting(Object::toString)
+                            .containsExactly("ROLE_MANAGER");
+                });
+    }
+
+    private static MockHttpServletRequest rememberedRequest(Cookie cookie) {
+        var request = new MockHttpServletRequest();
+        request.setCookies(cookie);
+        return request;
+    }
+
+    @Test
     void explicitRememberMeKeyIsHonoured() {
         runner.withPropertyValues("onno.auth.session.remember-me.key=a-stable-secret").run(context -> {
             assertThat(context).hasNotFailed();
@@ -361,6 +440,16 @@ class OnnoAuthAutoConfigurationTest {
                     .expiresAt(Instant.EPOCH.plusSeconds(60))
                     .claims(claims -> claims.putAll(Map.of()))
                     .build();
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class RejectingJwtDecoderConfig {
+        @Bean
+        JwtDecoder jwtDecoder() {
+            return token -> {
+                throw new org.springframework.security.oauth2.jwt.BadJwtException("Bad signature secret");
+            };
         }
     }
 }

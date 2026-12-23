@@ -1,9 +1,11 @@
 package su.onno.web;
 
+import su.onno.access.AccessSubject;
+import su.onno.error.AccessDeniedException;
+import su.onno.error.InvalidRequestException;
 import su.onno.service.AccessService;
 import su.onno.service.AccessSubjectResolver;
 import su.onno.service.CurrentUserResolver;
-import su.onno.service.KeysetWindow;
 import su.onno.service.RecordAccess;
 import su.onno.service.RecordRoute;
 import su.onno.service.RefResolver;
@@ -17,7 +19,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import su.onno.process.ProcessActor;
-import su.onno.process.ProcessActorId;
 import su.onno.process.ProcessIdentity;
 import su.onno.process.ProcessDefinition;
 import su.onno.process.ProcessDefinitions;
@@ -33,7 +34,7 @@ import su.onno.process.ProcessWorkItemEventSnapshot;
 import java.security.Principal;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.UUID;
 
 /** Authenticated HTTP boundary for the durable typed process runtime. */
@@ -44,9 +45,7 @@ public final class ProcessController {
     private final ProcessEngine engine;
     private final ProcessDefinitions definitions;
     private final ObjectMapper json;
-    private final AccessService access;
     private final TaskAssigneeDirectory assignees;
-    private final CurrentUserResolver currentUser;
     private RecordAccess recordAccess;
     private AccessSubjectResolver subjects;
 
@@ -55,16 +54,29 @@ public final class ProcessController {
             ProcessEngine engine,
             ProcessDefinitions definitions,
             ObjectMapper json,
+            TaskAssigneeDirectory assignees,
+            RecordAccess recordAccess,
+            AccessSubjectResolver subjects
+    ) {
+        this.engine = Objects.requireNonNull(engine, "engine");
+        this.definitions = Objects.requireNonNull(definitions, "definitions");
+        this.json = Objects.requireNonNull(json, "json");
+        this.assignees = assignees;
+        this.recordAccess = recordAccess;
+        this.subjects = Objects.requireNonNull(subjects, "subjects");
+    }
+
+    /** @deprecated Use the constructor taking {@link AccessSubjectResolver} and {@link RecordAccess}. */
+    @Deprecated
+    public ProcessController(
+            ProcessEngine engine,
+            ProcessDefinitions definitions,
+            ObjectMapper json,
             AccessService access,
             TaskAssigneeDirectory assignees,
             CurrentUserResolver currentUser
     ) {
-        this.engine = engine;
-        this.definitions = definitions;
-        this.json = json;
-        this.access = access;
-        this.assignees = assignees;
-        this.currentUser = currentUser;
+        this(engine, definitions, json, assignees, null, new AccessSubjectResolver(access, currentUser, List::of));
     }
 
     ProcessController(
@@ -73,7 +85,7 @@ public final class ProcessController {
             ObjectMapper json,
             AccessService access
     ) {
-        this(engine, definitions, json, access, null, null);
+        this(engine, definitions, json, null, null, new AccessSubjectResolver(access, null, List::of));
     }
 
     @GetMapping("/process-definitions")
@@ -95,13 +107,15 @@ public final class ProcessController {
             @RequestBody Map<String, Object> body,
             Principal principal
     ) {
+        ProcessDefinition<?, ?> definition = definitions.require(definitionKey);
+        Object payload;
         try {
-            ProcessDefinition<?, ?> definition = definitions.require(definitionKey);
-            Object payload = json.convertValue(body, definition.payloadType());
-            return startUnchecked(definition, payload, actor(principal));
-        } catch (RuntimeException exception) {
-            throw operationFailure(exception);
+            payload = json.convertValue(body, definition.payloadType());
+        } catch (IllegalArgumentException malformed) {
+            // Jackson's message names Java types and fields: keep it in the cause, not the response.
+            throw new InvalidRequestException("Process payload does not match " + definition.key(), malformed);
         }
+        return startUnchecked(definition, payload, actor(principal));
     }
 
     public List<ProcessSnapshot> instances(Principal principal) {
@@ -133,8 +147,7 @@ public final class ProcessController {
             @org.springframework.web.bind.annotation.RequestParam(required = false) String cursor,
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "100") int limit) {
         get(instanceId, principal);
-        try { return engine.history(instanceId, cursor, limit); }
-        catch (RuntimeException e) { throw operationFailure(e); }
+        return engine.history(instanceId, cursor, limit);
     }
 
     public List<ProcessTransitionSnapshot> history(
@@ -150,8 +163,7 @@ public final class ProcessController {
             @org.springframework.web.bind.annotation.RequestParam(required = false) String cursor,
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "100") int limit) {
         get(instanceId, principal);
-        try { return engine.tokens(instanceId, cursor, limit); }
-        catch (RuntimeException e) { throw operationFailure(e); }
+        return engine.tokens(instanceId, cursor, limit);
     }
 
     public List<ProcessTokenSnapshot> executions(
@@ -171,11 +183,7 @@ public final class ProcessController {
         if (request == null || request.reason() == null || request.reason().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "reason is required");
         }
-        try {
-            return engine.cancel(instanceId, request.reason(), actor(principal));
-        } catch (RuntimeException exception) {
-            throw operationFailure(exception);
-        }
+        return engine.cancel(instanceId, request.reason(), actor(principal));
     }
 
     @PostMapping("/processes/{instanceId}/migrate")
@@ -183,27 +191,26 @@ public final class ProcessController {
             @PathVariable UUID instanceId,
             Principal principal
     ) {
-        try {
-            return engine.migrate(instanceId, actor(principal));
-        } catch (RuntimeException exception) {
-            throw operationFailure(exception);
-        }
+        return engine.migrate(instanceId, actor(principal));
     }
 
-    /** Enable record-scope masking of task subjects (set by the auto-configuration). */
+    /** @deprecated Pass {@link RecordAccess} and {@link AccessSubjectResolver} to the constructor instead. */
+    @Deprecated
     public void setRecordAccess(RecordAccess recordAccess, AccessSubjectResolver subjects) {
         this.recordAccess = recordAccess;
-        this.subjects = subjects;
+        if (subjects != null) {
+            this.subjects = subjects;
+        }
     }
 
     /**
      * Task visibility is decided by assignment, but a task's subject label snapshots the record it
      * concerns: when that record is outside the viewer's record scope, the label is masked.
      */
-    private ProcessWorkItem masked(ProcessWorkItem item, Principal principal) {
+    private ProcessWorkItem masked(ProcessWorkItem item, AccessSubject caller) {
         ProcessDomainLink link = item == null ? null : item.subject();
-        if (link == null || recordAccess == null || subjects == null) return item;
-        if (recordAccess.canReadRecord(subjects.resolve(principal),
+        if (link == null || recordAccess == null) return item;
+        if (recordAccess.canReadRecord(caller,
                 new RecordRoute(link.kind(), link.entityName(), link.id()))) {
             return item;
         }
@@ -216,23 +223,22 @@ public final class ProcessController {
     }
 
     public List<ProcessWorkItem> inbox(Principal principal) {
-        return engine.inbox(actor(principal)).stream().map(item -> masked(item, principal)).toList();
+        AccessSubject.User caller = subject(principal);
+        return engine.inbox(ProcessActor.from(caller)).stream().map(item -> masked(item, caller)).toList();
     }
 
     @GetMapping("/tasks")
     public su.onno.query.KeysetWindow.Page<ProcessWorkItem> inboxPage(Principal principal,
             @org.springframework.web.bind.annotation.RequestParam(required = false) String cursor,
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "100") int limit) {
-        return engine.inbox(actor(principal), cursor, limit).map(item -> masked(item, principal));
+        AccessSubject.User caller = subject(principal);
+        return engine.inbox(ProcessActor.from(caller), cursor, limit).map(item -> masked(item, caller));
     }
 
     @PostMapping("/tasks/{workItemId}/claim")
     public ProcessWorkItem claim(@PathVariable UUID workItemId, Principal principal) {
-        try {
-            return masked(engine.claim(workItemId, actor(principal)), principal);
-        } catch (RuntimeException exception) {
-            throw operationFailure(exception);
-        }
+        AccessSubject.User caller = subject(principal);
+        return masked(engine.claim(workItemId, ProcessActor.from(caller)), caller);
     }
 
     @GetMapping("/task-assignees")
@@ -241,27 +247,22 @@ public final class ProcessController {
                     name = "q", required = false) String query,
             Principal principal
     ) {
-        actor(principal);
-        return assignees == null ? List.of() : assignees.search(query, principal);
+        AccessSubject.User caller = subject(principal);
+        return assignees == null ? List.of() : assignees.search(query, caller);
     }
 
     @GetMapping("/tasks/{workItemId}/history")
     public su.onno.query.KeysetWindow.Page<ProcessWorkItemEventSnapshot> workItemHistoryPage(@PathVariable UUID workItemId, Principal principal,
             @org.springframework.web.bind.annotation.RequestParam(required = false) String cursor,
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "100") int limit) {
-        try { return engine.workItemHistory(workItemId, actor(principal), cursor, limit); }
-        catch (RuntimeException e) { throw operationFailure(e); }
+        return engine.workItemHistory(workItemId, actor(principal), cursor, limit);
     }
 
     public List<ProcessWorkItemEventSnapshot> workItemHistory(
             @PathVariable UUID workItemId,
             Principal principal
     ) {
-        try {
-            return engine.workItemHistory(workItemId, actor(principal));
-        } catch (RuntimeException exception) {
-            throw operationFailure(exception);
-        }
+        return engine.workItemHistory(workItemId, actor(principal));
     }
 
     @PostMapping("/tasks/{workItemId}/delegate")
@@ -273,17 +274,14 @@ public final class ProcessController {
         if (request == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "request is required");
         }
-        try {
-            return masked(engine.delegate(
-                    workItemId,
-                    assignees == null
-                            ? ProcessIdentity.unlinked(request.targetActorId())
-                            : assignees.require(request.targetActorId(), principal),
-                    request.reason(),
-                    actor(principal)), principal);
-        } catch (RuntimeException exception) {
-            throw operationFailure(exception);
-        }
+        AccessSubject.User caller = subject(principal);
+        return masked(engine.delegate(
+                workItemId,
+                assignees == null
+                        ? ProcessIdentity.unlinked(request.targetActorId())
+                        : assignees.require(request.targetActorId(), caller),
+                request.reason(),
+                ProcessActor.from(caller)), caller);
     }
 
     @PostMapping("/tasks/{workItemId}/complete")
@@ -295,40 +293,19 @@ public final class ProcessController {
         if (request == null || request.outcome() == null || request.outcome().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "outcome is required");
         }
-        try {
-            return engine.complete(workItemId, request.outcome(), actor(principal));
-        } catch (RuntimeException exception) {
-            throw operationFailure(exception);
-        }
+        return engine.complete(workItemId, request.outcome(), actor(principal));
     }
 
-    /**
-     * Whether the caller operates every process task and instance. Only an explicit
-     * {@code processes.administer} grant: in an application without grants every user would
-     * otherwise see every task in their inbox.
-     */
-    private boolean administrator(Principal principal) {
-        return access.access(principal).granted(su.onno.access.CorePermissions.ADMINISTER_PROCESSES);
+    private AccessSubject.User subject(Principal principal) {
+        AccessSubject.User subject = subjects.resolve(principal);
+        if (subject.signedIn()) {
+            return subject;
+        }
+        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication is required");
     }
 
     private ProcessActor actor(Principal principal) {
-        if (principal == null || principal.getName() == null || principal.getName().isBlank()) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication is required");
-        }
-        if (currentUser == null) {
-            return new ProcessActor(ProcessIdentity.unlinked(principal.getName()), access.roles(principal),
-                    administrator(principal));
-        }
-        CurrentUserResolver.CurrentUser resolved = currentUser.resolve(principal);
-        String stableId = resolved.recordId() == null
-                ? resolved.username() : resolved.recordId();
-        return new ProcessActor(
-                new ProcessIdentity(
-                        ProcessActorId.of(stableId),
-                        resolved.username(),
-                        resolved.displayName()),
-                access.roles(principal),
-                administrator(principal));
+        return ProcessActor.from(subject(principal));
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
@@ -338,29 +315,9 @@ public final class ProcessController {
             ProcessActor actor
     ) {
         if (!definition.startAssignment(payload).allows(actor)) {
-            throw new SecurityException("Current user cannot start process " + definition.key());
+            throw new AccessDeniedException("Current user cannot start process " + definition.key());
         }
         return engine.start(definition, payload, actor);
-    }
-
-    private ResponseStatusException operationFailure(RuntimeException exception) {
-        if (exception instanceof SecurityException) {
-            return new ResponseStatusException(HttpStatus.FORBIDDEN, exception.getMessage(), exception);
-        }
-        if (exception instanceof NoSuchElementException) {
-            return new ResponseStatusException(HttpStatus.NOT_FOUND, exception.getMessage(), exception);
-        }
-        if (exception instanceof IllegalStateException) {
-            return new ResponseStatusException(HttpStatus.CONFLICT, exception.getMessage(), exception);
-        }
-        if (exception instanceof IllegalArgumentException) {
-            return badRequest(exception);
-        }
-        throw exception;
-    }
-
-    private ResponseStatusException badRequest(RuntimeException exception) {
-        return new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage(), exception);
     }
 
     public record CompleteTaskRequest(String outcome) {

@@ -8,6 +8,7 @@ import type { ViewModel } from "../lib/view-types";
 import { isEntitySurface } from "../lib/app-model";
 import { DefaultHome } from "./default-home";
 import { linkedWhere } from "../lib/links";
+import { parseApiError } from "../lib/api-error";
 
 /**
  * A list route opened from an `onno://` list link (`…?where=<json>`): its list shows only the
@@ -36,9 +37,9 @@ export function viewEndpoint(path: string): string {
   return search ? `/api/ui/view${route}?${search}` : `/api/ui/view${route}`;
 }
 
-// The initial load's failure, kept as status + the server's reason (Spring's error JSON
-// `message`, present when the app sets server.error.include-message=always) so the error
-// surface can shape its copy by status instead of dumping "HTTP 403".
+// The initial load's failure, kept as status + the server's specific reason (the problem's
+// `detail`, see parseApiError) so the error surface can shape its copy by status instead of
+// dumping "HTTP 403".
 type PaneError = { status: number | null; detail: string | null };
 
 /**
@@ -121,8 +122,10 @@ export function ContentPane({
   onAction,
   skeletonBg,
   onNotFound,
+  onRouteChange,
 }: {
   path: string;
+  onRouteChange?: (from: string, path: string, replace: boolean) => void;
   onAction: (action: ContentAction) => void;
   skeletonBg: string;
   // Called when this surface's route resolves to 404 for the current user (e.g. a stale
@@ -138,7 +141,9 @@ export function ContentPane({
   const clientOnly = override?.options.clientOnly === true || !serverView;
   const pathname = path.split("?")[0];
 
-  const endpoint = useMemo(() => viewEndpoint(path), [path]);
+  // Register query state belongs to the client. Replacing filters must not remount its list
+  // (or refetch an identical descriptor and lose the input's focus).
+  const endpoint = useMemo(() => viewEndpoint(pathname.startsWith("/information-registers/") ? pathname : path), [path, pathname]);
 
   const endpointRef = useRef(endpoint);
   endpointRef.current = endpoint;
@@ -156,16 +161,8 @@ export function ContentPane({
     fetch(ep, { credentials: "include" })
       .then(async (r) => {
         if (r.ok) return r.json() as Promise<ViewModel>;
-        // Pull the server's reason out of Spring's error JSON when it's exposed
-        // (server.error.include-message=always); tolerate a non-JSON error body.
-        let detail: string | null = null;
-        try {
-          const body = (await r.json()) as { message?: unknown; error?: unknown };
-          if (typeof body.message === "string" && body.message.trim()) detail = body.message;
-          else if (typeof body.error === "string" && body.error.trim()) detail = body.error;
-        } catch {
-          // ignore — keep the status-based copy only
-        }
+        // The server's own reason when it gives a specific one; otherwise only the status-based copy.
+        const detail = (await parseApiError(r)).detail ?? null;
         return Promise.reject<never>({ status: r.status, detail } satisfies PaneError);
       })
       .then((view) => {
@@ -204,8 +201,12 @@ export function ContentPane({
     () => (content && content.key === endpoint ? withLinkedWhere(content.view, path) : null),
     [content, endpoint, path],
   );
+  const listRoute = useMemo(
+    () => (onRouteChange ? { path, change: (next: string, replace: boolean) => onRouteChange(path, next, replace) } : undefined),
+    [onRouteChange, path],
+  );
   const renderDefault = () =>
-    view ? <RouteView view={view} /> : null;
+    view ? <RouteView view={view} route={listRoute} /> : null;
 
   let body;
   if (override && (clientOnly || view || error?.status === 404)) {

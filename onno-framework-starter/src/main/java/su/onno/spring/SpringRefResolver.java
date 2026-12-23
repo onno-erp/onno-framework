@@ -1,5 +1,6 @@
 package su.onno.spring;
 
+import su.onno.error.FrameworkException;
 import su.onno.types.Ref;
 import su.onno.types.RefResolver;
 import su.onno.types.PolyRef;
@@ -53,7 +54,7 @@ public class SpringRefResolver implements RefResolver, SmartInitializingSingleto
     public <T> Optional<T> resolve(Ref<T> ref) {
         CrudRepository<?, UUID> repo = repositoryMap.get(ref.type());
         if (repo == null) {
-            throw new IllegalArgumentException(
+            throw new FrameworkException(
                     "No repository found for type " + ref.type().getName());
         }
         return (Optional<T>) repo.findById(ref.id());
@@ -63,7 +64,7 @@ public class SpringRefResolver implements RefResolver, SmartInitializingSingleto
     public Optional<?> resolve(PolyRef ref) {
         CrudRepository<?, UUID> repo = repositoryMap.get(ref.type());
         if (repo == null) {
-            throw new IllegalArgumentException(
+            throw new FrameworkException(
                     "No repository found for type " + ref.type().getName());
         }
         return repo.findById(ref.id());

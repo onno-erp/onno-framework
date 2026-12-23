@@ -86,6 +86,11 @@ it("opens the picker and uploads for an available channel without sending a mess
   fireEvent.change(picker,{target:{files:[new File(["test"],"test.pdf",{type:"application/pdf"})]}});
   await screen.findByText("test.pdf");
   expect(fetcher.mock.calls.some(([url]) => String(url) === "/api/media")).toBe(true);
+  const uploadCall = fetcher.mock.calls.find(([url]) => String(url) === "/api/media")!;
+  const uploadBody = uploadCall[1]?.body as FormData;
+  expect(uploadBody.get("ownerKind")).toBe("crm");
+  expect(uploadBody.get("ownerName")).toBe("conversations");
+  expect(uploadBody.get("ownerId")).toBeTruthy();
   expect(fetcher.mock.calls.some(([url]) => String(url).includes("/reply"))).toBe(false);
 });
 
