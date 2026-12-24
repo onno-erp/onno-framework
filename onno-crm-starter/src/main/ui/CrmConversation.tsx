@@ -16,7 +16,7 @@ import { useCrmConversation, useTimelineWithSources, type CrmConversationState, 
  * chat without the list, built from the same parts and the same per-conversation draft.
  */
 
-type WorkspaceFeed = { key: string; config: ServerConfig; rows: EntityRecord[] };
+type WorkspaceFeed = { readOnly?: boolean; key: string; config: ServerConfig; rows: EntityRecord[] };
 
 /**
  * One conversation of an inbox workspace, with the contact's other conversations (their channels)
@@ -40,7 +40,7 @@ export function useCrmWorkspaceConversation(workspace: string, conversationId: s
   const conversation = feed?.rows.find(row => String(row.id) === selectedId) ?? null;
   const siblings = useMemo(() => !conversation ? [] : (feed?.rows ?? []).filter(row => String(row.id) === selectedId
     || (!!conversation.customer && String(row.customer) === String(conversation.customer))), [feed, conversation, selectedId]);
-  return { conversation, siblings, config, error, loading: !feed && !error, switchTo: setSelectedId, reload: load };
+  return { conversation, siblings, config, readOnly: feed?.readOnly, error, loading: !feed && !error, switchTo: setSelectedId, reload: load };
 }
 
 /** The conversation's extension context, as every chat outlet gets it. */
@@ -107,8 +107,8 @@ function DefaultEmpty() {
 }
 
 /** Live parts of one conversation: what {@link CrmConversation} renders, for an app's own layout. */
-export function ConversationBody({ conversation, siblings, onSwitch, config, components = {}, timelineSources, renderEntry, layouts, header = true, className = "" }: {
-  conversation: CrmConversationState; siblings?: readonly EntityRecord[]; onSwitch?: (id: string) => void; config?: Config;
+export function ConversationBody({ conversation, readOnly, siblings, onSwitch, config, components = {}, timelineSources, renderEntry, layouts, header = true, className = "" }: {
+  conversation: CrmConversationState; readOnly?: boolean; siblings?: readonly EntityRecord[]; onSwitch?: (id: string) => void; config?: Config;
 } & Pick<CrmConversationProps, "components" | "timelineSources" | "renderEntry" | "layouts" | "header" | "className">) {
   const composer = useCrmComposer(conversation, config);
   const extensionContext = useConversationExtensionContext(conversation, composer, config);
@@ -124,7 +124,7 @@ export function ConversationBody({ conversation, siblings, onSwitch, config, com
     if (!row || Number(row.unreadCount || 0) <= 0) return;
     await workspaceCommand(conversation.workspace, `/api/crm/conversations/${row.id}/read`);
   }, [row, conversation.workspace]);
-  const readRevision = row && conversation.activityLoaded
+  const readRevision = !readOnly && row && conversation.activityLoaded
     ? JSON.stringify([conversation.workspace, row.id, row.unreadCount, conversation.messages.filter(message => message.direction === "INBOUND").map(message => message.id)])
     : null;
   useConversationRead(endRef, readRevision, acknowledge);
@@ -134,7 +134,7 @@ export function ConversationBody({ conversation, siblings, onSwitch, config, com
   const Empty = components.Empty ?? DefaultEmpty;
   const parts: CrmConversationPartProps = { conversation, composer, config, extensionContext };
   const contactName = string(row, "customerDisplay", t("crm.chat.unknownCustomer"));
-  return <div {...composer.dropZone} data-file-drop-zone className={`relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden ${className}`}>
+  return <div {...(readOnly ? {} : composer.dropZone)} data-file-drop-zone className={`relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden ${className}`}>
     {header && <Header {...parts} />}
     <div data-chat-history className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-5">
       <ExtensionSlot name="crm.chat.timeline.start" context={extensionContext} className="space-y-3" />
@@ -145,10 +145,10 @@ export function ConversationBody({ conversation, siblings, onSwitch, config, com
       {!entries.length && !conversation.error ? <Empty {...parts} /> : null}
       <div ref={endRef} />
     </div>
-    <Composer conversation={conversation} composer={composer} config={config} layouts={layouts}
+    {!readOnly && <Composer conversation={conversation} composer={composer} config={config} layouts={layouts}
       extensionContext={extensionContext} siblings={siblings} onSwitch={onSwitch} contactName={contactName}
-      windowId={`crm-composer:${conversation.workspace ?? ""}:${row.id}`} />
-    <FileDropOverlay composer={composer} />
+      windowId={`crm-composer:${conversation.workspace ?? ""}:${row.id}`} />}
+    {!readOnly && <FileDropOverlay composer={composer} />}
   </div>;
 }
 
@@ -167,7 +167,7 @@ export function CrmConversation({ workspace, conversation: conversationId, messa
   if (loaded.error) return <p role="alert" className="p-4 text-sm text-destructive">{loaded.error}</p>;
   if (!loaded.conversation) return <p role="status" className="p-4 text-sm text-muted-foreground">{t("crm.inbox.loading")}</p>;
   return <ChatMessageRenderers renderers={messageRenderers}>
-    <ConversationBody conversation={state} siblings={loaded.siblings} onSwitch={loaded.switchTo} config={loaded.config} {...parts} />
+    <ConversationBody conversation={state} siblings={loaded.siblings} onSwitch={loaded.switchTo} config={loaded.config} readOnly={loaded.readOnly} {...parts} />
   </ChatMessageRenderers>;
 }
 

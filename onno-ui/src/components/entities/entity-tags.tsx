@@ -1,3 +1,4 @@
+import { useAppReadOnly } from "../../lib/read-only";
 import { Badge } from "../ui/badge";
 import { ContextMenuCheckboxItem } from "../ui/context-menu";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -18,7 +19,8 @@ async function request<T>(url: string, method = "GET", body?: unknown): Promise<
   if (!response.ok) throw new Error((await parseApiError(response)).detail ?? "");
   const text = await response.text(); return text ? JSON.parse(text) : undefined;
 }
-export function EntityTags({ kind, name, id, readOnly = false }: EntityTagsProps) {
+export function EntityTags({ kind, name, id, readOnly: locked = false }: EntityTagsProps) {
+  const readOnly = useAppReadOnly() || locked;
   const t = useMessages();
   // Late-arriving server messages must not re-run the load effect (it clears the chips).
   const tRef = useRef(t); tRef.current = t;
@@ -84,7 +86,8 @@ export function EntityTags({ kind, name, id, readOnly = false }: EntityTagsProps
 }
 
 /** Direct catalog-tag toggles for a context-menu flyout. */
-export function EntityTagMenu({ kind, name, id, readOnly = false }: EntityTagsProps) {
+export function EntityTagMenu({ kind, name, id, readOnly: locked = false }: EntityTagsProps) {
+  const readOnly = useAppReadOnly() || locked;
   const t = useMessages();
   const tRef = useRef(t); tRef.current = t;
   const base = `/api/tags/${kind}/${encodeURIComponent(name)}`;

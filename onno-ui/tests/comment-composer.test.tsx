@@ -1,8 +1,10 @@
+vi.mock("@/hooks/use-ui-events", () => ({ useUiEvents: () => {} }));
+import { ReadOnlyContext } from "@/lib/read-only";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ search: vi.fn(), add: vi.fn(), resolve: vi.fn(), list: vi.fn() }));
 vi.mock("@/lib/api", () => ({api: {searchMentions: mocks.search, addComment: mocks.add, resolveMention: mocks.resolve, listComments: mocks.list}, ApiError: class extends Error {}}));
-import { CommentComposer, CommentBody } from "../src/components/collaboration/comments";
+import { CommentComposer, CommentBody, CommentThread } from "../src/components/collaboration/comments";
 const id = "12345678-1234-1234-1234-123456789012";
 afterEach(() => {cleanup(); vi.clearAllMocks();});
 it("reuses people/record lookup, serializes references and posts only an internal comment", async () => {
@@ -27,4 +29,18 @@ it("renders permitted records as links and denied references as plain labels", a
   render(<CommentBody body={`See #[Quote 42](documents/quotes/${id}) and @[Alice](catalogs/agents/22345678-1234-1234-1234-123456789012)`} />);
   expect(await screen.findByRole("button", {name:"Quote 42"})).toBeTruthy();
   expect(screen.queryByRole("button", {name:"Alice"})).toBeNull();
+});
+
+it("keeps comments and reaction counts readable without editing controls", async () => {
+  mocks.list.mockResolvedValue({ rows: [{
+    id: "c1", body: "Approved", createdAt: new Date().toISOString(), canDelete: true,
+    mentions: [], reactions: [{ emoji: "👍", count: 2, mine: true }],
+  }], nextCursor: null });
+  render(<ReadOnlyContext.Provider value={true}>
+    <CommentThread target={{ kind: "catalogs", name: "Customers", id }} />
+  </ReadOnlyContext.Provider>);
+  expect(await screen.findByText("Approved")).toBeTruthy();
+  expect(screen.getByText("👍 2")).toBeTruthy();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByRole("button", { name: /reply|delete comment|reaction/i })).toBeNull();
 });

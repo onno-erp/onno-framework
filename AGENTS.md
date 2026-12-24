@@ -1841,6 +1841,10 @@ HTTP media uploads require a saved owner and its write permission. Reads recheck
 
 ### Shared HTTP errors
 
+For starter MVC handlers, keep the default read-only guard for mutations. Mark query-only POSTs
+with `@WebMutation(false)` and state-changing GET callbacks with `@WebMutation(true)`.
+Test both modes and keep the handler's authorization checks.
+
 Every failed `/api/**` call answers an RFC 9457 problem from `onno-error-starter`: `detail`, a stable
 `code`, and extensions such as `fieldErrors`/`formErrors`, `feedback` or the balance shortfall (only for a caller who may read the whole register).
 Core, service and SPI code throw `su.onno.error.OnnoException` subclasses (`NotFoundException`,

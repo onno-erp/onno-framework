@@ -140,7 +140,7 @@ public class OnnoMcpAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public McpSyncServer onnoMcpServer(HttpServletStreamableServerTransportProvider provider,
-                                       List<McpToolProvider> toolProviders,
+                                       List<McpToolProvider> toolProviders, WebProperties webProperties,
                                        OnnoMcpProperties properties) {
         String instructions = properties.getInstructions() == null || properties.getInstructions().isBlank()
                 ? "Tools to read and edit this onno business application (catalogs, documents, registers). "
@@ -148,7 +148,7 @@ public class OnnoMcpAutoConfiguration {
                 + "the connecting user's roles."
                 : properties.getInstructions();
 
-        List<SyncToolSpecification> tools = mergeTools(toolProviders);
+        List<SyncToolSpecification> tools = mergeTools(toolProviders, webProperties.isReadOnly());
 
         return McpServer.sync(provider)
                 .serverInfo(properties.getServerName(), properties.getServerVersion())
@@ -158,10 +158,15 @@ public class OnnoMcpAutoConfiguration {
                 .build();
     }
 
-    static List<SyncToolSpecification> mergeTools(List<McpToolProvider> providers) {
+    static List<SyncToolSpecification> mergeTools(List<McpToolProvider> providers, boolean readOnly) {
         Map<String, SyncToolSpecification> tools = new LinkedHashMap<>();
         for (McpToolProvider provider : providers) {
             for (var tool : provider.tools()) {
+                // SDK providers bypass the annotated and generated tool factories.
+                var hints = tool.tool().annotations();
+                if (readOnly && (hints == null || !Boolean.TRUE.equals(hints.readOnlyHint()))) {
+                    continue;
+                }
                 String name = tool.tool().name();
                 if (tools.putIfAbsent(name, tool) != null) {
                     throw new IllegalStateException("Duplicate MCP tool name: " + name);

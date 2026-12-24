@@ -111,6 +111,12 @@ and the UI shows a dismissible toast. Every failure is swallowed.
 
 ## Access model — read this before calling the API
 
+Set `onno.web.read-only=true` to reject framework mutations with HTTP 403 before controllers run.
+Lists disable write actions, new and duplicate forms return 403, and setting widgets display
+the saved values without editing controls. The guard applies to starter MVC routes even when the default UI is disabled. Application handlers
+outside `su.onno.*` retain their own policies unless marked `@WebMutation(true)`.
+See the [REST contract](../docs/HEADLESS_READ_API.md) for read operations that use POST.
+
 Security is configured by **`onno-auth-starter`** (its `SecurityFilterChain`), not here. The shape
 that matters to an integrator:
 

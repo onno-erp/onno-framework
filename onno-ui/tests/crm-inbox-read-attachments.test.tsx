@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("@/lib/presence-store", () => ({ useViewersById: () => new Map() }));
 vi.mock("@/components/maps/list-map-view", () => ({ ListMapView: () => null }));
+import { CrmConversation } from "../../onno-crm-starter/src/main/ui/CrmConversation";
 import { CrmInbox } from "../../onno-crm-starter/src/main/ui/CrmInbox";
 class Observer { observe() {} unobserve() {} disconnect() {} }
 const response = (body: unknown) => new Response(JSON.stringify(body));
@@ -22,11 +23,12 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); delete
 const config = {folders:[], actions:["reply","sendReply"]};
 const activity = {rows:[{id:"message:one",conversationId:"chat",kind:"CUSTOMER_MESSAGE",direction:"INBOUND",channel:"EMAIL",authorName:"Person",body:"Hello from the customer",at:"2026-10-05T10:00:00",attachments:[]}],hasMore:false,nextCursor:null};
 const connected = {connected:true,label:"Email",replyCapability:"AVAILABLE",maxAttachments:2,maxTextLength:8000};
-function mount(options: {sidebar?: boolean; activity?: Promise<Response>; contact?: Promise<Response>; delivery?: Promise<Response>; read?: Promise<Response>} = {}) {
+function mount(options: {readOnly?: boolean; standalone?: boolean; sidebar?: boolean; activity?: Promise<Response>; contact?: Promise<Response>; delivery?: Promise<Response>; read?: Promise<Response>} = {}) {
   const fetcher = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
     const path = new URL(String(input), "http://localhost").pathname;
     if (path === "/api/crm/inbox-workspaces") return response([{key:"support"}]);
-    if (path === "/api/crm/inbox-workspaces/support") return response({key:"support",config,
+    if (path === "/api/crm/inbox-workspaces/support" || path === "/api/crm/inbox-workspaces/support/conversation/chat") return response({
+      key:"support", readOnly:options.readOnly, config:options.readOnly ? { folders:[], actions:["details"] } : config,
       list:{columns:[],filters:[],searchable:false,sort:{column:null,descending:false},pageSize:50},
       rows:[{id:"chat",customer:"person",customerDisplay:"Person",channel:"EMAIL",subject:"Original topic",inboxDisplay:"Gmail · agent@example.com",unreadCount:1}],total:1,hasMore:false,nextCursor:null});
     if (path === "/api/crm/workspace") return response({workspace:{version:0,config,fields:[]}});
@@ -39,9 +41,16 @@ function mount(options: {sidebar?: boolean; activity?: Promise<Response>; contac
     return response([]);
   });
   vi.stubGlobal("fetch", fetcher);
-  const view = render(<CrmInbox workspace="support" toolbar={{placement:"renderer",filterSidebar:!!options.sidebar}} connectionsRoute="/connections" showAvatars={false} />);
+  const view = render(options.standalone ? <CrmConversation workspace="support" conversation="chat" /> : <CrmInbox workspace="support" toolbar={{placement:"renderer",filterSidebar:!!options.sidebar}} connectionsRoute="/connections" showAvatars={false} />);
   return {...view, fetcher};
 }
+it.each([true, false])("read-only chat keeps history visible without receipts or replies (standalone %s)", async standalone => {
+  const { fetcher } = mount({ readOnly:true, standalone });
+  await screen.findByText("Hello from the customer");
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  expect(fetcher.mock.calls.some(([url]) => String(url).endsWith("/read"))).toBe(false);
+  expect(document.querySelector('[contenteditable="true"], textarea')).toBeNull();
+});
 it("acknowledges visible history without waiting for contact/delivery and clears the badge on success", async () => {
   const history = deferred(), contact = deferred(), delivery = deferred(), read = deferred();
   const {fetcher} = mount({activity:history.promise,contact:contact.promise,delivery:delivery.promise,read:read.promise});

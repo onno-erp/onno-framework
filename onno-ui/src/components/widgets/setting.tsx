@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "../ui/toast";
 import { Check } from "lucide-react";
+import { useAppReadOnly } from "../../lib/read-only";
 import { api } from "../../lib/api";
 import { queryClient, settingsKey } from "../../lib/query";
 import { notifyError } from "../../lib/notify-error";
@@ -47,6 +48,7 @@ export function Setting(props: SettingProps) {
 }
 
 function SettingBody({ constant, title, hint, label: labelProp }: SettingProps) {
+  const readOnly = useAppReadOnly();
   const name = constant ?? "";
   const [meta, setMeta] = useState<SettingMeta | null>(null);
   const [value, setValue] = useState<unknown>("");
@@ -85,7 +87,7 @@ function SettingBody({ constant, title, hint, label: labelProp }: SettingProps) 
   const dirty = String(value) !== String(baseline);
 
   const save = async () => {
-    if (!meta) return;
+    if (!meta || readOnly) return;
     setSaving(true);
     try {
       // Silent: this widget owns the failure toast (with its "Couldn't save" context).
@@ -121,12 +123,14 @@ function SettingBody({ constant, title, hint, label: labelProp }: SettingProps) 
           <div className="mt-3 flex items-center gap-2">
             {isBool(meta.type) ? (
               <Switch
+                disabled={readOnly}
                 id={`setting-${name}`}
                 checked={value === true}
                 onCheckedChange={(v) => setValue(v)}
               />
             ) : (
               <Input
+                disabled={readOnly}
                 id={`setting-${name}`}
                 type={isNum(meta.type) ? "number" : "text"}
                 className="w-full"
@@ -142,7 +146,7 @@ function SettingBody({ constant, title, hint, label: labelProp }: SettingProps) 
                 }
               />
             )}
-            <button
+            {!readOnly && <button
               type="button"
               disabled={saving || !dirty}
               onClick={save}
@@ -150,7 +154,7 @@ function SettingBody({ constant, title, hint, label: labelProp }: SettingProps) 
             >
               <Check className="size-4" aria-hidden="true" />
               {saving ? "Saving…" : "Save"}
-            </button>
+            </button>}
           </div>
         )}
       </CardContent>

@@ -1,3 +1,4 @@
+import { ReadOnlyContext } from "@/lib/read-only";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { EntityTags } from "../src/components/entities/entity-tags";
@@ -49,4 +50,13 @@ it("toggles tags directly from a checked submenu item", async () => {
   await waitFor(()=>expect((item as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(item);
   await waitFor(()=>expect(item.getAttribute("aria-checked")).toBe("false"));
+});
+
+it("global read-only overrides a writable tag widget", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify([{ id:"vip", name:"VIP", color:"#8b78ff" }]))));
+  render(<ReadOnlyContext.Provider value={true}>
+    <EntityTags kind="catalogs" name="Customers" id="record" readOnly={false} />
+  </ReadOnlyContext.Provider>);
+  expect(await screen.findByText("VIP")).toBeTruthy();
+  expect(screen.queryByRole("button")).toBeNull();
 });

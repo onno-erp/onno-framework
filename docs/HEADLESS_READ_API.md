@@ -621,6 +621,15 @@ skipped nor repeated. The cursor is bound to the record and the caller; a foreig
 
 ## Writes (partial, logical names plus storage aliases)
 
+When `onno.web.read-only=true`, framework mutations return HTTP 403 even for users with write
+permission. This includes settings, tags, comments, uploads, processes and task transitions.
+Session login/logout, picker queries, checks, validation, CSV previews, export and batch printing
+remain available subject to their usual permissions. Presence updates and a required change of
+the holder's one-time password remain available. Marking notifications read changes stored data
+and returns 403 in read-only mode. Catalog and document lists omit creation links and report
+`canWrite=false`. Requests for new and duplicate forms return 403. The CRM inbox reports
+`readOnly=true` separately from workspace permissions so clients can skip read receipts.
+
 Writes mirror the default logical reads:
 
 - **Request bodies canonically use camelCase `fieldName`.** System fields are catalog `code` /
@@ -811,7 +820,7 @@ shared mailboxes and the caller's own personal ones (any other `account` is 404)
 `CrmInboxWorkspace` beans activate scoped inbox mode, separate from persisted channel accounts.
 `GET /api/crm/inbox-workspaces` returns only accessible `{key,label,canWrite}` entries.
 `GET /api/crm/inbox-workspaces/{key}?q=&cursor=&limit=100` returns
-`{key,label,config,canWrite,list,channelAccounts,rows,nextCursor,hasMore}`. `total` is optional
+`{key,label,config,canWrite,readOnly,list,channelAccounts,rows,nextCursor,hasMore}`. `total` is optional
 and requires `count=exact`. Rows use logical camel-case fields and `...Display`/`...Color`/`...Ref`
 sidecars. Workspace selection and access precede page selection; see the scoped inbox pagination
 details below. The workspace choice list and channel-account choices are hard-capped at 100.

@@ -86,7 +86,7 @@ public class CatalogCommandService {
     }
 
     private Map<String, Object> createRecord(CatalogDescriptor desc, Map<String, Object> requestBody, AccessSubject subject) {
-        EntityWriteSupport.requireWritable(properties);
+        properties.requireWritable();
         access.requireWrite(subject, desc);
         Map<String, Object> body = EntityWriteAliases.catalog(desc, requestBody);
         Set<String> locked = lockedFields(desc, subject);
@@ -110,7 +110,7 @@ public class CatalogCommandService {
 
     private Map<String, Object> updateRecord(CatalogDescriptor desc, UUID id, Map<String, Object> requestBody,
                                              AccessSubject subject) {
-        EntityWriteSupport.requireWritable(properties);
+        properties.requireWritable();
         access.requireWrite(subject, desc);
         guard.requireInScope(desc.javaClass(), desc.tableName(), id, subject, AccessMode.WRITE);
         Map<String, Object> body = EntityWriteAliases.catalog(desc, requestBody);
@@ -163,7 +163,7 @@ public class CatalogCommandService {
     /** CSV validation. Throws on failure and returns false if hooks need a code generated on save. */
     public boolean validateForImport(CatalogDescriptor desc, UUID id, Map<String, Object> requestBody,
                                      AccessSubject subject) {
-        EntityWriteSupport.requireWritable(properties);
+        properties.requireWritable();
         return validateBody(desc, id, requestBody, subject, new ValidationErrors(), true);
     }
 
@@ -233,7 +233,7 @@ public class CatalogCommandService {
     }
 
     private void deleteRecord(CatalogDescriptor desc, UUID id, AccessSubject subject) {
-        EntityWriteSupport.requireWritable(properties);
+        properties.requireWritable();
         access.requireWrite(subject, desc);
         guard.requireInScope(desc.javaClass(), desc.tableName(), id, subject, AccessMode.WRITE);
         // The same soft delete as a repository delete (EntityDeleteService): the domain's

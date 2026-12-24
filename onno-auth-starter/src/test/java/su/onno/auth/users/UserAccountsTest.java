@@ -1,6 +1,10 @@
 package su.onno.auth.users;
 
 import org.h2.jdbcx.JdbcDataSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -33,6 +37,29 @@ class UserAccountsTest {
         ds.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
         store = new JdbcUserStore(ds);
         accounts = new UserAccounts(store, encoder, new PasswordPolicy(8), GRANTS);
+    }
+
+    @Test
+    void onlyMandatoryPasswordChangesAreAllowedDuringReadOnlyMode() {
+        var users = new AccountUserDetailsService(store);
+        var controller = new UserAccountsController(accounts, users, null);
+        var temporary = accounts.createWithTemporaryPassword("reader", List.of()).temporaryPassword();
+        var user = users.loadUserByUsername("reader");
+        var auth = UsernamePasswordAuthenticationToken.authenticated(user, null, user.getAuthorities());
+        try {
+            var first = new UserAccountsController.ChangePasswordRequest(temporary, "first permanent password");
+            controller.changePassword(first, auth, true, new MockHttpServletRequest(), new MockHttpServletResponse());
+            var renewed = SecurityContextHolder.getContext().getAuthentication();
+            var next = new UserAccountsController.ChangePasswordRequest(first.newPassword(), "second permanent password");
+            assertThatThrownBy(() -> controller.changePassword(next, renewed, true,
+                    new MockHttpServletRequest(), new MockHttpServletResponse()))
+                    .isInstanceOf(su.onno.error.AccessDeniedException.class);
+            controller.changePassword(next, renewed, false, new MockHttpServletRequest(), new MockHttpServletResponse());
+            assertThat(encoder.matches(next.newPassword(), store.findCredentials("reader").orElseThrow().passwordHash()))
+                    .isTrue();
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test

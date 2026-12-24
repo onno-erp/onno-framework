@@ -271,7 +271,9 @@ onno:
   in a catalog, so password hashes are never reachable through the generic REST, MCP, import or
   export surfaces. Replace the storage by declaring your own `UserStore` bean.
 - **Seeding.** When the store is empty, each `onno.auth.users` entry is copied in once, flagged so the
-  holder must replace the configured password at first sign-in. Once any account exists the list is
+  holder must replace the configured password at first sign-in. This required step also works in
+  `onno.web.read-only` mode. Voluntary password changes and account administration stay blocked
+  by the read-only policy when the web starter is installed. Once any account exists the list is
   ignored (a startup warning tells you to delete it). With no accounts and no seeds, startup warns
   that nobody can sign in.
 - **Management.** `UserAccounts` (inject it) creates accounts with a generated one-time password,
