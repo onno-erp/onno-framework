@@ -1,3 +1,4 @@
+import { ReadOnlyContext } from "@/lib/read-only";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ImgHTMLAttributes, ReactNode } from "react";
@@ -244,4 +245,11 @@ describe("TaskInbox live inbox", () => {
       .toHaveAttribute("src", "https://images.example.test/mara.jpg");
     expect(screen.queryByText(/Mara → Mara/)).not.toBeInTheDocument();
   });
+});
+
+it("keeps history and hides task mutations in read-only mode", async () => {
+  listProcessTasks.mockResolvedValue({ rows: [task], nextCursor: null, hasMore: false });
+  render(<ReadOnlyContext.Provider value={true}><TaskInbox /></ReadOnlyContext.Provider>);
+  expect(await screen.findByRole("button", { name: "History" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Claim" })).toBeNull();
 });

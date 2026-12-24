@@ -505,6 +505,18 @@ Limit the conversion to infrastructure columns. Business values such as `_date`,
 
 ## Generic REST API
 
+With `onno.web.read-only=true`, the web starter checks MVC handlers in `su.onno.*` before
+argument binding. GET, HEAD, OPTIONS and TRACE default to reads. Other methods default to writes.
+`su.onno.access.WebMutation` overrides this classification on a handler, for example a query POST
+or an OAuth callback that stores credentials. Catalog, document and command services call the same
+`WebProperties.requireWritable()` guard for direct calls, including MCP. This setting does not
+suspend background jobs or make the database itself read-only. The presence heartbeat maintains
+transient state. The password endpoint allows only required changes in read-only mode. The MCP
+server filters SDK contributions at startup and requires an explicit read-only hint in this mode.
+List descriptors suppress creation and editing. New and duplicate forms require writable mode.
+The inbox exposes the global flag separately from workspace permissions and keeps only the
+configured details action. Both inbox and standalone conversations skip read receipts.
+
 Catalog/document reads default to logical camelCase names, matching the partial-write vocabulary;
 the prior storage-shaped response remains available explicitly with `?representation=storage`
 (full contract: [HEADLESS_READ_API.md](HEADLESS_READ_API.md)). Writes accept both logical and storage

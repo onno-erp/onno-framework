@@ -1,6 +1,7 @@
 package su.onno.web.presence;
 
 import su.onno.access.AccessSubject;
+import su.onno.access.WebMutation;
 import su.onno.cluster.ClusterEvent;
 import su.onno.service.RecordAccess;
 import su.onno.service.RecordRoute;
@@ -86,6 +87,7 @@ public class PresenceController {
     /** The heartbeat body: the pane's route {@code path} and an {@code action} (enter/heartbeat/leave). */
     public record PresenceRequest(String path, String action) {}
 
+    @WebMutation(false) // Transient viewer state, subject to the same read checks as the record.
     @PostMapping
     public Map<String, Object> ping(@RequestBody(required = false) PresenceRequest request, Principal principal,
                                     AccessSubject subject) {

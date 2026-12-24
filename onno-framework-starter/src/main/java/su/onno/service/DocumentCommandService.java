@@ -127,7 +127,7 @@ public class DocumentCommandService {
     }
 
     private Map<String, Object> createRecord(DocumentDescriptor desc, Map<String, Object> requestBody, AccessSubject subject) {
-        EntityWriteSupport.requireWritable(properties);
+        properties.requireWritable();
         access.requireWrite(subject, desc);
         Map<String, Object> body = EntityWriteAliases.document(desc, requestBody);
         Set<String> locked = lockedFields(desc, subject);
@@ -151,7 +151,7 @@ public class DocumentCommandService {
 
     private Map<String, Object> updateRecord(DocumentDescriptor desc, UUID id, Map<String, Object> requestBody,
                                              AccessSubject subject) {
-        EntityWriteSupport.requireWritable(properties);
+        properties.requireWritable();
         access.requireWrite(subject, desc);
         guard.requireInScope(desc.javaClass(), desc.tableName(), id, subject, AccessMode.WRITE);
         Map<String, Object> body = EntityWriteAliases.document(desc, requestBody);
@@ -203,7 +203,7 @@ public class DocumentCommandService {
     /** CSV validation. Throws on failure and returns false if hooks need a number generated on save. */
     public boolean validateForImport(DocumentDescriptor desc, UUID id, Map<String, Object> requestBody,
                                      AccessSubject subject) {
-        EntityWriteSupport.requireWritable(properties);
+        properties.requireWritable();
         return validateBody(desc, id, requestBody, subject, new ValidationErrors(), true);
     }
 
@@ -253,7 +253,7 @@ public class DocumentCommandService {
     }
 
     private Map<String, Object> postRecord(DocumentDescriptor desc, UUID id, AccessSubject subject) {
-        EntityWriteSupport.requireWritable(properties);
+        properties.requireWritable();
         access.requirePost(subject, desc);
         guard.requireInScope(desc.javaClass(), desc.tableName(), id, subject, AccessMode.WRITE);
         DocumentObject doc = loadLive(desc, id);
@@ -272,7 +272,7 @@ public class DocumentCommandService {
     }
 
     private Map<String, Object> unpostRecord(DocumentDescriptor desc, UUID id, AccessSubject subject) {
-        EntityWriteSupport.requireWritable(properties);
+        properties.requireWritable();
         access.requireUnpost(subject, desc);
         guard.requireInScope(desc.javaClass(), desc.tableName(), id, subject, AccessMode.WRITE);
         postingService.unpost(loadLive(desc, id));
@@ -289,7 +289,7 @@ public class DocumentCommandService {
     }
 
     private void deleteRecord(DocumentDescriptor desc, UUID id, AccessSubject subject) {
-        EntityWriteSupport.requireWritable(properties);
+        properties.requireWritable();
         access.requireWrite(subject, desc);
         guard.requireInScope(desc.javaClass(), desc.tableName(), id, subject, AccessMode.WRITE);
 

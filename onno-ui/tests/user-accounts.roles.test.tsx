@@ -1,3 +1,4 @@
+import { ReadOnlyContext } from "@/lib/read-only";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
@@ -33,4 +34,13 @@ describe("UserAccounts role hints", () => {
       .filter((t) => t && t !== "Cancel" && t !== "Save");
     expect(hints).toEqual(["AUDITOR", "IT", "MANAGER"]);
   });
+});
+
+it("lists accounts without administrative controls in read-only mode", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(
+    JSON.stringify([account("legacy", ["manager"])]),
+    { headers: { "Content-Type": "application/json" } })));
+  render(<ReadOnlyContext.Provider value={true}><UserAccounts /></ReadOnlyContext.Provider>);
+  expect(await screen.findByRole("button", { name: "legacy" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: /New user|Reset password|Sign out|Disable/i })).toBeNull();
 });

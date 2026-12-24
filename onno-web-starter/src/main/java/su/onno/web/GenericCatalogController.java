@@ -1,5 +1,6 @@
 package su.onno.web;
 
+import su.onno.access.WebMutation;
 import su.onno.service.AccessService;
 import su.onno.service.BatchRunner;
 import su.onno.service.CatalogCommandService;
@@ -193,6 +194,7 @@ public class GenericCatalogController {
      * either way. The id-less form validates a create; with {@code id}, the changes are overlaid
      * onto the stored record first, exactly like {@code PUT}.
      */
+    @WebMutation(false)
     @PostMapping({"/{name}/validate", "/{name}/{id}/validate"})
     public Map<String, Object> validate(@PathVariable String name,
                                         @PathVariable(required = false) UUID id,

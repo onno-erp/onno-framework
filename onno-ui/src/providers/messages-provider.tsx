@@ -1,3 +1,4 @@
+import { ReadOnlyContext } from "../lib/read-only";
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { I18nProvider } from "react-aria-components";
 import { shellBackend } from "../lib/shell-backend";
@@ -19,6 +20,7 @@ const LocaleContext = createContext<string | undefined>(undefined);
 const ListExportRolesContext = createContext<readonly string[]>([]);
 
 export function MessagesProvider({ children }: { children: React.ReactNode }) {
+  const [readOnly, setReadOnly] = useState(true);
   const [messages, setMessages] = useState<Record<string, string>>(DEFAULT_MESSAGES);
   const [locale, setLocale] = useState<string | undefined>(undefined);
   const [listExportRoles, setListExportRoles] = useState<readonly string[]>([]);
@@ -28,7 +30,9 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
     shellBackend()
       .config()
       .then((cfg) => {
-        if (cancelled || !cfg) return;
+        if (cancelled) return;
+        setReadOnly(cfg?.readOnly === true);
+        if (!cfg) return;
         setLocale(cfg.locale || undefined);
         setListExportRoles(cfg.listExportRoles ?? []);
         publishDisplayTimeZone(cfg.timeZone || undefined);
@@ -38,6 +42,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
         setMessages(resolved);
       })
       .catch(() => {
+        if (!cancelled) setReadOnly(false);
         // No config / offline — keep the bundled English defaults.
       });
     return () => {
@@ -52,7 +57,9 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
     <LocaleContext.Provider value={locale}>
       <I18nProvider locale={locale}>
         <ListExportRolesContext.Provider value={listExportRoles}>
-          <MessagesContext.Provider value={t}>{children}</MessagesContext.Provider>
+          <ReadOnlyContext.Provider value={readOnly}>
+            <MessagesContext.Provider value={t}>{children}</MessagesContext.Provider>
+          </ReadOnlyContext.Provider>
         </ListExportRolesContext.Provider>
       </I18nProvider>
     </LocaleContext.Provider>

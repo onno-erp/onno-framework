@@ -1,5 +1,6 @@
 package su.onno.importer;
 
+import su.onno.access.WebMutation;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import su.onno.metadata.CatalogDescriptor;
@@ -41,6 +42,7 @@ public class CatalogImportController {
         this.objectMapper = objectMapper;
     }
 
+    @WebMutation(false)
     @PostMapping("/catalogs/{name}/csv/preview")
     public CsvPreview preview(@PathVariable String name,
                               @RequestPart("file") MultipartFile file,
@@ -51,6 +53,7 @@ public class CatalogImportController {
         return catalogImports.preview(bytes(file), charset);
     }
 
+    @WebMutation(false)
     @PostMapping("/documents/{name}/csv/preview")
     public CsvPreview previewDocument(@PathVariable String name,
                                       @RequestPart("file") MultipartFile file,

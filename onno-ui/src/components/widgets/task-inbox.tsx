@@ -1,3 +1,4 @@
+import { useAppReadOnly } from "../../lib/read-only";
 import { useRequestScope } from "../../hooks/use-request-scope";
 import { openRoute } from "../../lib/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -95,6 +96,7 @@ export function TaskInbox({ title, hint }: TaskInboxProps) {
 }
 
 function TaskInboxBody({ title, hint }: TaskInboxProps) {
+  const readOnly = useAppReadOnly();
   const requests = useRequestScope("tasks");
   const activeHistory = useRef<string | null>(null);
   const historySequence = useRef(0);
@@ -375,7 +377,7 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
                           ) : null}
                         </div>
                         <div className="flex flex-wrap justify-end gap-1.5">
-                          {task.status === "OPEN" ? (
+                          {readOnly ? null : task.status === "OPEN" ? (
                             <Button
                               className="h-8"
                               size="sm"

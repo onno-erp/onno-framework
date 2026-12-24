@@ -64,6 +64,13 @@ public class WebProperties {
         return readOnly;
     }
 
+    /** Shared by MVC and commands invoked directly, including via MCP. */
+    public void requireWritable() {
+        if (isReadOnly()) {
+            throw new ServiceException(ServiceException.Status.FORBIDDEN, "The application is in read-only mode");
+        }
+    }
+
     public void setReadOnly(boolean readOnly) {
         this.readOnly = readOnly;
     }

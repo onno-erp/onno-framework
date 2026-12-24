@@ -1,3 +1,4 @@
+import { useAppReadOnly } from "../../lib/read-only";
 import { openRoute } from "../../lib/navigation";
 import { ArrowUpRight, AtSign, Bell, CheckCheck, Inbox, Reply, UserPlus, X } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
@@ -234,6 +235,7 @@ export function NotificationTrigger({
 
 /** The panel + backdrop. Mounted once in the authenticated shell. */
 export function NotificationCenter() {
+  const readOnly = useAppReadOnly();
   const t = useMessages();
   const store = useNotifications();
   const { panelOpen, available, unreadCount, hasMore, statusFilter, typeFilter, types } = store;
@@ -249,7 +251,7 @@ export function NotificationCenter() {
   ];
 
   const openNotification = (n: NotificationView) => {
-    if (n.unread) void markRead(n.id);
+    if (!readOnly && n.unread) void markRead(n.id);
     if (n.link) openRoute("onno://" + n.link);
     closePanel();
   };
@@ -278,7 +280,7 @@ export function NotificationCenter() {
             </DrawerTitle>
           </div>
           <div className="flex items-center gap-1">
-            {unreadCount > 0 ? (
+            {!readOnly && unreadCount > 0 ? (
               <button
                 type="button"
                 onClick={() => void markAllRead()}

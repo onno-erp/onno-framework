@@ -35,10 +35,4 @@ public final class EntityWriteSupport {
         report.put("formErrors", errors.formErrors());
         return report;
     }
-
-    static void requireWritable(WebProperties properties) {
-        if (properties.isReadOnly()) {
-            throw new ServiceException(ServiceException.Status.FORBIDDEN, "The application is in read-only mode");
-        }
-    }
 }

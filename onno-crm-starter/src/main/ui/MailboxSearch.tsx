@@ -20,7 +20,8 @@ const failure = (error: unknown, fallback: string) => error instanceof Error && 
  * CRM already holds its conversation, otherwise "Restore to inbox", which imports it and (where the
  * mailbox may be modified) moves it back to the Gmail inbox before opening the conversation.
  */
-export function MailboxSearch({ open, onOpenChange, accounts, onOpenConversation }: {
+export function MailboxSearch({ open, onOpenChange, accounts, onOpenConversation, readOnly }: {
+  readOnly?: boolean;
   open: boolean; onOpenChange: (open: boolean) => void; accounts: MailboxAccount[];
   onOpenConversation: (conversationId: string) => void;
 }) {
@@ -71,7 +72,7 @@ export function MailboxSearch({ open, onOpenChange, accounts, onOpenConversation
   };
 
   const restore = async (message: MailboxMessage) => {
-    if (!searched || restoring) return;
+    if (readOnly || !searched || restoring) return;
     setRestoring(message.id);
     setRowErrors(previous => ({ ...previous, [message.id]: "" }));
     try {
@@ -137,7 +138,7 @@ export function MailboxSearch({ open, onOpenChange, accounts, onOpenConversation
           <div className="flex justify-end">
             {message.conversationId
               ? <Button type="button" size="toolbar" variant="subtle" onClick={() => onOpenConversation(message.conversationId!)}>{t("crm.mailbox.open")}</Button>
-              : <Button type="button" size="toolbar" variant="subtle" disabled={!!restoring} onClick={() => void restore(message)}>
+              : !readOnly && <Button type="button" size="toolbar" variant="subtle" disabled={!!restoring} onClick={() => void restore(message)}>
                 {restoring === message.id ? t("crm.mailbox.restoring") : t("crm.mailbox.restore")}
               </Button>}
           </div>
