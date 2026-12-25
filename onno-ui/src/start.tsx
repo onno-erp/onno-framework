@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { configureTimeAxis } from "./lib/time-axis";
 import type { AppDefinition } from "./lib/app-config";
 import { configureBackend } from "./lib/shell-backend";
 import "./index.css";
@@ -15,6 +16,7 @@ export function defineApp(app: AppDefinition, container: HTMLElement | null = do
   if (mounted || !container) return;
   mounted = true;
   configureBackend(app.backend);
+  configureTimeAxis(app.timeAxis);
   createRoot(container).render(
     <StrictMode>
       <App app={app} />

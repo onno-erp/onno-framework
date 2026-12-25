@@ -357,3 +357,5 @@ export type { AuthUser, Branding, BrandColors } from "./lib/types";
 // Upload a file for a saved record from a custom control; the server binds it to that owner.
 export { uploadMedia, type MediaOwner, type StoredMedia } from "./lib/api";
 export const RecordActions = recordActionsImpl as (props: { items: import("./public-types").RecordAction[] }) => El;
+
+export type { TimeAxis } from "./lib/time-axis";

@@ -208,6 +208,14 @@ import { Icon, Truck } from "@onno/ui/icons";
 <Icon icon={Truck} size={14} />
 ```
 
+The desktop account menu and mobile account card expose `shell.account.settings` through
+`defineApp({ extensions })`. Each contribution receives `surface: "account"`.
+
+Apps that use separate server and display clocks can supply `defineApp({ timeAxis })`.
+The optional `TimeAxis` interface covers calendar bounds, server query timestamps, chart buckets,
+duplicate labels and the exclusive end of a drag selection. Use stable ISO instants for bucket keys
+when the display zone can repeat a local hour. Omit the option for the default date handling.
+
 The desktop navigation exposes `shell.navigation.actions` through `defineApp({ extensions })`;
 register an ordinary React button component there to add a navigation action. Entity and CRM
 outlets remain available for actions, side panels, context menus, and chat controls.

@@ -1,3 +1,4 @@
+import { timeAxis } from "../../lib/time-axis";
 import { useState, type ReactNode } from "react";
 import { CalendarDays } from "lucide-react";
 import { CalendarDate, getLocalTimeZone, parseDate, startOfMonth, startOfYear, today } from "@internationalized/date";
@@ -107,7 +108,7 @@ export function DateRangePanel({
   })();
   const setRange = (start: CalendarDate, end: CalendarDate) =>
     onChange({ from: start.toString(), to: end.toString() });
-  const now = today(getLocalTimeZone());
+  const now = today(timeAxis?.displayZone() ?? getLocalTimeZone());
   const datePresets: { label: string; start: CalendarDate; end: CalendarDate }[] = [
     { label: t("list.dateToday"), start: now, end: now },
     { label: t("list.dateYesterday"), start: now.subtract({ days: 1 }), end: now.subtract({ days: 1 }) },
@@ -253,7 +254,7 @@ const DAY_MS = 86_400_000;
  */
 export function calendarRangeForTimeRange(
   range: TimeRange,
-  currentDay: CalendarDate = today(getLocalTimeZone())
+  currentDay: CalendarDate = today(timeAxis?.displayZone() ?? getLocalTimeZone())
 ): { from: string; to: string } | null {
   if (range.kind === "absolute") {
     return range.from && range.to && DATE_ONLY.test(range.from) && DATE_ONLY.test(range.to)

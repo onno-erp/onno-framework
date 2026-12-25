@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { timeAxis } from "./time-axis";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient, useEntityChanges } from "./query";
 import type { EntitySource } from "./entity-source";
@@ -72,6 +73,8 @@ export function useEntityRows(source: EntitySource | null): EntityRowsPage {
 /** A label for one bucket value — formatted dates for time buckets, else the raw value. */
 export function bucketLabel(value: unknown, groupByDate?: GroupByDate): string {
   if (typeof value === "string" && groupByDate) {
+    const custom = timeAxis?.bucket(value, groupByDate);
+    if (custom) return custom.label;
     try {
       const d = parseISO(value);
       if (groupByDate === "minute") return format(d, "HH:mm");
@@ -96,6 +99,8 @@ export function bucketLabel(value: unknown, groupByDate?: GroupByDate): string {
 // region on a chart back to an absolute time range. Empty for non-date buckets (no zoom).
 export function bucketKey(value: unknown, groupByDate?: GroupByDate): { key: string; label: string; iso: string } {
   if (typeof value === "string" && groupByDate) {
+    const custom = timeAxis?.bucket(value, groupByDate);
+    if (custom) return custom;
     try {
       const d = parseISO(value);
       if (groupByDate === "minute")
@@ -145,7 +150,7 @@ function disambiguateLabels(buckets: Array<{ label: string; iso: string }>, grou
     for (const b of buckets) {
       if (!b.iso) continue;
       try {
-        b.label = format(parseISO(b.iso), fmt);
+        b.label = timed && timeAxis ? timeAxis.detailedLabel(b.iso) : format(parseISO(b.iso), fmt);
       } catch {
         // keep the compact label for an unparseable iso
       }

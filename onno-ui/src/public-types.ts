@@ -759,6 +759,8 @@ export interface AppDefinition<P extends PagePath = PagePath> {
    * applies.
    */
   extensions?: UiExtension[];
+  /** Optional policy for date charts and dashboard ranges. */
+  timeAxis?: import("./lib/time-axis").TimeAxis;
   /**
    * The app's own login page, replacing the framework's at `/login`: a one-time-code form, a
    * single "Sign in with Keycloak" button, a kiosk badge scan, … Compose it from `LoginLayout`,
