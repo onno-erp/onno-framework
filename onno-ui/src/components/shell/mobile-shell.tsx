@@ -1,3 +1,4 @@
+import { ExtensionSlot } from "../../lib/ui-extensions";
 import { navigationLinks } from "../../lib/navigation-tree";
 import { NavigationHost, DefaultNavigation } from "./navigation";
 import { createContext, useContext } from "react";
@@ -152,6 +153,7 @@ export function MobileMenu() {
               <LogOut className="size-4" />
             </button>
           </div>
+          <ExtensionSlot name="shell.account.settings" context={{ surface: "account", permissions: {} }} />
         </div>
       ) : null}
     </div>

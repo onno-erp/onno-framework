@@ -1,3 +1,4 @@
+import { ExtensionSlot } from "../../lib/ui-extensions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, LogOut, Monitor, Moon, Settings, Sun } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
@@ -187,6 +188,7 @@ export function DesktopAccountDock({
                 {theme === value ? <Check size={15} className="text-primary" /> : null}
               </button>
             ))}
+            <ExtensionSlot name="shell.account.settings" context={{ surface: "account", permissions: {} }} />
             <div className="-mx-1 my-1 h-px bg-border" />
             <button
               type="button"

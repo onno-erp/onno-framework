@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 
 /** Stable outlets supplied by the shell and the CRM. Applications may render additional namespaced outlets. */
-export type ExtensionSlotName = "shell.navigation.actions" | "entity.list.context-menu" | "entity.list.actions" | "entity.list.selection" | "entity.form.actions" | "entity.form.aside" | "crm.chat.header" | "crm.chat.composer" | "crm.chat.aside" | "crm.chat.context-menu" | "crm.chat.message.actions" | "crm.chat.timeline.start" | "crm.contact.actions" | "crm.contact.profile" | "crm.contact.page.aside" | "crm.inbox.toolbar" | (string & {});
+export type ExtensionSlotName = "shell.account.settings" | "shell.navigation.actions" | "entity.list.context-menu" | "entity.list.actions" | "entity.list.selection" | "entity.form.actions" | "entity.form.aside" | "crm.chat.header" | "crm.chat.composer" | "crm.chat.aside" | "crm.chat.context-menu" | "crm.chat.message.actions" | "crm.chat.timeline.start" | "crm.contact.actions" | "crm.contact.profile" | "crm.contact.page.aside" | "crm.inbox.toolbar" | (string & {});
 /** A stored file an outlet puts in the reply's attachment tray (`ExtensionContext.insertDraft`). */
 export type DraftFile = { readonly url: string; readonly filename: string; readonly contentType?: string; readonly size?: number };
 

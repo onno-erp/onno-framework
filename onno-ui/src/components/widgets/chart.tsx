@@ -1,3 +1,4 @@
+import { timeAxis } from "../../lib/time-axis";
 import {
   cloneElement,
   useCallback,
@@ -463,7 +464,7 @@ export type ChartEntityType = "catalog" | "document" | "register";
 export type ChartRequest = { entityType: ChartEntityType; entityName: string; params: Record<string, string> };
 
 /** Epoch millis → the ISO local-datetime the data endpoints' windows expect ("2026-01-01T00:00:00"). */
-const toLocalIso = (ms: number) => format(new Date(ms), "yyyy-MM-dd'T'HH:mm:ss");
+const toLocalIso = (ms: number) => timeAxis?.serverWallTime(ms) ?? format(new Date(ms), "yyyy-MM-dd'T'HH:mm:ss");
 
 /** The entity's own date: a document's `date`, a register's `period` (a catalog has none). */
 const entityDate = (entityType: ChartEntityType) => (entityType === "register" ? "period" : "date");
@@ -885,7 +886,7 @@ function ChartBody({ props, config, resolved, rows }: { props: ChartProps; confi
 
   // Drag-select a region to set the shared absolute range (Grafana-style zoom). A data chart zooms
   // when it follows the range (dates on x); one of categories has nothing to zoom.
-  const zoom = useDragZoom(data.rows, setAbsolute);
+  const zoom = useDragZoom(data.rows, setAbsolute, rows ? props.bucket ?? rowBucketChoice : effGranularity);
   const zooms = !rows || followsRange;
   const dragProps = zooms ? zoom.dragProps : undefined;
   const refArea = zooms ? zoom.refArea : null;
@@ -983,7 +984,8 @@ interface RefAreaSel {
  */
 function useDragZoom(
   rows: Array<Record<string, number | string>>,
-  onZoom: (fromIso: string, toIso: string) => void
+  onZoom: (fromIso: string, toIso: string) => void,
+  bucket?: GroupByDate
 ): { dragProps: DragProps; refArea: RefAreaSel | null } {
   // Selection is tracked by tooltip INDEX, not by label: labels aren't guaranteed unique (the
   // shaping layer widens duplicates, but the index is unambiguous by construction) and the index
@@ -1005,7 +1007,9 @@ function useDragZoom(
         // A datetime bound is exact/exclusive downstream. Advance it to the following bucket so
         // releasing on 18:00 includes the 18:00–19:00 bucket instead of redrawing only through
         // 17:00. Date-only day bounds are already expanded to end-of-day by resolveRange().
-        if (b.includes("T")) {
+        if (timeAxis && bucket) {
+          b = timeAxis.bucketEnd(b, bucket);
+        } else if (b.includes("T")) {
           const next = String(rows[last + 1]?.[ISO_KEY] ?? "");
           if (next) b = next;
           else {
@@ -1022,7 +1026,7 @@ function useDragZoom(
     }
     selRef.current = { left: null, right: null };
     setSel(selRef.current);
-  }, [rows, onZoom]);
+  }, [rows, onZoom, bucket]);
 
   useEffect(() => {
     const up = () => finish();
