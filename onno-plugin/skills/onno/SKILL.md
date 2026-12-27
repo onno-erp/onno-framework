@@ -156,6 +156,23 @@ export const salesOrders = {
 } satisfies EntityCustomization<"Sales Orders">;
 ```
 
+### Get to a working app quickly
+
+Time goes into code you did not need and into rebuilds, not into typing. In this order of preference:
+
+1. **Default.** Every entity already has a list, form, REST API and access checks. Boot the bare model
+   with seed data first and look at it.
+2. **Customize.** Columns, filters, formats, layout: an `EntityCustomization`. An action: a
+   `Commands<E>` bean, which gives the button, dialog, REST and MCP at once.
+3. **Compose.** A page from a recipe over `useRecords`/`useAggregate`/`EntityList`.
+4. **Write.** A `@RestController` only for an answer the generic API cannot give (a cross-entity
+   report, an availability search). Never one that lists, reads or saves a single entity.
+
+Work in slices: one entity with its rules, seed data and screen, seen running, then the next. Do not
+finish the backend before the first screen. Look attributes up in the cheat sheet once instead of
+running `javap` class by class; batch edits before compiling; keep one backend running and develop the
+UI with `npm run dev`.
+
 Implement in this order: catalogs + enums → documents + tabular sections → registers + posting →
 constants/jobs/integrations → commands (`Commands<E>`) → UI (`src/main/ui`: entity
 customizations, pages, navigation) → tests. Then verify against a running app (see below).

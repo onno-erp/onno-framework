@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 import { format } from "date-fns";
 import { ArrowDownRight, ArrowRight, ArrowUpRight } from "lucide-react";
 import { formatCompact, formatNumber } from "../../lib/format";
@@ -11,6 +11,7 @@ import {
   type Metric,
   type SeriesData,
 } from "../../lib/aggregate-data";
+import { StatRowContext } from "../../lib/stat-row";
 import { rangeSpanDays, resolveRange } from "../../lib/time-range";
 import { useTimeRange } from "../../providers/time-range-provider";
 import { useEntitySource, type EntitySource } from "../../lib/entity-source";
@@ -269,6 +270,7 @@ function StatCard({ props, headline, delta, points, showTrend, showComparison, i
   integer: boolean;
 }) {
   const t = useMessages();
+  const inRow = useContext(StatRowContext);
   const { title, hint, compareLabel } = props;
   const color = resolveColor(props.colors?.join(","));
   const fmtNum = (n: number) => {
@@ -292,27 +294,27 @@ function StatCard({ props, headline, delta, points, showTrend, showComparison, i
     delta == null || delta === 0 ? "text-muted-foreground" : delta > 0 ? "text-success" : "text-destructive";
 
   return (
-    <Card className="overflow-hidden">
+    <Card className={cn("overflow-hidden", inRow && "h-full")}>
       <CardContent
         className={cn(
           "p-4",
-          !showTrend && "grid min-h-[128px] grid-rows-[auto_1fr] gap-2"
+          !showTrend && (inRow ? "flex h-full flex-col justify-between gap-2" : "grid min-h-[128px] grid-rows-[auto_1fr] gap-2")
         )}
       >
         <div className="flex items-center gap-1.5">
           <span className="text-[13px] font-medium text-muted-foreground">{title}</span>
           <HintIcon text={hint} size={13} />
         </div>
-        <div className={cn("mt-1 flex items-baseline gap-2", !showTrend && "mt-0 flex-col items-center justify-center gap-2 text-center")}>
+        <div className={cn("mt-1 flex items-baseline gap-2", !showTrend && (inRow ? "mt-0 flex-wrap gap-x-3" : "mt-0 flex-col items-center justify-center gap-2 text-center"))}>
           <div className="flex items-baseline gap-2">
             {status === "loading" ? (
-              <WidgetSkeleton className={showTrend ? "h-7 w-24" : "h-[46px] w-32"} />
+              <WidgetSkeleton className={showTrend || inRow ? "h-7 w-24" : "h-[46px] w-32"} />
             ) : status === "error" ? (
               <WidgetError onRetry={retry} />
             ) : (
               <AnimatedNumber
                 value={headline != null ? fmtNum(headline) : "—"}
-                className={cn("font-medium leading-none tabular-nums", showTrend ? "text-[28px]" : "text-[46px] tracking-normal")}
+                className={cn("font-medium leading-none tabular-nums", showTrend || inRow ? "text-[28px]" : "text-[46px] tracking-normal")}
               />
             )}
             {status === "ready" && showTrend && delta != null && (

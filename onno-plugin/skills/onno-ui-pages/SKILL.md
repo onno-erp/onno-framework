@@ -110,6 +110,22 @@ and empty sections drop out. Omit `navigation` for the default: labelled pages f
 section per bounded `context`. `navigation: (model, defaults) => sections` edits the defaults in
 code. Name sections after user jobs ("Sales", "Support"), not storage kinds ("Catalogs").
 
+## Start from a recipe
+
+Never lay a page out from an empty file. `node_modules/@onno/ui/recipes/` has finished pages; copy
+the nearest into `pages/` and replace its constants with queries:
+
+| The page is for | Recipe |
+| --- | --- |
+| seeing what needs action and how things stand (home, dashboard) | `OverviewPage.tsx` |
+| finding rows the page computes or joins, and opening one | `WorklistPage.tsx` |
+| working on one record: state, next action, parts, history | `WorkspacePage.tsx` |
+
+An entity's own records need no recipe: `<EntityList entity="Orders" />` already has search,
+filters, sorting, paging and bulk actions. Read `node_modules/@onno/ui/APP_DESIGN.md` once before the
+first page; it is short and lists every part with its use. `npm run check` rejects native controls,
+shadows, raw radii, fixed colours and off-scale text, and names the replacement.
+
 ## Page building blocks
 
 | Component | Use |
@@ -117,6 +133,14 @@ code. Name sections after user jobs ("Sales", "Support"), not storage kinds ("Ca
 | `Page` | `title`, `subtitle`, `actions` (header right edge), children. |
 | `Row` | Columns side by side on desktop, stacked on phones: `widths={[2, 1]}` (flex weights) or `{ px: 320 }`. Wrap several blocks of one column in a fragment. |
 | `EntityList` | The full interactive list of an entity (see below). |
+| `Section` | A titled island: `title`, `description`, `actions`; `flush` when the content is a table or list. |
+| `StatRow` | Headline `Stat`s in one row of equal tiles, two per row on phones. |
+| `DataTable`, `FilterBar` | A table and search/filters over rows the page has itself. `rows` takes a query. |
+| `ItemList` + `Item` | A short list: icon, title, one supporting line, status or figure, `to`. |
+| `Facts`, `Meter`, `Notice` | Label/value pairs; parts of a capacity; a message within the content. |
+| `QueryState`, `EmptyState` | Loading, error and empty for any query; "nothing here" with the next step. |
+| `Field`, `FieldGrid`, `SelectField` | A labelled control with hint and error; a dropdown. |
+| `ActionDialog` | Confirm an action, with inputs if it needs them. |
 | `DefaultView` | The server's default screen for a path: `<DefaultView path="/documents/orders" />`. |
 | `DefaultHome`, `PageHeader` | The default home; the page header alone. |
 
@@ -319,7 +343,7 @@ import { windows, useWindow } from "@onno/ui";
 windows.open(`order-preview:${id}`, {          // same id again = bring it forward, no duplicate
   title: `Order ${number}`, initialState: "floating", width: 640,
   content: <OrderPreview id={id} />,             // or (w) => … with the window's controls
-  onClose: () => confirm("Discard changes?"),    // return false to keep it open
+  onClose: () => !hasUnsavedChanges(),           // return false to keep it open
 });
 
 function OrderPreview({ id }: { id: string }) {

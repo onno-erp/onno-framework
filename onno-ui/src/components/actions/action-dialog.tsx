@@ -1,0 +1,71 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { LoaderCircle } from "lucide-react";
+import { useMessages } from "../../providers/messages-provider";
+import { Button } from "../ui/button";
+import { DialogShell, type DialogShellSize } from "../ui/dialog-shell";
+import { Notice } from "../ui/blocks";
+import { toast } from "../ui/toast";
+
+export interface ActionDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** The question or the action: "Cancel flight SU-204?". */
+  title: string;
+  /** What will happen, in one or two sentences. */
+  description?: string;
+  /** The confirm button: the verb of the action, not "OK". */
+  confirmLabel: string;
+  /** Red confirm button, for what cannot be undone. */
+  destructive?: boolean;
+  /** Blocks confirming while the inputs are incomplete. */
+  disabled?: boolean;
+  size?: DialogShellSize;
+  icon?: ReactNode;
+  /** The work. A rejection keeps the dialog open with its message; a resolved string is toasted. */
+  onConfirm: () => Promise<string | void> | string | void;
+  children?: ReactNode;
+}
+
+/**
+ * Confirms an action, optionally with its inputs (`Field`s as children): busy state, the failure
+ * inside the dialog, and closing on success. Use it instead of `window.confirm`/`prompt`.
+ */
+export function ActionDialog({ open, onOpenChange, title, description, confirmLabel, destructive, disabled, size = "sm", icon, onConfirm, children }: ActionDialogProps) {
+  const t = useMessages();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { if (open) setError(null); }, [open]);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (busy || disabled) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const done = await onConfirm();
+      if (done) toast.success(done);
+      onOpenChange(false);
+    } catch (failure) {
+      setError(failure instanceof Error && failure.message ? failure.message : t("error.unexpected"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <DialogShell open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next); }} title={title} description={description}
+      tone={destructive ? "warning" : "info"} size={size} icon={icon} role={destructive ? "alertdialog" : "dialog"}>
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        {children}
+        {error ? <Notice tone="danger">{error}</Notice> : null}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" size="sm" disabled={busy} tooltip={false} onClick={() => onOpenChange(false)}>{t("action.cancel")}</Button>
+          <Button type="submit" size="sm" variant={destructive ? "destructive" : "default"} disabled={busy || disabled} tooltip={false}>
+            {busy ? <LoaderCircle className="animate-spin motion-reduce:animate-none" /> : null}{confirmLabel}
+          </Button>
+        </div>
+      </form>
+    </DialogShell>
+  );
+}

@@ -10,6 +10,9 @@ Paths below are relative to `src/`.
 > **Keep this current.** New reusable component, token, or convention → add it here in the same PR,
 > with a story in `stories/` (`npm run storybook`) showing its states in light and dark.
 
+App authors read [`APP_DESIGN.md`](APP_DESIGN.md), the short version shipped in the package. Keep its
+component table and `recipes/` in step with the exports.
+
 ## Component organization
 
 Components in `src/components/` are grouped by responsibility. Keep helpers and styles beside
@@ -162,7 +165,7 @@ loading and buckets marked `failed` (with `retry`) on failure; `useEntityRows` c
 | `useViewport` | `lib/viewport.ts` | The shared device class (`mobile` / `tablet` / `desktop`): page `Row`s, the calendar, facet overlays, windows, and the mobile boundary of `AppShell` (`useShellLayout` adds `(pointer: fine)` at `tablet` widths) switch on it. |
 | `FacetSheet` / `useFacetOverlay` | `components/ui/facet-sheet.tsx` | Responsive overlay: bottom sheet (phone) / modal (tablet) / popover (desktop), from `useViewport`. |
 | `Popover`, `Tooltip`, `HintIcon` | `components/ui/*` | Anchored overlays; `HintIcon` is the authored "?" help glyph. |
-| `Button`, `Input`, `Textarea`, `Checkbox`, `Switch`, `Label`, `Badge` | `components/ui/*` | Form controls & pills. |
+| `Button`, `Input`, `Textarea`, `Checkbox`, `Switch`, `Label`, `Badge` | `components/ui/*` | Form controls & pills. `Badge tone` is the status chip (`neutral`/`info`/`success`/`warning`/`danger`); `color` is for a configured hex. |
 | `ColorPicker` | `components/fields/color-picker.tsx` | Hex color fields: canonical text input plus `react-colorful` popover, or a compact swatch (`compact`) with `onCommit` for dense rows; exported to applications. |
 | `Select` | `components/ui/select.tsx` | Single-choice dropdown with a radio indicator, text labels for enum values, and an accent highlight on focus. Bottom sheet on phones, centred list over a backdrop on tablets, anchored popover on desktop. |
 | `RefSelect` | `components/fields/ref-select.tsx` | Searchable ref picker: server typeahead, avatars, cascading `filterBy`, quick-create, and an accessible clear choice for nullable fields. A server-flagged `_recent` head of the options sits under a muted "Recent" label, ruled off from the rest. Entity forms add inline icon buttons (`size-6`, muted, `hover:bg-accent`) left of the chevron: open the selected record (`ExternalLink`, `onno://` hand-off) and clear (`X`); they sit beside the trigger, never inside it (#409). Exported from `@onno/ui` with `allowCreate`, `disabled`, `placeholder`, `valueLabel`, `id`/`aria-*` and a trigger `className`. |
@@ -177,6 +180,11 @@ loading and buckets marked `failed` (with `retry`) on failure; `useEntityRows` c
 | `DialogShell` | `components/ui/dialog-shell.tsx` | Canonical focus-managed shell for action forms, confirmations, and typed action feedback. Selects and popovers inside it portal into the dialog; while one is open, a press outside it closes only that popup, the next one closes the dialog (`useOutsidePressGuard`, also used by the ref picker's "Show all…" dialog). |
 | `FloatingWindow` / `windows` | `components/ui/window-manager.tsx` | Non-modal application windows: docked (bottom-right row), floating (drag + 8-edge resize), minimized (title bar, content stays mounted), maximized; full screen on phones. One shell layer (`WindowLayer`, `z-[45]`: above the page, below popovers `z-50` and modals `z-[70]`). Use it for work beside the page (compose, previews, tools); use `DialogShell` for blocking decisions. |
 | `CommandFormDialog` | `components/actions/command-form-dialog.tsx` | Server-declared command input forms inside `DialogShell`; retains input and renders rejection errors. |
+| `Section`, `StatRow`, `Field`/`FieldGrid`, `Notice`, `Meter`, `Facts`, `ItemList`/`Item` | `components/ui/blocks.tsx` | The parts of a page body, with spacing, type and phone layout decided. |
+| `EmptyState`, `LoadingState`, `ErrorState`, `QueryState` | `components/ui/blocks.tsx` | The states of a read; `QueryState` picks one from a query. |
+| `SelectField` | `components/fields/select-field.tsx` | `Select` in one element: options in, value out. |
+| `FilterBar`, `DataTable` | `components/lists/filter-bar.tsx`, `components/lists/data-table.tsx` | Search, filters and a table over data a page computes itself (`EntityList` is for records). |
+| `ActionDialog` | `components/actions/action-dialog.tsx` | Confirmation or short form over `DialogShell`: busy state, failure inside, closes on success. |
 | `ErrorBoundary` | `lib/error-boundary.tsx` | Per-component error containment (`Boundary` in `components/pages/boundary.tsx` wraps a data component in it). |
 
 Utilities to reach for instead of reinventing: `lib/time-range.ts`, `lib/aggregate-data.ts` (bucket
