@@ -25,6 +25,7 @@ public class OnnoProperties {
 
     private final PeriodClose periodClose = new PeriodClose();
     private final History history = new History();
+    private final Posting posting = new Posting();
 
     public List<String> getScanPackages() {
         return scanPackages;
@@ -48,6 +49,32 @@ public class OnnoProperties {
 
     public History getHistory() {
         return history;
+    }
+
+    public Posting getPosting() {
+        return posting;
+    }
+
+    /** Document posting ({@code onno.posting.*}). */
+    public static class Posting {
+
+        /**
+         * How many times a post, repost or unpost is attempted when PostgreSQL aborts it because of a
+         * concurrent transaction (deadlock {@code 40P01} or serialization failure {@code 40001}).
+         * Every attempt starts over in a new transaction and runs {@code handlePosting} again; the
+         * waits in between are random and grow to at most half a second. {@code 1} reports the
+         * first such failure to the caller. Inside a transaction the caller opened there is always
+         * only one attempt.
+         */
+        private int maxAttempts = 10;
+
+        public int getMaxAttempts() {
+            return maxAttempts;
+        }
+
+        public void setMaxAttempts(int maxAttempts) {
+            this.maxAttempts = maxAttempts;
+        }
     }
 
     /** Record change history ({@code onno.history.*}). */

@@ -429,12 +429,14 @@ public class OnnoAutoConfiguration extends AbstractJdbcConfiguration {
                                          su.onno.posting.PostedDocumentLoader postedDocumentLoader,
                                          OnnoMetrics metrics,
                                          org.springframework.beans.factory.ObjectProvider<su.onno.period.PeriodCloseService> periodClose,
-                                         su.onno.history.RecordHistory recordHistory) {
+                                         su.onno.history.RecordHistory recordHistory,
+                                         OnnoProperties properties) {
         PostingEngine engine = new PostingEngine(
                 jdbi, registry, repositoryImplMap, outboxWriter, postEventPublisher,
                 postedDocumentLoader);
         engine.setPeriodCloseService(periodClose.getIfAvailable());
         engine.setHistory(recordHistory);
+        engine.setRetryPolicy(su.onno.posting.PostingRetryPolicy.ofAttempts(properties.getPosting().getMaxAttempts()));
         return new TimedPostingService(engine, metrics);
     }
 

@@ -35,16 +35,21 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.locks.LockSupport;
+import java.util.stream.Stream;
 
 /**
  * Posts documents: runs their {@link Postable} logic, writes the resulting register movements and
@@ -55,6 +60,16 @@ import java.util.UUID;
  * movement calculations in local variables (or non-persisted helper fields) inside
  * {@code handlePosting()} rather than mutating persistent document fields, as posting hooks may
  * be replayed and the same instance flows to {@code AfterPostHandler}/{@code DocumentPostedEvent}.
+ *
+ * <h2>Concurrency</h2>
+ * An operation changes every register total it touches in one pass, ordered by totals table and
+ * dimension values, so documents listing the same products in different orders wait for each other
+ * instead of deadlocking. What the database still aborts (SQLSTATE 40P01 and 40001) is repeated
+ * from the start a bounded number of times, see {@link PostingRetryPolicy}. Repeated and replayed:
+ * {@code handlePosting()}, on the document as {@code beforePost()} left it, and everything written
+ * in the transaction, including outbox and history rows, which roll back with the failed attempt.
+ * Run once: the document's own {@code beforePost()}/{@code beforeUnpost()} and business rules before
+ * the first attempt, and {@code afterPost()} and application events after the commit.
  *
  * <h2>Transaction boundary — important</h2>
  * Posting runs inside its <em>own</em> JDBI transaction ({@link Jdbi#useTransaction}) on a connection
@@ -80,6 +95,9 @@ public class PostingEngine {
 
     private static final Logger log = LoggerFactory.getLogger(PostingEngine.class);
 
+    /** Keeps {@code IN} lists far below the protocol's 65,535 parameters. */
+    private static final int DOCUMENTS_PER_STATEMENT = 1000;
+
     private final Jdbi jdbi;
     private final MetadataRegistry registry;
     private final Map<Class<?>, RegisterRepositoryImpl<?>> repositoryMap;
@@ -87,6 +105,7 @@ public class PostingEngine {
     private final OutboxWriter outboxWriter;
     private final PostEventPublisher eventPublisher;
     private final PostedDocumentLoader documentLoader;
+    private PostingRetryPolicy retryPolicy = PostingRetryPolicy.ofAttempts(PostingRetryPolicy.DEFAULT_MAX_ATTEMPTS);
     private PeriodCloseService periodClose;
     private su.onno.history.RecordHistory history = su.onno.history.RecordHistory.disabled();
 
@@ -129,6 +148,11 @@ public class PostingEngine {
         this.periodClose = periodClose;
     }
 
+    /** How deadlocks and serialization failures are repeated; {@link PostingRetryPolicy} has the default. */
+    public void setRetryPolicy(PostingRetryPolicy retryPolicy) {
+        this.retryPolicy = retryPolicy;
+    }
+
     /**
      * The change-history recorder: documents with {@code @Document(history = true)} get a
      * {@code POSTED}/{@code UNPOSTED} entry written inside the posting transaction, so the entry and
@@ -167,55 +191,107 @@ public class PostingEngine {
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     private void doPost(DocumentObject document) {
-        if (!(document instanceof Postable)) {
-            throw new DocumentStateException("Documents of this type cannot be posted");
-        }
-
-        if (document instanceof BeforePostHandler handler) {
-            OnnoPerformance.record("onno.document.before-post", 1, handler::beforePost);
-        }
-        OnnoPerformance.record("onno.document.validate", 1, () -> businessRuleValidator.validate(document));
-
-        DocumentDescriptor docDescriptor = registry.getDocumentDescriptor(document.getClass());
-
-        PostingContext context = buildPostingContext(document);
-        Set<Class<?>> chronologicalRegisters = chronologicalRegisters(context.touchedRepositories());
-        if (!chronologicalRegisters.isEmpty()) {
-            restoreChronologically(document, context, chronologicalRegisters, PostingMutation.POST);
-            afterSuccessfulPost(document);
-            return;
-        }
-
-        OnnoPerformance.record("onno.document.post.transaction", 1, () -> jdbi.useTransaction(handle -> {
-            claimUnpostedDocument(handle, docDescriptor, document.getId());
-            requirePeriodOpen(handle, document, context, PeriodOperation.POST);
-            persistPosting(handle, document, context);
-            publishDomainEvents(handle, document, EventTiming.AFTER_POST);
-        }));
-
+        DocumentState state = beforePosting(document);
+        withRetry(document, () -> {
+            state.restore();
+            PostingContext context = buildPostingContext(document);
+            Set<Class<?>> chronologicalRegisters = chronologicalRegisters(context.touchedRepositories());
+            if (!chronologicalRegisters.isEmpty()) {
+                restoreChronologically(document, state, context, chronologicalRegisters, PostingMutation.POST);
+                return;
+            }
+            DocumentDescriptor descriptor = registry.getDocumentDescriptor(document.getClass());
+            OnnoPerformance.record("onno.document.post.transaction", 1, () -> jdbi.useTransaction(handle -> {
+                claimUnpostedDocument(handle, descriptor, document.getId());
+                requirePeriodOpen(handle, document, context, PeriodOperation.POST);
+                persistPosting(handle, document, context, new TotalsChanges());
+                publishDomainEvents(handle, document, EventTiming.AFTER_POST);
+            }));
+        });
         afterSuccessfulPost(document);
     }
 
     private void doRepost(DocumentObject document) {
-        PostingContext context = preparePosting(document);
-        Set<Class<?>> chronologicalRegisters = new LinkedHashSet<>(
-                chronologicalRegistersForDocument(document.getId()));
-        chronologicalRegisters.addAll(chronologicalRegisters(context.touchedRepositories()));
-        if (!chronologicalRegisters.isEmpty()) {
-            restoreChronologically(document, context, chronologicalRegisters, PostingMutation.REPOST);
-            afterSuccessfulPost(document);
-            return;
-        }
-
-        DocumentDescriptor descriptor = registry.getDocumentDescriptor(document.getClass());
-        OnnoPerformance.record("onno.document.repost.transaction", 1, () -> jdbi.useTransaction(handle -> {
-            claimPostedDocument(handle, descriptor, document.getId(), false);
-            requirePeriodOpen(handle, document, context, PeriodOperation.REPOST);
-            unpostMovements(handle, document.getId());
-            persistPosting(handle, document, context);
-            publishDomainEvents(handle, document, EventTiming.AFTER_POST);
-        }));
+        DocumentState state = beforePosting(document);
+        withRetry(document, () -> {
+            state.restore();
+            PostingContext context = buildPostingContext(document);
+            Set<Class<?>> chronologicalRegisters = new LinkedHashSet<>(
+                    chronologicalRegistersForDocument(document.getId()));
+            chronologicalRegisters.addAll(chronologicalRegisters(context.touchedRepositories()));
+            if (!chronologicalRegisters.isEmpty()) {
+                restoreChronologically(document, state, context, chronologicalRegisters, PostingMutation.REPOST);
+                return;
+            }
+            DocumentDescriptor descriptor = registry.getDocumentDescriptor(document.getClass());
+            OnnoPerformance.record("onno.document.repost.transaction", 1, () -> jdbi.useTransaction(handle -> {
+                claimPostedDocument(handle, descriptor, document.getId(), false);
+                requirePeriodOpen(handle, document, context, PeriodOperation.REPOST);
+                // One pass over old and new totals together: reversing first and adding second would
+                // visit the rows twice, in an order of its own.
+                TotalsChanges changes = new TotalsChanges();
+                deactivateMovements(handle, List.of(document.getId()), changes);
+                persistPosting(handle, document, context, changes);
+                publishDomainEvents(handle, document, EventTiming.AFTER_POST);
+            }));
+        });
         afterSuccessfulPost(document);
+    }
+
+    /**
+     * Runs one posting attempt, and runs it again when the database aborted it because of a
+     * concurrent transaction. Such an abort rolled back everything the attempt wrote, so the next
+     * one starts over: it recomputes the movements from current balances in a new transaction.
+     * Refusals and every other failure are final.
+     *
+     * <p>Inside a transaction the caller opened (a JDBI one, or a Spring one the connection factory
+     * joins) nothing is repeated: the abort ended that transaction, and only its owner can start it
+     * again.</p>
+     */
+    private void withRetry(DocumentObject document, Runnable attempt) {
+        for (int number = 1; ; number++) {
+            try {
+                attempt.run();
+                return;
+            } catch (RuntimeException e) {
+                int failed = number;
+                if (failed >= retryPolicy.maxAttempts() || !isConcurrencyAbort(e) || inCallerTransaction()) throw e;
+                log.debug("Attempt {} for {} {} lost to a concurrent transaction; trying again",
+                        number, document.getClass().getSimpleName(), document.getId(), e);
+                OnnoPerformance.record("onno.document.posting.retry-wait", number,
+                        () -> LockSupport.parkNanos(retryPolicy.delayNanos(failed)));
+                if (Thread.currentThread().isInterrupted()) throw e;
+            }
+        }
+    }
+
+    /** Deadlock (40P01) or serialization failure (40001): the transaction was rolled back and may succeed if repeated. */
+    static boolean isConcurrencyAbort(Throwable failure) {
+        return sqlFailures(failure).anyMatch(sql ->
+                "40P01".equals(sql.getSQLState()) || "40001".equals(sql.getSQLState()));
+    }
+
+    private static Stream<SQLException> sqlFailures(Throwable failure) {
+        List<SQLException> found = new ArrayList<>();
+        Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Throwable t = failure; t != null && seen.add(t); t = t.getCause()) {
+            // A failed batch reports the statement's own error as the next exception.
+            for (SQLException sql = t instanceof SQLException first ? first : null; sql != null;
+                 sql = sql.getNextException()) {
+                found.add(sql);
+                seen.add(sql);
+            }
+        }
+        return found.stream();
+    }
+
+    private boolean inCallerTransaction() {
+        try {
+            return jdbi.withHandle(Handle::isInTransaction);
+        } catch (RuntimeException unavailable) {
+            log.debug("Could not check for a surrounding transaction; not retrying", unavailable);
+            return true;
+        }
     }
 
     public PostingPreview preview(DocumentObject document) {
@@ -276,16 +352,15 @@ public class PostingEngine {
             OnnoPerformance.record("onno.document.before-unpost", 1, handler::beforeUnpost);
         }
         DocumentDescriptor docDescriptor = registry.getDocumentDescriptor(document.getClass());
-        Set<Class<?>> chronologicalRegisters = chronologicalRegistersForDocument(document.getId());
-        if (!chronologicalRegisters.isEmpty()) {
-            restoreChronologically(document, null, chronologicalRegisters, PostingMutation.UNPOST);
-            afterSuccessfulUnpost(document);
-            return;
-        }
-
-        OnnoPerformance.record("onno.document.unpost.transaction", 1, () -> jdbi.useTransaction(handle -> {
-            unpostInTransaction(handle, docDescriptor, document.getId());
-        }));
+        withRetry(document, () -> {
+            Set<Class<?>> chronologicalRegisters = chronologicalRegistersForDocument(document.getId());
+            if (!chronologicalRegisters.isEmpty()) {
+                restoreChronologically(document, null, null, chronologicalRegisters, PostingMutation.UNPOST);
+                return;
+            }
+            OnnoPerformance.record("onno.document.unpost.transaction", 1, () -> jdbi.useTransaction(handle ->
+                    unpostInTransaction(handle, docDescriptor, document.getId())));
+        });
 
         afterSuccessfulUnpost(document);
     }
@@ -349,6 +424,7 @@ public class PostingEngine {
     }
 
     private void restoreChronologically(DocumentObject requested,
+                                        DocumentState requestedState,
                                         PostingContext requestedContext,
                                         Set<Class<?>> chronologicalRegisters,
                                         PostingMutation mutation) {
@@ -375,31 +451,30 @@ public class PostingEngine {
                             for (DocumentObject later : laterDocuments) {
                                 requirePeriodOpen(handle, later, null, PeriodOperation.RESTORE);
                             }
-                            List<DocumentObject> reverse = new ArrayList<>(laterDocuments);
-                            reverse.sort(documentOrder().reversed());
-                            for (DocumentObject later : reverse) {
-                                unpostMovements(handle, later.getId());
-                            }
+                            List<UUID> reversed = new ArrayList<>(
+                                    laterDocuments.stream().map(DocumentObject::getId).toList());
+                            if (mutation != PostingMutation.POST) reversed.add(requested.getId());
+                            TotalsChanges changes = new TotalsChanges();
+                            deactivateMovements(handle, reversed, changes);
+                            if (requestedContext != null) lockStagedTotals(requestedContext, changes);
+                            changes.write(handle, false);
 
-                            if (mutation == PostingMutation.UNPOST) {
-                                unpostMovements(handle, requested.getId());
-                            } else {
-                                if (mutation == PostingMutation.REPOST) {
-                                    unpostMovements(handle, requested.getId());
-                                }
+                            if (mutation != PostingMutation.UNPOST) {
                                 // The caller staged these movements before this transaction, from
                                 // balances that still included every later-dated document. With
                                 // those reversed the register now stands exactly as of the
                                 // requested date, so recompute: a backdated post must see what a
                                 // date-ordered post would have seen.
                                 clearPending(requestedContext);
+                                requestedState.restore();
                                 PostingContext asOfDate = buildPostingContext(requested);
-                                persistPosting(handle, requested, asOfDate);
+                                persistPosting(handle, requested, asOfDate, new TotalsChanges());
                             }
 
                             for (DocumentObject later : laterDocuments) {
-                                PostingContext context = preparePosting(later);
-                                persistPosting(handle, later, context);
+                                beforePosting(later);
+                                PostingContext context = buildPostingContext(later);
+                                persistPosting(handle, later, context, new TotalsChanges());
                                 later.setPosted(true);
                             }
                             if (mutation != PostingMutation.UNPOST) {
@@ -409,7 +484,11 @@ public class PostingEngine {
                         })));
     }
 
-    private PostingContext preparePosting(DocumentObject document) {
+    /**
+     * Runs {@code beforePost} and the business rules, once per operation however often the rest is
+     * repeated, and remembers the document as they left it for {@code handlePosting}.
+     */
+    private DocumentState beforePosting(DocumentObject document) {
         if (!(document instanceof Postable)) {
             throw new DocumentStateException("Documents of this type cannot be posted");
         }
@@ -418,20 +497,43 @@ public class PostingEngine {
         }
         OnnoPerformance.record("onno.document.validate", 1,
                 () -> businessRuleValidator.validate(document));
-        return buildPostingContext(document);
+        return DocumentState.capture(document);
     }
 
+    /**
+     * Writes the staged movements and the totals. Contended totals rows are locked last and in one
+     * order for the whole operation.
+     *
+     * @param changes totals changes to write in the same pass, such as the reversal of the
+     *                movements a repost replaces
+     */
     @SuppressWarnings({"rawtypes", "unchecked"})
     private void persistPosting(Handle handle,
                                 DocumentObject document,
-                                PostingContext context) {
+                                PostingContext context,
+                                TotalsChanges changes) {
         for (RegisterRepositoryImpl<?> repo : context.touchedRepositories()) {
             RegisterPersistence persistence = repo.getPersistence();
             persistence.insertRecords(handle, repo.getPendingMovements(),
                     document.getId(), document.getDate());
-            persistence.updateTotals(handle, repo.getPendingMovements());
-            checkNonNegativeBalances(handle, persistence.getDescriptor(), document.getId());
+            changes.addMovements(persistence, repo.getPendingMovements());
+        }
+        changes.write(handle, true);
+        for (RegisterRepositoryImpl<?> repo : context.touchedRepositories()) {
+            checkNonNegativeBalances(handle, repo.getPersistence().getDescriptor(), document.getId());
             repo.clearPending();
+        }
+    }
+
+    /**
+     * The rows the requested document is expected to write join the ordered pass that reverses the
+     * later documents, so they are not locked out of order afterwards.
+     */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private void lockStagedTotals(PostingContext staged, TotalsChanges changes) {
+        for (RegisterRepositoryImpl<?> repo : staged.touchedRepositories()) {
+            RegisterPersistence persistence = repo.getPersistence();
+            changes.lockMovements(persistence, repo.getPendingMovements());
         }
     }
 
@@ -479,13 +581,23 @@ public class PostingEngine {
             periodClose.requirePostingOpen(handle, descriptor, documentId, null, List.of(),
                     PeriodOperation.UNPOST, true);
         }
-        // Unlike a repost, standalone unposting has no replacement movements to restore a
-        // constrained balance. Check while the original rows still identify the touched keys.
+        TotalsChanges changes = new TotalsChanges();
+        List<RegisterPersistence<?>> moved = new ArrayList<>();
         for (RegisterRepositoryImpl<?> repo : repositoryMap.values()) {
             RegisterPersistence<?> persistence = repo.getPersistence();
-            persistence.reverseTotals(handle, documentId);
+            if (persistence.collectReversal(handle, List.of(documentId), changes)) moved.add(persistence);
+        }
+        changes.write(handle, false);
+        // Unlike a repost, standalone unposting has no replacement movements to restore a
+        // constrained balance. Check while the original rows still identify the touched keys.
+        for (RegisterPersistence<?> persistence : moved) {
             checkNonNegativeBalances(handle, persistence.getDescriptor(), documentId);
-            persistence.deactivateRecords(handle, documentId);
+        }
+        for (RegisterRepositoryImpl<?> repo : repositoryMap.values()) {
+            RegisterPersistence<?> persistence = repo.getPersistence();
+            if (!persistence.keepsTotals() || moved.contains(persistence)) {
+                persistence.deactivateRecords(handle, List.of(documentId));
+            }
         }
     }
 
@@ -519,11 +631,20 @@ public class PostingEngine {
         return staged;
     }
 
-    private void unpostMovements(Handle handle, UUID documentId) {
-        for (RegisterRepositoryImpl<?> repo : repositoryMap.values()) {
-            RegisterPersistence<?> persistence = repo.getPersistence();
-            persistence.reverseTotals(handle, documentId);
-            persistence.deactivateRecords(handle, documentId);
+    /**
+     * Deactivates the documents' movements and adds their reversal to {@code changes}, which the
+     * caller writes.
+     */
+    private void deactivateMovements(Handle handle, List<UUID> documentIds, TotalsChanges changes) {
+        for (int from = 0; from < documentIds.size(); from += DOCUMENTS_PER_STATEMENT) {
+            List<UUID> ids = documentIds.subList(from,
+                    Math.min(documentIds.size(), from + DOCUMENTS_PER_STATEMENT));
+            for (RegisterRepositoryImpl<?> repo : repositoryMap.values()) {
+                RegisterPersistence<?> persistence = repo.getPersistence();
+                if (!persistence.keepsTotals() || persistence.collectReversal(handle, ids, changes)) {
+                    persistence.deactivateRecords(handle, ids);
+                }
+            }
         }
     }
 
