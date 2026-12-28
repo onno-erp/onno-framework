@@ -12,7 +12,7 @@ gh variable delete CI_RUNNER                 # back to GitHub-hosted
 
 ## Pull requests
 
-`CI` runs on pushes to `main` and on release tags, not on pull requests. Verify a branch on request:
+`CI` runs on pushes to `main`, not on pull requests. Verify a branch on request:
 
 ```bash
 gh workflow run CI --ref feat/my-branch
@@ -20,6 +20,13 @@ gh run watch
 ```
 
 Dependabot pull requests are no exception: start `CI` for their branch before merging.
+
+## Releases
+
+`Publish Packages` skips the test suite when `CI` has already passed on exactly the same files, on the
+branch or on `main`, and runs it otherwise. So a release is quickest when `CI` passed before the tag is
+pushed. It always audits the npm dependencies, builds the documentation and Javadoc, and verifies the
+signed artifacts of the release version.
 
 ## Dependency updates and alerts
 
