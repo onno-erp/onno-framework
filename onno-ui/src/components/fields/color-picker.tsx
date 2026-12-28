@@ -1,8 +1,10 @@
-import { HexColorPicker } from "react-colorful";
+import { lazyComponent } from "../../lib/lazy-component";
 import { Input } from "../ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { cn } from "../../lib/utils";
 import { useMessages } from "../../providers/messages-provider";
+
+const HexColorPicker = lazyComponent(async () => ({ default: (await import("react-colorful")).HexColorPicker }), "Color picker", 200);
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 

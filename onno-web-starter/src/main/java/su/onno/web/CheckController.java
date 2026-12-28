@@ -1,5 +1,6 @@
 package su.onno.web;
 
+import su.onno.access.WebMutation;
 import su.onno.service.AccessService;
 import su.onno.service.CatalogQueryService;
 import su.onno.service.DocumentQueryService;
@@ -49,6 +50,7 @@ public final class CheckController {
         this.checks = checks;
     }
 
+    @WebMutation(false)
     @PostMapping("/{kind}/{name}/{key}")
     public List<Feedback> check(@PathVariable String kind,
                                 @PathVariable String name,

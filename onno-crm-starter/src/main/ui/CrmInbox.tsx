@@ -107,7 +107,7 @@ const InboxExtras = createContext<InboxExtrasValue>({});
 
 type InboxChrome = { conversationRow?: ConversationRowOptions; list?: WorkspaceToolbarLayout; mobileList?: WorkspaceToolbarLayout; chat?: WorkspaceToolbarLayout; narrowChat?: WorkspaceToolbarLayout; mobileChat?: WorkspaceToolbarLayout; composer?: WorkspaceToolbarLayout; mobileComposer?: WorkspaceToolbarLayout };
 type ConversationFocus = { id: string; nonce: number };
-function InboxBody({ toolbar, chrome, loading, rows: channelRows, total, open, scopedConfig, workspaceKey, initialFolder, flat, focusConversation, onFocusHandled, onOpenElsewhere, scoped, onShowAll, ...pagination }: Pick<ListRendererProps, "rows" | "total" | "open"> & ConversationPagination & { scopedConfig?: ServerConfig; workspaceKey?: string; initialFolder?: string; flat?: boolean; toolbar?: React.ReactNode; loading?: boolean; chrome?: InboxChrome;
+function InboxBody({ toolbar, chrome, loading, rows: channelRows, total, open, scopedConfig, readOnly, workspaceKey, initialFolder, flat, focusConversation, onFocusHandled, onOpenElsewhere, scoped, onShowAll, ...pagination }: Pick<ListRendererProps, "rows" | "total" | "open"> & ConversationPagination & { scopedConfig?: ServerConfig; readOnly?: boolean; workspaceKey?: string; initialFolder?: string; flat?: boolean; toolbar?: React.ReactNode; loading?: boolean; chrome?: InboxChrome;
   /** A conversation to open once its row is in the feed (the workspace scopes the feed to bring it in). */
   focusConversation?: ConversationFocus | null; onFocusHandled?: () => void;
   /** Opens a conversation this feed has not loaded; without it the inbox route is reopened on it. */
@@ -276,7 +276,7 @@ function InboxBody({ toolbar, chrome, loading, rows: channelRows, total, open, s
     await workspaceCommand(workspaceKey, `/api/crm/conversations/${row.id}/read`);
     setReadRows(previous => new Map(previous).set(String(row.id), row));
   })), [channelRows, selected?.customer, workspaceKey, readRows]);
-  const readRevision = selected && chat.activityLoaded
+  const readRevision = !readOnly && selected && chat.activityLoaded
     ? JSON.stringify([workspaceKey, selectedId, selected.unreadCount,
       chat.messages.filter(message => message.direction === "INBOUND").map(message => message.id)])
     : null;
@@ -339,7 +339,7 @@ function InboxBody({ toolbar, chrome, loading, rows: channelRows, total, open, s
   const switchConversation = (id: string) => { const target = channelRows.find(row => String(row.id) === id); if (target) setSelectedId(String(target.id)); };
   const contactName = string(selected, "customerDisplay", t("crm.chat.unknownCustomer"));
   // Visible list actions: what was only on a row's right-click (folders) and the mailbox search.
-  const canCreateFolder = chatGroups.ready && !flat;
+  const canCreateFolder = !readOnly && chatGroups.ready && !flat;
   const listActions = (scoped && onShowAll) || canCreateFolder || mailboxes.length > 0
     ? <div role="group" aria-label={t("crm.inbox.listActions")} className="flex shrink-0 flex-wrap items-center gap-1 border-b border-border/50 px-2 py-1.5">
       {scoped && onShowAll && <Button type="button" size="toolbar" variant="ghost" onClick={onShowAll}><ArrowLeft className="size-4" aria-hidden="true" />{t("crm.inbox.showAll")}</Button>}
@@ -355,7 +355,7 @@ function InboxBody({ toolbar, chrome, loading, rows: channelRows, total, open, s
   const insertInvitation = (text: string) => { composer.setMode("reply"); composer.setDraft(previous => previous ? `${previous}\n\n${text}` : text); };
   const rowFor = (row: EntityRecord) => <Row key={String(row.id)} appearance={chrome?.conversationRow} menu={extras.rowMenu} row={row} config={config} workspaceKey={workspaceKey}
     groups={chatGroups.groups} groupKey={chatGroups.groups.find(group => group.customerIds.includes(String(row.customer)))?.key}
-    onGroupChange={chatGroups.ready ? chatGroups.change : undefined}
+    onGroupChange={!readOnly && chatGroups.ready ? chatGroups.change : undefined}
     selected={(!compact || mobileChatOpen) && String(row.customer || row.id) === String(selected?.customer || selectedId)} onSelect={() => select(row)} />;
 
   return (
@@ -465,7 +465,7 @@ function InboxBody({ toolbar, chrome, loading, rows: channelRows, total, open, s
               <Button variant="ghost" size="sm" aria-label={t("crm.inbox.back")} onClick={() => setFolderKey(null)}><ArrowLeft className="size-4" /></Button>
               {displayedFolder && <FolderTile folder={displayedFolder} size="size-8" icon={16} />}
               <div className="min-w-0"><div className="truncate text-sm font-semibold">{displayedFolder?.label}</div><div className="mt-0.5 text-[11px] text-muted-foreground">{detailRows.length} chats in the current view</div></div>
-              {chatGroups.groups.filter(group => group.key === displayedFolder?.key).map(group => <ChatGroupActions key={group.key} group={group} change={chatGroups.change} />)}
+              {!readOnly && chatGroups.groups.filter(group => group.key === displayedFolder?.key).map(group => <ChatGroupActions key={group.key} group={group} change={chatGroups.change} />)}
             </div>
             <ConversationList {...pagination} active={!!activeFolder}>
               {displayedFolder && detailRows.map(rowFor)}
@@ -476,7 +476,7 @@ function InboxBody({ toolbar, chrome, loading, rows: channelRows, total, open, s
       </section>
 
       {selected ? (
-        <main {...composer.dropZone} data-file-drop-zone data-slide-page="chat" className="relative flex min-h-0 min-w-0 flex-col overflow-hidden border border-border/60" aria-hidden={compact && (!mobileChatOpen || contactPanelOpen)} inert={(compact && !mobileChatOpen) || (contactPanelOpen && detailOverlay)}>
+        <main {...(readOnly ? {} : composer.dropZone)} data-file-drop-zone data-slide-page="chat" className="relative flex min-h-0 min-w-0 flex-col overflow-hidden border border-border/60" aria-hidden={compact && (!mobileChatOpen || contactPanelOpen)} inert={(compact && !mobileChatOpen) || (contactPanelOpen && detailOverlay)}>
           <header className="crm-chat-header z-10 shrink-0 px-3 py-2">
             <WorkspaceToolbar compact={compact} balanced={compact} className="flex min-h-11 flex-col justify-center"
               layout={{start:["back"], center:["title"], end:["actions","contact"], ...chrome?.chat}}
@@ -516,10 +516,10 @@ function InboxBody({ toolbar, chrome, loading, rows: channelRows, total, open, s
             ) : null}
             <div ref={timelineEndRef} />
           </div>
-          <Composer conversation={chat} composer={composer} config={config} compact={compact}
+          {!readOnly && <Composer conversation={chat} composer={composer} config={config} compact={compact}
             layouts={{ composer: chrome?.composer, mobileComposer: chrome?.mobileComposer }}
-            extensionContext={extensionContext} siblings={senderOptions} onSwitch={switchConversation} contactName={contactName} />
-          <FileDropOverlay composer={composer} />
+            extensionContext={extensionContext} siblings={senderOptions} onSwitch={switchConversation} contactName={contactName} />}
+          {!readOnly && <FileDropOverlay composer={composer} />}
         </main>
       ) : EmptyChat ? <main className="flex min-h-0 min-w-0 flex-col"><EmptyChat /></main>
         : <main className="flex items-center justify-center p-6 text-sm text-muted-foreground">{t("crm.chat.chooseConversation")}</main>}
@@ -539,8 +539,8 @@ function InboxBody({ toolbar, chrome, loading, rows: channelRows, total, open, s
           </div>
         </aside> : null}
       </div>
-      {mailboxOpen && mailboxes.length > 0 && <MailboxSearch open accounts={mailboxes} onOpenChange={setMailboxOpen} onOpenConversation={openConversation} />}
-      {config && <ComposerWindows workspace={windowHost.workspace} shown={selected && chat.id ? composerDrafts.key(chat.workspace, chat.id) : null}
+      {mailboxOpen && mailboxes.length > 0 && <MailboxSearch open readOnly={readOnly} accounts={mailboxes} onOpenChange={setMailboxOpen} onOpenConversation={openConversation} />}
+      {!readOnly && config && <ComposerWindows workspace={windowHost.workspace} shown={selected && chat.id ? composerDrafts.key(chat.workspace, chat.id) : null}
         config={config} Composer={Composer} />}
     </div>
     </ComposerWindowHost.Provider>
@@ -569,7 +569,7 @@ function ParkedComposer({ window, config, Composer }: { window: ComposerWindow; 
 
 type WorkspaceSummary = { key: string; label: string; canWrite: boolean };
 type ChannelAccount = { id: string; channel: string; label: string };
-type WorkspaceFeed = { list: ListDescriptor; channelAccounts: ChannelAccount[]; key: string; label: string; config: ServerConfig; canWrite: boolean; rows: EntityRecord[]; total?: number; hasMore: boolean; nextCursor: string | null };
+type WorkspaceFeed = { readOnly?: boolean; list: ListDescriptor; channelAccounts: ChannelAccount[]; key: string; label: string; config: ServerConfig; canWrite: boolean; rows: EntityRecord[]; total?: number; hasMore: boolean; nextCursor: string | null };
 function workspaceRead<T>(path: string): Promise<T> {
   return api.getJson<T>(`/api/crm/inbox-workspaces${path}`);
 }
@@ -776,7 +776,7 @@ export function CrmInbox({ workspace: configuredKey = "", modes = [], conversati
   // The inbox draws its own "loading more" row inside the conversation list.
   const renderer = useMemo<ListRendererComponent>(() => Object.assign(function WorkspaceBody(props: ListRendererProps) {
     const current = feedRef.current;
-    return current ? <InboxBody {...props} open={()=>{}} scopedConfig={current.config} workspaceKey={current.key}
+    return current ? <InboxBody {...props} open={()=>{}} scopedConfig={current.config} readOnly={current.readOnly} workspaceKey={current.key}
       initialFolder={folderRef.current} flat={flatRef.current} chrome={chromeRef.current}
       focusConversation={focusRef.current} onFocusHandled={conversationScope.handled} onOpenElsewhere={conversationScope.open}
       scoped={scopedRef.current} onShowAll={conversationScope.showAll} /> : null;

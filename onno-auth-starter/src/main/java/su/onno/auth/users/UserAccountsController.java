@@ -3,6 +3,7 @@ package su.onno.auth.users;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -29,6 +30,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import su.onno.access.WebMutation;
 import su.onno.error.AccessDeniedException;
 import su.onno.error.InvalidRequestException;
 import su.onno.error.UnauthenticatedException;
@@ -75,14 +77,19 @@ public class UserAccountsController {
         return new PolicyView(accounts.policy().minLength());
     }
 
+    @WebMutation(false) // A one-time password must be replaced before the user can read anything.
     @PostMapping("/password")
     ResponseEntity<Void> changePassword(@RequestBody ChangePasswordRequest body, Authentication authentication,
+                                        @Value("${onno.web.read-only:false}") boolean readOnly,
                                         HttpServletRequest request, HttpServletResponse response) {
-        if (!(authentication != null && authentication.getPrincipal() instanceof AccountUserDetails)) {
+        if (authentication == null || !(authentication.getPrincipal() instanceof AccountUserDetails user)) {
             throw new UnauthenticatedException("Authentication failed");
         }
         if (body == null) {
             throw new InvalidRequestException("Request body is required");
+        }
+        if (readOnly && !user.passwordChangeRequired()) {
+            throw new AccessDeniedException("The application is in read-only mode");
         }
         accounts.changePassword(authentication.getName(), body.currentPassword(), body.newPassword());
 

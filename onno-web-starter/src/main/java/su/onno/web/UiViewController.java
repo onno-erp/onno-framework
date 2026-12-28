@@ -302,7 +302,7 @@ public class UiViewController {
         DefaultListView view = listViews.catalogList(desc);
         // Only the list descriptor is emitted; the client pages the data itself from /api/list
         // (so a 10k-row catalog never ships whole).
-        boolean canWrite = access.canWrite(principal, desc);
+        boolean canWrite = !webProperties.isReadOnly() && access.canWrite(principal, desc);
         String newUrl = canWrite ? "onno://catalogs/" + name + "/new" : null;
         Map<String, Object> list = withSelectionDownloads(ViewDescriptors.listDescriptor(view, "catalogs", name, newUrl,
                 canWrite, listCommands(desc.javaClass(), canWrite, principal),
@@ -369,6 +369,7 @@ public class UiViewController {
                                           @RequestParam Map<String, String> params, Principal principal) {
         CatalogDescriptor desc = catalogQuery.require(name);
         access.requireWrite(principal, desc);
+        webProperties.requireWritable();
         var subject = subject(principal);
         Map<String, Object> meta = resolvedMetadata.describeCatalog(desc, subject);
         // Seed the New form from a fresh instance so domain field-initializer defaults pre-fill
@@ -385,6 +386,7 @@ public class UiViewController {
                                                 Principal principal) {
         CatalogDescriptor desc = catalogQuery.require(name);
         access.requireWrite(principal, desc);
+        webProperties.requireWritable();
         var subject = subject(principal);
         Map<String, Object> meta = resolvedMetadata.describeCatalog(desc, subject);
         var locked = resolvedMetadata.lockedFields(desc.javaClass(), desc.attributes(), desc.tabularSections(), subject);
@@ -402,7 +404,7 @@ public class UiViewController {
         access.requireRead(principal, desc);
         DefaultListView view = listViews.documentList(desc);
         // Descriptor only — see catalogList. Date range is applied by the data feed.
-        boolean canWrite = access.canWrite(principal, desc);
+        boolean canWrite = !webProperties.isReadOnly() && access.canWrite(principal, desc);
         String newUrl = canWrite ? "onno://documents/" + name + "/new" : null;
         Map<String, Object> list = withSelectionDownloads(ViewDescriptors.listDescriptor(view, "documents", name, newUrl,
                 canWrite, listCommands(desc.javaClass(), canWrite, principal),
@@ -500,6 +502,7 @@ public class UiViewController {
                                            @RequestParam Map<String, String> params, Principal principal) {
         DocumentDescriptor desc = documentQuery.require(name);
         access.requireWrite(principal, desc);
+        webProperties.requireWritable();
         var subject = subject(principal);
         // Seed the New form from a fresh instance so domain field-initializer defaults pre-fill
         // (issue #181); blank for an entity with no usable no-arg constructor. Any extra query params
@@ -517,6 +520,7 @@ public class UiViewController {
                                                  Principal principal) {
         DocumentDescriptor desc = documentQuery.require(name);
         access.requireWrite(principal, desc);
+        webProperties.requireWritable();
         var subject = subject(principal);
         var locked = resolvedMetadata.lockedFields(desc.javaClass(), desc.attributes(), desc.tabularSections(), subject);
         Map<String, Object> draft = duplicateDraft(documentQuery.get(subject, desc, id), desc.attributes(),

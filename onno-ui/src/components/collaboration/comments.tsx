@@ -1,3 +1,4 @@
+import { useAppReadOnly } from "../../lib/read-only";
 import { useFormatters } from "../../hooks/use-formatters";
 import { useRequestScope } from "../../hooks/use-request-scope";
 import { useUiEvents } from "../../hooks/use-ui-events";
@@ -152,9 +153,10 @@ function ReactionButton({
   onClick,
 }: {
   reaction: CommentReaction;
-  onClick: () => void;
+  onClick?: () => void;
 }) {
   const t = useMessages();
+  if (!onClick) return <span className="text-xs">{reaction.emoji} {reaction.count}</span>;
   return (
     <button
       type="button"
@@ -186,6 +188,7 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
   target: CommentTarget; composerOnly?: boolean; onPosted?: () => void;
   onDraftChange?: (body: string) => void; disabled?: boolean;
 }) {
+  const readOnly = useAppReadOnly();
   const t = useMessages();
   const { date, relativeTime } = useFormatters();
   const { kind, name, id } = target;
@@ -475,10 +478,10 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
           <ReactionButton
             key={reaction.emoji}
             reaction={reaction}
-            onClick={() => void toggleReaction(c.id, reaction.emoji)}
+            onClick={readOnly ? undefined : () => void toggleReaction(c.id, reaction.emoji)}
           />
         ))}
-        <button
+        {!readOnly && <button
           type="button"
           onClick={() => setOpenReactionFor((open) => (open === c.id ? null : c.id))}
           aria-expanded={reactionPickerOpen}
@@ -487,8 +490,8 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
           className="grid size-6 place-items-center rounded-full border border-border bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <SmilePlus className="size-3.5" aria-hidden="true" />
-        </button>
-        {reactionPickerOpen ? (
+        </button>}
+        {!readOnly && reactionPickerOpen ? (
           <div className="absolute left-0 top-full z-20 mt-1 flex gap-1 rounded-full border border-border bg-popover p-1 shadow-lg">
             {QUICK_REACTIONS.map((emoji) => (
               <button
@@ -525,7 +528,7 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
               {relativeTime(c.createdAt, { absoluteAfterDays: 7 })}
               {c.editedAt ? ` · ${t("comments.edited")}` : ""}
             </span>
-            <button
+            {!readOnly && <button
               type="button"
               onClick={() => {
                 setReplyTo(c.parentId ? comments?.find((parent) => parent.id === c.parentId) ?? c : c);
@@ -536,8 +539,8 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
               className="ml-auto grid size-6 shrink-0 place-items-center rounded-control text-muted-foreground opacity-0 transition-colors hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100"
             >
               <Reply className="size-3.5" aria-hidden="true" />
-            </button>
-            {c.canDelete ? (
+            </button>}
+            {!readOnly && c.canDelete ? (
               <button
                 type="button"
                 onClick={() => remove(c.id)}
@@ -609,7 +612,7 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
       {nextCursor && <button type="button" disabled={loadingMore} onClick={() => void loadMore()}
         className="mt-3 rounded-control border px-3 py-1.5 text-sm">{t("comments.loadMore")}</button>}
       </>}
-      <div className={composerOnly ? "relative" : "relative mt-4"}>
+      {!readOnly && <div className={composerOnly ? "relative" : "relative mt-4"}>
         {replyTo ? (
           <div className="mb-2 flex items-center gap-2 rounded-card border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
             <Reply className="size-3.5 shrink-0" aria-hidden="true" />
@@ -737,7 +740,7 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
         <p className="mt-1.5 flex items-center gap-1 text-xs text-muted-foreground">
           {t("comments.shortcuts", { shortcut: "⌘↵" })}
         </p>
-      </div>
+      </div>}
     </div>
   );
 }

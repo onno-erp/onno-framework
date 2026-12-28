@@ -1326,6 +1326,16 @@ wants its own pages adds `id("su.onno.ui")` (the `onno-ui-gradle-plugin`) and an
 fields and enum values type-check. The reference app is `example/src/main/ui`; the code tour is
 [docs/UI_TOUR.md](docs/UI_TOUR.md); the package README is [onno-ui/README.md](onno-ui/README.md).
 
+Heavy widgets (`Chart`, `Calendar`, `Kanban`, `EntityMap`, `Gauge`), map editors, list map/schedule
+modes and stat trend renderers load through `React.lazy` with local loading/error boundaries.
+Retry must replace both a rejected lazy component and its error boundary without remounting
+neighbouring state. Defer the full named-icon import registry too; evict rejected icon loaders
+and render a circle until remount. Keep `TimeRange` independent of Recharts. The workspace loads
+after authentication. The bundle
+regression check (`npm run test:bundle --workspace=@onno/ui`, also in Gradle `check`) follows static
+JS and CSS imports for the shell and app template and enforces less than 400 kB gzip; do not move
+heavy dependencies back into these initial loading graphs.
+
 `main.tsx` registers entities, pages and navigation with `defineApp`. **Entity presentation lives
 in one `EntityCustomization<E>` per entity**, its own file `entities/Orders.ts`
 (`export const orders = { … } satisfies EntityCustomization<"Orders">`), registered as
@@ -1841,6 +1851,10 @@ roles and dimension scopes to every window and count; select the last row before
 HTTP media uploads require a saved owner and its write permission. Reads recheck the owner's read permission and return `Cache-Control: no-store`. The `onno_media_owners` table stores immutable key/owner bindings. Unbound legacy files fail closed: after an upgrade the application runs `MediaAccessService.bindReferencedRecords()` once (it binds keys exactly one record refers to and reports the ambiguous ones) and settles the rest through `MediaAccessService.bind`. Duplicating a record never copies its uploaded-file references. CRM resolves trusted inbound attachments through the indexed `onno_crm_media_refs` projection of persisted conversation messages plus inbox access; keep it written in the message save callback, never replace it with a scan of message bodies. See [docs/MEDIA_UPLOADS.md](docs/MEDIA_UPLOADS.md) for the contract and `MediaOwnerPolicy` extension.
 
 ### Shared HTTP errors
+
+For starter MVC handlers, keep the default read-only guard for mutations. Mark query-only POSTs
+with `@WebMutation(false)` and state-changing GET callbacks with `@WebMutation(true)`.
+Test both modes and keep the handler's authorization checks.
 
 Every failed `/api/**` call answers an RFC 9457 problem from `onno-error-starter`: `detail`, a stable
 `code`, and extensions such as `fieldErrors`/`formErrors`, `feedback` or the balance shortfall (only for a caller who may read the whole register).

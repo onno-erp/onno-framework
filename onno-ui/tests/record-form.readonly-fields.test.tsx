@@ -159,7 +159,7 @@ describe("RecordForm read-only controls and bindings", () => {
   it("disables complex controls (dates, time, switch, checkbox, enum, ref, map) and hides required markers", async () => {
     listCatalogItems.mockResolvedValue({ items: [] });
     listRecentRefOptions.mockResolvedValue([]);
-    getCatalogItem.mockResolvedValue({ id: "owner-1", _description: "Owner One" });
+    getCatalogItem.mockResolvedValue({ id: "owner-1", description: "Owner One" });
     validateRecord.mockResolvedValue({ fieldErrors: {}, formErrors: [] });
     createCatalogItem.mockResolvedValue({ id: "item-1" });
 
@@ -222,12 +222,12 @@ describe("RecordForm read-only controls and bindings", () => {
     expect(screen.getByRole("checkbox")).toBeDisabled();
     expect(screen.getByRole("switch")).toBeDisabled();
     expect(screen.getByRole("combobox")).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Point" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Point" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Clear" })).toBeDisabled();
 
     // RefSelect trigger disabled.
-    expect(await screen.findByRole("button", { name: /Owner One|Select Owners/i })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Owner One" })).toBeDisabled();
 
     // React Aria DatePicker & TimePicker spinbuttons explicitly marked disabled + calendar button disabled.
     const spinbuttons = screen.getAllByRole("spinbutton");

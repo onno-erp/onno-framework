@@ -111,6 +111,10 @@ represents a channel account; workspace predicates never change delivery destina
 
 A workspace's `Config` is behaviour: the conversation actions it enables (`CrmWorkspaceService.ACTIONS`:
 `logActivity`, `edit`, `details`, `reply`, `note`, `sendReply`, `sendNote`, `retry`) and its folders.
+With `onno.web.read-only=true`, the inbox and standalone conversation still display history.
+They skip read receipts and hide the composer. Mailbox search can open existing conversations
+while restoration stays disabled.
+
 Render it with `<CrmInbox workspace="support" />` on a page of the app's own. The host chooses its route and navigation. No built-in `/pipeline`, inbox or settings page is installed.
 Generic conversation/message/identity surfaces deny non-admin access so they cannot bypass workspace
 membership. Internal repositories remain trusted application APIs.

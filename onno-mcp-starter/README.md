@@ -129,7 +129,9 @@ with `RoleGrants` declared every name must be a declared role or `fromIdp` name,
 
 For an SDK-level tool, register an `McpToolProvider` bean returning
 `SyncToolSpecification` values. Applications no longer need to replace `MetadataToolFactory` to
-add tools.
+add tools. With `onno.web.read-only=true`, the server registers only tools with an explicit
+`readOnlyHint=true`, including SDK providers. Unmarked tools are omitted. Providers must describe
+their effects accurately. The hint does not sandbox arbitrary application code.
 
 ## Security notes
 

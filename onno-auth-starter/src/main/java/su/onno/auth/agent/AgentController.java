@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.WebUtils;
 import su.onno.agent.spi.AgentWorkspace;
+import su.onno.access.WebMutation;
 import su.onno.query.KeysetWindow;
 
 import java.io.Serializable;
@@ -90,6 +91,7 @@ final class AgentController {
         }
     }
 
+    @WebMutation(false)
     @PostMapping("/conversations")
     ResponseEntity<Details> create(Principal principal, HttpServletRequest request) {
         String owner = owner(principal);
@@ -111,6 +113,7 @@ final class AgentController {
         }
     }
 
+    @WebMutation(false)
     @DeleteMapping("/conversations/{id}")
     ResponseEntity<Void> delete(Principal principal, HttpServletRequest request, @PathVariable UUID id) {
         String owner = owner(principal);
@@ -128,6 +131,7 @@ final class AgentController {
      * follows the reply instead: {@code started}, then {@code text}, {@code activity} and {@code open} as
      * they happen, then {@code done} with the conversation or {@code error} with a message key.
      */
+    @WebMutation(false)
     @PostMapping("/conversations/messages")
     ResponseEntity<Details> sendFirst(Principal principal, HttpServletRequest request, HttpServletResponse response,
                                       @RequestBody Send input) {
@@ -135,6 +139,7 @@ final class AgentController {
         return sendMessage(principal, request.getSession(), null, input, stream(request, response));
     }
 
+    @WebMutation(false)
     @PostMapping("/conversations/{id}/messages")
     ResponseEntity<Details> send(Principal principal, HttpServletRequest request, HttpServletResponse response,
                                  @PathVariable UUID id, @RequestBody Send input) {
@@ -143,6 +148,7 @@ final class AgentController {
     }
 
     /** Ends the reply being written; what the model said so far stays in the conversation. */
+    @WebMutation(false)
     @PostMapping("/conversations/{id}/stop")
     ResponseEntity<Void> stop(Principal principal, HttpServletRequest request, @PathVariable UUID id) {
         String owner = owner(principal);

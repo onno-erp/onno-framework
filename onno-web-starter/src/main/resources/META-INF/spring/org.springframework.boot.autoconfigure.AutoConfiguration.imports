@@ -4,3 +4,4 @@ su.onno.web.comments.CommentsAutoConfiguration
 su.onno.web.notifications.NotificationsAutoConfiguration
 
 su.onno.web.tags.TagsAutoConfiguration
+su.onno.web.ReadOnlyWebConfiguration

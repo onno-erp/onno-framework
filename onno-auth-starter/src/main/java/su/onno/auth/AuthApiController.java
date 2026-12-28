@@ -1,5 +1,6 @@
 package su.onno.auth;
 
+import su.onno.access.WebMutation;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -110,6 +111,7 @@ class AuthApiController {
         return AuthUser.from(authentication, mode);
     }
 
+    @WebMutation(false)
     @PostMapping("/login")
     ResponseEntity<AuthUser> login(@RequestBody LoginRequest body,
                                    HttpServletRequest request,
@@ -140,6 +142,7 @@ class AuthApiController {
      * method's (non-secret) result, {@code 404} for an unknown method, and {@code 401} with the
      * method's message when it refuses.
      */
+    @WebMutation(false)
     @PostMapping("/login/{method}/challenge")
     ResponseEntity<Map<String, Object>> challenge(@PathVariable String method,
                                                   @RequestBody(required = false) Map<String, Object> body) {
@@ -165,6 +168,7 @@ class AuthApiController {
      * credentials. A {@code remember} boolean in the body opts out of remember-me like
      * {@link #login}.
      */
+    @WebMutation(false)
     @PostMapping("/login/{method}")
     ResponseEntity<?> loginWith(@PathVariable String method,
                                 @RequestBody(required = false) Map<String, Object> body,
@@ -236,6 +240,7 @@ class AuthApiController {
         return AuthUser.from(authentication, authMode());
     }
 
+    @WebMutation(false)
     @PostMapping("/logout")
     ResponseEntity<Void> logout(HttpServletRequest request, HttpServletResponse response,
                                 Authentication authentication) {

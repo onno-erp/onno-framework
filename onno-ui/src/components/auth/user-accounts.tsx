@@ -1,3 +1,4 @@
+import { useAppReadOnly } from "../../lib/read-only";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Copy, KeyRound, LogOut, Plus, UserRoundCheck, UserRoundX } from "lucide-react";
 import { api, ApiError } from "../../lib/api";
@@ -52,6 +53,7 @@ export interface UserAccountsProps {
 }
 
 function UserAccountsBody({ title, hint }: UserAccountsProps) {
+  const readOnly = useAppReadOnly();
   const t = useMessages();
   const when = useWhen();
   const [accounts, setAccounts] = useState<UserAccountView[] | null>(null);
@@ -117,7 +119,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
             <h3 className="text-sm font-medium text-foreground">{title || t("users.title")}</h3>
             {hint ? <HintIcon text={hint} /> : null}
           </div>
-          {accounts ? (
+          {accounts && !readOnly ? (
             <Button size="toolbar" variant="outline" tooltip={t("users.new.hint")} onClick={() => setCreating(true)}>
               <Plus /> {t("users.new")}
             </Button>
@@ -145,6 +147,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
                   <tr key={a.id} className="border-t border-border align-middle">
                     <td className="py-2 pr-3">
                       <button
+                        disabled={readOnly}
                         type="button"
                         className="text-left font-medium hover:underline"
                         onClick={() => setEditing(a)}
@@ -176,7 +179,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
                     </td>
                     <td className="py-2 pr-3 text-xs text-muted-foreground">{when(a.lastLoginAt)}</td>
                     <td className="py-2">
-                      <div className="flex justify-end gap-1">
+                      {!readOnly && <div className="flex justify-end gap-1">
                         <Button
                           size="icon"
                           variant="ghost"
@@ -211,7 +214,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
                         >
                           {a.enabled ? <UserRoundX /> : <UserRoundCheck />}
                         </Button>
-                      </div>
+                      </div>}
                     </td>
                   </tr>
                 ))}
@@ -440,6 +443,7 @@ export interface ChangePasswordProps {
 }
 
 function ChangePasswordBody({ title, hint }: ChangePasswordProps) {
+  const readOnly = useAppReadOnly();
   const t = useMessages();
   const [supported, setSupported] = useState<boolean | null>(null);
 
@@ -458,7 +462,9 @@ function ChangePasswordBody({ title, hint }: ChangePasswordProps) {
           {hint ? <HintIcon text={hint} /> : null}
         </div>
         <div className="mt-3 max-w-sm">
-          {supported === null ? (
+          {readOnly ? (
+            <p className="text-sm text-muted-foreground">{t("password.readOnly")}</p>
+          ) : supported === null ? (
             <div className="h-24 animate-pulse rounded-control bg-muted/40" />
           ) : supported ? (
             <ChangePasswordForm onChanged={() => { toast.success(t("password.changed")); }} />

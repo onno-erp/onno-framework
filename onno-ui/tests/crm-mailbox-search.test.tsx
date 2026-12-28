@@ -17,12 +17,12 @@ const firstPage = { nextPageToken: "page-2", messages: [
   { id: "m2", threadId: "t2", from: "Anna <anna@example.com>", subject: "Dates", snippet: "June works", date: "2026-11-01T10:00:00Z", archived: false, conversationId: "chat-anna" },
 ] };
 
-function mount({ mailboxAccounts = accounts as unknown, search }: { mailboxAccounts?: unknown; search?: (url: URL) => Response } = {}) {
+function mount({ mailboxAccounts = accounts as unknown, search, readOnly }: { readOnly?: boolean; mailboxAccounts?: unknown; search?: (url: URL) => Response } = {}) {
   const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), "http://localhost");
     const path = url.pathname;
     if (path === "/api/crm/inbox-workspaces") return response([{ key: "support" }]);
-    if (path === "/api/crm/inbox-workspaces/support") return response({ key: "support", config, list, rows: [anna], total: 1, hasMore: false, nextCursor: null });
+    if (path === "/api/crm/inbox-workspaces/support") return response({ key: "support", readOnly, config, list, rows: [anna], total: 1, hasMore: false, nextCursor: null });
     if (path === "/api/crm/inbox-workspaces/support/conversation/chat-carla") return response({ key: "support", config, list, rows: [carla], total: 1, hasMore: false, nextCursor: null });
     if (path === "/api/crm/workspace") return response({ workspace: { version: 0, config, fields: [] } });
     // null: an older backend without the mailbox search.
@@ -67,6 +67,16 @@ it.each([[[]], [null]])("offers no mailbox search without a connected mailbox (%
   await screen.findByText("Hello from anna");
   await waitFor(() => expect(calls(`/api/crm${MAILBOX_ENDPOINTS.accounts}`)).toHaveLength(1));
   expect(screen.queryByRole("button", { name: "Find in mailbox" })).not.toBeInTheDocument();
+});
+
+it("keeps mailbox search available but hides restore in read-only mode", async () => {
+  mount({ readOnly: true });
+  await screen.findByText("Hello from anna");
+  const dialog = await search("villa");
+  const results = await within(dialog).findByRole("list", { name: "Messages found" });
+  const [archived, linked] = within(results).getAllByRole("listitem");
+  expect(within(archived).queryByRole("button")).toBeNull();
+  expect(within(linked).getByRole("button")).toBeEnabled();
 });
 
 it("searches a mailbox with Gmail syntax, pages, and restores an archived message into its conversation", async () => {

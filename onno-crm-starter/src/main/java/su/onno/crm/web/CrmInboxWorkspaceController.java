@@ -25,6 +25,7 @@ public class CrmInboxWorkspaceController {
     private final CrmContactService contacts;
     private final org.springframework.beans.factory.ObjectProvider<CrmAgentBinding<?>> agents;
     private final AccessService access;
+    @org.springframework.beans.factory.annotation.Autowired private WebProperties webProperties;
     @org.springframework.beans.factory.annotation.Autowired private DefaultListViews listViews;
     @org.springframework.beans.factory.annotation.Autowired private CrmStateConfiguration states;
     @org.springframework.beans.factory.annotation.Autowired private CrmPriorityBinding priorities;
@@ -45,7 +46,7 @@ public class CrmInboxWorkspaceController {
             var target=workspaces.requireConversation(conversation,principal,false);
             available=available.stream().filter(w->w.selection().test(target)).toList();
         }
-        return available.stream().limit(100).map(w->Map.of("key",w.key(),"label",w.label(),"canWrite",workspaces.permitted(w,principal,true))).toList();
+        return available.stream().limit(100).map(w->Map.of("key",w.key(),"label",w.label(),"canWrite",!webProperties.isReadOnly() && workspaces.permitted(w,principal,true))).toList();
     }
     @GetMapping("/{key}/conversation/{id}") public Object conversation(@PathVariable String key,@PathVariable UUID id,
             @RequestParam org.springframework.util.MultiValueMap<String,String> params,Principal principal) {
@@ -195,11 +196,12 @@ public class CrmInboxWorkspaceController {
             facetValues.forEach((field,values)->row.put(field,values.getOrDefault((UUID)row.get("id"),List.of())));
             return rowBadges.apply(row);
         }).toList();
-        boolean canWrite=workspaces.permitted(workspace,principal,true);
+        boolean readOnly = webProperties.isReadOnly();
+        boolean canWrite = !readOnly && workspaces.permitted(workspace,principal,true);
         var config=workspaces.config(workspace);
         if(!canWrite){
             var readable=new LinkedHashSet<>(config.actions());
-            readable.retainAll(Set.of("reply","note","details"));
+            readable.retainAll(readOnly ? Set.of("details") : Set.of("reply","note","details"));
             config=config.withActions(readable);
         }
         // Scope before publishing account choices; filters and pagination must not hide other accounts.
@@ -214,6 +216,7 @@ public class CrmInboxWorkspaceController {
         Map<String,Object> response=new LinkedHashMap<>();
         response.put("list",defaultList(descriptor,offeredFacets,facetOptions));response.put("channelAccounts",channelAccounts);
         response.put("key",workspace.key());response.put("label",workspace.label());
+        response.put("readOnly", readOnly);
         response.put("config",config);response.put("canWrite",canWrite);
         response.put("rows",page);response.put("nextCursor",result.page().nextCursor());response.put("hasMore",result.page().hasMore());
         if(result.total()!=null)response.put("total",result.total());

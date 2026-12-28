@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.security.Principal;
 
+import su.onno.access.WebMutation;
+
 import static su.onno.auth.agent.AgentHttp.noStore;
 import static su.onno.auth.agent.AgentHttp.owner;
 
@@ -25,18 +27,21 @@ final class AgentConnectionController {
         this.oauth = oauth;
     }
 
+    @WebMutation(false)
     @PostMapping("/attempt")
     ResponseEntity<Start> start(Principal principal, HttpServletRequest request) {
         String owner = owner(principal);
         return noStore(new Start(oauth.start(request.getSession(), owner)));
     }
 
+    @WebMutation(false)
     @PostMapping("/callback")
     ResponseEntity<AgentProvider.Status> finish(
             Principal principal, HttpServletRequest request, @RequestBody Callback input) {
         return noStore(oauth.finish(request.getSession(false), owner(principal), input.url()));
     }
 
+    @WebMutation(false)
     @DeleteMapping
     ResponseEntity<Void> disconnect(HttpServletRequest request, Principal principal) {
         oauth.disconnect(request.getSession(false), owner(principal));

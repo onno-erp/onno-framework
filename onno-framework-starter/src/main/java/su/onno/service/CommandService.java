@@ -162,7 +162,7 @@ public class CommandService {
     /** Run one command; see the class doc for the checks. */
     public CommandResult run(String kind, String name, String key, UUID id, Map<String, Object> body,
                              AccessSubject subject) {
-        requireWritable();
+        properties.requireWritable();
         Target target = target(kind, name, subject);
         Command<?> command = runnable(target, key, subject);
         if (command.isRecordCommand()) {
@@ -187,7 +187,7 @@ public class CommandService {
      */
     public Map<String, Object> runBatch(String kind, String name, String key, List<UUID> ids,
                                         Map<String, Object> body, AccessSubject subject) {
-        requireWritable();
+        properties.requireWritable();
         Target target = target(kind, name, subject);
         Command<?> command = runnable(target, key, subject);
         if (!command.isRecordCommand()) {
@@ -257,12 +257,6 @@ public class CommandService {
             }
         }
         return ids;
-    }
-
-    private void requireWritable() {
-        if (properties.isReadOnly()) {
-            throw new ServiceException(ServiceException.Status.FORBIDDEN, "The application is in read-only mode");
-        }
     }
 
     private Command<?> runnable(Target target, String key, AccessSubject subject) {

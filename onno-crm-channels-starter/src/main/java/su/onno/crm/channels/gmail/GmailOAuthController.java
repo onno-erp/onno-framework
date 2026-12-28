@@ -1,5 +1,6 @@
 package su.onno.crm.channels.gmail;
 
+import su.onno.access.WebMutation;
 import jakarta.servlet.http.HttpSession;
 import java.security.*;
 import java.nio.charset.StandardCharsets;
@@ -66,6 +67,7 @@ public class GmailOAuthController {
         String challenge=Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII)));
         String url=client.authorizationUrl(state,challenge);session.setAttribute("onno.crm.channels.gmail.oauth",new Attempt(state,verifier,principal.getName(),clock.instant().plusSeconds(600),returnPath,request.accountId()));return Map.of("url",url);
     }
+    @WebMutation(true)
     @GetMapping("/callback") public ResponseEntity<Void> callback(@RequestParam(required=false) String code,@RequestParam(required=false) String state,
         @RequestParam(required=false) String error,HttpSession session,Principal principal){
         if(principal==null)throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);Attempt attempt;

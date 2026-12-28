@@ -1,5 +1,6 @@
 package su.onno.web;
 
+import su.onno.access.WebMutation;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -65,6 +66,7 @@ public class ListExportController {
     public record ExportRequest(String format, String view, List<EntityListExport.Column> columns,
                                 Map<String, List<String>> query, String groupBy, String granularity) {}
 
+    @WebMutation(false)
     @PostMapping("/{kind}/{name}")
     public void export(@PathVariable String kind, @PathVariable String name, @RequestBody ExportRequest request,
                        AccessSubject.User user, HttpServletResponse response) throws IOException {

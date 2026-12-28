@@ -73,7 +73,7 @@ public class PeriodCloseController {
     @PostMapping("/close")
     public Map<String, Object> close(@RequestBody Map<String, Object> body, Principal principal) {
         requireManager(principal);
-        requireWritable();
+        properties.requireWritable();
         LocalDate closedThrough = date(body.get("closedThrough"));
         if (closedThrough == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "closedThrough is required");
@@ -89,7 +89,7 @@ public class PeriodCloseController {
     @PostMapping("/reopen")
     public Map<String, Object> reopen(@RequestBody Map<String, Object> body, Principal principal) {
         requireManager(principal);
-        requireWritable();
+        properties.requireWritable();
         PeriodScope scope = scope(body);
         try {
             return periods.reopen(scope, date(body.get("closedThrough")), access.username(principal),
@@ -110,12 +110,6 @@ public class PeriodCloseController {
         if (!periodAccess.canManage(principal)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Closing and reopening periods needs the periodClose.manage permission");
-        }
-    }
-
-    private void requireWritable() {
-        if (properties.isReadOnly()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "UI is in read-only mode");
         }
     }
 

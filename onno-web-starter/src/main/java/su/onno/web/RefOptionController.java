@@ -1,5 +1,6 @@
 package su.onno.web;
 
+import su.onno.access.WebMutation;
 import su.onno.service.AccessService;
 import su.onno.service.CatalogQueryService;
 import su.onno.service.DocumentQueryService;
@@ -75,6 +76,7 @@ public final class RefOptionController {
         this.recents = recents;
     }
 
+    @WebMutation(false)
     @PostMapping("/search")
     public List<Map<String, Object>> search(@RequestBody SearchRequest request,
                                              @RequestParam(defaultValue = "logical") String representation,
@@ -153,6 +155,7 @@ public final class RefOptionController {
      * missing from {@code offered} must not be shown; the answer never names it, so an
      * out-of-scope id is indistinguishable from an unknown one.
      */
+    @WebMutation(false)
     @PostMapping("/decorate")
     public Map<String, Object> decorate(@RequestBody DecorateRequest request, AccessSubject subject) {
         List<UUID> ids = request.ids() == null ? List.of()

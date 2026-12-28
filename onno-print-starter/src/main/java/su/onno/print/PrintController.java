@@ -1,5 +1,6 @@
 package su.onno.print;
 
+import su.onno.access.WebMutation;
 import su.onno.access.AccessMode;
 import su.onno.access.AccessSubject;
 import su.onno.metadata.CatalogDescriptor;
@@ -134,6 +135,7 @@ public class PrintController {
         return file(print.render(printForm, load(type, id).orElseThrow(() -> notFound(id)), output));
     }
 
+    @WebMutation(false)
     @PostMapping("/batch/{kind}/{name}/{form}")
     public ResponseEntity<byte[]> batch(@PathVariable String kind, @PathVariable String name,
                                         @PathVariable String form, @RequestParam(required = false) String format,

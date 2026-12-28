@@ -22,7 +22,26 @@ class CrmInboxReadPerformanceTest {
     final CrmContactService contacts=mock(CrmContactService.class);
     final List<Conversation> members=new ArrayList<>();
     final Map<UUID,String> names=new HashMap<>();
+    final WebProperties webProperties = new WebProperties();
     CrmInboxWorkspaceController controller;
+    @Test void readOnlyKeepsDetailsButSuppressesWritesForWorkspaceWriters() {
+        var workspace = workspaces.requireWorkspace("support", principal, false);
+        when(workspaces.available(principal)).thenReturn(List.of(workspace));
+        when(workspaces.permitted(workspace, principal, true)).thenReturn(true);
+        var actions = CrmWorkspaceService.ACTIONS;
+        when(workspaces.config(workspace)).thenReturn(new CrmWorkspaceService.Config(actions, List.of()));
+        for (boolean readOnly : List.of(true, false)) {
+            webProperties.setReadOnly(readOnly);
+            var summary = (Map<?, ?>) ((List<?>) controller.list(null, principal)).getFirst();
+            assertThat(summary.get("canWrite")).isEqualTo(!readOnly);
+            var feed = (Map<?, ?>) controller.read("support", "", new LinkedMultiValueMap<>(), principal);
+            assertThat(feed.get("canWrite")).isEqualTo(!readOnly);
+            assertThat(feed.get("readOnly")).isEqualTo(readOnly);
+            var config = (CrmWorkspaceService.Config) feed.get("config");
+            assertThat(config.actions()).isEqualTo(readOnly ? Set.of("details") : actions);
+        }
+    }
+
     @BeforeEach void setup() {
         var workspace=new CrmInboxWorkspace("support","Support",Set.of("READER"),c->true);
         when(workspaces.requireWorkspace("support",principal,false)).thenReturn(workspace);
@@ -50,6 +69,7 @@ class CrmInboxReadPerformanceTest {
         doAnswer(i->{java.util.function.Consumer<List<Conversation>> consume = i.getArgument(1); consume.accept(members);return null;})
             .when(feeds).scan(any(),any());
         ReflectionTestUtils.setField(controller,"feeds",feeds);
+        ReflectionTestUtils.setField(controller,"webProperties",webProperties);
         when(workspaces.requireConversation(eq("support"),any(UUID.class),eq(principal),eq(false)))
             .thenAnswer(i->members.stream().filter(c->Objects.equals(c.getId(),i.getArgument(1))).findFirst().orElseThrow());
         ReflectionTestUtils.setField(controller,"listViews",views);

@@ -46,6 +46,7 @@ class CrmInboxWorkspaceSecurityTest {
             mock(su.onno.crm.repository.ContactIdentityRepository.class),su.onno.crm.TestBindings.readableContacts());
         var scoped=new CrmInboxWorkspaceController(workspaces,mock(CatalogQueryService.class),users,comments,
                 mock(CommentAuthorAvatars.class),subjects,su.onno.crm.TestBindings.readableContacts(),su.onno.crm.TestBindings.noAgents(),access);
+        org.springframework.test.util.ReflectionTestUtils.setField(scoped,"webProperties",new su.onno.service.WebProperties());
         http=MockMvcBuilders.standaloneSetup(controller,scoped).setControllerAdvice(new su.onno.error.http.OnnoExceptionHandler()).build();
     }
     @Test void listsOnlyPermittedWorkspaces() throws Exception {

@@ -8,11 +8,16 @@ import { openRoute } from "./navigation";
 import { matchRoute, route, type MatchedRoute, type Route, type RouteProps } from "./routes";
 import type { ShellNavSection } from "./view-types";
 import type { ListDescriptor } from "../components/lists/entity-list";
-import { RecordForm, type RecordFormState, type FormDescriptor } from "../components/entities/record-form";
+import { lazyComponent } from "./lazy-component";
+import type { RecordFormState, FormDescriptor } from "../components/entities/record-form";
 import type { NavigationProps } from "../components/shell/navigation";
 import type { UiExtension } from "./extension-types";
 import type { LoginPageProps } from "../components/auth/sign-in";
 import type { AppBackend } from "./shell-backend";
+
+const RecordForm = lazyComponent(async () => ({
+  default: (await import("../components/entities/record-form")).RecordForm,
+}), "Record form");
 
 /**
  * The whole app UI as one declaration: its pages, its navigation and how each entity's default

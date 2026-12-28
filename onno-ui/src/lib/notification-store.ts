@@ -1,3 +1,4 @@
+import { useAppReadOnly } from "./read-only";
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, type NotificationView } from "./api";
 import { shellBackend } from "./shell-backend";
@@ -42,9 +43,9 @@ type State = {
 export type Notifications = State & {
   /** Fetch the next older window and append it (the panel's infinite scroll). */
   loadMore: () => Promise<void>;
-  /** Mark one notification read (optimistically), reconciling the badge from the server's total. */
+  /** Mark one notification read, reconciling the badge from the server's total. */
   markRead: (id: string) => Promise<void>;
-  /** Mark every notification read (optimistically), reconciling the badge from the server's total. */
+  /** Mark every notification read, reconciling the badge from the server's total. */
   markAllRead: () => Promise<void>;
   openPanel: () => void;
   closePanel: () => void;
@@ -121,6 +122,7 @@ export function useNotifications(): Notifications {
 
 /** Holds the signed-in user's notifications for everything below it (the authenticated app). */
 export function NotificationsProvider({ children }: { children: ReactNode }) {
+  const readOnly = useAppReadOnly();
   const [state, setState] = useState<State>(() => ({ ...INITIAL, available: shellBackend().notifications !== null }));
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -223,32 +225,33 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const markRead = useCallback(async (id: string) => {
     const notifications = shellBackend().notifications;
     const target = state.items.find((n) => n.id === id);
-    if (!notifications || !target || !target.unread) return;
-    set((s) => ({
-      items: s.items.map((n) => (n.id === id ? { ...n, unread: false, readAt: new Date().toISOString() } : n)),
-      unreadCount: Math.max(0, s.unreadCount - 1),
-    }));
+    if (readOnly || !notifications || !target?.unread) return;
     try {
-      set({ unreadCount: (await notifications.markRead(id)).unreadCount });
+      const { unreadCount } = await notifications.markRead(id);
+      set((s) => ({
+        items: s.items.map((n) => n.id === id ? { ...n, unread: false, readAt: new Date().toISOString() } : n),
+        unreadCount,
+      }));
     } catch {
-      /* the optimistic count stands */
+      // Keep the last confirmed state on a refused or failed request.
     }
-  }, [state.items, set]);
+  }, [readOnly, state.items, set]);
 
   const markAllRead = useCallback(async () => {
     const notifications = shellBackend().notifications;
-    if (!notifications || state.unreadCount === 0) return;
-    const now = new Date().toISOString();
-    set((s) => ({
-      items: s.items.map((n) => (n.unread ? { ...n, unread: false, readAt: now } : n)),
-      unreadCount: 0,
-    }));
+    if (readOnly || !notifications || state.unreadCount === 0) return;
+    const pending = new Set(state.items.filter((n) => n.unread).map((n) => n.id));
     try {
-      set({ unreadCount: (await notifications.markAllRead()).unreadCount });
+      const { unreadCount } = await notifications.markAllRead();
+      const now = new Date().toISOString();
+      set((s) => ({
+        items: s.items.map((n) => pending.has(n.id) ? { ...n, unread: false, readAt: now } : n),
+        unreadCount,
+      }));
     } catch {
-      /* the optimistic count stands */
+      // Keep the last confirmed state on a refused or failed request.
     }
-  }, [state.unreadCount, set]);
+  }, [readOnly, state.items, state.unreadCount, set]);
 
   const value = useMemo<Notifications>(() => ({
     ...state,

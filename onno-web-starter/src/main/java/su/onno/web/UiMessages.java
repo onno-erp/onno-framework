@@ -850,6 +850,7 @@ public final class UiMessages {
         d.put("password.required.signOut.hint", "Leave without changing the password; you will be asked again at the next sign-in");
         d.put("password.change", "Change password");
         d.put("password.changed", "Password changed");
+        d.put("password.readOnly", "Password changes are disabled in read-only mode.");
         d.put("password.external", "Passwords are managed by your identity provider.");
         d.put("password.current", "Current password");
         d.put("password.new", "New password");

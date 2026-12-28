@@ -824,6 +824,7 @@ export const DEFAULT_MESSAGES: Record<string, string> = {
   "password.required.signOut.hint": "Leave without changing the password; you will be asked again at the next sign-in",
   "password.change": "Change password",
   "password.changed": "Password changed",
+  "password.readOnly": "Password changes are disabled in read-only mode.",
   "password.external": "Passwords are managed by your identity provider.",
   "password.current": "Current password",
   "password.new": "New password",

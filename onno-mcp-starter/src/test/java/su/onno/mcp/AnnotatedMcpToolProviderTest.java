@@ -133,6 +133,29 @@ class AnnotatedMcpToolProviderTest {
     }
 
     @Test
+    void readOnlyServerOnlyRegistersExplicitlyReadOnlySdkTools() {
+        var query = sdkTool("query", true);
+        var write = sdkTool("write", false);
+        var unknown = sdkTool("unknown", null);
+        McpToolProvider provider = () -> List.of(query, write, unknown);
+        assertThat(OnnoMcpAutoConfiguration.mergeTools(List.of(provider), true)).containsExactly(query);
+        assertThat(OnnoMcpAutoConfiguration.mergeTools(List.of(provider), false))
+                .containsExactly(query, write, unknown);
+    }
+
+    private SyncToolSpecification sdkTool(String name, Boolean readOnly) {
+        var spec = mock(SyncToolSpecification.class);
+        var tool = mock(io.modelcontextprotocol.spec.McpSchema.Tool.class);
+        when(spec.tool()).thenReturn(tool);
+        when(tool.name()).thenReturn(name);
+        if (readOnly != null) {
+            when(tool.annotations()).thenReturn(new io.modelcontextprotocol.spec.McpSchema.ToolAnnotations(
+                    name, readOnly, false, false, false, false));
+        }
+        return spec;
+    }
+
+    @Test
     void mergeRejectsDuplicateToolNamesAcrossProviders() {
         SyncToolSpecification duplicate;
         try (GenericApplicationContext context = contextWith(SampleTools.class)) {
@@ -142,7 +165,7 @@ class AnnotatedMcpToolProviderTest {
         McpToolProvider first = () -> List.of(duplicate);
         McpToolProvider second = () -> List.of(duplicate);
 
-        assertThatThrownBy(() -> OnnoMcpAutoConfiguration.mergeTools(List.of(first, second)))
+        assertThatThrownBy(() -> OnnoMcpAutoConfiguration.mergeTools(List.of(first, second), false))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Duplicate MCP tool name: shipping_quote");
     }

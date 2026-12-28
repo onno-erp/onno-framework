@@ -5,6 +5,9 @@ if something looks off — the code wins, and you should fix this file if it has
 
 ## Annotations (package `su.onno.annotations`)
 
+For MVC handlers, `su.onno.access.WebMutation(false)` allows query POSTs in read-only mode.
+Use `@WebMutation(true)` for a GET callback that persists changes. Authorization still applies.
+
 ### `@Catalog` (on a class extending `CatalogObject`)
 | Element | Type | Default | Notes |
 | --- | --- | --- | --- |

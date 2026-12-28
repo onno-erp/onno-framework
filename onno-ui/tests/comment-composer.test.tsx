@@ -1,8 +1,9 @@
+vi.mock("@/hooks/use-ui-events", () => ({ useUiEvents: () => {} }));
+import { ReadOnlyContext } from "@/lib/read-only";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ config: vi.fn(), search: vi.fn(), add: vi.fn(), resolve: vi.fn(), list: vi.fn() }));
 vi.mock("@/lib/api", () => ({api: {getConfig: mocks.config, searchMentions: mocks.search, addComment: mocks.add, resolveMention: mocks.resolve, listComments: mocks.list}, ApiError: class extends Error {}}));
-vi.mock("@/hooks/use-ui-events", () => ({ useUiEvents: vi.fn() }));
 import { CommentComposer, CommentBody, CommentThread } from "../src/components/collaboration/comments";
 import { MessagesProvider } from "@/providers/messages-provider";
 const id = "12345678-1234-1234-1234-123456789012";
@@ -31,6 +32,19 @@ it("renders permitted records as links and denied references as plain labels", a
   expect(screen.queryByRole("button", {name:"Alice"})).toBeNull();
 });
 
+it("keeps comments and reaction counts readable without editing controls", async () => {
+  mocks.list.mockResolvedValue({ rows: [{
+    id: "c1", body: "Approved", createdAt: new Date().toISOString(), canDelete: true,
+    mentions: [], reactions: [{ emoji: "👍", count: 2, mine: true }],
+  }], nextCursor: null });
+  render(<ReadOnlyContext.Provider value={true}>
+    <CommentThread target={{ kind: "catalogs", name: "Customers", id }} />
+  </ReadOnlyContext.Provider>);
+  expect(await screen.findByText("Approved")).toBeTruthy();
+  expect(screen.getByText("👍 2")).toBeTruthy();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByRole("button", { name: /reply|delete comment|reaction/i })).toBeNull();
+});
 
 it("localizes the thread, the comment time and reaction accessibility labels", async () => {
   mocks.config.mockResolvedValue({

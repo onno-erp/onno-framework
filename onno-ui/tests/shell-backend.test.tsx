@@ -71,7 +71,7 @@ describe("defineApp({ backend })", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /Ivanov \(demo\)/ }));
 
-    expect(await screen.findByRole("heading", { name: "Portal home" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Portal home" }, { timeout: 5000 })).toBeTruthy();
     expect(backend.auth.login).toHaveBeenCalledWith("ivanov", "secret", undefined);
     expect(fetchMock).not.toHaveBeenCalled();
   });

@@ -1,3 +1,4 @@
+import { useAppReadOnly } from "../../lib/read-only";
 import { DATE_TIME } from "../../lib/format";
 import type { Translate } from "../../lib/messages";
 import { useFormatters } from "../../hooks/use-formatters";
@@ -82,6 +83,7 @@ export function TaskInbox({ title, hint }: TaskInboxProps) {
 }
 
 function TaskInboxBody({ title, hint }: TaskInboxProps) {
+  const readOnly = useAppReadOnly();
   const t = useMessages();
   const { relativeTime, number } = useFormatters();
   const requests = useRequestScope("tasks");
@@ -364,7 +366,7 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
                           ) : null}
                         </div>
                         <div className="flex flex-wrap justify-end gap-1.5">
-                          {task.status === "OPEN" ? (
+                          {readOnly ? null : task.status === "OPEN" ? (
                             <Button
                               className="h-8"
                               size="sm"
