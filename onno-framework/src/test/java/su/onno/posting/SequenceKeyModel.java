@@ -181,13 +181,30 @@ final class SequenceKeyModel {
 
         /** Posts the slot's document, or reposts it with new content when it is posted. */
         String post(int slot, Content content) {
+            return post(slot, content, slot);
+        }
+
+        /** The same, on another day: a repost moves the document. Slots never share a timestamp. */
+        String post(int slot, Content content, int day) {
             Movement document = slots.computeIfAbsent(slot, this::create);
             Content before = document.getContent();
+            LocalDateTime dateBefore = document.getDate();
             document.setContent(content);
+            setDate(document, START.plusDays(day).plusMinutes(day == slot ? 0 : slot + 1));
             return attempt(() -> {
                 if (document.isPosted()) harness.engine.repost(document);
                 else harness.engine.post(document);
-            }, () -> document.setContent(before));
+            }, () -> {
+                document.setContent(before);
+                setDate(document, dateBefore);
+            });
+        }
+
+        private void setDate(Movement document, LocalDateTime date) {
+            document.setDate(date);
+            harness.jdbi.useHandle(handle -> handle.createUpdate(
+                            "UPDATE document_sequenced_documents SET _date = :date WHERE _id = :id")
+                    .bind("date", date).bind("id", document.getId()).execute());
         }
 
         String unpost(int slot) {

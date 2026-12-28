@@ -379,6 +379,15 @@ leaves the original posting intact. The generic REST `.../{id}/post` command sel
 when the document is already posted. Core `post(...)` remains a strict first-post operation, and
 unposting a draft or deleted document is rejected.
 
+Posting changes no document column except `_posted`; the optimistic version stays, so a version a
+client read before a post remains valid. Two checks keep saves and postings consistent instead. A
+save locks the stored row and is refused with `OptimisticLockingFailureException` when `_posted`
+differs from the instance's: otherwise the whole-row write would undo an unpost, or turn a posted
+document back into a draft with active movements. Post and repost claim the row only at the version
+the instance carries and throw `OptimisticLockException` when a save committed after it was loaded,
+because its movements would not match the stored document. Unpost accepts an older instance, and an
+instance without a version is not checked.
+
 For a register declared with `postingOrder = PostingOrder.CHRONOLOGICAL`, posting, reposting, or unposting a
 backdated document discovers later active documents through that register (including documents
 linked through other chronological registers), reverses them together, applies the requested
@@ -386,7 +395,9 @@ change, and reposts them oldest-first. The restoration uses one serializable JDB
 register balance reads made by `handlePosting` see that same transaction. The requested document's own
 movements are computed after the later documents are reversed (its `handlePosting` runs again
 inside the restoring transaction), so a backdated issue is costed at the balance as of its own
-date. Documents with identical timestamps are not re-sequenced among themselves. Restored documents do not
+date. The restoration starts at the document's date or, when a repost or unpost follows a date change,
+at the earlier date its movements still stand on, so documents between the two dates are recalculated
+as well. Documents with identical timestamps are not re-sequenced among themselves. Restored documents do not
 emit duplicate external post events; only the requested command does.
 
 By default every later document of the register is replayed, because the framework cannot tell which

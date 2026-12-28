@@ -23,6 +23,9 @@ Posting is typed Java. There is no string-mapped posting rule or validation expr
   receive the same instance and hooks may replay.
 - Posting atomically claims an existing live, unposted document. A repeated core `post(...)` is
   rejected before movements are persisted; use atomic `repost(...)` for an intentional recalculation.
+- Post the version you loaded: `post`/`repost` throw `OptimisticLockException` if another save
+  committed since, and saving an instance loaded before a post/unpost throws
+  `OptimisticLockingFailureException`. Reload and retry; never set `posted` on a stored document.
 - Who may post is its own right: `RoleGrants` grants `post(Doc.class)` (post and re-post) and
   `unpost(Doc.class)` separately (each implies write; `write` alone allows neither) on the REST/MCP/UI command path (`403` otherwise;
   a posted document must be unposted before it can be deleted). Direct `PostingService` calls are trusted code.
@@ -140,7 +143,8 @@ class InventoryCost extends AccumulationRecord {
 ```
 
 A backdated post/repost/unpost then reverses later affected documents together and reposts them
-oldest-first in one serializable transaction. Balance queries performed from `handlePosting` see the
+oldest-first in one serializable transaction. A repost that moves the document to another date also
+recalculates the documents between the old and the new date. Balance queries performed from `handlePosting` see the
 restoration transaction. The dependency closure crosses other chronological registers touched by
 those documents. Keep posting deterministic and free of external side effects; restored documents
 do not re-emit `DocumentPostedEvent`.
