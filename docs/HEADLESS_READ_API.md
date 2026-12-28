@@ -1071,10 +1071,22 @@ for legacy files, custom storage and the `MediaOwnerPolicy` extension.
 
 With an agent configured, signed-in users have `/api/agent`. A pending password change blocks it.
 
-- `GET /api/agent/status`: `authentication` (`api-key` or `sign-in`) and `ready`. For `sign-in` also
+- `GET /api/agent/status`: `authentication` (`api-key` or `sign-in`), `ready` and `workspace`. For `sign-in` also
   `provider` (its display name), `redirectUri` and, once connected, `email`.
 - `GET /api/agent/models` and `GET /api/agent/conversations`: the standard collection envelope.
 - `GET /api/agent/conversations/{id}`: one conversation of the current session with its `messages`.
+- `POST /api/agent/conversations[/{id}]/messages`: sends a message and answers with the conversation.
+  With `Accept: text/event-stream` it answers with events instead: `started` `{id}`, any number of
+  `text` `{text}` (append it), `activity` `{tool, subject}` and `open` `{link}`, and finally `done` with
+  the conversation or `error` `{code}`. A request refused before `started` is an ordinary problem.
+  Disconnecting does not end the reply.
+- `POST /api/agent/conversations/{id}/stop`: 204; ends the reply and keeps what was said. A reply
+  stopped before its first word ends with `agent.error.stopped` and is not saved.
+
+`workspace` in the status says whether the model can look things up in the application. A message may
+carry `screen` (`{path, pages: [{path, title}]}`), so that "this order" means the record on screen. It is
+only a hint: every lookup checks the signed-in user's rights. An `open` link is a request to navigate
+from a language model; follow it only to a list, a record, a New form or a page you know.
 
 Errors carry a `code` such as `agent.error.rate`; `detail` is only the status title. The commands are
 listed in the [auth starter guide](../onno-auth-starter/README.md#agent-chat-experimental).

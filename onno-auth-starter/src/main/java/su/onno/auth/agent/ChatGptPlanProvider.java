@@ -2,6 +2,7 @@ package su.onno.auth.agent;
 
 import jakarta.servlet.http.HttpSession;
 import org.springframework.http.HttpStatus;
+import su.onno.agent.spi.AgentTool;
 
 import java.util.List;
 import java.util.function.Function;
@@ -31,12 +32,16 @@ final class ChatGptPlanProvider implements AgentProvider {
     }
 
     @Override
-    public String reply(HttpSession session, String owner, List<AgentController.Message> context,
-                        AgentController.Send input, String instructions) {
-        return withAccess(session, owner, token -> {
-            var model = AgentProvider.chooseModel(responses.planModels(token), input.model());
-            return responses.reply(token, context, model, input.effort(), instructions, null);
-        });
+    public Exchange open(HttpSession session, String owner, List<AgentController.Message> context,
+                         AgentController.Send input, String instructions, List<AgentTool> tools) {
+        var model = AgentProvider.chooseModel(models(session, owner), input.model());
+        var access = new OpenAiResponses.Access() {
+            @Override
+            public <T> T with(Function<String, T> request) {
+                return withAccess(session, owner, request);
+            }
+        };
+        return responses.open(access, context, model, input.effort(), instructions, tools, null);
     }
 
     private <T> T withAccess(HttpSession session, String owner, Function<String, T> operation) {

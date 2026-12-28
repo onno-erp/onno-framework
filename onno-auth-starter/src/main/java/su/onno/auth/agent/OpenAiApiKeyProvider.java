@@ -2,13 +2,15 @@ package su.onno.auth.agent;
 
 import jakarta.servlet.http.HttpSession;
 import org.springframework.http.HttpStatus;
+import su.onno.agent.spi.AgentTool;
 
 import java.util.List;
+import java.util.function.Function;
 
 import static su.onno.auth.agent.AgentHttp.failure;
 
 final class OpenAiApiKeyProvider implements AgentProvider {
-    private static final int MAX_OUTPUT_TOKENS = 2048;
+    private static final int MAX_OUTPUT_TOKENS = 4096;
 
     private final String apiKey;
     private final List<Model> models;
@@ -31,11 +33,15 @@ final class OpenAiApiKeyProvider implements AgentProvider {
     }
 
     @Override
-    public String reply(HttpSession session, String owner, List<AgentController.Message> context,
-                        AgentController.Send input, String instructions) {
+    public Exchange open(HttpSession session, String owner, List<AgentController.Message> context,
+                         AgentController.Send input, String instructions, List<AgentTool> tools) {
         var model = AgentProvider.chooseModel(models, input.model());
+        return responses.open(this::withKey, context, model, input.effort(), instructions, tools, MAX_OUTPUT_TOKENS);
+    }
+
+    private <T> T withKey(Function<String, T> request) {
         try {
-            return responses.reply(apiKey, context, model, input.effort(), instructions, MAX_OUTPUT_TOKENS);
+            return request.apply(apiKey);
         } catch (OpenAiResponses.RejectedToken rejected) {
             throw failure(HttpStatus.BAD_GATEWAY, "agent.error.apiKeyRejected");
         }

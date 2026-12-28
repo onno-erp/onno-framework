@@ -621,8 +621,15 @@ Every `EntityAccessPolicy` constrains every role — that is how privacy boundar
 
 ## Agent chat (experimental)
 
-A text chat with an AI model for signed-in users, shown under the desktop workspace. It has no tools
-and sees no application data. Configure one of three providers; the first match wins. Every
+A chat with an AI model for signed-in users, shown under the desktop workspace. With `onno-web-starter`
+the assistant answers questions about the application's records, links to them, and opens lists,
+records and prefilled New forms. It changes nothing itself.
+
+**What it looks up is sent to the AI provider.** It reads what the signed-in user may read (roles and
+record policies apply), never `secret` attributes. If records must not leave your installation, set
+`ONNO_AGENT_WORKSPACE_ACCESS=false`: the chat then sees only what the user types.
+
+Configure one of three providers; the first match wins. Every
 `onno.agent.*` property is in [CONFIGURATION.md](../docs/CONFIGURATION.md), and each can be set as an
 environment variable, as below. Keep keys out of Git and browser configuration.
 
@@ -678,6 +685,12 @@ and the backend in another:
 | GET / DELETE | `/api/agent/conversations/{id}` | Read or delete one. |
 | POST | `/api/agent/conversations/messages` | Send the first message; the conversation is saved with the reply. |
 | POST | `/api/agent/conversations/{id}/messages` | Send `text` with optional `model`, `effort` and `mode` (`guided`, `plan`, `builder`). |
+| POST | `/api/agent/conversations/{id}/stop` | End the reply being written and keep what was said. |
+
+Both send commands stream the reply to a client that accepts `text/event-stream`; see
+[the API reference](../docs/HEADLESS_READ_API.md#agent-chat). One reply may take several requests to the
+provider and counts as one message toward the limits above. The model must support tool calls. To give
+the assistant other tools, declare your own `su.onno.agent.spi.AgentWorkspace` bean.
 
 Conversations live in the onno session and end with it.
 

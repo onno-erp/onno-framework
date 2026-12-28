@@ -23,7 +23,9 @@ import type {
 } from "./types";
 
 import { toSnakeCase } from "./utils";
+import { serverSentEvents } from "./server-sent-events";
 // Type-only (erased at build time), so this doesn't create a runtime cycle with aggregate-data.
+import type { AgentScreen } from "./agent-workspace";
 import type { AggregateBuckets } from "./aggregate-data";
 import type { CommandDescriptor, CommandState, RecordActionDescriptor } from "./commands";
 
@@ -184,6 +186,15 @@ function reportFailure<T>(request: Promise<T>, opts?: FetchOptions): Promise<T> 
 }
 
 async function doFetch<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await request(url, init);
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  if (!text) return undefined as T;
+  return JSON.parse(text);
+}
+
+/** One request with the session's cookies and CSRF token; anything but success is an {@link ApiError}. */
+async function request(url: string, init?: RequestInit): Promise<Response> {
   const method = (init?.method ?? "GET").toUpperCase();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -207,10 +218,7 @@ async function doFetch<T>(url: string, init?: RequestInit): Promise<T> {
     if (res.status === 401 && !url.includes("/auth/login")) onUnauthorized?.();
     throw error;
   }
-  if (res.status === 204) return undefined as T;
-  const text = await res.text();
-  if (!text) return undefined as T;
-  return JSON.parse(text);
+  return res;
 }
 
 /**
@@ -612,7 +620,24 @@ export interface AgentStatus {
   /** Sign-in only: where the provider sends the browser afterwards. */
   redirectUri?: string;
   email?: string;
+  /** The assistant can look things up in the application and open screens. */
+  workspace?: boolean;
 }
+
+export interface AgentMessageInput {
+  text: string;
+  model?: string;
+  mode?: AgentMode;
+  effort?: string;
+  screen?: AgentScreen;
+}
+
+/** What happens while a reply is being written. */
+export type AgentReplyEvent =
+  | { type: "started"; id: string }
+  | { type: "text"; text: string }
+  | { type: "activity"; tool: string; subject?: string }
+  | { type: "open"; link: string };
 
 /** The message key of a failed agent call: the server names it in the problem's `code`. */
 export const agentErrorKey = (reason: unknown) =>
@@ -627,10 +652,26 @@ const agentChats = {
     fetchJson<void>(`${BASE}/agent/conversations/${encodeURIComponent(id)}`, { method: "DELETE" }, { silent: true }),
   getAgentConversation: (id: string) =>
     fetchJson<AgentConversation>(`${BASE}/agent/conversations/${encodeURIComponent(id)}`, undefined, { silent: true }),
-  sendAgentMessage: (id: string, text: string, model?: string, mode?: AgentMode, effort?: string) =>
-    fetchJson<AgentConversation>(`${BASE}/agent/conversations${id ? `/${encodeURIComponent(id)}` : ""}/messages`, {
-      method: "POST", body: JSON.stringify({ text, model, mode, effort }),
-    }, { silent: true }),
+  /** Sends a message and follows the reply; resolves with the saved conversation. */
+  sendAgentMessage: async (id: string, message: AgentMessageInput, onEvent?: (event: AgentReplyEvent) => void) => {
+    const response = await request(`${BASE}/agent/conversations${id ? `/${encodeURIComponent(id)}` : ""}/messages`, {
+      method: "POST", headers: { Accept: "text/event-stream, application/json" }, body: JSON.stringify(message),
+    });
+    if (!response.headers.get("Content-Type")?.startsWith("text/event-stream") || !response.body) {
+      return await response.json() as AgentConversation;
+    }
+    for await (const { event, data } of serverSentEvents(response.body)) {
+      if (event === "done") return data as AgentConversation;
+      if (event === "error") {
+        const { code } = data as { code: string };
+        throw new ApiError(code, 502, undefined, undefined, [], code, undefined);
+      }
+      onEvent?.({ type: event, ...(data as object) } as AgentReplyEvent);
+    }
+    throw new ApiError("agent.error.connection", 0, undefined, undefined, [], "agent.error.connection", undefined);
+  },
+  stopAgentReply: (id: string) =>
+    fetchJson<void>(`${BASE}/agent/conversations/${encodeURIComponent(id)}/stop`, { method: "POST" }, { silent: true }),
 };
 
 // Config & theme

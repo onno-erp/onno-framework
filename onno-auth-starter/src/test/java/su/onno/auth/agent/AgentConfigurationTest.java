@@ -35,14 +35,14 @@ class AgentConfigurationTest {
         enabled.withPropertyValues("OPENAI_API_KEY=test-key", "onno.agent.openai.host-id=").run(context -> {
             assertThat(context).hasSingleBean(AgentController.class);
             assertThat(context).doesNotHaveBean(AgentConnectionController.class);
-            assertThat(status(context.getBean(AgentController.class))).isEqualTo(AgentProvider.Status.SERVER_KEY);
+            assertThat(status(context.getBean(AgentController.class))).isEqualTo(AgentProvider.Status.SERVER_KEY.withWorkspace(false));
         });
     }
 
     @Test
     void aServerKeyTakesPrecedenceAndAnUnsetKeyUsesChatGpt() {
         enabled.withPropertyValues(CHATGPT_HOST, "OPENAI_API_KEY=test-key").run(context -> {
-            assertThat(status(context.getBean(AgentController.class))).isEqualTo(AgentProvider.Status.SERVER_KEY);
+            assertThat(status(context.getBean(AgentController.class))).isEqualTo(AgentProvider.Status.SERVER_KEY.withWorkspace(false));
         });
         enabled.withPropertyValues(CHATGPT_HOST, "OPENAI_API_KEY=").run(context -> {
             var status = status(context.getBean(AgentController.class));
@@ -61,7 +61,7 @@ class AgentConfigurationTest {
             assertThat(provider.models(null, "alice")).extracting(AgentProvider.Model::id)
                     .containsExactly("fixture-model");
             assertThat(status(context.getBean(AgentController.class)))
-                    .isEqualTo(AgentProvider.Status.SERVER_KEY);
+                    .isEqualTo(AgentProvider.Status.SERVER_KEY.withWorkspace(false));
         });
     }
 

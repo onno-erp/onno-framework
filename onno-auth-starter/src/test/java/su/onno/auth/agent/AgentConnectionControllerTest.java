@@ -49,7 +49,7 @@ class AgentConnectionControllerTest {
                         .subject("chatgpt-user").claim("nonce", nonce).claim("email", "test@example.invalid")
                         .expiresAt(Instant.now().plusSeconds(120)).build());
         mvc = MockMvcBuilders.standaloneSetup(new AgentConnectionController(oauth), new AgentController(new ChatGptPlanProvider(oauth,
-                new OpenAiResponses(builder.build())), new AgentQuota(0, 0)))
+                new OpenAiResponses(builder.build())), new AgentQuota(0, 0), null, new com.fasterxml.jackson.databind.ObjectMapper()))
                 .setControllerAdvice(new su.onno.error.http.OnnoExceptionHandler()).build();
     }
 

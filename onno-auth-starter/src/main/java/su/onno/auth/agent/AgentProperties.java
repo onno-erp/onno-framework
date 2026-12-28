@@ -14,11 +14,13 @@ import java.util.UUID;
  * @param model Model id sent to the provider at `onno.agent.base-url`.
  * @param requestsPerMinute Messages each user may send per UTC minute on a server-side key, counted per application instance. 0 means no limit.
  * @param requestsPerDay Messages each user may send per UTC day on a server-side key, counted per application instance. 0 means no limit.
+ * @param workspaceAccess Let the assistant look things up in the application and open screens for the user. It reads exactly what the signed-in user may read, changes nothing, and what it reads is sent to the AI provider. `false` keeps the chat to plain text.
  * @param openai OpenAI settings.
  */
 @ConfigurationProperties("onno.agent")
 record AgentProperties(@DefaultValue("false") boolean enabled, String baseUrl, String apiKey, String model,
                        @DefaultValue("0") int requestsPerMinute, @DefaultValue("0") int requestsPerDay,
+                       @DefaultValue("true") boolean workspaceAccess,
                        @DefaultValue OpenAi openai) {
 
     /**

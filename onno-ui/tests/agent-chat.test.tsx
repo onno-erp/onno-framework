@@ -1,18 +1,27 @@
 import { useState } from "react";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { AgentChat } from "@/components/shell/agent-chat";
-import { api, type AgentConversation } from "@/lib/api";
+import { agentDestination } from "@/lib/agent-workspace";
+import { api, type AgentConversation, type AgentMessageInput, type AgentReplyEvent } from "@/lib/api";
+import { ApiError } from "@/lib/api-error";
+import type { AppModel } from "@/lib/app-model";
+import { setModel } from "@/lib/model-store";
+import { listenForNavigation } from "@/lib/navigation";
 
 afterEach(() => {
   cleanup();
+  setModel(null);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
-function ChatHarness() {
+function ChatHarness({ path }: { path?: string }) {
   const [open, setOpen] = useState(false);
-  return <AgentChat open={open} onOpenChange={setOpen} />;
+  return <MemoryRouter initialEntries={[path ?? "/"]}>
+    <AgentChat open={open} onOpenChange={setOpen} workspace={path !== undefined} />
+  </MemoryRouter>;
 }
 
 it("switches chat tabs, distinguishes minimize and close, and can delete a chat from history", async () => {
@@ -81,13 +90,14 @@ it("switches chat tabs, distinguishes minimize and close, and can delete a chat 
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     const pendingTab = tabs().getByRole("tab", { name: "Hello from chat two" });
     expect(pendingTab.getAttribute("aria-busy")).toBe("true");
-    expect(screen.getByText("Waiting for a reply…")).toBeTruthy();
+    expect(screen.getByText("Thinking…")).toBeTruthy();
     expect(within(screen.getByRole("tabpanel")).getByText("Hello from chat two")).toBeTruthy();
     // The composer stays usable while the reply is on its way; only sending waits.
     const composer = screen.getByRole("textbox", { name: "Write a message" });
     expect(composer).toHaveProperty("disabled", false);
     fireEvent.change(composer, { target: { value: "Next thought" } });
-    expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", true);
+    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
     fireEvent.click(pendingTab);
     expect(screen.queryByRole("dialog", { name: "Hello from chat two" })).toBeNull();
 
@@ -163,7 +173,7 @@ it("allows two first messages in flight and keeps a closed tab closed when its r
   vi.spyOn(api, "listAgentModels").mockResolvedValue(emptyPage);
   vi.spyOn(api, "listAgentConversations").mockResolvedValue(emptyPage);
   const replies = new Map<string, (chat: AgentConversation) => void>();
-  vi.spyOn(api, "sendAgentMessage").mockImplementation((_id, text) => (
+  vi.spyOn(api, "sendAgentMessage").mockImplementation((_id, { text }) => (
     new Promise(resolve => { replies.set(text, resolve); })
   ));
   render(<ChatHarness />);
@@ -317,16 +327,112 @@ it("walks the tab strip with the arrow keys and closes tabs with Delete or a mid
   expect(document.activeElement).toBe(tab("Beta"));
 });
 
-it("offers example prompts in an empty chat that fill the composer", async () => {
+it("sends an example prompt with one click", async () => {
   stubChats();
+  const send = vi.spyOn(api, "sendAgentMessage").mockResolvedValue({ id: "saved", title: "Reminder", messages: [{ role: "assistant", text: "Dear customer" }] });
   render(<ChatHarness />);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Chat history" })).toHaveProperty("disabled", false));
   fireEvent.click(screen.getByRole("button", { name: "New chat" }));
   const examples = within(screen.getByRole("group", { name: "Examples" })).getAllByRole("button");
   expect(examples).toHaveLength(3);
   fireEvent.click(examples[0]);
-  expect(composer()).toHaveProperty("value", "Write a polite payment reminder");
-  expect(document.activeElement).toBe(composer());
-  await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", false));
+  await screen.findByText("Dear customer");
+  expect(send).toHaveBeenCalledWith("", { text: "Write a polite payment reminder", mode: "guided" }, expect.anything());
+});
+
+const ORDER = "11111111-2222-3333-4444-555555555555";
+const entity = (kind: "documents" | "catalogs" | "registers", name: string, title: string) =>
+  ({ kind, name, logicalName: title, title, context: "", route: `/${kind}/${name}`, canWrite: true });
+const model = {
+  user: { username: "a", displayName: "A", avatarUrl: "", roles: [], permissions: [], unrestricted: true },
+  roles: [], features: { comments: false, notifications: false }, informationRegisters: [], constants: [],
+  entities: [entity("catalogs", "customers", "Customers"), entity("documents", "orders", "Orders")],
+} as unknown as AppModel;
+
+/** Sends one message and hands back the reply's strings. */
+async function converse(path: string) {
+  setModel(model);
+  stubChats();
+  const inputs: AgentMessageInput[] = [];
+  let emit!: (event: AgentReplyEvent) => void;
+  let finish!: (chat: AgentConversation) => void;
+  let fail!: (reason: unknown) => void;
+  vi.spyOn(api, "sendAgentMessage").mockImplementation((_id, input, onEvent) => {
+    inputs.push(input);
+    emit = event => act(() => onEvent?.(event));
+    return new Promise((resolve, reject) => { finish = resolve; fail = reject; });
+  });
+  render(<ChatHarness path={path} />);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Chat history" })).toHaveProperty("disabled", false));
+  fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+  fireEvent.change(composer(), { target: { value: "Open the newest order" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  return { inputs, emit: (event: AgentReplyEvent) => emit(event), finish: (chat: AgentConversation) => finish(chat), fail: (reason: unknown) => fail(reason) };
+}
+
+it("follows the reply as it is written, and opens what the assistant opens", async () => {
+  const opened: string[] = [];
+  const stopListening = listenForNavigation({ open: url => { opened.push(url); }, close: () => undefined });
+  try {
+    const { inputs, emit, finish } = await converse(`/documents/orders/${ORDER}`);
+    expect(inputs[0].screen?.path).toBe(`/documents/orders/${ORDER}`);
+    emit({ type: "started", id: "saved" });
+    emit({ type: "activity", tool: "find_records", subject: "documents/orders" });
+    expect(screen.getByRole("status").textContent).toBe("Looking through Orders…");
+    emit({ type: "open", link: `onno://documents/orders/${ORDER}` });
+    expect(opened).toEqual([`onno://documents/orders/${ORDER}`]);
+    // An action behind the same scheme is not a place, whatever the reply says.
+    emit({ type: "open", link: `onno://documents/post/orders/${ORDER}` });
+    emit({ type: "open", link: `onno://post/orders/${ORDER}` });
+    emit({ type: "open", link: "onno://logout" });
+    expect(opened).toHaveLength(1);
+    // Half a link shows as its text, never as Markdown.
+    emit({ type: "text", text: "Opened [Order 7](onno://docum" });
+    expect(await screen.findByText("Opened Order 7")).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+    finish({ id: "saved", title: "Newest", messages: [
+      { role: "user", text: "Open the newest order" },
+      { role: "assistant", text: `Opened [Order 7](onno://documents/orders/${ORDER}). [Post it](onno://post/orders/${ORDER})` },
+    ] });
+    const link = await screen.findByRole("link", { name: "Order 7" });
+    fireEvent.click(link);
+    expect(opened).toHaveLength(2);
+    expect(screen.queryByRole("link", { name: "Post it" })).toBeNull();
+  } finally {
+    stopListening();
+  }
+});
+
+it("stops a reply; one that had said nothing hands the message back without an error", async () => {
+  const stop = vi.spyOn(api, "stopAgentReply").mockResolvedValue(undefined);
+  const { emit, fail } = await converse("/");
+  expect(screen.getByRole("button", { name: "Stop" })).toHaveProperty("disabled", true);
+  emit({ type: "started", id: "saved" });
+  fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+  expect(stop).toHaveBeenCalledWith("saved");
+  fail(new ApiError("stopped", 502, undefined, undefined, [], "agent.error.stopped", undefined));
+  await waitFor(() => expect(composer()).toHaveProperty("value", "Open the newest order"));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("suggests questions about the screen the user is on", async () => {
+  setModel(model);
+  stubChats();
+  render(<ChatHarness path={`/documents/orders/${ORDER}`} />);
+  fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+  const examples = within(screen.getByRole("group", { name: "Examples" })).getAllByRole("button");
+  expect(examples.map(each => each.textContent)).toEqual(["Summarize this record", "Show the latest Orders", "How many Orders this month?"]);
+});
+
+it("treats only records, lists, New forms and the app's own pages as places", () => {
+  const entities = [{ kind: "documents" as const, route: "/documents/orders" }, { kind: "registers" as const, route: "/registers/stock" }];
+  const leads = (link: string) => agentDestination(link, entities, [{ path: "/ops" }]) !== null;
+  for (const link of ["onno://documents/orders", `onno://documents/orders/${ORDER}`, "onno://documents/orders/new?customer=1",
+    "onno://documents/orders?where=%7B%7D", "onno://registers/stock", "onno://ops"]) expect(leads(link), link).toBe(true);
+  for (const link of ["onno://logout", "onno://theme/toggle", `onno://delete/documents/orders/${ORDER}`, `onno://post/orders/${ORDER}`,
+    "onno://redirect/https://evil.example", "onno://open/https://evil.example", "onno://download/api/export", `onno://main/documents/orders/${ORDER}`,
+    `onno://command/documents/orders/cancel/${ORDER}`, `onno://documents/orders/${ORDER}/duplicate`, "onno://documents/secret",
+    "onno://documents/orders/../../logout", `onno://registers/stock/${ORDER}`, "https://example.com", "javascript:alert(1)"]) expect(leads(link), link).toBe(false);
 });
 
 it("formats the assistant's Markdown, without loading images or running HTML, and leaves the user's text alone", async () => {
@@ -350,5 +456,5 @@ it("formats the assistant's Markdown, without loading images or running HTML, an
   expect(panel.getByText("Use **bold**")).toBeTruthy();
   expect(screen.getByRole("tabpanel").querySelector("img")).toBeNull();
   expect(panel.getByRole("link", { name: "good" }).getAttribute("rel")).toContain("noreferrer");
-  expect(panel.getByText("bad").getAttribute("href")).not.toContain("javascript");
+  expect(panel.queryByRole("link", { name: "bad" })).toBeNull();
 });

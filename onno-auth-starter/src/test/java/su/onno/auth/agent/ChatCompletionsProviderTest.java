@@ -28,7 +28,7 @@ class ChatCompletionsProviderTest {
     private final ChatCompletionsProvider provider =
             new ChatCompletionsProvider(ENDPOINT, "fixture-key", "fixture-model", client.build());
     private final org.springframework.test.web.servlet.MockMvc mvc =
-            MockMvcBuilders.standaloneSetup(new AgentController(provider, new AgentQuota(0, 0)))
+            MockMvcBuilders.standaloneSetup(new AgentController(provider, new AgentQuota(0, 0), null, new com.fasterxml.jackson.databind.ObjectMapper()))
                 .setControllerAdvice(new su.onno.error.http.OnnoExceptionHandler()).build();
 
     @Test
@@ -39,16 +39,36 @@ class ChatCompletionsProviderTest {
                 .andExpect(jsonPath("$.messages[0].role").value("system"))
                 .andExpect(jsonPath("$.messages[1].role").value("user"))
                 .andExpect(jsonPath("$.messages[1].content").value("Hello"))
-                .andExpect(jsonPath("$.stream").value(false))
+                .andExpect(jsonPath("$.stream").value(true))
+                .andExpect(jsonPath("$.tools").doesNotExist())
                 .andRespond(withSuccess("""
-                        {"choices":[{"message":{"role":"assistant","content":"Hi from the provider"}}]}
-                        """, MediaType.APPLICATION_JSON));
+                        data: {"choices":[{"delta":{"role":"assistant","content":"Hi from "}}]}
+
+                        data: {"choices":[{"delta":{"content":"the provider"}}]}
+
+                        data: {"choices":[{"delta":{},"finish_reason":"stop"}]}
+
+                        data: [DONE]
+
+                        """, MediaType.TEXT_EVENT_STREAM));
 
         mvc.perform(post(SEND_PATH).principal(() -> "alice").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"text\":\"Hello\"}"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Hi from the provider")));
         upstream.verify();
+    }
+
+    @Test
+    void aBrokenOffStreamIsNotSavedAsAnAnswer() throws Exception {
+        upstream.expect(requestTo(ENDPOINT)).andRespond(withSuccess("""
+                data: {"choices":[{"delta":{"content":"Half an ans"}}]}
+
+                """, MediaType.TEXT_EVENT_STREAM));
+        mvc.perform(post(SEND_PATH).principal(() -> "alice").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"Hello\"}"))
+                .andExpect(status().isBadGateway())
+                .andExpect(content().json("{\"code\":\"agent.error.incomplete\"}"));
     }
 
     @Test

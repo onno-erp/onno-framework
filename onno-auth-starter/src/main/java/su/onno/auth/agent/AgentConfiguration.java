@@ -1,5 +1,6 @@
 package su.onno.auth.agent;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -12,11 +13,11 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.core.env.Environment;
 import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
+import su.onno.agent.spi.AgentWorkspace;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -54,9 +55,10 @@ public class AgentConfiguration {
     @Bean
     AgentProvider agentProvider(AgentProperties properties, Environment environment,
                                 ObjectProvider<OpenAiChatGptOAuth> oauth) {
-        var factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofSeconds(5));
-        factory.setReadTimeout(Duration.ofMinutes(2));
+        // HTTP/1.1: self-hosted gateways often mishandle the upgrade request the JDK client opens with.
+        var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(5)).build());
+        factory.setReadTimeout(Duration.ofMinutes(3));
         var client = RestClient.builder().requestFactory(factory).build();
         if (properties.enabled() && StringUtils.hasText(properties.baseUrl())) {
             return new ChatCompletionsProvider(chatCompletionsEndpoint(properties.baseUrl().strip()),
@@ -72,9 +74,12 @@ public class AgentConfiguration {
     }
 
     @Bean
-    AgentController agentController(AgentProvider provider, AgentProperties properties) {
+    AgentController agentController(AgentProvider provider, AgentProperties properties,
+                                    ObjectProvider<AgentWorkspace> workspace, ObjectProvider<ObjectMapper> json) {
         return new AgentController(provider,
-                new AgentQuota(properties.requestsPerMinute(), properties.requestsPerDay()));
+                new AgentQuota(properties.requestsPerMinute(), properties.requestsPerDay()),
+                properties.workspaceAccess() ? workspace.getIfAvailable() : null,
+                json.getIfAvailable(() -> new ObjectMapper().findAndRegisterModules()));
     }
 
     private static String openAiKey(AgentProperties properties, Environment environment) {

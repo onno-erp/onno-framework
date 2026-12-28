@@ -1,3 +1,4 @@
+import { MemoryRouter } from "react-router";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AgentConnection } from "@/components/shell/agent-connection";
@@ -33,7 +34,7 @@ const steps = () => screen.getAllByRole("listitem").map(step => step.getAttribut
 const paste = (text: string) => fireEvent.paste(field(), { clipboardData: { getData: () => text } });
 
 async function openSignIn() {
-  render(<AgentConnection />);
+  render(<MemoryRouter><AgentConnection /></MemoryRouter>);
   fireEvent.click(await screen.findByRole("button", { name: "New chat" }));
   return screen.findByRole("dialog", { name: "Connect Acme AI" });
 }
@@ -144,7 +145,7 @@ it("stays out of the way on a phone, where the bottom navigation owns the bottom
     matches: query.startsWith("not all"), media: query,
     addEventListener: () => {}, removeEventListener: () => {},
   }));
-  render(<AgentConnection />);
+  render(<MemoryRouter><AgentConnection /></MemoryRouter>);
   await waitFor(() => expect(api.getAgentStatus).toHaveBeenCalled());
   await new Promise(resolve => setTimeout(resolve, 20));
   expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
@@ -152,7 +153,7 @@ it("stays out of the way on a phone, where the bottom navigation owns the bottom
 
 it("opens the composer straight away when the server's key answers", async () => {
   vi.mocked(api.getAgentStatus).mockResolvedValue({ authentication: "api-key", ready: true });
-  render(<AgentConnection />);
+  render(<MemoryRouter><AgentConnection /></MemoryRouter>);
   fireEvent.click(await screen.findByRole("button", { name: "New chat" }));
   expect(screen.getByRole("textbox", { name: "Write a message" })).toBeTruthy();
   // No account of one's own, so nothing to disconnect.
@@ -163,7 +164,7 @@ it("opens the composer straight away when the server's key answers", async () =>
 it("asks to sign in again when the server lost the session", async () => {
   vi.mocked(api.getAgentStatus).mockResolvedValue({ ready: true, ...provider });
   vi.spyOn(api, "sendAgentMessage").mockRejectedValue(problem("agent.error.reconnect", 409));
-  render(<AgentConnection />);
+  render(<MemoryRouter><AgentConnection /></MemoryRouter>);
   fireEvent.click(await screen.findByRole("button", { name: "New chat" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Chat history" })).toHaveProperty("disabled", false));
   fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "Hello" } });
@@ -172,7 +173,7 @@ it("asks to sign in again when the server lost the session", async () => {
 });
 
 async function disconnect() {
-  render(<AgentConnection />);
+  render(<MemoryRouter><AgentConnection /></MemoryRouter>);
   fireEvent.click(await screen.findByRole("button", { name: "New chat" }));
   // Opening the chat focuses the composer a frame later, which would close a menu opened before that.
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Write a message" })));

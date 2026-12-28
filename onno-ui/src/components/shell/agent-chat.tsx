@@ -1,7 +1,9 @@
 import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowUp, Ellipsis, MessageCircle } from "lucide-react";
-import { agentErrorKey, api, type AgentConversation, type AgentConversationSummary, type AgentModel, type AgentMode } from "../../lib/api";
+import { ArrowUp, Ellipsis, LoaderCircle, MessageCircle, Square } from "lucide-react";
+import { agentErrorKey, api, type AgentConversation, type AgentConversationSummary, type AgentModel, type AgentMode, type AgentReplyEvent } from "../../lib/api";
+import { describeActivity, useAgentWorkspace, type AgentWorkspaceView } from "../../lib/agent-workspace";
 import type { Translate } from "../../lib/messages";
+import { openRoute } from "../../lib/navigation";
 import { useMessages } from "../../providers/messages-provider";
 import { Button } from "../ui/button";
 import { DialogShell } from "../ui/dialog-shell";
@@ -12,7 +14,7 @@ import { AgentHistory } from "./agent-history";
 import { AgentComposerOptions } from "./agent-composer-options";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 
-const PlainReply = ({ text }: { text: string }) =>
+const PlainReply = ({ text }: { text: string; writing?: boolean; destination?: AgentWorkspaceView["destination"] }) =>
   <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{text}</p>;
 /** The renderer is its own chunk; if it cannot load (offline, a new deploy), replies stay readable as text. */
 const loadMarkdown = () => import("./agent-markdown").catch(() => ({ default: PlainReply }));
@@ -33,11 +35,35 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   account?: AgentAccount;
+  /** The assistant can look things up in the application; without it, it only writes. */
+  workspace?: boolean;
+}
+
+/** A reply being written. */
+interface Reply {
+  /** What the user asked; it joins the conversation once the reply is saved. */
+  message: string;
+  text: string;
+  activity?: { tool: string; subject?: string };
+  /** The conversation's id on the server, which Stop needs; a new chat learns it when the reply starts. */
+  serverId?: string;
+  stopping?: boolean;
 }
 
 const localChatPrefix = "draft:";
-/** Starters for an empty chat. The assistant sees no workspace data, so they ask for writing, not lookups. */
-const examplePrompts = ["agent.prompt.reminder", "agent.prompt.complaint", "agent.prompt.checklist"];
+/** Starters for an empty chat: about what is on screen, or plain writing when the assistant sees no data. */
+function examples(t: Translate, view?: AgentWorkspaceView): string[] {
+  if (!view?.subject) return ["agent.prompt.reminder", "agent.prompt.complaint", "agent.prompt.checklist"].map(key => t(key));
+  const entity = view.subject.title;
+  return [
+    ...(view.current?.record ? [t("agent.prompt.summarize")] : []),
+    ...(view.subject.kind === "documents" ? [t("agent.prompt.latest", { entity }), t("agent.prompt.count", { entity })]
+      : [t("agent.prompt.list", { entity })]),
+    ...(view.current?.record ? [] : [t("agent.prompt.overview")]),
+  ];
+}
+/** How far from the end still counts as reading along, so new text keeps the end in view. */
+const FOLLOW_PX = 48;
 const isLocalChat = (id: string) => id.startsWith(localChatPrefix);
 
 function withoutEntry<T>(entries: Record<string, T>, id: string) {
@@ -46,7 +72,7 @@ function withoutEntry<T>(entries: Record<string, T>, id: string) {
   return next;
 }
 
-export function AgentChat({ open, onOpenChange, account }: Props) {
+export function AgentChat({ open, onOpenChange, account, workspace }: Props) {
   const translate = useMessages();
   const t: Translate = (key, params) => translate(key, { provider: account?.provider ?? "", ...params });
   // The model list loads once; a session that ended meanwhile sends the user back to sign-in.
@@ -68,7 +94,7 @@ export function AgentChat({ open, onOpenChange, account }: Props) {
   const [ready, setReady] = useState(false);
   const [toDelete, setToDelete] = useState<AgentConversationSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [pendingMessages, setPendingMessages] = useState<Record<string, string>>({});
+  const [replies, setReplies] = useState<Record<string, Reply>>({});
   const [unreadIds, setUnreadIds] = useState<ReadonlySet<string>>(new Set());
   const [errors, setErrors] = useState<Record<string, string>>({});
   const draftCount = useRef(0);
@@ -78,9 +104,12 @@ export function AgentChat({ open, onOpenChange, account }: Props) {
   const [effort, setEffort] = useState("");
   const [mode, setMode] = useState<AgentMode>("guided");
   const [modelsUnavailable, setModelsUnavailable] = useState(false);
-  const end = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
+  const view = useAgentWorkspace();
+  const latestView = useRef(view);
 
-  useLayoutEffect(() => { reconnect.current = account?.onReconnect; });
+  useLayoutEffect(() => { reconnect.current = account?.onReconnect; latestView.current = view; });
   useEffect(() => {
     let living = true;
     api.listAgentModels().then(({ rows }) => {
@@ -125,8 +154,8 @@ export function AgentChat({ open, onOpenChange, account }: Props) {
 
   const selectedModel = models.find(option => option.id === model) ?? models.find(option => option.preferred) ?? models[0];
   const selected = details[activeId];
-  const pending = pendingMessages[activeId];
-  const busyIds = new Set(Object.keys(pendingMessages));
+  const pending = replies[activeId];
+  const busyIds = new Set(Object.keys(replies));
   const error = errors[activeId];
   const canSend = ready && !pending && (!activeId || isLocalChat(activeId) || !!selected);
 
@@ -135,9 +164,12 @@ export function AgentChat({ open, onOpenChange, account }: Props) {
   }, [open, activeId]);
   // Fetched while the user types, so the first reply does not flash as raw Markdown.
   useEffect(() => { if (open) void loadMarkdown(); }, [open]);
-  useEffect(() => {
-    if (open) end.current?.scrollIntoView?.({ block: "end" });
-  }, [open, selected, pending]);
+  // Another chat opens at its end; after that the end stays in view until the user scrolls up to read.
+  useLayoutEffect(() => { following.current = true; }, [open, activeId]);
+  useLayoutEffect(() => {
+    const element = scroller.current;
+    if (open && element && following.current) element.scrollTop = element.scrollHeight;
+  }, [open, activeId, selected, pending, error]);
 
   useEffect(() => {
     if (!open || !wantFocus.current) return;
@@ -235,9 +267,23 @@ export function AgentChat({ open, onOpenChange, account }: Props) {
     }
   }
 
-  async function send(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const text = drafts[activeId]?.trim();
+  function updateReply(id: string, change: (reply: Reply) => Reply) {
+    setReplies(previous => previous[id] ? { ...previous, [id]: change(previous[id]) } : previous);
+  }
+
+  function onReplyEvent(id: string, event: AgentReplyEvent) {
+    if (event.type === "started") updateReply(id, reply => ({ ...reply, serverId: event.id }));
+    else if (event.type === "text") updateReply(id, reply => ({ ...reply, text: reply.text + event.text, activity: undefined }));
+    else if (event.type === "activity") updateReply(id, reply => ({ ...reply, activity: event }));
+    // Moving the screen is an answer to someone who is watching; in a hidden chat the link is enough.
+    else if (event.type === "open" && visibleId.current === id) {
+      const place = latestView.current.destination(event.link);
+      if (place) openRoute(place.link);
+    }
+  }
+
+  async function send(message: string) {
+    const text = message.trim();
     if (!canSend || !text) return;
 
     const id = activeId || `${localChatPrefix}${++draftCount.current}`;
@@ -247,9 +293,12 @@ export function AgentChat({ open, onOpenChange, account }: Props) {
     if (local) setLocalTitles(previous => previous[id] ? previous : { ...previous, [id]: text });
     setDrafts(previous => withoutEntry(withoutEntry(previous, ""), id));
     setErrors(previous => withoutEntry(previous, id));
-    setPendingMessages(previous => ({ ...previous, [id]: text }));
+    setReplies(previous => ({ ...previous, [id]: { message: text, text: "", serverId: local ? undefined : id } }));
+    following.current = true;
     try {
-      const chat = await api.sendAgentMessage(local ? "" : id, text, selectedModel?.id, mode, effort || undefined);
+      const chat = await api.sendAgentMessage(local ? "" : id, {
+        text, model: selectedModel?.id, mode, effort: effort || undefined, screen: workspace ? view.screen : undefined,
+      }, event => onReplyEvent(id, event));
       remember(chat);
       if (visibleId.current !== id) setUnreadIds(previous => new Set(previous).add(chat.id));
       if (local) {
@@ -267,11 +316,24 @@ export function AgentChat({ open, onOpenChange, account }: Props) {
         }
       }
     } catch (reason) {
-      // The message was not delivered: hand it back, unless the user has typed the next one.
+      // The message was not answered: hand it back, unless the user has typed the next one.
       setDrafts(previous => previous[id] ? previous : { ...previous, [id]: text });
-      showError(reason, id);
+      // Stopped before it said anything: the user did that, so there is nothing to report.
+      if (agentErrorKey(reason) !== "agent.error.stopped") showError(reason, id);
     } finally {
-      setPendingMessages(previous => withoutEntry(previous, id));
+      setReplies(previous => withoutEntry(previous, id));
+    }
+  }
+
+  async function stop() {
+    const serverId = pending?.serverId;
+    if (!serverId || pending.stopping) return;
+    updateReply(activeId, reply => ({ ...reply, stopping: true }));
+    try {
+      await api.stopAgentReply(serverId);
+    } catch (reason) {
+      updateReply(activeId, reply => ({ ...reply, stopping: false }));
+      showError(reason, activeId);
     }
   }
 
@@ -307,37 +369,42 @@ export function AgentChat({ open, onOpenChange, account }: Props) {
       padded={false} bodyClassName="relative overflow-hidden">
       <div role="tabpanel" id={panelId} aria-labelledby={hasTab ? chatTabId(idPrefix, activeId) : undefined}
         aria-label={hasTab ? undefined : title} className="flex min-h-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4" aria-live="polite">
+        <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 py-4" aria-live="polite" aria-busy={!!pending}
+          onScroll={({ currentTarget: element }) => {
+            following.current = element.scrollHeight - element.scrollTop - element.clientHeight < FOLLOW_PX;
+          }}>
           {!selected?.messages.length && !pending && <div className="grid min-h-full content-center justify-items-center gap-1.5 px-2 pb-4 text-center">
             <span className="mb-2 grid size-10 place-items-center rounded-field bg-primary/10 text-primary">
               <MessageCircle aria-hidden className="size-5" />
             </span>
             <p className="text-sm font-medium">{t("agent.empty")}</p>
-            <p className="text-sm text-muted-foreground">{t("agent.empty.hint")}</p>
+            <p className="text-sm text-muted-foreground">{t(workspace ? "agent.empty.workspace" : "agent.empty.hint")}</p>
             <div role="group" aria-label={t("agent.examples")} className="mt-3 flex flex-wrap justify-center gap-1.5">
-              {examplePrompts.map(key => <Button key={key} type="button" variant="outline" size="toolbar" tooltip={false}
-                className="h-7 font-normal text-muted-foreground hover:text-foreground"
-                onClick={() => {
-                  setDrafts(previous => ({ ...previous, [activeId]: t(key) }));
-                  composer.current?.focus({ preventScroll: true });
-                }}>{t(key)}</Button>)}
+              {examples(t, workspace ? view : undefined).map(prompt => <Button key={prompt} type="button" variant="outline" size="toolbar"
+                tooltip={false} disabled={!canSend} className="h-7 font-normal text-muted-foreground hover:text-foreground"
+                onClick={() => void send(prompt)}>{prompt}</Button>)}
             </div>
           </div>}
           <div className="space-y-4">
             {selected?.messages.map((message, index) => message.role === "user"
               ? <p key={index} className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-panel bg-accent px-3 py-2 text-sm leading-relaxed">{message.text}</p>
               : <Suspense key={index} fallback={<PlainReply text={message.text} />}>
-                <AgentMarkdown text={message.text} />
+                <AgentMarkdown text={message.text} destination={view.destination} />
               </Suspense>)}
             {pending && <>
-              <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-panel bg-accent px-3 py-2 text-sm">{pending}</p>
-              <p role="status" className="text-sm text-muted-foreground">{t("agent.thinking")}</p>
+              <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-panel bg-accent px-3 py-2 text-sm leading-relaxed">{pending.message}</p>
+              {pending.text && <Suspense fallback={<PlainReply text={pending.text} />}>
+                <AgentMarkdown text={pending.text} writing destination={view.destination} />
+              </Suspense>}
+              {(!pending.text || pending.activity) && <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                <LoaderCircle aria-hidden className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" />
+                <span className="min-w-0 truncate">{describeActivity(pending.activity, view.titleOf, t)}</span>
+              </p>}
             </>}
-            <div ref={end} />
           </div>
         </div>
         {/* Concentric corners: the window's radius less this 8px inset (border included) is the composer's. */}
-        <form onSubmit={send} className="shrink-0 space-y-2 p-[7px] pt-0">
+        <form onSubmit={(event: FormEvent) => { event.preventDefault(); void send(drafts[activeId] ?? ""); }} className="shrink-0 space-y-2 p-[7px] pt-0">
           {(error || account?.error) && <p role="alert" className="px-2 text-sm text-destructive">{error ? t(error) : account?.error}</p>}
           <div className="rounded-[calc(var(--radius-card)-0.5rem)] border border-border bg-background p-1 focus-within:border-ring/60">
             <Textarea ref={composer} aria-label={t("agent.message")} placeholder={t("agent.message")} value={drafts[activeId] ?? ""}
@@ -358,11 +425,17 @@ export function AgentChat({ open, onOpenChange, account }: Props) {
               <AgentComposerOptions mode={mode} onMode={setMode} models={models} selected={selectedModel}
                 onModel={id => { setModel(id); setEffort(""); }} effort={effort} onEffort={setEffort}
                 modelsUnavailable={modelsUnavailable} />
-              <Button type="submit" size="icon" className="ml-auto size-7 shrink-0 disabled:bg-transparent disabled:text-muted-foreground/70 disabled:opacity-100"
-                tooltip={pending ? t("agent.thinking") : t("agent.send")} aria-label={t("agent.send")}
-                disabled={!canSend || !drafts[activeId]?.trim()}>
-                <ArrowUp />
-              </Button>
+              {pending
+                ? <Button key="stop" type="button" size="icon" variant="secondary" className="ml-auto size-7 shrink-0"
+                  tooltip={t("agent.stop.tooltip")} aria-label={t("agent.stop")}
+                  disabled={!pending.serverId || pending.stopping} onClick={() => void stop()}>
+                  <Square className="size-3 fill-current" />
+                </Button>
+                : <Button key="send" type="submit" size="icon" className="ml-auto size-7 shrink-0 disabled:bg-transparent disabled:text-muted-foreground/70 disabled:opacity-100"
+                  tooltip={t("agent.send")} aria-label={t("agent.send")}
+                  disabled={!canSend || !drafts[activeId]?.trim()}>
+                  <ArrowUp />
+                </Button>}
             </div>
           </div>
         </form>

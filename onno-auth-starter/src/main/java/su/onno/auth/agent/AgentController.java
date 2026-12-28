@@ -1,9 +1,15 @@
 package su.onno.auth.agent;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -15,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.WebUtils;
+import su.onno.agent.spi.AgentWorkspace;
 import su.onno.query.KeysetWindow;
 
 import java.io.Serializable;
@@ -23,7 +30,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static su.onno.auth.agent.AgentHttp.failure;
 import static su.onno.auth.agent.AgentHttp.noStore;
@@ -37,18 +46,29 @@ final class AgentController {
     private static final int MAX_MESSAGES = 100;
     private static final int CONTEXT_MESSAGES = 24;
     private static final int MAX_INPUT_LENGTH = 8000;
+    private static final int MAX_PAGES = 60;
+    private static final AgentWorkspace.Session PLAIN = new AgentWorkspace.Session(
+            "You are a text assistant inside a business application. You cannot see or change its data.", List.of());
+    private static final Logger log = LoggerFactory.getLogger(AgentController.class);
 
     private final AgentProvider provider;
     private final AgentQuota quota;
+    private final AgentWorkspace workspace;
+    private final ObjectMapper json;
+    /** Replies being written on this instance, by conversation: what {@link #stop} can reach. */
+    private final Map<UUID, AgentRun> running = new ConcurrentHashMap<>();
 
-    AgentController(AgentProvider provider, AgentQuota quota) {
+    /** @param workspace what the model may see of the application, or {@code null} for a plain text chat */
+    AgentController(AgentProvider provider, AgentQuota quota, AgentWorkspace workspace, ObjectMapper json) {
         this.provider = provider;
         this.quota = quota;
+        this.workspace = workspace;
+        this.json = json;
     }
 
     @GetMapping("/status")
     ResponseEntity<AgentProvider.Status> status(Principal principal, HttpServletRequest request) {
-        return noStore(provider.status(request.getSession(false), owner(principal)));
+        return noStore(provider.status(request.getSession(false), owner(principal)).withWorkspace(workspace != null));
     }
 
     @GetMapping("/models")
@@ -103,26 +123,52 @@ final class AgentController {
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
+    /**
+     * Sends a message and answers with the conversation. A client that accepts {@code text/event-stream}
+     * follows the reply instead: {@code started}, then {@code text}, {@code activity} and {@code open} as
+     * they happen, then {@code done} with the conversation or {@code error} with a message key.
+     */
     @PostMapping("/conversations/messages")
-    ResponseEntity<Details> sendFirst(Principal principal, HttpServletRequest request, @RequestBody Send input) {
-        String owner = owner(principal);
-        return sendMessage(request.getSession(), owner, null, input);
+    ResponseEntity<Details> sendFirst(Principal principal, HttpServletRequest request, HttpServletResponse response,
+                                      @RequestBody Send input) {
+        owner(principal);
+        return sendMessage(principal, request.getSession(), null, input, stream(request, response));
     }
 
     @PostMapping("/conversations/{id}/messages")
-    ResponseEntity<Details> send(Principal principal, HttpServletRequest request, @PathVariable UUID id,
-                                 @RequestBody Send input) {
-        String owner = owner(principal);
-        return sendMessage(session(request), owner, id, input);
+    ResponseEntity<Details> send(Principal principal, HttpServletRequest request, HttpServletResponse response,
+                                 @PathVariable UUID id, @RequestBody Send input) {
+        owner(principal);
+        return sendMessage(principal, session(request), id, input, stream(request, response));
     }
 
-    private ResponseEntity<Details> sendMessage(HttpSession session, String owner, UUID id, Send input) {
+    /** Ends the reply being written; what the model said so far stays in the conversation. */
+    @PostMapping("/conversations/{id}/stop")
+    ResponseEntity<Void> stop(Principal principal, HttpServletRequest request, @PathVariable UUID id) {
+        String owner = owner(principal);
+        HttpSession session = session(request);
+        synchronized (WebUtils.getSessionMutex(session)) {
+            find(history(session, owner), id);
+        }
+        var run = running.get(id);
+        if (run != null) run.stop();
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
+    private static HttpServletResponse stream(HttpServletRequest request, HttpServletResponse response) {
+        String accept = request.getHeader(HttpHeaders.ACCEPT);
+        return accept != null && accept.contains(MediaType.TEXT_EVENT_STREAM_VALUE) ? response : null;
+    }
+
+    private ResponseEntity<Details> sendMessage(Principal principal, HttpSession session, UUID id, Send input,
+                                                HttpServletResponse streamTo) {
+        String owner = owner(principal);
         String text = input.text() == null ? "" : input.text().strip();
         if (text.isEmpty() || text.length() > MAX_INPUT_LENGTH) {
             throw failure(HttpStatus.BAD_REQUEST, "agent.error.message");
         }
 
-        String instructions = instructions(input.mode());
+        String behavior = behavior(input.mode());
         Conversation pending;
         synchronized (WebUtils.getSessionMutex(session)) {
             History history = history(session, owner);
@@ -135,12 +181,22 @@ final class AgentController {
             save(session, history, pending);
         }
 
+        var run = new AgentRun();
+        running.put(pending.id(), run);
+        AgentStream stream = null;
         try {
             var messages = new ArrayList<>(pending.messages());
             messages.add(new Message("user", text));
             List<Message> context = messages.subList(Math.max(0, pending.messages().size() - CONTEXT_MESSAGES), messages.size());
+            var view = workspace == null ? PLAIN : workspace.open(principal, screen(input.screen()));
             if (provider.usesServerKey()) quota.acquire(owner, Instant.now());
-            String answer = provider.reply(session, owner, context, input, instructions);
+            var exchange = provider.open(session, owner, context, input, behavior + "\n\n" + view.instructions(), view.tools());
+            // Everything that can be refused was; from here on the outcome is an event of the stream.
+            if (streamTo != null) {
+                stream = new AgentStream(streamTo, json);
+                stream.send("started", Map.of("id", pending.id()));
+            }
+            String answer = run.reply(exchange, view.tools(), stream == null ? AgentRun.Listener.SILENT : stream);
             messages.add(new Message("assistant", answer));
             String title = pending.title().isEmpty() ? title(text) : pending.title();
             var completed = new Conversation(pending.id(), title, Instant.now(), List.copyOf(messages), false);
@@ -151,8 +207,16 @@ final class AgentController {
                 }
                 save(session, history, completed);
             }
-            return noStore(completed.details());
+            if (stream == null) return noStore(completed.details());
+            stream.send("done", completed.details());
+            return null;
+        } catch (RuntimeException e) {
+            if (stream == null) throw e;
+            if (!(e instanceof AgentHttp.Failure)) log.error("The agent reply failed", e);
+            stream.send("error", Map.of("code", e instanceof AgentHttp.Failure failure ? failure.code() : "agent.error.generic"));
+            return null;
         } finally {
+            running.remove(pending.id());
             synchronized (WebUtils.getSessionMutex(session)) {
                 History history = history(session, owner);
                 if (pending.equals(history.conversations().get(pending.id()))) {
@@ -216,18 +280,33 @@ final class AgentController {
         Details details() { return new Details(id, title, updatedAt, messages); }
     }
 
-    private static String instructions(String mode) {
-        String behavior = switch (mode == null ? "guided" : mode) {
+    private static String behavior(String mode) {
+        return switch (mode == null ? "guided" : mode) {
             case "guided" -> "Guide the user step by step and ask concise clarifying questions when they would change the answer.";
             case "plan" -> "Propose a plan with concrete steps and verification. Keep the answer focused on planning.";
             case "builder" -> "Provide the requested concrete deliverable directly, such as a draft, instructions, or code.";
             default -> throw failure(HttpStatus.BAD_REQUEST, "agent.error.mode");
-        };
-        return behavior + " You are a text assistant in Onno. You have no tools to read or change the workspace."
-                + " Format replies in Markdown when structure helps.";
+        } + " Answer in the language the user writes in. Format replies in Markdown when structure helps.";
     }
 
-    record Send(String text, String model, String mode, String effort) {}
+    /** The browser's hint, cut to a size that cannot crowd out the conversation. */
+    private static AgentWorkspace.Screen screen(Screen screen) {
+        if (screen == null) return AgentWorkspace.Screen.UNKNOWN;
+        var pages = screen.pages() == null ? List.<AgentWorkspace.Page>of() : screen.pages().stream()
+                .filter(page -> page != null && isPath(page.path()) && page.title() != null && !page.title().isBlank())
+                .limit(MAX_PAGES)
+                .map(page -> new AgentWorkspace.Page(page.path(), title(page.title()))).toList();
+        return new AgentWorkspace.Screen(isPath(screen.path()) ? screen.path() : null, pages);
+    }
+
+    private static boolean isPath(String path) {
+        return path != null && path.length() <= 200 && path.startsWith("/") && path.chars().noneMatch(Character::isWhitespace);
+    }
+
+    /** @param screen what the user is looking at, so that "this order" means something */
+    record Send(String text, String model, String mode, String effort, Screen screen) {}
+    record Screen(String path, List<Page> pages) {}
+    record Page(String path, String title) {}
     record Message(String role, String text) implements Serializable {}
     record Summary(UUID id, String title, Instant updatedAt) {}
     record Details(UUID id, String title, Instant updatedAt, List<Message> messages) {}

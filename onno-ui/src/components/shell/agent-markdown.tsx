@@ -1,13 +1,15 @@
-import Markdown, { type Components } from "react-markdown";
+import { useMemo } from "react";
+import Markdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import type { AgentWorkspaceView } from "../../lib/agent-workspace";
+import { Icon } from "../../lib/icons";
+import { RouteLink } from "../pages/route-link";
 
 /**
  * Raw HTML in a reply stays text and unsafe link schemes are dropped (react-markdown's defaults).
  * Images are left out: loading one would call an address the model chose.
  */
 const components: Components = {
-  a: ({ href, children }) =>
-    <a href={href} target="_blank" rel="noreferrer noopener" className="text-primary underline underline-offset-2">{children}</a>,
   p: ({ children }) => <p className="whitespace-pre-line">{children}</p>,
   h1: ({ children }) => <h3 className="text-base font-medium">{children}</h3>,
   h2: ({ children }) => <h3 className="text-base font-medium">{children}</h3>,
@@ -15,21 +17,50 @@ const components: Components = {
   h4: ({ children }) => <h5 className="font-medium">{children}</h5>,
   h5: ({ children }) => <h6 className="font-medium">{children}</h6>,
   strong: ({ children }) => <strong className="font-medium">{children}</strong>,
-  ul: ({ children }) => <ul className="list-disc space-y-1 pl-5">{children}</ul>,
-  ol: ({ children, start }) => <ol start={start} className="list-decimal space-y-1 pl-5">{children}</ol>,
+  ul: ({ children }) => <ul className="list-disc space-y-1.5 pl-5 marker:text-muted-foreground">{children}</ul>,
+  ol: ({ children, start }) => <ol start={start} className="list-decimal space-y-1.5 pl-5 marker:text-muted-foreground">{children}</ol>,
   blockquote: ({ children }) => <blockquote className="border-l-2 border-border pl-3 text-muted-foreground">{children}</blockquote>,
   hr: () => <hr className="border-border" />,
   pre: ({ children }) =>
-    <pre className="overflow-x-auto rounded-control bg-muted p-2.5 text-xs [&_code]:bg-transparent [&_code]:p-0">{children}</pre>,
+    <pre className="overflow-x-auto rounded-field bg-muted p-2.5 text-xs [&_code]:bg-transparent [&_code]:p-0">{children}</pre>,
   code: ({ children }) => <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">{children}</code>,
-  table: ({ children }) => <div className="overflow-x-auto"><table className="w-full border-collapse text-xs">{children}</table></div>,
-  th: ({ children, style }) => <th style={style} className="border border-border bg-muted px-2 py-1 text-left font-medium">{children}</th>,
-  td: ({ children, style }) => <td style={style} className="border border-border px-2 py-1 align-top">{children}</td>,
+  table: ({ children }) => <div className="overflow-x-auto rounded-field border border-border">
+    <table className="w-full border-collapse text-xs tabular-nums [&_a]:border-transparent [&_a]:bg-transparent [&_a]:px-0 [&_tr:last-child_td]:border-b-0 [&_tr:hover_a]:text-primary">{children}</table>
+  </div>,
+  th: ({ children, style }) => <th style={style} className="whitespace-nowrap border-b border-border bg-muted/60 px-2.5 py-1.5 text-left font-medium text-muted-foreground">{children}</th>,
+  td: ({ children, style }) => <td style={style} className="border-b border-border px-2.5 py-1.5 align-top">{children}</td>,
 };
 
+/** A link the model has only half written would show as its raw Markdown; until it closes, show its text. */
+const withoutOpenLink = (text: string) => text.replace(/\[([^\][]*)(\]\([^)\s]*)?\]?$/, "$1");
+
 /** An assistant reply. Loaded on demand: most sessions never open the chat. */
-export default function AgentMarkdown({ text }: { text: string }) {
+export default function AgentMarkdown({ text, writing, destination }: {
+  text: string;
+  /** More of it is still coming. */
+  writing?: boolean;
+  destination?: AgentWorkspaceView["destination"];
+}) {
+  const all = useMemo<Components>(() => ({
+    ...components,
+    a: ({ href = "", children }) => {
+      const place = destination?.(href);
+      if (place) return <RouteLink to={place.link}
+        className="inline-flex max-w-full items-baseline gap-1 rounded-control border border-border bg-background px-1.5 font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3 [&_svg]:shrink-0 [&_svg]:translate-y-px [&_svg]:text-muted-foreground [&:hover_svg]:text-primary">
+        {place.icon && <Icon name={place.icon} />}
+        <span className="min-w-0 break-words">{children}</span>
+      </RouteLink>;
+      // An app link that leads nowhere the user can go, or an address Markdown refused.
+      if (!href || href.startsWith("onno:")) return <>{children}</>;
+      // The address is the model's choice, so where it leads is in plain sight.
+      return <a href={href} title={href} target="_blank" rel="noreferrer noopener" className="text-primary underline underline-offset-2">{children}</a>;
+    },
+  }), [destination]);
+
   return <div className="space-y-2.5 break-words text-sm leading-relaxed">
-    <Markdown remarkPlugins={[remarkGfm]} disallowedElements={["img"]} components={components}>{text}</Markdown>
+    <Markdown remarkPlugins={[remarkGfm]} disallowedElements={["img"]} components={all}
+      urlTransform={url => url.startsWith("onno://") ? url : defaultUrlTransform(url)}>
+      {writing ? withoutOpenLink(text) : text}
+    </Markdown>
   </div>;
 }

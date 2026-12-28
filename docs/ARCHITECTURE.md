@@ -1507,7 +1507,22 @@ The first two spend the server's key, so they also need `onno.agent.enabled=true
 
 `AgentController` keeps conversations in the HTTP session, separated by username: up to 30, each up
 to 100 messages, of which the latest 24 accompany a new one. A failed reply changes no history, and a new
-conversation is saved with its first reply. The model has no tools and sees no application data.
+conversation is saved with its first reply.
+
+The model works with the application through `AgentWorkspace` (`su.onno.agent.spi`, core): per message it
+returns instructions and a list of `AgentTool`s for the signed-in user and the screen they are on.
+`onno-web-starter` implements it as `WorkspaceAgent`: a map of the entities, balance registers and
+pages the user may open, and the tools `describe_entity`, `find_records`, `get_record`,
+`summarize_records`, `read_balance` and `open_in_app`. They call the same record-scoped services as the
+lists and forms, so `RoleGrants` and `RecordAccessPolicy` apply, and **none of them writes**: to create a
+record the model opens the New form with fields filled in, and the user saves it. What a tool reads is
+sent to the AI provider; `onno.agent.workspace-access=false` leaves a plain text chat. An application
+replaces the tools with its own `AgentWorkspace` bean; without `onno-web-starter` there are none.
+
+`AgentRun` alternates between model turns and tool calls, at most eight turns, and streams the reply as
+server-sent events. Replies link to the application with `onno://` addresses. Because that scheme also
+carries actions (post, delete, sign out), the shell follows a reply's link only when it is a list, a
+record, a New form or a page the user has (`agentDestination` in `onno-ui/src/lib/agent-workspace.ts`).
 
 For ChatGPT sign-in, `AgentConnectionController` starts an OAuth attempt (PKCE, state, nonce) and
 accepts the address the user pastes back; `OpenAiChatGptOAuth` exchanges the code, verifies the ID

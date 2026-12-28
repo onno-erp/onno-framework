@@ -77,7 +77,7 @@ export function AgentConnection() {
 
   if (!status || !desktop) return null;
   // A server key answers for everyone: there is no account to connect or disconnect.
-  if (status.authentication === "api-key") return <AgentChat open={open} onOpenChange={setOpen} />;
+  if (status.authentication === "api-key") return <AgentChat open={open} onOpenChange={setOpen} workspace={status.workspace} />;
   // The provider is the server's choice; its name and the address it returns to fill the copy.
   const t: Translate = (key, params) =>
     translate(key, { provider: status.provider ?? "", address: status.redirectUri ?? "", ...params });
@@ -138,16 +138,17 @@ export function AgentConnection() {
     setError("");
     try {
       const connection = await api.finishAgentConnection(url);
+      const connected = (previous: AgentStatus | null) => ({ ...previous, ...connection });
       // Connected is connected, even when the dialog was closed meanwhile; only then stay closed.
       if (current !== attempt.current || !connection.ready) {
         if (current === attempt.current) changeOpen(false);
-        setStatus(connection);
+        setStatus(connected);
         return;
       }
       setDone(true);
       window.setTimeout(() => {
         if (current === attempt.current) reset();
-        setStatus(connection);
+        setStatus(connected);
       }, SUCCESS_MS);
     } catch (reason) {
       // What was pasted stays, so a wrong address can be compared and corrected.
@@ -200,7 +201,7 @@ export function AgentConnection() {
     }
   }
 
-  if (status.ready) return <AgentChat open={open} onOpenChange={setOpen}
+  if (status.ready) return <AgentChat open={open} onOpenChange={setOpen} workspace={status.workspace}
     account={{
       provider: status.provider ?? "", email: status.email, onDisconnect: disconnect, disconnecting: busy, error,
       onReconnect: () => {

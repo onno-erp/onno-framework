@@ -39,6 +39,8 @@ final class AgentHttp {
             this.code = code;
         }
 
+        String code() { return code; }
+
         ResponseEntity<ProblemDetail> response() {
             return ResponseEntity.status(status).cacheControl(CacheControl.noStore())
                     .body(OnnoProblems.create(status, code, null));

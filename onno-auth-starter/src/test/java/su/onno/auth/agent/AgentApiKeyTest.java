@@ -69,7 +69,7 @@ class AgentApiKeyTest {
         var builder = RestClient.builder();
         upstream = MockRestServiceServer.bindTo(builder).build();
         var provider = new OpenAiApiKeyProvider("server-test-key", "configured-model", new OpenAiResponses(builder.build()));
-        mvc = MockMvcBuilders.standaloneSetup(new AgentController(provider, new AgentQuota(0, 0)))
+        mvc = MockMvcBuilders.standaloneSetup(new AgentController(provider, new AgentQuota(0, 0), null, new com.fasterxml.jackson.databind.ObjectMapper()))
                 .setControllerAdvice(new su.onno.error.http.OnnoExceptionHandler()).build();
     }
 
@@ -91,7 +91,7 @@ class AgentApiKeyTest {
                         HttpHeaders.AUTHORIZATION, "Bearer server-test-key"))
                 .andExpect(content().string(containsString("\"model\":\"configured-model\"")))
                 .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers
-                        .jsonPath("$.max_output_tokens").value(2048))
+                        .jsonPath("$.max_output_tokens").value(4096))
                 .andRespond(withSuccess("""
                         data: {"type":"response.output_text.delta","delta":"Hi"}
 

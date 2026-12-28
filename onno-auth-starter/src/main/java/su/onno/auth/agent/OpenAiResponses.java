@@ -9,17 +9,18 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import su.onno.agent.spi.AgentTool;
 import su.onno.auth.agent.AgentProvider.Model;
+import su.onno.auth.agent.AgentProvider.ToolCall;
 
-import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 import static su.onno.auth.agent.AgentHttp.failure;
 
@@ -33,22 +34,54 @@ final class OpenAiResponses {
         this.rest = rest;
     }
 
-    String reply(String token, List<AgentController.Message> context, Model model,
-                 String effort, String instructions, Integer maxOutputTokens) {
-        var input = context.stream().map(message -> Map.of("role", message.role(), "content", message.text())).toList();
-        try {
-            var payload = new LinkedHashMap<String, Object>(Map.of(
-                    "model", model.id(), "input", input, "instructions", instructions,
-                    "store", false, "stream", true));
-            if (maxOutputTokens != null) {
-                payload.put("max_output_tokens", maxOutputTokens);
-            }
-            if (effort != null && !effort.isBlank()) {
-                if (!model.efforts().contains(effort)) {
-                    throw failure(HttpStatus.BAD_REQUEST, "agent.error.effort");
+    /**
+     * One reply of the Responses API. Nothing is stored at the provider, so every turn sends the whole
+     * exchange again, the model's own output items (reasoning included) exactly as they came.
+     *
+     * @param access runs a request with a valid token, renewing it when the provider rejects it
+     */
+    AgentProvider.Exchange open(Access access, List<AgentController.Message> context, Model model, String effort,
+                                String instructions, List<AgentTool> tools, Integer maxOutputTokens) {
+        if (effort != null && !effort.isBlank() && !model.efforts().contains(effort)) {
+            throw failure(HttpStatus.BAD_REQUEST, "agent.error.effort");
+        }
+        var input = new ArrayList<Object>();
+        for (var message : context) input.add(Map.of("role", message.role(), "content", message.text()));
+        // Optional arguments stay optional; strict mode would make every one of them required.
+        var functions = tools.stream().map(tool -> Map.of("type", "function", "name", tool.name(),
+                "description", tool.description(), "parameters", tool.parameters(), "strict", false)).toList();
+        return new AgentProvider.Exchange() {
+            @Override
+            public List<ToolCall> next(boolean toolsAllowed, Consumer<String> text) {
+                var payload = new LinkedHashMap<String, Object>(Map.of(
+                        "model", model.id(), "input", input, "instructions", instructions,
+                        "store", false, "stream", true));
+                if (maxOutputTokens != null) payload.put("max_output_tokens", maxOutputTokens);
+                if (effort != null && !effort.isBlank()) payload.put("reasoning", Map.of("effort", effort));
+                if (!functions.isEmpty()) {
+                    payload.put("tools", functions);
+                    if (!toolsAllowed) payload.put("tool_choice", "none");
                 }
-                payload.put("reasoning", Map.of("effort", effort));
+                var output = access.with(token -> send(token, payload, text));
+                input.addAll(output);
+                return output.stream().filter(item -> "function_call".equals(item.path("type").asText()))
+                        .map(item -> new ToolCall(item.path("call_id").asText(), item.path("name").asText(),
+                                item.path("arguments").asText())).toList();
             }
+
+            @Override
+            public void answer(ToolCall call, String content) {
+                input.add(Map.of("type", "function_call_output", "call_id", call.id(), "output", content));
+            }
+        };
+    }
+
+    interface Access {
+        <T> T with(Function<String, T> request);
+    }
+
+    private List<JsonNode> send(String token, Map<String, Object> payload, Consumer<String> text) {
+        try {
             return rest.post().uri(RESOURCE + "/responses").headers(h -> h.setBearerAuth(token))
                     .accept(MediaType.TEXT_EVENT_STREAM).contentType(MediaType.APPLICATION_JSON)
                     .body(payload)
@@ -57,7 +90,7 @@ final class OpenAiResponses {
                         if (!status.is2xxSuccessful()) {
                             throw responseFailure(status, response.getBody());
                         }
-                        return readAnswer(response.getBody());
+                        return readOutput(response.getBody(), text);
                     });
         } catch (ResourceAccessException e) {
             throw failure(HttpStatus.BAD_GATEWAY, "agent.error.network");
@@ -124,37 +157,30 @@ final class OpenAiResponses {
         }
     }
 
-    private String readAnswer(InputStream stream) throws IOException {
-        var answer = new StringBuilder();
-        var data = new StringBuilder();
-        try (var lines = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
-            for (String line; (line = lines.readLine()) != null; ) {
-                if (line.startsWith("data:")) {
-                    if (!data.isEmpty()) data.append('\n');
-                    data.append(line.substring(5).stripLeading());
+    /** The turn's output items, once the provider says it is complete. */
+    private static List<JsonNode> readOutput(InputStream stream, Consumer<String> text) throws IOException {
+        var items = new ArrayList<JsonNode>();
+        boolean completed = ServerSentEvents.read(stream, event -> {
+            switch (event.path("type").asText()) {
+                case "response.output_text.delta", "response.refusal.delta" -> {
+                    String piece = event.path("delta").asText();
+                    if (!piece.isEmpty()) text.accept(piece);
                 }
-                if (!line.isEmpty() || data.isEmpty()) continue;
-                if ("[DONE]".contentEquals(data)) break;
-                JsonNode event = json.readTree(data.toString());
-                data.setLength(0);
-                switch (event.path("type").asText()) {
-                    case "response.output_text.delta", "response.refusal.delta" ->
-                            answer.append(event.path("delta").asText());
-                    case "response.completed" -> {
-                        if (!answer.toString().isBlank()) return answer.toString();
-                    }
-                    case "response.incomplete" -> {
-                        var reason = event.path("response").path("incomplete_details").path("reason").asText();
-                        throw failure(HttpStatus.BAD_GATEWAY, "max_output_tokens".equals(reason)
-                                ? "agent.error.outputLimit" : "agent.error.incomplete");
-                    }
-                    case "response.failed", "error" ->
-                            throw failure(HttpStatus.BAD_GATEWAY, "agent.error.reply");
-                    default -> { }
+                case "response.output_item.done" -> items.add(event.path("item"));
+                case "response.completed" -> { return true; }
+                case "response.incomplete" -> {
+                    var reason = event.path("response").path("incomplete_details").path("reason").asText();
+                    throw failure(HttpStatus.BAD_GATEWAY, "max_output_tokens".equals(reason)
+                            ? "agent.error.outputLimit" : "agent.error.incomplete");
                 }
+                case "response.failed", "error" ->
+                        throw failure(HttpStatus.BAD_GATEWAY, "agent.error.reply");
+                default -> { }
             }
-        }
-        throw failure(HttpStatus.BAD_GATEWAY, "agent.error.reply");
+            return false;
+        });
+        if (!completed) throw failure(HttpStatus.BAD_GATEWAY, "agent.error.reply");
+        return items;
     }
 
     static final class RejectedToken extends RuntimeException { }
