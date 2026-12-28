@@ -762,6 +762,8 @@ export interface AppDefinition<P extends PagePath = PagePath> {
   extensions?: UiExtension[];
   /** Optional policy for date charts and dashboard ranges. */
   timeAxis?: import("./lib/time-axis").TimeAxis;
+  /** Where toasts appear, how large they are and how long they stay; `mobile` overrides on phones. */
+  toasts?: import("./components/ui/toast").ToastSettings;
   /**
    * The app's own login page, replacing the framework's at `/login`: a one-time-code form, a
    * single "Sign in with Keycloak" button, a kiosk badge scan, … Compose it from `LoginLayout`,

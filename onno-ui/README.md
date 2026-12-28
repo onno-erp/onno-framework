@@ -156,7 +156,7 @@ Everything an app can import is in [`src/index.ts`](src/index.ts); the types are
 | Controls | `Button`, `Badge`, `Input`, `Label`, `Textarea`, `Checkbox`, `Switch`, `Segmented`, `Tabs`, `Card…`, `Popover…`, `Select…`, `ContextMenu…`, `DialogShell`, `ResponsiveActionPanel`, `WorkspaceToolbar`, `DatePicker`, `DateTimePicker`, `TimePicker`, `InstantPicker`, `ColorPicker`, `RefSelect`, `EntityTags`, `EntityTagMenu`, `CommentComposer`, `CommentBody`, `EntityListView`, `OptionsFacet`, `toast`, `HintIcon`. |
 | Data | `useRecords(entity, { where, sort, limit })`, `useRecord`, `useAggregate(measure, by)`, `useBalance`, `useTurnover`, `useMovements` (every window of the register feed), `useInformationRegister`, `useConstant`, `useSetConstants`, `useCreateRecord`, `useUpdateRecord`, `useDeleteRecord`, `usePostDocument`, `useUnpostDocument`, `useCommand(entity, key)`, `useCommandPresentations(kind, name)` (the entity's `commands` customization, merged, for a surface that lists commands itself); `api` (register reads `getMovements`/`getBalance`/`getTurnover` return one `{ rows, nextCursor, hasMore }` window; `allRegisterRows` follows the cursor), `queryClient` and TanStack Query's `useQuery`/`useMutation`. |
 | Measures | `count`, `sum`, `avg`, `min`, `max` — `sum("Orders", "total", { posted: true })`. |
-| Live events | `useUiEvents(listener, filter)`, `subscribeUiEvents` — for comments, presence, tasks; entity data refreshes by itself. |
+| Live events | `useUiEvents(listener, filter)`, `subscribeUiEvents` — for comments, presence, tasks; entity data refreshes by itself. The stream has no replay: with `resync: true` in the filter the listener also gets `{ type: "resync" }` after a gap, to refetch what it holds. |
 | Text | `useTranslate`, `useLocale`, `text`, `locale`, `formatMoney`, `formatDate`, `displayOf`. |
 | Mobile, outlets | `useMobileDetail`, `usePageSlide`, `ExtensionSlot`. |
 
@@ -343,7 +343,8 @@ const backend: AppBackend = {
 defineApp({ backend, pages: [{ path: "/", component: Home, label: "Home" }] });
 ```
 
-Only `auth` is required. `me()` resolves `{ authenticated: false, … }` for no session; `login()`
+Only `auth` is required. `me()` resolves `{ authenticated: false, … }` for no session and rejects only
+when the server cannot answer: the shell then says so and retries, and does not sign the user out. `login()`
 rejects with an `ApiError` — 401 shows `login.invalid`, any other status its own message.
 `loginWith`/`challenge` back `useSignIn().method`/`challenge` when the server has such methods.
 `model` describes entities for the default lists and forms; without it the model is empty, the
@@ -352,6 +353,44 @@ value or a loader. Live events, notifications and presence are off. The app's ow
 its own: on a 401 from one, call `handleUnauthorized()` to send the shell back to the login screen.
 Controls, page blocks and widgets that read no entity data work unchanged; entity widgets and data
 hooks need onno's REST API.
+
+## Toasts
+
+`toast("Saved")`, `toast.success/info/warning/error/loading(title, options)` show one; `options` take a
+`description`, `action`, `cancel`, `duration`, a stable `id` to update it, and an `icon` (`false` for
+none). `defineApp({ toasts })` sets how all of them look:
+
+```tsx
+defineApp({
+  toasts: {
+    position: "bottom-right",   // "top-center", "bottom-left", …
+    density: "comfortable",     // or "compact"
+    duration: 5500,
+    limit: 5,
+    mobile: { position: "top-center" },
+  },
+});
+```
+
+On a phone a toast is `compact`, takes the width of the screen and keeps clear of the bottom
+navigation, the safe areas and the on-screen keyboard. `mobile` overrides single settings there; what
+it omits follows the settings beside it.
+
+## Sessions, connection and new versions
+
+The shell handles these; an app writes nothing for them.
+
+- **Expired session.** With unsaved edits the sign-in page covers the workspace and the form is still
+  there after signing in. An app's own `login` page is used here too: sign in through `useSignIn()`,
+  which knows not to navigate away, and SSO opens in a new tab.
+- **Signing out**, or signing in as someone else, loads a new page in every tab.
+- **Lost connection** and **a newly deployed version** show a toast. The page never reloads itself.
+- **Leaving with unsaved edits** asks first. iOS does not reliably ask when an installed app is
+  closed, and may drop it in the background: unsaved edits are not stored on the device.
+
+`index.html` needs `<meta name="viewport" content="width=device-width, initial-scale=1.0,
+viewport-fit=cover">` for the safe areas of phones. The server adds the manifest, icons, language and
+first colours to the page, so an app's `index.html` declares none of them.
 
 ## Replace built-in components
 

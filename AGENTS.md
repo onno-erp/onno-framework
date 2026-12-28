@@ -1390,6 +1390,10 @@ orders nothing. Logical entity names are checked against the generated model.
   `su.onno.auth.spi.LoginMethod` bean, `redirect(provider)` for SSO); compose `LoginLayout`,
   `SignInMethods`, `PasswordLogin`, `SsoButtons`, `LoginButton`. A `LoginMethod` only names the
   user; the framework creates the session. Do not hand-roll a login controller.
+- **Toasts**: `defineApp({ toasts: { position, density, duration, limit, mobile } })` places and sizes
+  every toast; `mobile` overrides single settings on phones, which default to `compact`. Raise them
+  with `toast`; never mount a second host. The shell itself reports a lost connection, an expired
+  session and a newly deployed version.
 - **Another server**: `defineApp({ backend })` (an `AppBackend`: `auth` required, `model`,
   `config`, `branding` optional) runs the shell on a server that is not `onno-web-starter`; live
   events, notifications and presence are off. Only for a UI whose server is not onno — an onno app

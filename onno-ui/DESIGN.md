@@ -202,7 +202,7 @@ loading and buckets marked `failed` (with `retry`) on failure; `useEntityRows` c
 | `Segmented` | `components/ui/segmented.tsx` | Every mutually-exclusive view/mode switcher. Documented exception: tool palettes. |
 | `AnimatedNumber` | `components/ui/animated-number.tsx` | Formatted KPI/count/stat values that should replay the shared character pop-in when replaced. |
 | `NotificationBadgeMotion` | `components/ui/notification-badge-motion.tsx` | Unread dots/count pills that slide and pop when the unread count increases. |
-| `Toaster` / `toast` | `components/ui/toast.tsx` | The single shadcn-style Base UI toast host and global manager: large themed surfaces, typed title/message/detail hierarchy, semantic icon wells, actions, swipe dismissal, and an animated stack. |
+| `Toaster` / `toast` | `components/ui/toast.tsx` | The single shadcn-style Base UI toast host and global manager: large themed surfaces, typed title/message/detail hierarchy, semantic icon wells, actions, swipe dismissal, and an animated stack. `defineApp({ toasts })` sets edge, density, duration and limit, with `mobile` overrides; phones default to `compact`. |
 | `Drawer` | `components/ui/drawer.tsx` | The canonical shadcn-style Base UI drawer composition (portal, backdrop, viewport, popup, content); use it for notification and edge panels instead of hand-rolled fixed overlays. |
 | `useViewport` | `lib/viewport.ts` | The shared device class (`mobile` / `tablet` / `desktop`): page `Row`s, the calendar, facet overlays, windows, and the mobile boundary of `AppShell` (`useShellLayout` adds `(pointer: fine)` at `tablet` widths) switch on it. |
 | `FacetSheet` / `useFacetOverlay` | `components/ui/facet-sheet.tsx` | Responsive overlay: bottom sheet (phone) / modal (tablet) / popover (desktop), from `useViewport`. |
@@ -338,6 +338,9 @@ exceptions. Keep component tests for every custom picker trigger.
   acknowledgement/dismiss controls use the quiet button. Prefer a server-side
   `CommandResult` with `.title(...)`/`.detail(...)` over a bare message when an outcome benefits from a
   title, explanation, or details.
+- Toasts stay clear of what is fixed at the edge: `--onno-bottom-navigation`, the safe areas and
+  `--onno-toast-keyboard`. A state that lasts (no connection, a new version) keeps one toast under a
+  stable id and removes it when the state ends.
 - One failed request, one toast (#505). `fetchJson` toasts a failure by default and marks the
   `ApiError` `notified`; the decision is each call's own, so callers sharing one in-flight GET get
   a toast if any of them is not silent, and only one. A caller with its own wording passes
@@ -351,7 +354,11 @@ exceptions. Keep component tests for every custom picker trigger.
   (`claimFeedback` in `lib/feedback-toast.tsx`).
 - A lapsed session (401) is never toasted in this package: the api layer hands it to the auth
   recovery, every catch skips it with `isSessionLapse`, and a raw `fetch` passes its 401 to
-  `handleUnauthorized()` (both in `lib/api.ts`).
+  `handleUnauthorized()` (both in `lib/api.ts`). With unsaved edits the sign-in covers the workspace
+  (`components/auth/session-expired.tsx`) instead of replacing it.
+- Phones: a control at the screen's edge adds the safe-area inset (`env(safe-area-inset-*)`), never
+  disables zoom, and its touch target may reach past its drawing. A list toolbar gives the title and
+  actions the first row and the filters the second; its row count shows whole or not at all.
 - The shell logo's empty `onno://` action is a semantic home intent. Resolve it through
   `shell.home`; only apps that declare a `/` page land on `/`.
 - Esc closes the topmost layer only (overlay before page).

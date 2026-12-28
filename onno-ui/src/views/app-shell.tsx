@@ -355,12 +355,29 @@ function Shell() {
     // don't re-open a "/" tab for it. Real routes still open normally.
     if (routePath === "/" && focused.tabs.length === 0) return;
     if (focused.activePath === routePath && focused.tabs.some((t) => t.path === routePath)) return;
+    // A phone shows one screen, so the system Back (a gesture there) would throw a form's unsaved edits
+    // away where the desktop keeps its tab. Put the form's entry back and ask first.
+    const held = focused.activePath;
+    if (navigationType === "POP" && shellLayout !== "desktop" && held && dirtyForms.isDirty(held)) {
+      navigate(held);
+      setConfirm({
+        title: t("confirm.discard.title"),
+        message: t("confirm.discard.message"),
+        confirmLabel: t("action.discard"),
+        danger: true,
+        onConfirm: () => {
+          dirtyForms.clear(held);
+          navigate(-1);
+        },
+      });
+      return;
+    }
     updateWorkspace((current) =>
       navigationType === "POP"
         ? followBrowserHistory(current, routePath, dirtyForms.isDirty)
         : navigateInTab(current, focused.id, routePath, dirtyForms.isDirty)
     );
-  }, [routePath, navigationType, dirtyForms, updateWorkspace]);
+  }, [routePath, navigationType, dirtyForms, updateWorkspace, shellLayout, navigate, t]);
 
   const model = useModelLoader();
 

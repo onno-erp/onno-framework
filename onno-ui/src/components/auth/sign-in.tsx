@@ -178,6 +178,7 @@ export function LoginLayout({ children, title, subtitle, footer, error }: {
   const branding = useBranding();
   const t = useMessages();
   const { resolvedTheme: resolved } = useTheme();
+  const overWorkspace = useContext(SignInOverWorkspace);
   // The login mark: a configured logo (dark variant in dark mode), else the app name, else "onno".
   const logo = (resolved === "dark" && branding.logoUrlDark) || branding.logoUrl;
   return (
@@ -215,7 +216,10 @@ export function LoginLayout({ children, title, subtitle, footer, error }: {
             {error ? (
               <div
                 role="alert"
-                className="mb-4 rounded-field border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive-text"
+                className={cn("mb-4 rounded-field border px-3 py-2 text-sm",
+                  // Over a kept workspace this explains the interruption; nothing failed.
+                  overWorkspace ? "border-border bg-muted text-foreground"
+                    : "border-destructive/30 bg-destructive/10 text-destructive-text")}
               >
                 {error}
               </div>

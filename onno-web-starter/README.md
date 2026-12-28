@@ -561,6 +561,22 @@ query-cache invalidation, so every list, form, chart and `useRecords` over that 
   `text/html` fall back to `index.html`, so deep links cold-load while missing assets and unknown
   `/api/**` routes stay `404`. Application controllers and Spring Boot's static locations keep
   working outside the mount.
+- **Caching.** `index.html` is `no-store`, so a deployment reaches users on their next load. Files
+  the build fingerprinted (listed in its `fingerprinted-assets.txt`) are `private, immutable` for a
+  year; every other asset is revalidated. The build also writes `.br` and `.gz` beside each text
+  asset, and the server sends the best one the browser accepts, so no compression filter is needed
+  for them. There is no service worker: nothing under `/api/**` is ever stored by the UI.
+- **Installing.** The page links a generated `/manifest.webmanifest` (name, base path, colours) and
+  icons. `onno.ui.branding.app-icon-url` names the app's own square PNG, 512 px or larger; without it
+  the favicon is used, or the onno icon. An app that ships `onno-app/manifest.webmanifest` in its UI build keeps
+  that file. The manifest's `id` and `scope` are `/` and must stay so: a browser treats a changed
+  `id` as another app.
+- **First paint.** The branding palette, language and theme colour are inlined into the page, so a
+  dark or branded app does not flash the default colours while its script loads.
+- **New versions.** The `ready` event of `/api/events` carries `shellVersion`, a hash of the page this
+  server serves. A client on another version offers a reload and never reloads by itself. While nodes
+  of a rolling deployment serve different builds, use sticky sessions and keep the previous build's
+  assets reachable: a page asks for its own build's chunks, and the other nodes answer `404`.
 
 > There is no anonymous metadata/manifest endpoint. To introspect the model at runtime, call
 > `/api/ui/model` with a session, use the generated endpoints above, or the MCP `describe_metadata`

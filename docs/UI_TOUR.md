@@ -76,6 +76,8 @@ Both in `onno-web-starter/src/main/java/su/onno/web/`.
 
 **Serving the UI** — `SpaIndexHtml`, `UiAutoConfiguration`: the app's own build if its jar has one
 (`classpath:/onno-app/`), else the default shell from the starter jar (`classpath:/static/ui/`).
+`BundledAssets` serves the build's files precompressed and immutable; `AppManifest` generates the web
+app manifest an installed app uses.
 
 ## 3. The package `@onno/ui`
 
@@ -130,6 +132,10 @@ state, so a component's behaviour depends only on its props and the providers ab
   record. Views mounting during that window receive the pending changes. Query refetches batch
   independently. Posting's `register/*` refreshes both kinds of register.
   Comments, presence, tasks and notifications use `useUiEvents(listener, filter)` over the same stream.
+  After a gap in the stream everything refetches (`resync` in the filter); `page-status.tsx` reports a
+  lost connection and a newly deployed version.
+- Unsaved edits: forms report to `lib/dirty-forms.ts`. The shell asks before a tab closes or a phone's
+  Back leaves; `lib/page-leave.ts` makes the browser ask before the page unloads.
 - Per-session state (notifications, presence, dirty forms, the quick-create hand-off): providers
   mounted in `App.tsx`. Opening and closing screens goes through `openRoute`/`closeRoute`
   (`lib/navigation.ts`), which the shell alone listens to. The workspace rules (an open replaces the

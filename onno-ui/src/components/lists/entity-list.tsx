@@ -986,6 +986,7 @@ function SearchChip({
   onCommit,
   openWidth,
   debounceMs = 0,
+  iconOnly = false,
 }: {
   /** Collapsed-chip label, no ellipsis — the input's placeholder appends one on open. */
   label: string;
@@ -994,6 +995,8 @@ function SearchChip({
   openWidth: number;
   /** >0: keystrokes commit after this pause (TextFacet semantics); 0: every keystroke commits. */
   debounceMs?: number;
+  /** Collapse to the icon alone (a committed query still shows its badge). */
+  iconOnly?: boolean;
 }) {
   // Starts open when a query was restored (e.g. from the URL)… and immediately blurs closed into
   // the badge form, which is fine — the query stays visible either way.
@@ -1021,7 +1024,7 @@ function SearchChip({
   const [chipW, setChipW] = useState<number | null>(null);
   useLayoutEffect(() => {
     if (!open && chipRef.current) setChipW(chipRef.current.offsetWidth + 2);
-  }, [open, value]);
+  }, [open, value, iconOnly]);
   const active = !!value;
   return (
     <div
@@ -1056,12 +1059,13 @@ function SearchChip({
         className={cn(
           // A touch more right padding than the px-3 facet chips: the leading icon shifts the
           // label right, so a symmetric inset reads tighter on the trailing side.
-          "inline-flex h-full items-center gap-1.5 whitespace-nowrap pl-3 pr-4 text-xs font-medium outline-none",
+          "inline-flex h-full items-center gap-1.5 whitespace-nowrap text-xs font-medium outline-none",
+          iconOnly ? "px-3" : "pl-3 pr-4",
           open && "pointer-events-none"
         )}
       >
         <Search className="size-3.5 shrink-0 opacity-60" />
-        <span className={cn("transition-opacity duration-200", open && "opacity-0")}>{label}</span>
+        {iconOnly ? null : <span className={cn("transition-opacity duration-200", open && "opacity-0")}>{label}</span>}
         {active ? (
           <span className={cn("inline-flex items-center gap-1.5 transition-opacity duration-200", open && "opacity-0")}>
             <FacetDivider />
@@ -3409,6 +3413,8 @@ export function EntityListView({
   const dockFilters = !!toolbarOptions?.filterSidebar && relocateToolbar && !touchToolbar && workspaceWidth >= 1100;
   // Beside the title and the actions a phone leaves the filter rail no width at all: it gets its own row.
   const stackedRail = compact && !mobileControls;
+  // Next to the title a count shows whole or not at all: without room it wraps onto a clipped second line.
+  const clipCount = stackedRail && !headerExtra && !selected.size && !selectingAll;
   const railInUse = selected.size > 0 || (!mapMode && ((filters.length > 0 && showControl("filters"))
     || (!customMode && !scheduleMode && groupable.length > 0 && showControl("grouping"))));
   const listToolbar = (
@@ -3417,11 +3423,11 @@ export function EntityListView({
         {/* title + host control + row count. The host-provided control (e.g. the register's
             Balance/Movements toggle) sits between the fixed title and the count, so a changing
             count (or the "…" while it loads) never shifts the control the user is clicking. */}
-        <div className={cn("mr-1 flex min-h-8 min-w-0 items-center gap-2", stackedRail && "flex-1")}>
-          {showControl("title") && toolbarOptions?.title !== false && <h1 className="max-w-40 truncate whitespace-nowrap text-base font-medium text-foreground" title={list.title}>{list.title}</h1>}
+        <div className={cn("mr-1 flex min-h-8 min-w-0 items-center gap-2", stackedRail && "flex-1", clipCount && "h-8 flex-wrap content-start gap-y-8 overflow-hidden")}>
+          {showControl("title") && toolbarOptions?.title !== false && <h1 className={cn("truncate whitespace-nowrap text-base font-medium text-foreground", stackedRail ? "min-w-0 leading-8" : "max-w-40")} title={list.title}>{list.title}</h1>}
           {headerExtra}
           {selected.size > 0 && <ExtensionSlot name="entity.list.selection" className="flex-nowrap" context={{execute:async(key,input)=>{const c=allCommands.find(c=>c.key===key&&c.target!=="collection");if(!c)throw new Error("Unknown selection command");await runBatchCommand(c,[...selected],input as CommandFormValues,true);},surface:"entity-list",kind,name,selectedIds:[...selected],permissions:{canWrite},refresh:reload,openRecord:(kind,name,id)=>openRoute(`onno://${kind}/${name}/${id}`)}} />}
-          {showControl("count") && toolbarOptions?.count !== false && <span className="min-w-0 truncate text-xs tabular-nums text-muted-foreground">
+          {showControl("count") && toolbarOptions?.count !== false && !(stackedRail && selected.size > 0) && <span className="min-w-0 truncate text-xs tabular-nums text-muted-foreground">
             {countValue == null ? "…" : t("list.count", { count: countValue })}
           </span>}
           {selectingAll ? <span role="status" className="text-xs text-muted-foreground">{t("list.selectingAll")}</span> : null}
@@ -3582,7 +3588,7 @@ export function EntityListView({
         <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-2">
           {/* search — a facet-grammar chip that expands inline into the search input (SearchChip) */}
           {!mobileControls && !mapMode && list.searchable && showControl("search") && toolbarOptions?.search !== false ? (
-            <SearchChip label={t("list.searchLabel")} value={query} onCommit={setQuery} openWidth={constrainedActions ? 160 : 208} />
+            <SearchChip label={t("list.searchLabel")} value={query} onCommit={setQuery} openWidth={constrainedActions ? 160 : 208} iconOnly={stackedRail} />
           ) : null}
           {showControl("views") && toolbarOptions?.viewSwitcher !== false && allowedViews.length > 1 ? (
             // Table plus whichever alternate bodies the list declares.

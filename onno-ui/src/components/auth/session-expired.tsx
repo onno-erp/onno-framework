@@ -30,11 +30,18 @@ export function SessionExpired({ component: Page = DefaultLogin }: { component?:
     };
   }, []);
 
+  // The form arrives after the dialog opened, which left the focus on the dialog itself.
+  useEffect(() => {
+    const element = dialog.current;
+    if (!methods || !element || document.activeElement !== element) return;
+    element.querySelector<HTMLElement>("input, button")?.focus();
+  }, [methods]);
+
   return (
     <dialog
       ref={dialog}
       aria-label={t("session.expired")}
-      className="m-0 h-dvh max-h-none w-screen max-w-none overflow-y-auto border-0 bg-canvas p-0 text-foreground"
+      className="m-0 h-dvh max-h-none w-screen max-w-none overflow-y-auto border-0 bg-canvas p-0 text-foreground outline-none"
       onCancel={(event) => event.preventDefault()}
       // The workspace's shortcuts listen on the window; none may act behind this.
       onKeyDown={(event) => event.stopPropagation()}

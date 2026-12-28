@@ -74,7 +74,7 @@ export function OnnoProviders({
                     </NotificationsProvider>
                   </TimeRangeProvider>
                 </AppConfigProvider>
-                <Toaster />
+                <Toaster settings={parameters.app?.toasts} />
               </AuthProvider>
             </MessagesProvider>
           </BrandingProvider>

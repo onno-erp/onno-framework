@@ -14,6 +14,7 @@ import type { NavigationProps } from "../components/shell/navigation";
 import type { UiExtension } from "./extension-types";
 import type { LoginPageProps } from "../components/auth/sign-in";
 import type { AppBackend } from "./shell-backend";
+import type { ToastSettings } from "../components/ui/toast";
 
 const RecordForm = lazyComponent(async () => ({
   default: (await import("../components/entities/record-form")).RecordForm,
@@ -83,6 +84,8 @@ export type AppDefinition = {
   extensions?: UiExtension[];
   /** Optional policy for date charts and dashboard ranges. */
   timeAxis?: import("./time-axis").TimeAxis;
+  /** Where toasts appear, how large they are and how long they stay; `mobile` overrides on phones. */
+  toasts?: ToastSettings;
   /** The app's own login page, replacing the framework's (`/login`). */
   login?: ComponentType<LoginPageProps>;
   /** The app's own server in place of onno's REST API (see {@link AppBackend}). */

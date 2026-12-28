@@ -87,7 +87,7 @@ function ProtectedApp({ login }: { login?: ComponentType<LoginPageProps> }) {
   );
 }
 
-function WorkspaceProviders({ children }: { children: ReactNode }) {
+function WorkspaceProviders({ toasts, children }: { toasts?: AppDefinition["toasts"]; children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
     <ThemeProvider>
@@ -96,7 +96,7 @@ function WorkspaceProviders({ children }: { children: ReactNode }) {
           <AuthProvider>
             {children}
             <ThemeColor />
-            <Toaster />
+            <Toaster settings={toasts} />
           </AuthProvider>
         </MessagesProvider>
       </BrandingProvider>
@@ -111,8 +111,8 @@ export default function App({ app = {} }: { app?: AppDefinition }) {
   return (
     <BrowserRouter basename={BASE_PATH}>
       <Routes>
-        <Route path="/login" element={<WorkspaceProviders><LoginView component={app.login} /></WorkspaceProviders>} />
-        <Route path="*" element={<WorkspaceProviders><AppConfigProvider app={app}><ProtectedApp login={app.login} /></AppConfigProvider></WorkspaceProviders>} />
+        <Route path="/login" element={<WorkspaceProviders toasts={app.toasts}><LoginView component={app.login} /></WorkspaceProviders>} />
+        <Route path="*" element={<WorkspaceProviders toasts={app.toasts}><AppConfigProvider app={app}><ProtectedApp login={app.login} /></AppConfigProvider></WorkspaceProviders>} />
       </Routes>
     </BrowserRouter>
   );

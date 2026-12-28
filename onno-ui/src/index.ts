@@ -211,7 +211,7 @@ export { applyListOptions } from "./lib/entity-customizations";
  */
 export const useCommandPresentations = useCommandPresentationsImpl as unknown as
   (kind: string, name: string) => Record<string, import("./public-types").CommandPresentation>;
-export { toast } from "./components/ui/toast";
+export { toast, type ToastLayout, type ToastOptions, type ToastPosition, type ToastSettings } from "./components/ui/toast";
 export { HintIcon } from "./components/ui/hint-icon";
 export { Icon, type IconProps } from "./icons";
 export { usePageSlide } from "./lib/use-page-slide";
