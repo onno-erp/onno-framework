@@ -2,7 +2,6 @@ package su.onno.posting;
 
 import su.onno.error.DocumentStateException;
 import su.onno.error.FrameworkException;
-import su.onno.error.InsufficientBalanceException;
 import su.onno.events.EntityChangedEvent;
 import su.onno.lifecycle.AfterPostHandler;
 import su.onno.lifecycle.BeforePostHandler;
@@ -16,7 +15,6 @@ import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.MetadataRegistry;
 import su.onno.messaging.OutboxWriter;
 import su.onno.model.AccumulationRecord;
-import su.onno.model.AccumulationType;
 import su.onno.model.DocumentObject;
 import su.onno.model.PostingOrder;
 import su.onno.performance.OnnoPerformance;
@@ -34,7 +32,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Field;
-import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.ArrayList;
@@ -448,8 +445,11 @@ public class PostingEngine {
                             });
                             List<DocumentObject> laterDocuments =
                                     loadLaterDocuments(handle, requested, chronologicalRegisters);
-                            for (DocumentObject later : laterDocuments) {
-                                requirePeriodOpen(handle, later, null, PeriodOperation.RESTORE);
+                            if (periodClose != null && !laterDocuments.isEmpty()
+                                    && periodClose.hasCloses(handle)) {
+                                for (DocumentObject later : laterDocuments) {
+                                    requirePeriodOpen(handle, later, null, PeriodOperation.RESTORE);
+                                }
                             }
                             List<UUID> reversed = new ArrayList<>(
                                     laterDocuments.stream().map(DocumentObject::getId).toList());
@@ -520,7 +520,7 @@ public class PostingEngine {
         }
         changes.write(handle, true);
         for (RegisterRepositoryImpl<?> repo : context.touchedRepositories()) {
-            checkNonNegativeBalances(handle, repo.getPersistence().getDescriptor(), document.getId());
+            repo.getPersistence().requireNonNegative(handle, document.getId());
             repo.clearPending();
         }
     }
@@ -591,7 +591,7 @@ public class PostingEngine {
         // Unlike a repost, standalone unposting has no replacement movements to restore a
         // constrained balance. Check while the original rows still identify the touched keys.
         for (RegisterPersistence<?> persistence : moved) {
-            checkNonNegativeBalances(handle, persistence.getDescriptor(), documentId);
+            persistence.requireNonNegative(handle, documentId);
         }
         for (RegisterRepositoryImpl<?> repo : repositoryMap.values()) {
             RegisterPersistence<?> persistence = repo.getPersistence();
@@ -721,7 +721,7 @@ public class PostingEngine {
             throw new FrameworkException(
                     "Chronological posting found later documents, but no PostedDocumentLoader is configured");
         }
-        List<DocumentObject> loaded = documentLoader.load(documentIds);
+        List<DocumentObject> loaded = documentLoader.load(handle, documentIds);
         Set<UUID> loadedIds = new HashSet<>();
         List<DocumentObject> result = loaded.stream()
                 .filter(doc -> documentIds.contains(doc.getId()))
@@ -758,51 +758,6 @@ public class PostingEngine {
                 entry.getKey().restoreHandle(entry.getValue());
             }
         }
-    }
-
-    private void checkNonNegativeBalances(
-            Handle handle,
-            AccumulationRegisterDescriptor desc,
-            UUID documentId) {
-        if (desc.accumulationType() != AccumulationType.BALANCE || desc.allowNegative()) return;
-
-        String touchedPredicate = touchedDimensionPredicate(desc);
-
-        for (AttributeDescriptor res : desc.resources()) {
-            String sql = "SELECT * FROM " + desc.totalsTableName() +
-                    " WHERE " + res.columnName() + " < 0" + touchedPredicate;
-            var query = handle.createQuery(sql);
-            if (!desc.dimensions().isEmpty()) {
-                query.bind("documentId", documentId);
-            }
-            var negative = query.setMaxRows(1).mapToMap().findOne();
-            if (negative.isPresent()) {
-                Map<String, Object> dimensions = new java.util.LinkedHashMap<>();
-                for (AttributeDescriptor dimension : desc.dimensions()) {
-                    dimensions.put(dimension.fieldName(), negative.get().get(dimension.columnName()));
-                }
-                BigDecimal shortfall = new BigDecimal(negative.get().get(res.columnName()).toString()).negate();
-                throw new InsufficientBalanceException(
-                        "Insufficient " + res.displayName().toLowerCase() +
-                        " in register \"" + desc.logicalName() + "\". " +
-                        "Posting would result in negative balance.",
-                        desc.logicalName(), dimensions, res.fieldName(), shortfall);
-            }
-        }
-    }
-
-    private String touchedDimensionPredicate(AccumulationRegisterDescriptor desc) {
-        if (desc.dimensions().isEmpty()) return "";
-
-        String dimensions = desc.dimensions().stream()
-                .map(AttributeDescriptor::columnName)
-                .collect(java.util.stream.Collectors.joining(", "));
-        String totalsKey = desc.dimensions().size() == 1
-                ? dimensions
-                : "(" + dimensions + ")";
-        return " AND " + totalsKey + " IN (SELECT " + dimensions +
-                " FROM " + desc.tableName() +
-                " WHERE _document_ref = :documentId AND _active = TRUE)";
     }
 
     private PostingContext buildPostingContext(DocumentObject document) {

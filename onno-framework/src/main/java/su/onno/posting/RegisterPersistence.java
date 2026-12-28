@@ -1,6 +1,7 @@
 package su.onno.posting;
 
 import su.onno.error.FrameworkException;
+import su.onno.error.InsufficientBalanceException;
 import su.onno.metadata.AccumulationRegisterDescriptor;
 import su.onno.metadata.AttributeDescriptor;
 import su.onno.model.AccumulationRecord;
@@ -51,23 +52,24 @@ public class RegisterPersistence<T extends AccumulationRecord> {
         String sql = "INSERT INTO " + descriptor.tableName() +
                 " (" + cols + ") VALUES (" + vals + ")";
 
-        for (T record : records) {
-            record.setId(UUID.randomUUID());
-            record.setDocumentRef(documentRef);
-            record.setPeriod(period);
-            record.setActive(true);
+        if (records.isEmpty()) return;
+        try (var batch = handle.prepareBatch(sql)) {
+            for (T record : records) {
+                record.setId(UUID.randomUUID());
+                record.setDocumentRef(documentRef);
+                record.setPeriod(period);
+                record.setActive(true);
 
-            var update = handle.createUpdate(sql)
-                    .bind("id", record.getId())
-                    .bind("period", record.getPeriod())
-                    .bind("active", record.isActive())
-                    .bind("documentRef", record.getDocumentRef())
-                    .bind("movementType", record.getMovementType().name());
-
-            bindFields(update, record, descriptor.dimensions());
-            bindFields(update, record, descriptor.resources());
-
-            update.execute();
+                batch.bind("id", record.getId())
+                        .bind("period", record.getPeriod())
+                        .bind("active", record.isActive())
+                        .bind("documentRef", record.getDocumentRef())
+                        .bind("movementType", record.getMovementType().name());
+                bindFields(batch, record, descriptor.dimensions());
+                bindFields(batch, record, descriptor.resources());
+                batch.add();
+            }
+            batch.execute();
         }
     }
 
@@ -194,6 +196,49 @@ public class RegisterPersistence<T extends AccumulationRecord> {
             });
             batch.execute();
         }
+    }
+
+    /** Rejects the operation when a balance the document's movements touch is negative and must not be. */
+    void requireNonNegative(Handle handle, UUID documentRef) {
+        String dimensions = String.join(", ", dimensionColumns());
+        String touched = descriptor.dimensions().isEmpty() ? "" : " AND " + rowKey() + " IN (SELECT " + dimensions
+                + " FROM " + descriptor.tableName() + " WHERE _document_ref = :documentId AND _active = TRUE)";
+        findNegative(handle, touched, query -> {
+            if (!touched.isEmpty()) query.bind("documentId", documentRef);
+        }).ifPresent(failure -> {
+            throw failure;
+        });
+    }
+
+    private String rowKey() {
+        String columns = String.join(", ", dimensionColumns());
+        return descriptor.dimensions().size() == 1 ? columns : "(" + columns + ")";
+    }
+
+    private Optional<InsufficientBalanceException> findNegative(
+            Handle handle, String touched, Consumer<org.jdbi.v3.core.statement.Query> binder) {
+        if (!keepsTotals() || descriptor.allowNegative() || descriptor.resources().isEmpty()) return Optional.empty();
+        var query = handle.createQuery("SELECT * FROM " + descriptor.totalsTableName() + " WHERE ("
+                + String.join(" OR ", resourceColumns().stream().map(column -> column + " < 0").toList())
+                + ")" + touched);
+        binder.accept(query);
+        List<Map<String, Object>> rows = query.mapToMap().list();
+        for (AttributeDescriptor res : descriptor.resources()) {
+            for (Map<String, Object> row : rows) {
+                BigDecimal total = toBigDecimal(row.get(res.columnName()));
+                if (total.signum() >= 0) continue;
+                Map<String, Object> dimensions = new LinkedHashMap<>();
+                for (AttributeDescriptor dimension : descriptor.dimensions()) {
+                    dimensions.put(dimension.fieldName(), row.get(dimension.columnName()));
+                }
+                return Optional.of(new InsufficientBalanceException(
+                        "Insufficient " + res.displayName().toLowerCase() +
+                        " in register \"" + descriptor.logicalName() + "\". " +
+                        "Posting would result in negative balance.",
+                        descriptor.logicalName(), dimensions, res.fieldName(), total.negate()));
+            }
+        }
+        return Optional.empty();
     }
 
     private static List<String> binds(String prefix, int count) {

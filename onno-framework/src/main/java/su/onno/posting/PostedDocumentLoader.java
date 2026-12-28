@@ -2,6 +2,8 @@ package su.onno.posting;
 
 import su.onno.model.DocumentObject;
 
+import org.jdbi.v3.core.Handle;
+
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -16,4 +18,13 @@ import java.util.UUID;
 public interface PostedDocumentLoader {
 
     List<DocumentObject> load(Collection<UUID> documentIds);
+
+    /**
+     * Loads the documents on the restoration's own transaction. Override it when the loader can
+     * use {@code handle}'s connection: the default may need a second connection while the first is
+     * held, which can exhaust a pool, and may see documents the transaction does not.
+     */
+    default List<DocumentObject> load(Handle handle, Collection<UUID> documentIds) {
+        return load(documentIds);
+    }
 }

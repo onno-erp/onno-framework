@@ -417,8 +417,8 @@ public class OnnoAutoConfiguration extends AbstractJdbcConfiguration {
     @Bean
     @ConditionalOnMissingBean(su.onno.posting.PostedDocumentLoader.class)
     public su.onno.posting.PostedDocumentLoader postedDocumentLoader(
-            MetadataRegistry registry, ApplicationContext context) {
-        return new SpringPostedDocumentLoader(registry, context);
+            MetadataRegistry registry, ApplicationContext context, DataSource dataSource) {
+        return new SpringPostedDocumentLoader(registry, context, dataSource);
     }
 
     @Bean
