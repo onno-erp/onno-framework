@@ -103,11 +103,11 @@ export type FieldOf<E> = [EntryOf<E>] extends [never] ? string : EntryOf<E> exte
 export type TopField<E> = Exclude<FieldOf<E>, `${string}.${string}`>;
 /**
  * The fields a record form lays out: the entity's own fields, minus its tabular sections (they
- * render below) and a document's `number`, `date` and `posted` (the form header shows those).
+ * render below) and a document's `number` and `posted` (the form header shows those).
  */
 export type FormField<E> = [EntryOf<E>] extends [never]
   ? string
-  : Exclude<TopField<E>, SectionOf<E> | (EntryOf<E> extends { kind: "documents" } ? "number" | "date" | "posted" : never)>;
+  : Exclude<TopField<E>, SectionOf<E> | (EntryOf<E> extends { kind: "documents" } ? "number" | "posted" : never)>;
 /** What a create/update body may carry: the record's own fields (companions like `…Display` excluded). */
 export type ValuesOf<E> = [EntryOf<E>] extends [never]
   ? EntityRecord
@@ -228,7 +228,7 @@ export interface FieldCustomization<E extends EntityName = EntityName, F extends
   hideInList?: boolean;
   hideInForm?: boolean;
   group?: string;
-  /** The field's share of the form row (default `"full"`); two `"half"` fields pair up. */
+  /** The field's share of the form row (default: `"half"` for references, choices, dates and numbers, else `"full"`); two `"half"` fields pair up. */
   width?: FieldWidth;
   /** The control the field edits with — and, for media and colors, how its list cell shows. */
   input?: FieldInput;
@@ -760,6 +760,8 @@ export interface AppDefinition<P extends PagePath = PagePath> {
    * applies.
    */
   extensions?: UiExtension[];
+  /** Optional policy for date charts and dashboard ranges. */
+  timeAxis?: import("./lib/time-axis").TimeAxis;
   /**
    * The app's own login page, replacing the framework's at `/login`: a one-time-code form, a
    * single "Sign in with Keycloak" button, a kiosk badge scan, … Compose it from `LoginLayout`,

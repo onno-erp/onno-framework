@@ -58,7 +58,7 @@ dependencies {
 Vite, TypeScript), `vite.config.ts`, `tsconfig.json`, `index.html`, `.gitignore`, `main.tsx`
 (`defineApp({ login: LoginPage, pages: [{ path: "/", component: HomePage }] })`),
 `pages/LoginPage.tsx` (`<DefaultLogin>`), `pages/HomePage.tsx` (`<DefaultHome>`), `pages/README.md`,
-`components/README.md`. Extend a default screen by editing its page file. The template lives as real
+`components/README.md`, `eslint.config.js` (the design check). Extend a default screen by editing its page file. The template lives as real
 files in `onno-ui-gradle-plugin/src/main/resources/su/onno/ui/template` (edit there, not in Kotlin). Without a `src/main/ui/package.json` the plugin does
 nothing and the server serves the starter's default shell.
 
@@ -175,7 +175,10 @@ for UI edits. Stop a packaged backend before switching to `dev:backend` on the s
 jar/classpath changes may require a backend restart. Normal build/check/publish commands remain
 packaging and verification steps. See [the canonical workflow](../../../docs/RUNNING.md#intended-development-workflow).
 
-For a separate consumer application, start its backend, then run `npm run dev` in `src/main/ui`.
+For a separate consumer application, start its backend once in the background, then run `npm run dev`
+in `src/main/ui` and look at the page there: a UI edit shows in under a second. **Never run `buildUi`,
+`bootJar` or restart the backend to see a UI change**; that turns every tweak into a minute. Check a
+batch of pages with `npm run check`, and build the jar once at the end.
 The preset defaults to backend port 8080; override with `ONNO_BACKEND` or `onno({ backend })`.
 The repository root scripts above do not exist in consumer projects. Regenerate that app's typed
 model with `./gradlew generateUiModel` after Java model changes; enable DevTools and continuous
@@ -197,12 +200,21 @@ A first pass is unfinished while any surface is in a different language from the
   `light`/`dark` color maps; demo sign-in buttons: `onno.ui.login.demo-accounts`. The SPA is
   mounted under `onno.ui.path` (default `/ui`).
 
-## Reuse the shell's components
+## Build pages from finished parts
 
-Import controls from `@onno/ui` (`Button`, `Badge`, `Input`, `Textarea`, `Checkbox`, `Switch`,
-`Segmented`, `Select…`, `Card…`, `Popover…`, `DialogShell`, `DatePicker`, `DateTimePicker`,
-`ColorPicker`, `RefSelect`, `WorkspaceToolbar`, `toast`, `HintIcon`) instead of building lookalikes;
-pick records with `RefSelect` (search, recent picks, "Show all…"), not a `Select` of fetched rows.
+Before the first page read `node_modules/@onno/ui/APP_DESIGN.md` (short: every part and when to use
+it), then copy the nearest page from `node_modules/@onno/ui/recipes/` and replace its constants.
+Do not write a local `components/ui.tsx` with your own panel, table, pill, select or dialog: those
+exist (`Section`, `DataTable`, `Badge tone`, `SelectField`, `ActionDialog`, `FilterBar`, `Field`,
+`Tabs`, `Figures`, `Steps`, `Meter`, `Facts`, `ItemList`, `EmptyState`, `QueryState`, `Notice`), already work on phones and in
+dark mode, and are quicker to use than to rewrite. Pick records with `RefSelect` (search, recent
+picks, "Show all…"), not a select of fetched rows.
+
+`npm run check` (also the first step of `npm run build` and so of `buildUi`) rejects native controls
+and off-system styling and names the replacement. Fix the code, not the rule; an
+`eslint-disable-next-line` needs a reason after `--`. An app seeded before the check existed adds
+`eslint.config.js` and the `check` script from the template.
+
 Tailwind runs over `src/main/ui` with the shell's theme, so app components use the same tokens
 (`bg-card`, `border-border`, `text-muted-foreground`, `rounded-panel`, `rounded-field`,
 `rounded-pill`).
@@ -228,11 +240,12 @@ picker geometry.
 ## Verify
 
 ```bash
-cd src/main/ui && npm run typecheck   # the app's TS against the generated model
+cd src/main/ui && npm run check       # design rules + the app's TS against the generated model
 ./gradlew build                        # generateUiModel + buildUi + tests
 ```
 
-Then open the running app and look. Working on `@onno/ui` itself: in `onno-ui/`,
+Then open the running app and look at every page you wrote, at desktop and phone width, with realistic
+data, before calling it done. Working on `@onno/ui` itself: in `onno-ui/`,
 `npx tsc --noEmit -p tsconfig.app.json`, `npx tsc --noEmit -p tsconfig.types.json` (type-level
 tests of the public API), `npx vitest run`; `./gradlew :onno-web-starter:testFrontend`.
 `docs/UI_TOUR.md` walks the package's internals.

@@ -2,7 +2,8 @@ import { createContext, createElement, useCallback, useContext, useEffect, useMe
 
 /**
  * Which open form routes have unsaved edits, keyed by their canonical tab path
- * ("/catalogs/suppliers/{id}", ".../new", ".../duplicate"). A form reports its own state with
+ * ("/catalogs/suppliers/{id}", ".../new", ".../duplicate"). A query does not make another form: a tab
+ * opened on a prefilled New form ("…/new?customer=…") holds the form that reports as "…/new". A form reports its own state with
  * {@link useFormDirty}; the shell asks {@link useDirtyForms} before closing a tab or navigating
  * away, so a stray X / Esc / Back can't silently discard typed input.
  */
@@ -12,6 +13,8 @@ export type DirtyForms = {
   clear: (path: string) => void;
 };
 
+const formOf = (path: string) => path.split("?")[0];
+
 /** Outside a provider (a form rendered on its own): nothing asks, so nothing is recorded. */
 const DirtyFormsContext = createContext<DirtyForms>({ isDirty: () => false, mark: () => {}, clear: () => {} });
 
@@ -20,9 +23,9 @@ export function DirtyFormsProvider({ children }: { children: ReactNode }) {
   // A ref, not state: nothing renders from the flags, they are only asked at decision time.
   const dirty = useRef(new Set<string>());
   const value = useMemo<DirtyForms>(() => ({
-    isDirty: (path) => dirty.current.has(path),
-    mark: (path) => void dirty.current.add(path),
-    clear: (path) => void dirty.current.delete(path),
+    isDirty: (path) => dirty.current.has(formOf(path)),
+    mark: (path) => void dirty.current.add(formOf(path)),
+    clear: (path) => void dirty.current.delete(formOf(path)),
   }), []);
   return createElement(DirtyFormsContext.Provider, { value }, children);
 }

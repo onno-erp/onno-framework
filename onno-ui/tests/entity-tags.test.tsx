@@ -1,7 +1,47 @@
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { EntityTags } from "../src/components/entities/entity-tags";
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+import { liveEvents } from "./live-events";
+import { queryClient } from "@/lib/query";
+afterEach(() => { cleanup(); queryClient.clear(); vi.unstubAllGlobals(); });
+it("keeps an owner update when another record is created in the same burst", async () => {
+  const emit = liveEvents();
+  let name = "Old";
+  const fetcher = vi.fn(async () => new Response(JSON.stringify([{ id: "vip", name, color: "#888" }])));
+  vi.stubGlobal("fetch", fetcher);
+  render(<EntityTags kind="catalogs" name="Customers" id="record" />);
+  await screen.findByText("Old");
+  fetcher.mockClear();
+  name = "New";
+  act(() => {
+    emit({ type: "updated", entityType: "catalog", entityName: "Customers", id: "record" });
+    emit({ type: "created", entityType: "catalog", entityName: "Customers", id: "other" });
+  });
+  expect(await screen.findByText("New")).toBeTruthy();
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+it("follows the owner record and the shared tag library, ignoring unrelated assignments", async () => {
+  const emit = liveEvents();
+  const fetcher = vi.fn(async () => new Response(JSON.stringify([{ id: "vip", name: "VIP", color: "#888" }])));
+  vi.stubGlobal("fetch", fetcher);
+  render(<EntityTags kind="catalogs" name="Customers" id="record" />);
+  expect(await screen.findByText("VIP")).toBeTruthy();
+  fetcher.mockClear();
+  const event = { type: "updated", entityName: "customers", id: "record" };
+  await act(async () => {
+    emit({ ...event, entityType: "comment" });
+    emit({ ...event, entityType: "tag", id: "other" });
+    emit({ ...event, entityType: "catalog", entityName: "Other" });
+    await new Promise(resolve => setTimeout(resolve, 150));
+  });
+  expect(fetcher).not.toHaveBeenCalled();
+  act(() => emit({ ...event, entityType: "catalog" }));
+  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+  await act(async () => emit({ ...event, entityType: "tag", id: undefined }));
+  expect(fetcher).toHaveBeenCalledTimes(4);
+  await act(async () => emit({ ...event, entityType: "tag", entityName: "CustomerTags", id: "vip" }));
+  expect(fetcher).toHaveBeenCalledTimes(6);
+});
 it("shows real tag chips and removes only the selected assignment", async () => {
   let assigned = [{ id: "vip", name: "VIP", color: "#8b78ff" }];
   const fetcher = vi.fn(async (url: string, options?: RequestInit) => {

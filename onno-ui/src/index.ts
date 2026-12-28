@@ -112,6 +112,7 @@ export const RecordPage = recordBlocks.RecordPage as unknown as <E extends Entit
 export const RecordFields = recordBlocks.RecordFields as unknown as <E extends EntityName>(props: RecordFieldsProps<E>) => El;
 export const RecordLines = recordBlocks.RecordLines as unknown as <E extends EntityName, S extends SectionOf<E>>(props: RecordLinesProps<E, S>) => El;
 export { PageHeader } from "./views/page-header";
+export { useTabTitle } from "./lib/tab-titles";
 export { DefaultHome } from "./views/default-home";
 /** An entity's full interactive list, defaulted from the model; props only for what differs. */
 export const EntityList = blocks.EntityList as unknown as <E extends EntityName>(props: EntityListProps<E>) => El;
@@ -157,6 +158,18 @@ export { UserAccounts, ChangePassword } from "./components/auth/user-accounts";
 
 export { Button } from "./components/ui/button";
 export { Badge } from "./components/ui/badge";
+/** Page surfaces and states; their look (spacing, type, tones, phone layout) is already decided. */
+export {
+  Section, StatRow, Field, FieldGrid, EmptyState, LoadingState, ErrorState, QueryState, Notice, Meter, Facts, Figures, Steps, Tabs, ItemList, Item, seriesColor,
+  type Tone, type SectionProps, type FieldProps, type QueryLike, type MeterSegment, type Figure, type TabItem,
+} from "./components/ui/blocks";
+/** A dropdown in one element (options in, value out). */
+export { SelectField, type SelectFieldProps, type SelectOption } from "./components/fields/select-field";
+/** Search and filters, and a table, over data the page loads itself; entity records are `EntityList`. */
+export { FilterBar, filterDates, filterList, type FilterBarProps, type FilterSpec, type FilterValues } from "./components/lists/filter-bar";
+export { DataTable, type DataTableProps, type DataColumn } from "./components/lists/data-table";
+/** A confirmation, optionally with inputs: busy state and the failure are handled. */
+export { ActionDialog, type ActionDialogProps } from "./components/actions/action-dialog";
 export { Input } from "./components/ui/input";
 export { Label } from "./components/ui/label";
 export { Textarea } from "./components/ui/textarea";
@@ -353,3 +366,5 @@ export type { AuthUser, Branding, BrandColors } from "./lib/types";
 // Upload a file for a saved record from a custom control; the server binds it to that owner.
 export { uploadMedia, type MediaOwner, type StoredMedia } from "./lib/api";
 export const RecordActions = recordActionsImpl as (props: { items: import("./public-types").RecordAction[] }) => El;
+
+export type { TimeAxis } from "./lib/time-axis";

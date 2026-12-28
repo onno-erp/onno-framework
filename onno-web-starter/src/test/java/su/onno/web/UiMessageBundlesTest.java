@@ -48,6 +48,25 @@ class UiMessageBundlesTest {
     }
 
     @Test
+    void widgetAndNotificationLabelsUseRussianAndKeepPlaceholders() {
+        UiMessages messages = new UiMessages(UiMessageBundles.load("ru"));
+
+        assertThat(messages.get("chart.other")).isEqualTo("Прочее");
+        assertThat(messages.get("calendar.agenda")).isEqualTo("Повестка");
+        assertThat(messages.get("kanban.noItems")).isEqualTo("Нет записей");
+        assertThat(messages.format("task.delegated", "name", "Анна"))
+                .isEqualTo("Задача передана: Анна");
+        assertThat(messages.format("task.event.delegatedBetween", "actor", "Анна", "from", "Иван", "to", "Мария"))
+                .isEqualTo("Анна: смена исполнителя (Иван → Мария)");
+        assertThat(messages.format("comments.removeReaction", "emoji", "👍"))
+                .isEqualTo("Убрать реакцию 👍");
+        assertThat(messages.format("update.available", "version", "2.0"))
+                .isEqualTo("Доступна версия onno 2.0.");
+        assertThat(messages.format("upload.tooLarge", "name", "photo.png", "max", 10))
+                .isEqualTo("Файл «photo.png» слишком большой (максимум 10 МБ).");
+    }
+
+    @Test
     void resolutionLayersDefaultsThenBundleThenExplicitOverrides() {
         // Mirror UiAutoConfiguration#uiMessages: bundle first, explicit onno.ui.messages on top.
         Map<String, String> merged = new LinkedHashMap<>(UiMessageBundles.load("ru"));

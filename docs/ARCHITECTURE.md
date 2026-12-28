@@ -542,7 +542,7 @@ cancellation comes from `cancellationAssignment(payload)`; inbox/task authorizat
 | Information registers | `GET /api/information-registers/{name}/records?from=&to=&where=&cursor=&limit=` — stored history as a keyset feed `{rows, nextCursor, hasMore}`, inclusive ISO date-time bounds, a structured `where` over dimensions/resources/attributes/`id`/`period` (unknown parameters and fields are `400`), newest period then ID descending; nonperiodic registers order by ID and reject period bounds. Limit defaults to 100, clamped to 1..500; the cursor is sealed to the caller's record access. Entity/record read policies apply before paging; logical fields include `id`, `period` (periodic only), and reference `*Display` sidecars; secrets are redacted. `GET /api/information-registers/{name}/slice-last?at=&where=` — the slice of last values: per dimension tuple the record in force `at` (default now; non-periodic registers take no `at`), `where` selecting among the slice, at most 5,000 rows. (web-starter) |
 | List feed | `GET /api/list/catalogs/{name}`, `/api/list/documents/{name}` — the only catalog/document collection read: pass `?cursor=&limit=` and read `{rows, nextCursor, hasMore, prevCursor, hasPrevious}` (keyset pagination, constant-time at any depth, no skip/dup on shifting data); `?focus=<id>` returns the window containing that record (echoed as `focus`; a record the query cannot see falls back to the first window) and `?before=<prevCursor>` the window above one; `?count=exact\|estimate` adds a total. `?ids=` returns just those rows (the grid's single-row live patch); `?where=` applies a structured JSON predicate server-side (`{"posted":true,"total":{"gte":100}}`, compiled by `Where`; see [HEADLESS_READ_API](HEADLESS_READ_API.md)) — also accepted by `/groups`, `/aggregate` and the ref-option bodies; the toolbar's facet params (`eq`/`in`/`like`/`prefix`/`ge`/`le`) are validated against the entity's columns. `GET /api/list/registers/{name}/movements`, `/balance` — register data for the register report, same cursor envelope and facet params; movement rows carry a localized `_movement_type_display` + `_movement_type_color` (web-starter) |
 | List grouping | `GET /api/list/{kind}/{name}/groups?groupBy=&granularity=&agg=fn,col&q=&where=` — backend `GROUP BY`: `{groups: [{label, color?, count, values[], expand[]}], capped}`. One header per value (or per `day`/`month`/`year` bucket for a date column), each carrying an `expand` predicate the list replays on the feed to load the group's rows. Same WHERE as the flat list; headers cap at 200 (web-starter) |
-| Aggregate | `GET /api/list/{kind}/{name}/aggregate?metric=&field=&groupBy=&groupByDate=&seriesBy=&where=&dateField=&from=&to=` — server-side `GROUP BY` behind `@onno/ui`'s measures (`Stat`, `Chart`, `Sparkline`, `Gauge`, `useAggregate`): `{buckets: [{key, label?, series?, seriesLabel?, value, value2?}], truncated, span?}`, O(buckets) over the wire instead of the entity's whole table (#199). `groupByDate` (`minute…month`) buckets a timestamp via `DATE_TRUNC`; blank `groupBy` yields one grand-total bucket; enum/Ref bucket values carry a resolved `label`; `span` is the windowed MIN/MAX of `dateField` (granularity auto-sizing). Date-bucketed axes always zero-fill empty periods with `{key, value: 0}` fillers over the window — or between the first/last data when unbounded (#246). Buckets cap at 1000 (`truncated: true`) (web-starter) |
+| Aggregate | `GET /api/list/{kind}/{name}/aggregate?metric=&field=&groupBy=&groupByDate=&seriesBy=&where=&dateField=&from=&to=` — server-side `GROUP BY` behind `@onno/ui`'s measures (`Stat`, `Chart`, `Sparkline`, `Gauge`, `useAggregate`): `{buckets: [{key, label?, series?, seriesLabel?, value, value2?}], truncated, span?}`, O(buckets) over the wire instead of the entity's whole table (#199). `groupByDate` (`minute…month`) buckets a timestamp via `DATE_TRUNC`; blank `groupBy` yields one grand-total bucket; enum/Ref bucket values carry a resolved `label`; `span` is the windowed MIN/MAX of `dateField` (granularity auto-sizing). Date-bucketed axes always zero-fill empty periods with `{key, value: 0}` fillers over the window — or between the first/last data when unbounded (#246). Buckets cap at 1000 (`truncated: true`); `largestFirst=true` orders them by value, so the cap keeps the largest, and skips the zero-fill (web-starter) |
 | Settings | `GET`/`PUT /api/settings` — `@Constant` values as `{name, type, value}`, `settings.edit` (web-starter) |
 | Commands | `GET /api/commands/{kind}/{name}[?id=]` — the entity's `Commands` descriptors (title, description, group, inputs, target) plus per-record state `{visible, enabled, title?}`; `POST …/{key}` with `{id?, inputs}` runs one and answers `{refresh, feedback, navigateTo}` (feedback is meaning only: `severity`, `title`, `message`, `details`; `navigateTo` is an app path or `onno://` link from `CommandResult.open(ref)`/`navigate(route)`, applied after feedback and refresh — command and external URLs are rejected; batch summaries omit per-record destinations); `CommandRejectedException` maps to HTTP 422 with `fieldErrors`/`formErrors`; `GET …/{key}/defaults[?id=]` returns opening input values `{values, rows}`; `POST …/{key}/batch` runs `{ids:[…]}` (≤500, `{ok, failed, total, feedback?}`, each id in its own transaction). `c.dynamic(...)` commands are resolved again on every listing and run. Every call honours entity write access, the command's `roles` (#227), `onno.web.read-only`, record scope and `availableWhen`/`enabledWhen`. `POST /api/{catalogs\|documents}/{name}/batch-delete` is bulk DELETE (web-starter) |
 | Media | `POST /api/media`, `GET /api/media/{key}`, `GET /api/media/limits` — authenticated uploads; served with `nosniff`, safe raster images inline and other types as attachments ([MEDIA_UPLOADS.md](MEDIA_UPLOADS.md)) (web-starter) |
@@ -1490,6 +1490,48 @@ Responses use `Cache-Control: no-store`. The `onno_media_owners` table stores im
 New record forms require saving before uploading. CRM attachments follow conversation workspace
 and personal-account permissions. See [media ownership and migration](MEDIA_UPLOADS.md#record-ownership-and-migration)
 for legacy files, custom storage and the `MediaOwnerPolicy` extension.
+
+### Agent chat (experimental)
+
+`onno-auth-starter` serves a text chat with an AI model under `/api/agent`; the `@onno/ui` shell shows
+it from a bar under the desktop workspace: docked beside the page from 1200px
+(wider for a workspace with two columns), floating over it below that. `AgentConfiguration` picks one `AgentProvider`, first match wins:
+
+1. `onno.agent.base-url`: any Chat Completions-compatible service (`ChatCompletionsProvider`);
+2. an OpenAI API key (`OpenAiApiKeyProvider`, Responses API with `store: false`);
+3. `onno.agent.openai.host-id`: each user connects their own ChatGPT account (`ChatGptPlanProvider`).
+
+The first two spend the server's key, so they also need `onno.agent.enabled=true`, and
+`AgentQuota` can limit them per user. With none configured there are no agent beans or endpoints.
+`GET /api/agent/status` tells the UI which kind it is: `api-key` opens the composer directly,
+`sign-in` offers the provider's sign-in first and names the provider, so the UI names none.
+
+`AgentController` keeps conversations in the HTTP session, separated by username: up to 30, each up
+to 100 messages, of which the latest 24 accompany a new one. A reply that
+breaks off keeps what was written, marked with its error; one that fails before its first word changes no
+history. A new conversation is saved with its first reply.
+
+The model works with the application through `AgentWorkspace` (`su.onno.agent.spi`, core): per message it
+returns instructions and a list of `AgentTool`s for the signed-in user and the screen they are on.
+`onno-web-starter` implements it as `WorkspaceAgent`: a map of the entities, balance registers and
+pages the user may open, and the tools `describe_entity`, `find_records`, `get_record`,
+`summarize_records`, `read_balance` and `open_in_app`. They call the same record-scoped services as the
+lists and forms, so `RoleGrants` and `RecordAccessPolicy` apply, and **none of them writes**: to create a
+record the model opens the New form with fields filled in, and the user saves it. What a tool reads is
+sent to the AI provider; `onno.agent.workspace-access=false` leaves a plain text chat. An application
+replaces the tools with its own `AgentWorkspace` bean; without `onno-web-starter` there are none.
+
+`AgentRun` alternates between model turns and tool calls, at most eight turns, and streams the reply as
+server-sent events. Replies link to the application with `onno://` addresses. Because that scheme also
+carries actions (post, delete, sign out), the shell follows a reply's link only when it is a list, a
+record, a New form or a page the user has (`agentDestination` in `onno-ui/src/lib/agent-workspace.ts`).
+
+For ChatGPT sign-in, `AgentConnectionController` starts an OAuth attempt (PKCE, state, nonce) and
+accepts the address the user pastes back; `OpenAiChatGptOAuth` exchanges the code, verifies the ID
+token, refreshes tokens and revokes them on disconnect. Tokens stay in the server session.
+
+Failures are problem+json with a `code` of the form `agent.error.*`, which is also the UI's message
+key. See the [auth starter guide](../onno-auth-starter/README.md#agent-chat-experimental).
 
 ## HTTP errors and domain exceptions
 

@@ -6,6 +6,7 @@ import { AppShell, clearModelCache, workspaceTabState } from "@/views/app-shell"
 import { appModel, entity, mockModelFetch } from "./app-shell-fixtures";
 import { stubScreenWidth } from "./viewport-fixtures";
 import { openRoute } from "@/lib/navigation";
+import { useTabTitle } from "@/lib/tab-titles";
 import { useCommandFeedback } from "@/lib/command-feedback";
 
 function CurrentRoute() {
@@ -229,6 +230,19 @@ describe("AppShell tab titles", () => {
     // tab.new = "New {entity}" with the localized entity name substituted.
     const tab = await screen.findByTitle("New Клиенты");
     expect(within(tab).getByTestId("icon-book-marked")).toBeInTheDocument();
+  });
+
+  it("names a tab after the open record or page, but keeps a navigation label", async () => {
+    function Published() {
+      useTabTitle("Клиент Иванов", "/catalogs/customers/3f2c9a1e-aaaa");
+      useTabTitle("Header of the list", "/catalogs/customers");
+      return null;
+    }
+    render(<MemoryRouter initialEntries={["/catalogs/customers"]}><AppShell /><Published /></MemoryRouter>);
+    expect(await screen.findByTitle("Клиенты")).toBeInTheDocument();
+    act(() => openRoute("/catalogs/customers/3f2c9a1e-aaaa", { newWorkspaceTab: true }));
+    expect(await screen.findByTitle("Клиент Иванов")).toBeInTheDocument();
+    expect(screen.getByTitle("Клиенты")).toBeInTheDocument();
   });
 
   it.each(["catalogs", "documents"])("uses the same detail pane for %s paths and onno URLs", async (kind) => {

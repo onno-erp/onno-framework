@@ -28,15 +28,23 @@ public class ResolvedMetadataService {
     private final MetadataRegistry registry;
     private final CheckRegistry checks;
     private final FieldWriteAccess fieldWrites;
+    private final UiMessages messages;
 
     public ResolvedMetadataService(MetadataRegistry registry, CheckRegistry checks) {
         this(registry, checks, new FieldWriteAccess(registry, List.of(), RoleGrants.open()));
     }
 
     public ResolvedMetadataService(MetadataRegistry registry, CheckRegistry checks, FieldWriteAccess fieldWrites) {
+        this(registry, checks, fieldWrites, new UiMessages(Map.of()));
+    }
+
+    /** {@code messages} labels the system columns in the deployment's language. */
+    public ResolvedMetadataService(MetadataRegistry registry, CheckRegistry checks, FieldWriteAccess fieldWrites,
+                                   UiMessages messages) {
         this.registry = registry;
         this.checks = checks;
         this.fieldWrites = fieldWrites;
+        this.messages = messages;
     }
 
     Set<String> lockedFields(Class<?> entity, List<AttributeDescriptor> attributes,
@@ -61,8 +69,8 @@ public class ResolvedMetadataService {
         map.put("attributes", describeAttributes(d.attributes(), d.javaClass(), "", subject));
         map.put("tabularSections", describeSections(d.tabularSections(), d.javaClass(), subject));
         map.put("systemColumns", List.of(
-                systemColumn("code", "Code", "_code"),
-                systemColumn("description", "Description", "_description")));
+                systemColumn("code", "history.field.code", "_code"),
+                systemColumn("description", "history.field.description", "_description")));
         map.put("formValidations", describeFormValidations(d.javaClass()));
         return map;
     }
@@ -86,9 +94,9 @@ public class ResolvedMetadataService {
         map.put("postable", su.onno.lifecycle.Postable.class.isAssignableFrom(d.javaClass()));
         map.put("attributes", describeAttributes(d.attributes(), d.javaClass(), "", subject));
         map.put("systemColumns", List.of(
-                systemColumn("number", "Number", "_number"),
-                systemColumn("date", "Date", "_date"),
-                systemColumn("posted", "Status", "_posted")));
+                systemColumn("number", "history.field.number", "_number"),
+                systemColumn("date", "history.field.date", "_date"),
+                systemColumn("posted", "field.posted", "_posted")));
         map.put("tabularSections", describeSections(d.tabularSections(), d.javaClass(), subject));
         map.put("formValidations", describeFormValidations(d.javaClass()));
         return map;
@@ -131,12 +139,12 @@ public class ResolvedMetadataService {
 
     /**
      * Describes a built-in system column (code/description/number/date/posted): its field and
-     * column names and the English fallback label ("Code"/"Description"/"Number"/"Date"/"Status").
+     * column names and its label in the deployment's language.
      */
-    private Map<String, Object> systemColumn(String fieldName, String displayName, String columnName) {
+    private Map<String, Object> systemColumn(String fieldName, String labelKey, String columnName) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("fieldName", fieldName);
-        map.put("displayName", displayName);
+        map.put("displayName", messages.get(labelKey));
         map.put("columnName", columnName);
         return map;
     }

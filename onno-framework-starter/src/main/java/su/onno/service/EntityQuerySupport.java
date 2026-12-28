@@ -165,7 +165,7 @@ final class EntityQuerySupport {
                 request.metric2(), surface.storageColumn(request.field2()),
                 surface.storageColumn(request.groupBy()), request.groupByDate(),
                 surface.storageColumn(request.seriesBy()), request.where(),
-                surface.storageColumn(request.dateField()), request.from(), request.to());
+                surface.storageColumn(request.dateField()), request.from(), request.to(), request.largestFirst());
         return AggregateBuckets.run(jdbi, refResolver, surface.attributes(), surface.tableName(), allowed,
                 surface.uuidColumns(), storageRequest, scope, subject, surface::storageColumn,
                 Where.compile(request.where(), schema));

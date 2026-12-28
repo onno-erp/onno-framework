@@ -8,6 +8,7 @@ import { Kanban } from "@/components/widgets/kanban";
 import { Calendar } from "@/components/widgets/calendar";
 import { RecentRecords } from "@/components/widgets/recent-records";
 import { EntityMap } from "@/components/maps/entity-map";
+import { liveEvents } from "./live-events";
 
 vi.mock("@hello-pangea/dnd", () => ({
   DragDropContext: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -58,6 +59,26 @@ function serve(hasMore: boolean, records = rows) {
 }
 
 describe("bounded record widgets", () => {
+  it.each(["kanban", "calendar"])("refreshes %s once for a burst and ignores comments and other kinds", async widget => {
+    const emit = liveEvents();
+    const fetch = serve(false);
+    render(widget === "kanban" ? <Kanban entity="visits" /> : <Calendar entity="visits" />);
+    const requests = () => fetch.mock.calls.filter(([url]) => url.startsWith("/api/list/documents/visits"));
+    await waitFor(() => expect(requests()).toHaveLength(1));
+    const event = { type: "updated", entityName: "Visits", id: "1" };
+    await act(async () => {
+      emit({ ...event, entityType: "comment" });
+      emit({ ...event, entityType: "catalog" });
+      await new Promise(resolve => setTimeout(resolve, 150));
+    });
+    expect(requests()).toHaveLength(1);
+    act(() => {
+      emit({ ...event, entityType: "document" });
+      emit({ ...event, entityType: "document", type: "posted" });
+    });
+    await waitFor(() => expect(requests()).toHaveLength(2));
+  });
+
   it.each(["kanban", "calendar", "recent", "map"])("shows hasMore and clears it on source change in %s", async widget => {
     serve(true);
     const renderWidget = (entity: string) => widget === "kanban" ? <Kanban entity={entity} />

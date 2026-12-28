@@ -1,3 +1,5 @@
+import { useMessages } from "../../providers/messages-provider";
+import type { Translate } from "../../lib/messages";
 import { useRef, useState } from "react";
 import { toast } from "../ui/toast";
 import { ImagePlus, Loader2, Trash2, Upload, X } from "lucide-react";
@@ -17,13 +19,13 @@ import { cn } from "../../lib/utils";
 const MAX_BYTES = 10 * 1024 * 1024;
 
 // Stream one image file to object storage and return its stored URL, or null on rejection.
-async function uploadImage(file: File, owner: MediaOwner): Promise<string | null> {
+async function uploadImage(file: File, owner: MediaOwner, t: Translate): Promise<string | null> {
   if (!file.type.startsWith("image/")) {
-    toast.error(`"${file.name}" isn't an image.`);
+    toast.error(t("upload.notImage", { name: file.name }));
     return null;
   }
   if (file.size > MAX_BYTES) {
-    toast.error(`"${file.name}" is too large (max ${Math.round(MAX_BYTES / 1024 / 1024)} MB).`);
+    toast.error(t("upload.tooLarge", { name: file.name, max: MAX_BYTES / 1024 / 1024 }));
     return null;
   }
   try {
@@ -31,7 +33,7 @@ async function uploadImage(file: File, owner: MediaOwner): Promise<string | null
     return stored.url;
   } catch (error) {
     // A lapsed session is left to the auth recovery.
-    if (!isSessionLapse(error)) toast.error(`Couldn't upload "${file.name}".`);
+    if (!isSessionLapse(error)) toast.error(t("upload.failed", { name: file.name }));
     return null;
   }
 }
@@ -49,6 +51,7 @@ export function ImagePicker({
   variant?: "image" | "avatar";
   disabled?: boolean;
 }) {
+  const t = useMessages();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -59,7 +62,7 @@ export function ImagePicker({
     if (disabled || !file || busy) return;
     setBusy(true);
     try {
-      const url = await uploadImage(file, owner);
+      const url = await uploadImage(file, owner, t);
       if (url) onChange(url);
     } finally {
       setBusy(false);
@@ -127,7 +130,7 @@ export function ImagePicker({
               <ImagePlus className="size-6" aria-hidden="true" />
             )}
             <span className="text-xs">
-              {busy ? "Uploading…" : avatar ? "Add photo" : "Drop an image here, or click to choose"}
+              {busy ? t("upload.progress") : avatar ? t("upload.photo") : t("upload.image")}
             </span>
           </div>
         )}
@@ -146,7 +149,7 @@ export function ImagePicker({
             className="inline-flex items-center gap-1.5 rounded-control px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
           >
             <Upload className="size-3.5" aria-hidden="true" />
-            Replace
+            {t("upload.replace")}
           </button>
           <button
             type="button"
@@ -155,7 +158,7 @@ export function ImagePicker({
             className="inline-flex items-center gap-1.5 rounded-control px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-destructive disabled:opacity-50"
           >
             <Trash2 className="size-3.5" aria-hidden="true" />
-            Remove
+            {t("upload.remove")}
           </button>
         </div>
       ) : null}
@@ -183,6 +186,7 @@ export function GalleryPicker({
   onChange: (val: string) => void;
   disabled?: boolean;
 }) {
+  const t = useMessages();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(0);
@@ -202,7 +206,7 @@ export function GalleryPicker({
     const accepted: string[] = [];
     try {
       // Upload concurrently, then append in selection order so the gallery keeps a stable order.
-      const results = await Promise.all(list.map((file) => uploadImage(file, owner)));
+      const results = await Promise.all(list.map((file) => uploadImage(file, owner, t)));
       for (const url of results) {
         if (url) accepted.push(url);
       }
@@ -266,7 +270,7 @@ export function GalleryPicker({
             <button
               type="button"
               disabled={disabled}
-              aria-label={`Remove image ${idx + 1}`}
+              aria-label={t("upload.removeImage", { index: idx + 1 })}
               onClick={() => removeAt(idx)}
               className="absolute right-1 top-1 grid size-6 place-items-center rounded-control bg-black/60 text-white opacity-0 transition-opacity hover:bg-black/80 group-hover:opacity-100 disabled:hidden"
             >
@@ -292,13 +296,13 @@ export function GalleryPicker({
           )}
         >
           <ImagePlus className="size-5" aria-hidden="true" />
-          <span className="text-[11px]">Add</span>
+          <span className="text-[11px]">{t("action.add")}</span>
         </button>
       </div>
       <p className="text-xs text-muted-foreground">
         {urls.length
-          ? `${urls.length} image${urls.length > 1 ? "s" : ""} — drop more or click Add`
-          : "Drop images here, or click Add"}
+          ? t("upload.images", { count: urls.length })
+          : t("upload.dropImages")}
       </p>
     </div>
   );

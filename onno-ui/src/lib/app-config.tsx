@@ -81,6 +81,8 @@ export type AppDefinition = {
   navigation?: NavSectionSpec[] | ((model: AppModel, defaults: ShellNavSection[]) => ShellNavSection[]);
   /** Components contributed to the UI's named outlets ({@link ExtensionSlot}s). */
   extensions?: UiExtension[];
+  /** Optional policy for date charts and dashboard ranges. */
+  timeAxis?: import("./time-axis").TimeAxis;
   /** The app's own login page, replacing the framework's (`/login`). */
   login?: ComponentType<LoginPageProps>;
   /** The app's own server in place of onno's REST API (see {@link AppBackend}). */
@@ -202,8 +204,12 @@ export function useEntityCustomizations(
   const { app } = useAppConfig();
   const model = useModel();
   return useMemo(() => {
-    const logicalName = findEntity(model, `${kind}/${name}`)?.logicalName;
-    const declared = customizationsFor(app.entities, { kind, name, logicalName });
+    const entity = findEntity(model, `${kind}/${name}`);
+    const declared = customizationsFor(app.entities, {
+      kind,
+      name: entity?.name ?? name,
+      logicalName: entity?.logicalName,
+    });
     return extra ? [...declared, extra] : declared;
   }, [app.entities, model, kind, name, extra]);
 }

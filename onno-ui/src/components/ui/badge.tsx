@@ -22,13 +22,23 @@ const badgeVariants = cva(
 export interface BadgeProps
   extends React.HTMLAttributes<HTMLDivElement>,
     VariantProps<typeof badgeVariants> {
+  /** What a status means, as a soft tint the theme colours; the default choice for a status chip. */
+  tone?: "neutral" | "info" | "success" | "warning" | "danger";
   /** Configured status/tag color; uses the same contrast rules as entity-list status pills. */
   color?: string;
 }
 
-function Badge({ className, variant, color, style, ...props }: BadgeProps) {
+const toneClass: Record<NonNullable<BadgeProps["tone"]>, string> = {
+  neutral: "border-transparent bg-muted text-muted-foreground",
+  info: "border-transparent bg-[hsl(var(--info-text)/0.1)] text-info-text",
+  success: "border-transparent bg-success/10 text-success-text",
+  warning: "border-transparent bg-warning/15 text-warning-text",
+  danger: "border-transparent bg-destructive/10 text-destructive-text",
+};
+
+function Badge({ className, variant, tone, color, style, ...props }: BadgeProps) {
   const fill = enumPillStyle(color);
-  return <div className={cn(badgeVariants({ variant }), fill && "border-transparent", className)} style={{...fill, ...style}} {...props} />;
+  return <div className={cn(badgeVariants({ variant }), tone && `whitespace-nowrap ${toneClass[tone]}`, fill && "border-transparent", className)} style={{...fill, ...style}} {...props} />;
 }
 
 export { Badge, badgeVariants };

@@ -1,0 +1,55 @@
+# Weekly dependency update pull requests. Major versions are ignored: they are migrations and are
+# done on purpose. Security update pull requests are separate from these and not limited by them.
+version: 2
+
+updates:
+  # Every module, the version catalog and the wrapper. Dependabot follows `includeBuild` from the
+  # root settings, so onno-ui-gradle-plugin is covered without its own entry.
+  - package-ecosystem: "gradle"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      # Spring Boot, Framework, Data and Security versions are tested together.
+      spring:
+        patterns:
+          - "org.springframework*"
+          - "io.spring*"
+      java:
+        patterns:
+          - "*"
+
+  # The frontend workspaces (one root lockfile) and the standalone documentation site.
+  - package-ecosystem: "npm"
+    directories:
+      - "/"
+      - "/docs"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      # Pinned to one exact version across packages.
+      storybook:
+        patterns:
+          - "storybook"
+          - "@storybook/*"
+      npm:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 2
+    groups:
+      actions:
+        patterns:
+          - "*"

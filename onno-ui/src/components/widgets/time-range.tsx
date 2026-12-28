@@ -26,8 +26,9 @@ export interface TimeRangeProps {
  * the viewer's choice is saved per `id`, defaulting to the page route.
  */
 export function TimeRange(props: TimeRangeProps) {
+  const t = useMessages();
   return (
-    <Boundary label={props.title || "Time range"}>
+    <Boundary label={props.title || t("timeRange.dateRange")}>
       <TimeRangeBody {...props} />
     </Boundary>
   );

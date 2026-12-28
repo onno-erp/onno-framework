@@ -5,6 +5,7 @@ import type { ProcessWorkItem, UiEvent } from "@/lib/types";
 
 const {
   listProcessTasks,
+  getConfig,
   claimProcessTask,
   completeProcessTask,
   searchTaskAssignees,
@@ -13,6 +14,7 @@ const {
   uiHandlers,
 } = vi.hoisted(() => ({
   listProcessTasks: vi.fn(),
+  getConfig: vi.fn(),
   claimProcessTask: vi.fn(),
   completeProcessTask: vi.fn(),
   searchTaskAssignees: vi.fn(),
@@ -23,6 +25,7 @@ const {
 
 vi.mock("@/lib/api", () => ({
   api: {
+    getConfig,
     listProcessTasks,
     claimProcessTask,
     completeProcessTask,
@@ -45,6 +48,7 @@ vi.mock("@/components/ui/avatar", () => ({
 }));
 
 import { TaskInbox } from "@/components/widgets/task-inbox";
+import { MessagesProvider } from "@/providers/messages-provider";
 
 const task = {
   id: "task-1",
@@ -66,6 +70,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   listProcessTasks.mockReset();
+  getConfig.mockReset();
   claimProcessTask.mockReset();
   completeProcessTask.mockReset();
   searchTaskAssignees.mockReset();
@@ -88,6 +93,31 @@ describe("TaskInbox live inbox", () => {
 
     expect(await screen.findByText("Review order O-42")).toBeInTheDocument();
     expect(listProcessTasks).toHaveBeenCalledTimes(2);
+  });
+
+  it("localizes inbox controls and preserves names in event history", async () => {
+    getConfig.mockResolvedValue({
+      locale: "ru-RU",
+      messages: {
+        "task.search": "Поиск задач",
+        "task.history": "История",
+        "task.event.delegatedBetween": "От {from} к {to} · {actor}",
+      },
+    });
+    listProcessTasks.mockResolvedValue({ rows: [task], nextCursor: null, hasMore: false });
+    getProcessTaskHistory.mockResolvedValue({
+      rows: [{
+        id: "history-1", type: "DELEGATED", actor: "Маша", fromAssignee: "Анна", toAssignee: "Иван",
+        occurredAt: "2000-01-01T12:00:00", reason: "Подмена",
+      }],
+      nextCursor: null, hasMore: false,
+    });
+    render(<MessagesProvider><TaskInbox /></MessagesProvider>);
+
+    expect(await screen.findByRole("textbox", { name: "Поиск задач" })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "История" }));
+    expect(await screen.findByText("От Анна к Иван · Маша")).toBeInTheDocument();
+    expect(screen.getByText(/Подмена/)).toHaveAttribute("title", expect.stringContaining("янв."));
   });
 
   it("shows Retry only when loading the inbox failed", async () => {
