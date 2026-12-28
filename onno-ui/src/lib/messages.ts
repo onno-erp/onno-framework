@@ -445,6 +445,8 @@ export const DEFAULT_MESSAGES: Record<string, string> = {
   // AI agent.
   "agent.conversations": "Conversations",
   "agent.newChat": "New chat",
+  "agent.launch": "Agent",
+  "agent.strip": "Agent chats",
   "agent.message": "Write a message",
   "agent.send": "Send",
   "agent.empty": "What can I help you with?",

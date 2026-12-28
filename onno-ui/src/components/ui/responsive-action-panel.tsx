@@ -31,7 +31,7 @@ export function ResponsiveActionPanel({label, trigger, children, open: controlle
     <PopoverTrigger asChild>{trigger}</PopoverTrigger>
     <PopoverContent align={align} aria-label={label} className={cn(
       "flex w-auto max-w-[calc(100vw-2rem)] flex-col",
-      actions ? "min-w-48 p-1 shadow-lg" : "gap-2 p-2"
+      actions ? "min-w-48 p-1" : "gap-2 p-2"
     )}>{content}</PopoverContent>
   </Popover>;
   return <>

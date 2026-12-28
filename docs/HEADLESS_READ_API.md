@@ -391,7 +391,7 @@ Catalog/document responses use **logical API names by default**. Attributes use 
 | `<fieldName>Ref` | `Ref<>`/`PolyRef` attrs | `{ id, type, display, kind?, javaType?, code?, avatarUrl?, color? }`; `type` is the target's logical name, while `kind`/`javaType` are present for polymorphic refs |
 | `<fieldName>Code` | catalog-`Ref<>` attrs only | the target's code |
 | `<fieldName>Avatar` | catalog-`Ref<>` attrs only | the target's `avatar_url` |
-| `<fieldName>Color` | enum & catalog-`Ref<>` attrs | `@EnumLabel(color)` hex, or the ref target's `color` column — a status pill |
+| `<fieldName>Color` | enum & catalog-`Ref<>` attrs | `@EnumLabel(color)` hex, or the ref target's `color` column — a status dot in lists, a pill elsewhere |
 | `<fieldName>Name` | enum attrs | the Java enum constant name (e.g. `NEW`), so clients can check values without loading metadata |
 | `<fieldName>Restricted` | `Ref<>`/`PolyRef` attrs | `true` when the viewer may not read the target; see [Restricted references](#restricted-references) |
 | `parentRestricted` | hierarchical catalogs | `true` when the parent is outside the viewer's record scope (`parent` is then `null`) |
@@ -515,10 +515,10 @@ two sibling keys so the client need not make a second call:
   Document refs get only `Display` + `Ref` companions.
 - `{fieldName}Code` — catalog refs only: the target's code.
 - `{fieldName}Avatar` — catalog refs only: the target's `avatar_url`, when it has one.
-- `{fieldName}Color` — a badge colour (CSS hex) the client paints as a status pill. Emitted for an
+- `{fieldName}Color` — a badge colour (CSS hex) the client paints as a status dot in lists and a pill elsewhere. Emitted for an
   **enum** value declaring `@EnumLabel(color="#…")`, and for a **catalog ref** whose target declares
   a `color` attribute (column-name convention, like `avatar_url`) holding a non-blank value — this
-  is what lets a user-editable status *catalog* keep the colored pills a status enum had. Absent
+  is what lets a user-editable status *catalog* keep the colours a status enum had. Absent
   when there is no colour.
 - `{fieldName}Name` — enum attributes only: the Java enum constant name (e.g. `NEW`), emitted alongside
   `Display` and `Color` so headless clients can inspect the semantic value without loading metadata.

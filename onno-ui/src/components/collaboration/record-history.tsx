@@ -88,7 +88,7 @@ function Entry({ entry, t }: { entry: HistoryEntryView; t: Translate }) {
   const actor = entry.actor === "system" ? t("history.actor.system") : entry.actor;
   return (
     <li className="relative border-l border-border pb-4 pl-4 last:pb-0">
-      <span className="absolute -left-[5px] top-1.5 size-2.5 rounded-full border border-border bg-card" aria-hidden="true" />
+      <span className="absolute -left-[5px] top-1.5 size-2.5 rounded-full bg-input" aria-hidden="true" />
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span className="text-sm font-medium text-foreground">{eventLabel === eventKey ? entry.event : eventLabel}</span>
         <span className="text-sm text-foreground">{actor}</span>
@@ -115,7 +115,7 @@ export function RecordHistory({ target }: RecordHistoryProps) {
   const t = useMessages();
   const [open, setOpen] = useState(false);
   return (
-    <div className="mt-4 rounded-card border border-border bg-card">
+    <div className="mt-4 rounded-card border border-border">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -141,7 +141,7 @@ export function RecordHistoryButton({ target }: RecordHistoryProps) {
   const title = t("history.title");
   return (
     <Drawer open={open} onOpenChange={setOpen} swipeDirection="right">
-      <DrawerTrigger render={<Button type="button" variant="secondary" size="icon" className="size-9 shrink-0 border border-border" tooltip={title} aria-label={title} />}>
+      <DrawerTrigger render={<Button type="button" variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground" tooltip={title} aria-label={title} />}>
         <History aria-hidden="true" />
       </DrawerTrigger>
       <DrawerContent className="bottom-3 right-3 top-3 w-[420px] max-w-[calc(100vw-1.5rem)] rounded-panel">

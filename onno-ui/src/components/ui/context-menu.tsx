@@ -1,7 +1,8 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { cn } from "../../lib/utils";
+import { CheckMark } from "./checkbox";
 
 type Point = { x: number; y: number };
 
@@ -161,7 +162,7 @@ const ContextMenuContent = React.forwardRef<HTMLDivElement, ContextMenuContentPr
         ref={ref}
         role="menu"
         className={cn(
-          "fixed z-50 overflow-hidden rounded-card border bg-popover p-1 text-popover-foreground shadow-lg outline-none animate-in fade-in-0 zoom-in-95",
+          "fixed z-50 overflow-hidden rounded-card border bg-popover p-1 text-popover-foreground shadow-raised outline-none animate-in fade-in-0 zoom-in-95",
           className
         )}
         style={{ left: clamped.x, top: clamped.y, minWidth: width, ...style }}
@@ -241,7 +242,7 @@ const ContextMenuCheckboxItem = React.forwardRef<
 >(({ checked, children, className, ...props }, ref) => (
   <ContextMenuItem ref={ref} className={cn("pl-8", className)} {...props}>
     <span className="absolute left-2 flex size-4 items-center justify-center">
-      {checked ? <Check className="size-4" aria-hidden="true" /> : null}
+      <CheckMark checked={!!checked} />
     </span>
     {children}
   </ContextMenuItem>
@@ -327,7 +328,7 @@ function ContextMenuSub({
           ref={panelRef}
           role="menu"
           className={cn(
-            "fixed z-50 overflow-hidden rounded-card border bg-popover p-1 text-popover-foreground shadow-lg outline-none animate-in fade-in-0 zoom-in-95",
+            "fixed z-50 overflow-hidden rounded-card border bg-popover p-1 text-popover-foreground shadow-raised outline-none animate-in fade-in-0 zoom-in-95",
             className
           )}
           style={{ left: pos.left, top: pos.top, minWidth: width, ...style }}

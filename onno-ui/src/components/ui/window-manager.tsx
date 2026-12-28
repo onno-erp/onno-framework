@@ -15,6 +15,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { ArrowDownRight, Maximize2, Minimize2, Minus, PictureInPicture2, X } from "lucide-react";
+import { SectionVariantContext } from "../../lib/section-variant";
 import { cn } from "../../lib/utils";
 import { useViewport } from "../../lib/viewport";
 import { useMessages } from "../../providers/messages-provider";
@@ -60,7 +61,8 @@ export interface WindowSpec {
   y?: number;
   /** Pin the window above this element; only its top edge can resize it. */
   anchorRef?: RefObject<HTMLElement | null>;
-  /** With `anchorRef`: take all the height above the anchor, as a panel the page makes room for. */
+  /** With `anchorRef`: stand beside the page's panels, as tall as they are, in the room the page makes for it.
+   *  Its top edge assumes the shell's 44px tab strip above those panels. */
   fillHeight?: boolean;
   /** Drag the edges to resize a floating window (default true). */
   resizable?: boolean;
@@ -148,8 +150,10 @@ const MINIMIZED_WIDTH = 280;
 const DOCKED_MAX_SHARE = 0.7;
 const EDGE = 16;
 const GAP = 12;
-/** The shell's gap between panels; an anchored window keeps it above its anchor. */
-const ANCHOR_GAP = 8;
+/** The strip's inset around its controls: an anchored window ends where the content panels do. */
+const ANCHOR_GAP = 6;
+/** Where the content panels start, under the tab strip; a window that fills the height starts with them. */
+const PANEL_TOP = 44;
 const STORAGE_PREFIX = "onno.window.";
 
 // ---- store ------------------------------------------------------------------------------------
@@ -381,9 +385,9 @@ function layout(entry: Entry, spec: WindowSpec, all: Entry[], view: { width: num
     // Flush with the anchor's right edge, one shell gap above it; never narrower than its minimum.
     const width = Math.min(Math.max(spec.width ?? DEFAULT_WIDTH, spec.minWidth ?? DEFAULT_MIN_WIDTH),
       Math.max(0, view.width - 2 * GAP));
-    const right = clamp(anchor?.right ?? view.width - ANCHOR_GAP, GAP + width, view.width);
+    const right = clamp(anchor?.right ?? view.width - EDGE / 2, GAP + width, view.width);
     const bottom = clamp((anchor?.top ?? view.height - 40) - ANCHOR_GAP, GAP, view.height - GAP);
-    if (spec.fillHeight) return { left: right - width, top: ANCHOR_GAP, width, height: bottom - ANCHOR_GAP };
+    if (spec.fillHeight) return { left: right - width, top: PANEL_TOP, width, height: bottom - PANEL_TOP };
     const maxHeight = bottom - GAP;
     const boxHeight = clamp(entry.geometry?.height ?? height, spec.minHeight ?? DEFAULT_MIN_HEIGHT, maxHeight);
     return { left: right - width, top: bottom - boxHeight, width, height: boxHeight };
@@ -564,6 +568,8 @@ function WindowFrame({ id, spec, onClose, children }: {
   const { state } = entry;
   const minimized = state === "minimized";
   const resizable = spec.resizable !== false && !spec.fillHeight && state === "floating" && !phone;
+  // Beside the page, not above it: painted and measured like the page's own panels.
+  const beside = !!spec.fillHeight && state === "floating";
   const toggleMaximize = () => setWindowState(id, state === "maximized" ? entry.restore : "maximized");
   const onKeyDown = (event: ReactKeyboardEvent) => {
     // Escape belongs to whatever is inside (a menu, a picker); it never leaks to the page below.
@@ -587,9 +593,8 @@ function WindowFrame({ id, spec, onClose, children }: {
         onKeyDown={onKeyDown}
         style={{ left: box.left, top: box.top, width: box.width, height: box.height, zIndex: entry.z }}
         className={cn(
-          "pointer-events-auto fixed flex flex-col overflow-hidden border border-border bg-card text-card-foreground shadow-2xl outline-none",
-          // Beside the page, not above it.
-          spec.fillHeight && state === "floating" && "shadow-none",
+          "pointer-events-auto fixed flex flex-col overflow-hidden border border-border bg-popover text-popover-foreground shadow-raised outline-none",
+          beside && "bg-background text-foreground shadow-none",
           phone && !minimized ? "rounded-none border-0" : state === "docked" || minimized ? "rounded-t-panel rounded-b-none" : "rounded-panel",
         )}
       >
@@ -607,7 +612,8 @@ function WindowFrame({ id, spec, onClose, children }: {
             if (minimized && !(event.target as HTMLElement).closest("button")) setWindowState(id, entry.restore);
           }}
           className={cn(
-            "flex h-11 shrink-0 select-none items-center gap-2 border-b border-border bg-muted/40 pl-3 pr-1.5",
+            "flex h-11 shrink-0 select-none items-center gap-2 border-b border-border pl-4 pr-1.5",
+            beside && "h-[49px]",
             state === "floating" && !phone && !anchorRef && "cursor-grab active:cursor-grabbing",
             minimized && "cursor-pointer border-b-0",
           )}
@@ -646,10 +652,10 @@ function WindowFrame({ id, spec, onClose, children }: {
         {/* Minimised content stays mounted (hidden), so typing, scroll and uploads survive. */}
         <div hidden={minimized}
           className={cn("flex min-h-0 flex-1 flex-col overflow-auto", spec.padded !== false && "px-4 py-3", spec.bodyClassName)}>
-          {children}
+          <SectionVariantContext.Provider value="card">{children}</SectionVariantContext.Provider>
         </div>
         {spec.footer && !minimized ? (
-          <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border bg-card px-4 py-3">{spec.footer}</footer>
+          <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border bg-popover px-4 py-3">{spec.footer}</footer>
         ) : null}
         {resizable ? EDGES.filter(({ edge }) => !anchorRef || edge === "n").map(({ edge, className }) => (
           <div key={edge} aria-hidden="true" data-window-resize={edge}

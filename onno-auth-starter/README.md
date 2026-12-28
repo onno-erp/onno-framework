@@ -663,7 +663,7 @@ installation.
 ONNO_AGENT_OPENAI_HOST_ID=your-generated-uuid
 ```
 
-**New chat** then opens a sign-in dialog. The user approves access in a new browser tab, lands on a
+**Agent** then opens a sign-in dialog. The user approves access in a new browser tab, lands on a
 `http://127.0.0.1:1455/auth/callback?…` page that does not load, and pastes its address into the
 dialog. The connection lasts for the onno session. See the
 [Sign in with ChatGPT developer guide](https://developers.openai.com/siwc/token-sharing-open-source)

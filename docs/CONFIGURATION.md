@@ -68,13 +68,13 @@ Standard Spring keys (`spring.datasource.*`, `spring.mail.*`,
 | `onno.ui.branding.app-name` | `String` | — | App name shown in the shell and on the login screen; blank uses "onno". |
 | `onno.ui.branding.dark` | `Map<String,String>` | — | Dark-theme color overrides, same keys as `light`. |
 | `onno.ui.branding.favicon-url` | `String` | — | Favicon URL. |
-| `onno.ui.branding.light` | `Map<String,String>` | — | Light-theme color overrides (page, surface, border, text, muted, primary, primary-soft), as hex. |
+| `onno.ui.branding.light` | `Map<String,String>` | — | Light-theme color overrides (page, surface, border, primary), as hex. |
 | `onno.ui.branding.logo-height` | `Integer` | — | Fixed logo height in px. |
 | `onno.ui.branding.logo-url` | `String` | — | Logo image URL for the light theme. |
 | `onno.ui.branding.logo-url-dark` | `String` | — | Logo image URL for the dark theme; blank reuses the light logo. |
 | `onno.ui.branding.logo-width` | `Integer` | — | Fixed logo width in px; unset keeps the intrinsic aspect ratio. |
 | `onno.ui.branding.mark-framed` | `Boolean` | `true` | Whether the compact mark sits in a framed tile. |
-| `onno.ui.branding.mark-url` | `String` | — | Compact square mark for the collapsed navigation rail (light theme). |
+| `onno.ui.branding.mark-url` | `String` | — | Compact square mark shown beside the app name in the sidebar (light theme). |
 | `onno.ui.branding.mark-url-dark` | `String` | — | Compact mark for the dark theme; blank reuses the light mark. |
 | `onno.ui.locale` | `String` | `en` | The chrome language: a built-in message bundle to base every chrome string on, so a deployment localizes the whole shell with one line instead of a full `onno.ui.messages` map. Resolution layers three levels, later wins: the English DEFAULTS → the `locale` bundle → any explicit getMessages per-key override. `"en"` (the default) uses the built-in English defaults with no bundle file. Other values load `classpath:/su/onno/web/messages/messages-<locale>.properties` (a UTF-8 properties file); onno ships `ru`. An app can add its own locale — or override a shipped one — by putting `messages-<locale>.properties` on the classpath at `onno/messages/` (that location wins over the bundled file). A missing bundle is a no-op (falls back to the English defaults). |
 | `onno.ui.login.demo-accounts` | `List<DemoAccount>` | — | One-tap sign-in shortcuts shown on the login screen; empty (default) shows none. |

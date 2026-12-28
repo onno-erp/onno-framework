@@ -81,6 +81,7 @@ function ComposedRail() {
       <div className="px-2 py-1 text-sm font-medium">Onno Books</div>
       <NavigationSection
         title="Shortcuts"
+        collapsible
         actions={<Button size="toolbar" variant="outline"><Plus /> New order</Button>}
       >
         <NavigationLink entity="Orders" />

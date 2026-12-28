@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { FacetSheet, SheetDoneButton } from "@/components/ui/facet-sheet";
 import { stubScreenWidth } from "./viewport-fixtures";
@@ -42,4 +42,58 @@ it("keeps the drawer mounted for Done, close, and Escape, and can reopen", () =>
     expect(drawer).toHaveAttribute("data-state", "closed");
     fireEvent.click(screen.getByText("Open"));
   }
+});
+
+it("puts the tablet modal in the document body, out of the page's stacking context", () => {
+  stubScreenWidth(800);
+  const { container } = render(<FacetSheet label="Status" onClose={() => {}}>Options</FacetSheet>);
+  const dialog = screen.getByRole("dialog");
+  expect(container.contains(dialog)).toBe(false);
+  expect(dialog.parentElement).toBe(document.body);
+});
+
+it("moves the focus into the tablet modal, keeps it there and gives it back", async () => {
+  stubScreenWidth(800);
+  function Example() {
+    const [open, setOpen] = useState(false);
+    return <>
+      <button onClick={() => setOpen(true)}>Group by</button>
+      <button>After</button>
+      <FacetSheet open={open} label="Group by" onClose={() => setOpen(false)}><button>Status</button></FacetSheet>
+    </>;
+  }
+  render(<Example />);
+  const trigger = screen.getByRole("button", { name: "Group by" });
+  trigger.focus();
+  fireEvent.click(trigger);
+  const dialog = screen.getByRole("dialog", { name: "Group by" });
+  expect(dialog).toContainElement(document.activeElement as HTMLElement);
+  screen.getByText("After").focus();
+  expect(dialog).toContainElement(document.activeElement as HTMLElement);
+  const last = screen.getByRole("button", { name: "Status" });
+  last.focus();
+  fireEvent.keyDown(last, { key: "Tab" });
+  expect(dialog).toContainElement(document.activeElement as HTMLElement);
+  expect(last).not.toHaveFocus();
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await waitFor(() => expect(trigger).toHaveFocus());
+});
+
+it("gives the focus back when the tablet modal's own input took it on opening", async () => {
+  stubScreenWidth(800);
+  function Example() {
+    const [open, setOpen] = useState(false);
+    return <>
+      <button onClick={() => setOpen(true)}>Note</button>
+      {open ? <FacetSheet label="Filter" onClose={() => setOpen(false)}><input autoFocus aria-label="Contains" /></FacetSheet> : null}
+    </>;
+  }
+  render(<Example />);
+  const trigger = screen.getByRole("button", { name: "Note" });
+  trigger.focus();
+  fireEvent.click(trigger);
+  expect(screen.getByLabelText("Contains")).toHaveFocus();
+  fireEvent.keyDown(document, { key: "Escape" });
+  await waitFor(() => expect(trigger).toHaveFocus());
 });

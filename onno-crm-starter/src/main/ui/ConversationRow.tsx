@@ -64,9 +64,9 @@ export function ConversationRow({ row, selected, onSelect, config, groups, group
         badges={chipCount > 0 ? <>
           {/* Like Telegram folder labels: a tinted chip normally, inverted to a solid light chip on the highlighted row. */}
           {facetBadges.map((badge,index)=><span key={`facet-${badge.label}-${index}`}
-            className={`max-w-full min-w-0 shrink-0 truncate rounded px-1 text-[9px] leading-4 font-semibold uppercase tracking-wide ${selected ? "bg-white shadow-sm" : "bg-primary/15"} text-primary`}
+            className={`max-w-full min-w-0 shrink-0 truncate rounded px-1 text-[9px] leading-4 font-semibold uppercase tracking-wide ${selected ? "bg-card" : "bg-primary/15"} text-primary`}
             style={badge.color ? (selected ? {color:badge.color} : {backgroundColor:`${badge.color}26`, color:badge.color}) : undefined}>{badge.label}</span>)}
-          {badges.map((badge,index)=><span key={`${badge.label}-${index}`} className={`max-w-full min-w-0 truncate rounded px-1 text-[9px] leading-4 font-medium uppercase text-primary ${selected ? "bg-white shadow-sm" : "bg-primary/15"}`}>{badge.label}</span>)}
+          {badges.map((badge,index)=><span key={`${badge.label}-${index}`} className={`max-w-full min-w-0 truncate rounded px-1 text-[9px] leading-4 font-medium uppercase text-primary ${selected ? "bg-card" : "bg-primary/15"}`}>{badge.label}</span>)}
         </> : null}
         previewLines={appearance.previewLines}
         trailing={unread > 0 && <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-xs font-medium text-primary-foreground">{unread > 99 ? "99+" : unread}</span>}

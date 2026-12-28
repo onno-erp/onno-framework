@@ -375,7 +375,7 @@ function InboxBody({ toolbar, chrome, loading, rows: channelRows, total, open, s
         <style>{`
           .crm-chat-layout { --contact-width:320px; --contact-gap:12px; grid-template-columns:300px minmax(0,1fr) auto; column-gap:0; }
           .crm-chat-layout > section { grid-column:1; grid-row:1; margin-right:12px; }
-          .crm-chat-layout > main { grid-column:2; grid-row:1; border-radius:var(--radius-panel, 16px); background:hsl(var(--card)); }
+          .crm-chat-layout > main { grid-column:2; grid-row:1; border-radius:var(--radius-card); background:hsl(var(--card)); }
           .crm-chat-header { --workspace-toolbar-edge:88px; margin:0; border-bottom:1px solid hsl(var(--border)); border-radius:0; }
           .crm-chat-composer { margin:0 12px 12px; max-height:45%; overflow-y:auto; }
           .crm-chat-composer textarea { min-height:64px; max-height:min(240px, 40vh); }

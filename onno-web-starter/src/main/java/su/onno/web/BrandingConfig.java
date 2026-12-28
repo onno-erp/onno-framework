@@ -20,7 +20,7 @@ package su.onno.web;
  * @param faviconUrl  optional favicon the web client installs at runtime
  * @param light       brand color overrides for light mode
  * @param dark        brand color overrides for dark mode
- * @param markUrl     optional compact mark for square app-rail/home affordances
+ * @param markUrl     optional compact mark shown beside the app name in the sidebar
  * @param markUrlDark optional dark-mode compact mark; falls back to {@code markUrl}
  * @param markFramed  whether the shell draws its own border around the compact mark
  */

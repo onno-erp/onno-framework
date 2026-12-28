@@ -6,6 +6,7 @@ import { AppShell, clearModelCache, workspaceTabState } from "@/views/app-shell"
 import { appModel, entity, mockModelFetch } from "./app-shell-fixtures";
 import { stubScreenWidth } from "./viewport-fixtures";
 import { openRoute } from "@/lib/navigation";
+import type { NavigationProps } from "@/components/shell/navigation";
 import { useTabTitle } from "@/lib/tab-titles";
 import { useCommandFeedback } from "@/lib/command-feedback";
 
@@ -119,6 +120,27 @@ describe("AppShell tab titles", () => {
     expect(screen.getByRole("button", { name: "Back" })).toBeEnabled();
   });
 
+  it("hides the sidebar and hands focus to the toggle that brings it back", async () => {
+    render(<MemoryRouter initialEntries={["/catalogs/customers"]}><AppShell /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "Collapse navigation" }));
+    const expand = await screen.findByRole("button", { name: "Expand navigation" });
+    await waitFor(() => expect(expand).toHaveFocus());
+    fireEvent.click(expand);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Collapse navigation" })).toHaveFocus());
+  });
+
+  it("gives an app's own navigation a header row and a footer at the bottom", async () => {
+    const Own = ({ header, footer }: NavigationProps) => <><div data-testid="own-header">{header}</div><div data-testid="own-footer">{footer}</div></>;
+    render(
+      <AppConfigProvider app={{ navigationComponent: Own }}>
+        <MemoryRouter initialEntries={["/catalogs/customers"]}><AppShell /></MemoryRouter>
+      </AppConfigProvider>
+    );
+    expect((await screen.findByTestId("own-header")).firstElementChild).toHaveClass("shrink-0");
+    expect(screen.getByTestId("own-footer").firstElementChild).toHaveClass("mt-auto");
+    expect(screen.queryByRole("button", { name: "Collapse navigation" })).toBeNull();
+  });
+
   it("titles a list tab from the shell's localized title map, not the URL segment", async () => {
     render(
       <MemoryRouter initialEntries={["/catalogs/customers"]}>
@@ -144,7 +166,7 @@ describe("AppShell tab titles", () => {
     expect(within(tab).getByTestId("icon-users")).toBeInTheDocument();
   });
 
-  it("keeps the pane border neutral and emphasizes the active tab", async () => {
+  it("keeps the tabs on the canvas above one bordered panel and emphasizes the active tab", async () => {
     render(
       <MemoryRouter initialEntries={["/catalogs/customers"]}>
         <AppShell />
@@ -152,7 +174,9 @@ describe("AppShell tab titles", () => {
     );
 
     const tab = await screen.findByTitle("Клиенты");
-    expect(tab.closest("section")).toHaveStyle({ borderColor: "#EBEBEB" });
+    const panel = tab.closest("section")!.querySelector("[data-workspace-panel]")!;
+    expect(panel).toHaveClass("border-border", "bg-background");
+    expect(panel).not.toContainElement(tab);
     expect(tab).toHaveClass("font-medium");
     expect(within(tab).getByTestId("icon-book-marked").parentElement).toHaveClass("opacity-100");
   });

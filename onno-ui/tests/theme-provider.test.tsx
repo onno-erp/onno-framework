@@ -42,6 +42,7 @@ afterEach(() => {
   localStorage.clear();
   html.classList.remove("light", "dark");
   html.removeAttribute("style");
+  document.querySelector("style[data-onno-theme]")?.remove();
 });
 
 describe("ThemeProvider", () => {
@@ -105,17 +106,51 @@ describe("ThemeProvider", () => {
 });
 
 describe("theme consumers follow an OS change", () => {
-  it("re-tints the brand accent for the new mode", async () => {
+  it("re-tints the brand primary for the new mode and leaves the neutral hover alone", async () => {
     localStorage.setItem("onno-ui-theme", "system");
     vi.mocked(api.getBranding).mockResolvedValue({
       palette: { light: { primary: "#2563EB" }, dark: { primary: "#60A5FA" } },
     });
     const scheme = stubColorScheme("light");
     render(<ThemeProvider><BrandingProvider><Resolved /></BrandingProvider></ThemeProvider>);
-    await waitFor(() => expect(html.style.getPropertyValue("--accent")).toBe("221 80% 93%"));
+    await waitFor(() => expect(html.style.getPropertyValue("--primary")).toBe("221 83% 53%"));
 
     scheme.set("dark");
-    expect(html.style.getPropertyValue("--accent")).toBe("213 45% 18%");
+    expect(html.style.getPropertyValue("--primary")).toBe("213 94% 68%");
+    expect(html.style.getPropertyValue("--accent")).toBe("");
+  });
+
+  it.each([["theme", "branding"], ["branding", "theme"]])("lets the brand win and uncovers the theme's value when %s answers before %s", async (first) => {
+    localStorage.setItem("onno-ui-theme", "system");
+    const answers: Record<string, () => void> = {};
+    vi.mocked(api.getTheme).mockReturnValue(new Promise((resolve) => { answers.theme = () => resolve({ primary: "10 20% 30%", "radius-card": "4px" }); }));
+    vi.mocked(api.getBranding).mockReturnValue(new Promise((resolve) => {
+      answers.branding = () => resolve({ palette: { light: { primary: "#2563EB", page: "#FAFAFA", surface: "#FFFFFF", border: "#EEEEEE" }, dark: { page: "#101010" } } });
+    }));
+    const scheme = stubColorScheme("light");
+    render(<ThemeProvider><BrandingProvider><Resolved /></BrandingProvider></ThemeProvider>);
+    await act(async () => answers[first]());
+    await act(async () => answers[first === "theme" ? "branding" : "theme"]());
+    // jsdom does not cascade custom properties from a sheet: inline (the brand) covers the theme's rule.
+    const themeRule = () => document.querySelector<HTMLStyleElement>("style[data-onno-theme]")!.sheet!.cssRules[0] as CSSStyleRule;
+    const shown = (name: string) => html.style.getPropertyValue(name) || themeRule().style.getPropertyValue(name);
+    expect(shown("--primary")).toBe("221 83% 53%");
+    expect(shown("--canvas")).toBe("0 0% 98%");
+    expect(shown("--background")).toBe("0 0% 100%");
+    expect(shown("--border")).toBe("0 0% 93%");
+    expect(shown("--radius-card")).toBe("4px");
+
+    scheme.set("dark");
+    expect(shown("--primary")).toBe("10 20% 30%");
+    expect(shown("--canvas")).toBe("0 0% 6%");
+    expect(html.style.getPropertyValue("--background")).toBe("");
+  });
+
+  it.each([["#2563EB", "0 0% 100%"], ["#6366F1", "0 0% 100%"], ["#60A5FA", "230 10% 12%"], ["#F97316", "230 10% 12%"]])("writes on brand %s in the ink that reads", async (primary, ink) => {
+    vi.mocked(api.getBranding).mockResolvedValue({ palette: { light: { primary } } });
+    stubColorScheme("light");
+    render(<ThemeProvider><BrandingProvider><Resolved /></BrandingProvider></ThemeProvider>);
+    await waitFor(() => expect(html.style.getPropertyValue("--primary-foreground")).toBe(ink));
   });
 
   it("swaps the login logo for its dark variant", async () => {

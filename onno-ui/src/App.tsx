@@ -33,7 +33,7 @@ function ProtectedApp() {
 
   if (loading) {
     return (
-      <div className="flex h-screen w-screen items-center justify-center bg-background text-sm text-muted-foreground">
+      <div className="flex h-screen w-screen items-center justify-center bg-canvas text-sm text-muted-foreground">
         {t("loading.workspace")}
       </div>
     );

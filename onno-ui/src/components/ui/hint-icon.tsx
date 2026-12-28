@@ -28,6 +28,7 @@ export function HintIcon({
         <TooltipTrigger asChild>
           <button
             type="button"
+            data-onno-hint=""
             aria-label={text}
             // A help affordance, not a form action: never submit, never tab-trap focus styling away.
             // pointer-events-auto: the icon may sit under a wrapper with pointer-events:none (taps

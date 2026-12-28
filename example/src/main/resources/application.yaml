@@ -31,10 +31,8 @@ onno:
       favicon-url: /ui/branding/favicon.svg
       light:
         primary: "#4F46E5"
-        primary-soft: "#EEF2FF"
       dark:
         primary: "#6366F1"
-        primary-soft: "#1E1B4B"
     # The business model and authored UI labels are English. Keeping the framework chrome on the
     # same locale avoids a mixed English/Russian interface.
     locale: en

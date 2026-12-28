@@ -1,3 +1,4 @@
+import { SectionVariantContext } from "../../lib/section-variant";
 import * as React from "react";
 import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer";
 import { cn } from "../../lib/utils";
@@ -28,13 +29,13 @@ const DrawerContent = React.forwardRef<
         ref={ref}
         data-slot="drawer-content"
         className={cn(
-          "onno-drawer-popup pointer-events-auto fixed overflow-hidden border border-border bg-background text-foreground shadow-2xl outline-none",
+          "onno-drawer-popup pointer-events-auto fixed overflow-hidden border border-border bg-popover text-foreground shadow-raised outline-none",
           className
         )}
         {...props}
       >
         <DrawerPrimitive.Content className="flex h-full min-h-0 flex-col">
-          {children}
+          <SectionVariantContext.Provider value="card">{children}</SectionVariantContext.Provider>
         </DrawerPrimitive.Content>
       </DrawerPrimitive.Popup>
     </DrawerPrimitive.Viewport>

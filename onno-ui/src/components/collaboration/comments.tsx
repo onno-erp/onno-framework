@@ -492,7 +492,7 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
           <SmilePlus className="size-3.5" aria-hidden="true" />
         </button>}
         {!readOnly && reactionPickerOpen ? (
-          <div className="absolute left-0 top-full z-20 mt-1 flex gap-1 rounded-full border border-border bg-popover p-1 shadow-lg">
+          <div className="absolute left-0 top-full z-20 mt-1 flex gap-1 rounded-full border border-border bg-popover p-1 shadow-raised">
             {QUICK_REACTIONS.map((emoji) => (
               <button
                 key={emoji}
@@ -570,13 +570,13 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
   }, [comments]);
 
   return (
-    <div className={composerOnly ? "pointer-events-auto" : "pointer-events-auto mt-4 rounded-card border border-border bg-card p-4 sm:p-5"}>
+    <div className={composerOnly ? "pointer-events-auto" : "pointer-events-auto mt-8 border-t border-border pt-5"}>
       {!composerOnly && <>
       <div className="mb-4 flex items-center gap-2">
         <MessageSquare className="size-4 text-muted-foreground" aria-hidden="true" />
         <h2 className="text-sm font-medium text-foreground">{t("comments.title")}</h2>
         {count > 0 ? (
-          <span className="grid min-w-5 place-items-center rounded-full bg-muted px-1.5 text-xs font-medium tabular-nums text-muted-foreground">
+          <span className="text-xs tabular-nums text-muted-foreground">
             {count}
           </span>
         ) : null}
@@ -590,10 +590,7 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
       ) : comments === null ? (
         <p className="text-sm text-muted-foreground">{t("loading.generic")}</p>
       ) : comments.length === 0 ? (
-        <div className="rounded-card border border-dashed border-border px-4 py-6 text-center">
-          <MessageSquare className="mx-auto mb-2 size-5 text-muted-foreground/60" aria-hidden="true" />
-          <p className="text-sm text-muted-foreground">{t("comments.empty")}</p>
-        </div>
+        <p className="text-sm text-muted-foreground">{t("comments.empty")}</p>
       ) : (
         <ul className="space-y-1">
           {topLevel.map((c) => (
@@ -632,7 +629,7 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
         ) : null}
 
         <div className="relative">
-          <div className="relative flex items-end gap-2 rounded-card border border-input bg-background p-2 shadow-sm focus-within:ring-2 focus-within:ring-ring">
+          <div className="relative flex items-end gap-2 rounded-card border border-input bg-muted p-2 focus-within:ring-2 focus-within:ring-ring">
             <button
               type="button"
               onClick={() => setInsertMenuOpen((open) => !open)}
@@ -644,7 +641,7 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
               <Plus className="size-4" aria-hidden="true" />
             </button>
             {insertMenuOpen ? (
-              <div className="absolute bottom-full left-2 z-30 mb-1 w-48 rounded-card border border-border bg-popover p-1 shadow-lg">
+              <div className="absolute bottom-full left-2 z-30 mb-1 w-48 rounded-card border border-border bg-popover p-1 shadow-raised">
                 <button
                   type="button"
                   onMouseDown={(e) => {
@@ -694,7 +691,7 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
           </div>
           {pickerOpen ? (
             <ul
-              className="absolute bottom-full left-0 z-20 mb-1 max-h-64 w-full overflow-auto rounded-card border border-border bg-popover p-1 shadow-lg"
+              className="absolute bottom-full left-0 z-20 mb-1 max-h-64 w-full overflow-auto rounded-card border border-border bg-popover p-1 shadow-raised"
               role="listbox"
             >
               {suggestions.map((s, i) => {

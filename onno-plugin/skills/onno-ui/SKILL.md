@@ -220,7 +220,7 @@ Tailwind runs over `src/main/ui` with the shell's theme, so app components use t
 `rounded-pill`).
 
 When editing `@onno/ui` itself, `onno-ui/DESIGN.md` is the law: one `Segmented`, one `FacetSheet`,
-one `RefSelect`, one date-picking system, islands without shadows. Radius tiers are `rounded-pill`
+one `RefSelect`, one date-picking system, flat content in one bordered panel, shadows only on overlays. Radius tiers are `rounded-pill`
 (compact actions/chips/badges), `rounded-field` (inputs/selects/rows/compact events) and
 `rounded-panel` (cards/bounded surfaces); never put `rounded-pill` on a panel, table, lane or
 empty-state box. Inputs and every select/combobox/reference/date trigger use `rounded-field`

@@ -136,7 +136,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
   const reconnect = useRef(account?.onReconnect);
   const idPrefix = useId();
   const panelId = `${idPrefix}panel`;
-  const barRef = useRef<HTMLElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
   const newChatRef = useRef<HTMLButtonElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   // Opening a chat puts the caret in its composer; arrowing through the tab strip does not.
@@ -567,7 +567,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
         {/* Concentric corners: the window's radius less this 8px inset (border included) is the composer's. */}
         <form onSubmit={(event: FormEvent) => { event.preventDefault(); void send(drafts[activeId] ?? ""); }} className="shrink-0 space-y-2 p-[7px] pt-0">
           {(error || account?.error) && <p role="alert" className="px-2 text-sm text-destructive">{error ? t(error) : account?.error}</p>}
-          <div className={cn("rounded-[calc(var(--radius-card)-0.5rem)] border border-border bg-background p-1 focus-within:border-ring/60", !hasOptions && "flex items-end")}>
+          <div className={cn("rounded-[calc(var(--radius-card)-0.5rem)] border border-border bg-muted p-1 focus-within:border-ring/60", !hasOptions && "flex items-end")}>
             <Textarea ref={composer} aria-label={t("agent.message")} placeholder={t("agent.message")} value={drafts[activeId] ?? ""}
               className="min-h-9 max-h-36 resize-none border-0 bg-transparent px-2 py-1.5 text-sm shadow-none [field-sizing:content] focus-visible:ring-0 focus-visible:ring-offset-0"
               rows={1} maxLength={8000}
@@ -587,7 +587,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
                 onModel={id => { setModel(id); setEffort(""); }} effort={effort} onEffort={setEffort}
                 modelsUnavailable={modelsUnavailable} />
               {pending
-                ? <Button key="stop" type="button" size="icon" variant="secondary" className="ml-auto size-7 shrink-0"
+                ? <Button key="stop" type="button" size="icon" variant="outline" className="ml-auto size-7 shrink-0"
                   tooltip={t("agent.stop.tooltip")} aria-label={t("agent.stop")}
                   disabled={!pending.serverId || pending.stopping} onClick={() => void stop()}>
                   <Square className="size-3 fill-current" />

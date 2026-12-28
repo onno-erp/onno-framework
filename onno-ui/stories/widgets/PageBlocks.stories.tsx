@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Button, DefaultView, Page, PageHeader, Row, Stat, count } from "@onno/ui";
+import { Button, DefaultView, Page, PageHeader, Row, Section, Stat, count } from "@onno/ui";
 import { Plus } from "@onno/ui/icons";
 
 /**
@@ -64,6 +64,18 @@ export const WithDefaultView: Story = {
         <Stat title="Open" measure={count("Orders", { open: true })} trend={false} />
       </Row>
       <DefaultView path="/documents/orders" />
+    </Page>
+  ),
+};
+
+/** `Section` is a card on a page; `variant="plain"` is a title over a hairline inside another surface. */
+export const SectionVariants: Story = {
+  render: () => (
+    <Page title="Sections">
+      <Row>
+        <Section title="Card" description="The default on a page">Reorder 12 titles before Friday.</Section>
+        <Section title="Plain" variant="plain">Reorder 12 titles before Friday.</Section>
+      </Row>
     </Page>
   ),
 };

@@ -64,6 +64,12 @@ export function enumPillStyle(
   return { backgroundColor: `#${hex}`, color: luminance > 0.6 ? "#1f2937" : "#ffffff" };
 }
 
+/** The dot beside a status in a table cell: the authored colour, or null when there is none. */
+export function enumDotStyle(color: string | undefined | null): { backgroundColor: string } | null {
+  const pill = enumPillStyle(color);
+  return pill && { backgroundColor: pill.backgroundColor };
+}
+
 /**
  * The row-tint classes for a conditional row style — the tone a list's `rowStyle(row)` customization
  * returns (a semantic tone the theme maps, not a raw color). A translucent wash so hover/selection

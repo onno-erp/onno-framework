@@ -17,6 +17,7 @@ import { cn, copyToClipboard } from "../lib/utils";
 import { stripBasePath, withBasePath } from "../lib/base-path";
 import { useDirtyForms } from "../lib/dirty-forms";
 import { useViewport, type Viewport } from "../lib/viewport";
+import { useQuickCreate } from "../lib/quick-create";
 import { MobileNavigationFrame } from "../components/shell/mobile-navigation-frame";
 import { ContentPane, type ContentAction } from "./content-pane";
 import {
@@ -74,7 +75,7 @@ import { isInteractiveLayerOpen, shortcutLabel, useGlobalKeybindings } from "../
 import { useCommandFeedback } from "../lib/command-feedback";
 import { Button } from "../components/ui/button";
 import { DialogShell } from "../components/ui/dialog-shell";
-import { DesktopNavigation } from "../components/shell/desktop-navigation";
+import { BrandButton, DesktopNavigation, SidebarToggle, focusSidebarToggle, useSidebarExpanded } from "../components/shell/desktop-navigation";
 import { DesktopAccountDock } from "../components/shell/desktop-account-dock";
 
 /**
@@ -317,6 +318,8 @@ function Shell() {
   // never remounts, so the "this tab's own route" marker moves old→new without flashing through null
   // (the self-dot no longer blinks on rapid pane churn).
   usePanePresence(workspace.panes.find((p) => p.id === workspace.focused)?.activePath ?? "");
+  const [sidebarExpanded, setSidebarExpanded] = useSidebarExpanded();
+  const quickCreate = useQuickCreate();
   // Right-click menu for a list row: screen position + the row's onno:// open url.
   const [rowMenu, setRowMenu] = useState<{ x: number; y: number; url: string; writable: boolean } | null>(null);
   // Right-click menu for a workspace tab: screen position + the tab's route path.
@@ -499,13 +502,6 @@ function Shell() {
     [openPath, openBeside]
   );
 
-  // Opening a rail section transfers command focus to navigation without closing or hiding
-  // any pane. Each pane keeps its visible active tab, but no tab receives global commands until
-  // the user picks a destination or interacts with a pane again.
-  const focusNavigation = useCallback(() => {
-    setWorkspace((ws) => (ws.focused === null ? ws : { ...ws, focused: null }));
-  }, []);
-
   // Consumer widgets may mount their own React roots. React's synthetic
   // capture handlers on the outer pane therefore do not reliably observe interaction inside those
   // roots, even though the native event still crosses the pane in the DOM. Capture once at the
@@ -549,7 +545,7 @@ function Shell() {
   // panes. If it's already open anywhere, focus it; if a second column already exists, the
   // record replaces what its active tab shows (Back returns to it); otherwise spawn the detail
   // column to the right. `newTab` adds a tab to the detail column instead of replacing.
-  const { width: sidePanel, onColumns } = useContext(SidePanel);
+  const { width: sidePanel, onColumns, strip } = useContext(SidePanel);
   const columns = workspace.panes.length;
   useEffect(() => onColumns(columns), [onColumns, columns]);
   const openDetailRight = useCallback(
@@ -1468,32 +1464,27 @@ function Shell() {
 
   // ----- presentation tokens -----
 
-  // The shell paints its own islands/tabs from this palette. A consumer's brand overrides arrive
-  // via /api/branding and
-  // win per slot — the strip uses the branded surface/border and the active tab uses
-  // the palette's soft primary accent instead of a hard-coded neutral or red-tinted pill.
-  const brand = (resolvedTheme === "dark" ? branding.palette?.dark : branding.palette?.light) ?? {};
-  const pageBg = brand.page ?? (resolvedTheme === "dark" ? "#0D0D0D" : "#FFFFFF");
-  const skeletonBg = resolvedTheme === "dark" ? "#1F1F1F" : "#F5F5F5";
-  const surfaceBg = brand.surface ?? (resolvedTheme === "dark" ? "#121212" : "#FFFFFF");
-  const borderColor = brand.border ?? (resolvedTheme === "dark" ? "#242424" : "#EBEBEB");
-  const tabStripBg = brand.surface ?? (resolvedTheme === "dark" ? "#0E0E0E" : "#FAFAFA");
-  // Pane borders stay structural and neutral. Brand color is reserved for transient drag targets
-  // and the active tab, so selecting a pane does not draw a loud frame around its content.
-  const dropBorder = brand.primary ? `${brand.primary}40` : (resolvedTheme === "dark" ? "#3A3A3A" : "#D4D4D4");
-  const accent = brand.primary ?? (resolvedTheme === "dark" ? "#E5E5E5" : "#171717");
-  const activeTabBg = brand.primarySoft ?? "hsl(var(--accent))";
-  const activeTabText = brand.primary ?? "hsl(var(--accent-foreground))";
+  // Drag targets are the one place the workspace chrome uses the brand colour; panels, tabs and the
+  // sidebar take their colours from the theme's surface tokens (index.css).
+  const skeletonBg = "hsl(var(--accent))";
   // Pick the nav style before the model lands so panes do not remount once it does.
   const navStyle: NavStyle = shell?.navStyle ?? (shellLayout === "desktop" ? "sidebar" : "bottom_bar");
 
-  const desktopAccountEl = (compact: boolean) => shell?.accountInfo ? (
+  // An app's own navigation replaces the sidebar, so the shell neither hides it nor offers a toggle.
+  const customNavigation = useAppConfig().app.navigationComponent != null;
+  const sidebarHidden = !sidebarExpanded && !customNavigation;
+  const toggleSidebar = (expanded: boolean) => {
+    setSidebarExpanded(expanded);
+    focusSidebarToggle();
+  };
+  const brandEl = shell ? (
+    <BrandButton brand={shell.brand} mark={shell.mark} markFramed={shell.markFramed} onClick={() => openPath(shell.home)} t={t} />
+  ) : null;
+
+  const desktopAccountEl = shell?.accountInfo ? (
     <DesktopAccountDock
       account={shell.accountInfo}
       theme={theme}
-      compact={compact}
-      surface={surfaceBg}
-      border={borderColor}
       onThemeChange={setTheme}
       onSignOut={() => {
         clearModelCache();
@@ -1502,6 +1493,13 @@ function Shell() {
       t={t}
     />
   ) : null;
+
+  const footerEl = (
+    <div className="flex items-center gap-1">
+      {desktopAccountEl}
+      <NotificationTrigger compact />
+    </div>
+  );
 
   const shellContext = useMemo<ShellContextValue>(() => ({
     shell,
@@ -1541,11 +1539,10 @@ function Shell() {
       }}
       width={216}
       estimatedHeight={items.length * 38 + 24}
-      style={{ background: surfaceBg, borderColor }}
     >
       {items.map(({ label, icon: Icon, run, danger, divider, shortcut }) => (
         <div key={label}>
-          {divider ? <ContextMenuSeparator style={{ backgroundColor: borderColor }} /> : null}
+          {divider ? <ContextMenuSeparator /> : null}
           <ContextMenuItem
             variant={danger ? "destructive" : "default"}
             onSelect={() => {
@@ -1708,8 +1705,7 @@ function Shell() {
     return (
       <section
         data-workspace-pane-id={pane.id}
-        className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-card border transition-colors"
-        style={{ background: surfaceBg, borderColor }}
+        className="relative flex h-full min-w-0 flex-1 flex-col"
         onDragOver={(e) => {
           if (!dragRef.current) return;
           e.preventDefault();
@@ -1732,8 +1728,7 @@ function Shell() {
         <div
           data-tab-strip
           data-reordering={dragState ? "true" : undefined}
-          className="flex h-11 shrink-0 items-center gap-1 overflow-x-auto overflow-y-hidden border-b px-2 py-1.5"
-          style={{ background: tabStripBg, borderColor }}
+          className="flex h-11 shrink-0 items-center gap-1 overflow-x-auto overflow-y-hidden px-1"
           onDragOver={(e) => {
             if (!dragRef.current) return;
             e.preventDefault();
@@ -1756,6 +1751,13 @@ function Shell() {
             clearTabDrag();
           }}
         >
+          {sidebarHidden && pane === workspace.panes[0] ? (
+            // Pinned: with many tabs open the strip scrolls, and this is the only way back to the sidebar.
+            <div className="sticky left-0 z-10 -ml-1 flex shrink-0 items-center self-stretch bg-canvas pl-1">
+              <SidebarToggle expanded={false} onToggle={() => toggleSidebar(true)} t={t} />
+              <NotificationTrigger compact />
+            </div>
+          ) : null}
           {/* Back / Forward through the active tab's own history, browser-style. */}
           {hasTabs ? (
             <div className="mr-1 flex shrink-0 items-center" data-tab-history>
@@ -1773,7 +1775,7 @@ function Shell() {
                     title={`${label} (${shortcut})`}
                     disabled={!enabled}
                     data-history-direction={direction}
-                    className="grid size-7 place-items-center rounded-md text-muted-foreground transition hover:bg-foreground/10 hover:text-foreground disabled:pointer-events-none disabled:opacity-35"
+                    className="grid size-7 place-items-center rounded-field text-muted-foreground outline-none transition hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-35"
                     onClick={() => stepHistory(pane.id, direction)}
                   >
                     <Arrow className="size-4" aria-hidden="true" />
@@ -1788,8 +1790,7 @@ function Shell() {
               return (
                 <div
                   key="ghost"
-                  className="flex h-8 max-w-56 shrink-0 items-center rounded-field px-3 text-sm text-muted-foreground"
-                  style={{ background: `${accent}14`, border: `1px dashed ${dropBorder}` }}
+                  className="flex h-7 max-w-56 shrink-0 items-center rounded-field border border-dashed border-primary/40 bg-primary/10 px-3 text-sm text-muted-foreground"
                 >
                   <span className="truncate">{slot.title}</span>
                 </div>
@@ -1800,18 +1801,11 @@ function Shell() {
             const icon = tabIcon(tab.path);
             const active = tab.path === pane.activePath;
             // Every island has an active (visible) tab, but only the focused island owns
-            // global commands such as Escape. Keep those states visually distinct: brand
-            // accent for the command target, muted surface for another island's active tab,
-            // and neutral chrome for a merely open background tab.
+            // global commands such as Escape. The command target is raised to the panel's own
+            // colour, another island's active tab is a quiet fill, an open background tab is bare.
             const tabState = workspaceTabState(active, focused);
             const commandTarget = tabState === "command-target";
             const dragging = dragState?.fromPaneId === pane.id && dragState.path === tab.path;
-            // Selection reads in the configured brand accent. With an explicit
-            // primarySoft that is the fill; otherwise it
-            // falls back to the shadcn accent variable that BrandingProvider derives from
-            // the brand primary.
-            const fill = commandTarget ? activeTabBg : undefined;
-            const activeText = commandTarget ? activeTabText : undefined;
             return (
               <div
                 key={tab.renderKey ?? tab.path}
@@ -1830,20 +1824,19 @@ function Shell() {
                   setTabMenu({ x: e.clientX, y: e.clientY, path: tab.path });
                 }}
                 className={cn(
-                  "onno-workspace-tab group flex h-8 max-w-56 shrink-0 cursor-grab items-center rounded-field border border-transparent pl-1 text-sm active:cursor-grabbing",
+                  "onno-workspace-tab group flex h-7 max-w-56 shrink-0 cursor-grab items-center rounded-field border border-transparent pl-0.5 text-sm font-medium active:cursor-grabbing",
                   dragging && "onno-workspace-tab--dragging",
                   tabState === "command-target"
-                    ? "font-medium text-foreground"
+                    ? "border-border bg-card text-foreground dark:bg-secondary"
                     : tabState === "pane-active"
-                      ? "bg-muted font-medium text-foreground hover:bg-muted/80"
-                      : "font-normal text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                      ? "bg-foreground/5 text-foreground"
+                      : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
                 )}
-                style={{ background: fill, color: activeText }}
               >
                 <button
                   type="button"
                   aria-label={label}
-                  className="flex min-w-0 flex-1 items-center gap-1.5 px-2 text-left"
+                  className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-field px-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   onClick={() => activateTab(pane.id, tab.path)}
                 >
                   <span
@@ -1861,7 +1854,10 @@ function Shell() {
                 <button
                   type="button"
                   aria-label={t("workspace.closeTab", { label })}
-                  className="mr-1 grid size-5 shrink-0 place-items-center rounded-md opacity-60 transition hover:bg-foreground/10 hover:opacity-100"
+                  className={cn(
+                    "mr-1 grid size-5 shrink-0 place-items-center rounded-[5px] outline-none transition hover:bg-foreground/10 hover:!opacity-100 focus-visible:!opacity-100 focus-visible:ring-2 focus-visible:ring-ring",
+                    active ? "opacity-60" : "opacity-60 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-60",
+                  )}
                   onClick={(event) => {
                     event.stopPropagation();
                     closeTab(pane.id, tab.path);
@@ -1894,7 +1890,7 @@ function Shell() {
         {/* Every open tab stays mounted in its own scroll container; only the active
             one is shown. Keeping them alive preserves each tab's scroll position,
             component state, and form inputs across switches (no remount, no refetch). */}
-        <div className="relative min-h-0 flex-1">
+        <div data-workspace-panel="" className="relative min-h-0 flex-1 overflow-hidden rounded-panel border border-border bg-background">
           {pane.tabs.length === 0 ? (
             <div className="grid h-full place-items-center">
               <p className="text-sm text-muted-foreground">{t("workspace.noOpenTabs")}</p>
@@ -1954,20 +1950,17 @@ function Shell() {
         {/* drop hints while dragging a tab over the body (append / split) */}
         {isDropInto ? (
           <div
-            className="pointer-events-none absolute inset-0 rounded-card"
-            style={{ background: `${accent}14`, boxShadow: `inset 0 0 0 2px ${accent}66` }}
+            className="pointer-events-none absolute inset-x-0 bottom-0 top-11 z-30 rounded-panel bg-primary/10 ring-2 ring-inset ring-primary/40"
           />
         ) : null}
         {isDropRight ? (
           <div
-            className="pointer-events-none absolute inset-y-0 right-0 w-1/3 rounded-r-2xl"
-            style={{ background: `${accent}1f`, boxShadow: `inset 0 0 0 2px ${accent}80` }}
+            className="pointer-events-none absolute bottom-0 right-0 top-11 z-30 w-1/3 rounded-panel bg-primary/10 ring-2 ring-inset ring-primary/50"
           />
         ) : null}
         {isDropLeft ? (
           <div
-            className="pointer-events-none absolute inset-y-0 left-0 w-1/3 rounded-l-2xl"
-            style={{ background: `${accent}1f`, boxShadow: `inset 0 0 0 2px ${accent}80` }}
+            className="pointer-events-none absolute bottom-0 left-0 top-11 z-30 w-1/3 rounded-panel bg-primary/10 ring-2 ring-inset ring-primary/50"
           />
         ) : null}
       </section>
@@ -1977,33 +1970,28 @@ function Shell() {
   if (navStyle === "sidebar") {
     return (
       <ShellContext.Provider value={shellContext}>
-      <div className="flex h-full w-full overflow-hidden" style={{ background: pageBg }}>
+      <div className="flex h-full w-full overflow-hidden bg-canvas">
         {shell ? (
           <NavigationHost navigation={shell.navigation} activePath={commandPane?.activePath ?? ""} mobile={false} onNavigate={navigateFromMenu}
-            header={<button type="button" onClick={() => openPath(shell.home)} className="px-2 py-3 text-left text-lg font-medium">{shell.brand || "onno"}</button>}
-            footer={<div className="mt-auto space-y-2"><NotificationTrigger />{desktopAccountEl(false)}</div>}>
-          <DesktopNavigation
-            brand={shell.brand}
-            mark={shell.mark}
-            markFramed={shell.markFramed}
-            navigation={shell.navigation}
-            activePath={commandPane?.activePath ?? ""}
-            home={shell.home}
-            onNavigate={navigateFromMenu}
-            onSectionFocus={focusNavigation}
-            account={desktopAccountEl}
-            notification={<NotificationTrigger compact />}
-            surface={surfaceBg}
-            border={borderColor}
-            primary={accent}
-            primarySoft={activeTabBg}
-            t={t}
-          />
+            // An app's own navigation is a column: the mark keeps its row, the account sits at the bottom.
+            header={brandEl ? <div className="sticky top-0 z-10 -mt-2 flex shrink-0 bg-sidebar pt-2">{brandEl}</div> : null}
+            footer={<div className="sticky bottom-0 z-10 -mb-2 mt-auto shrink-0 bg-sidebar pb-2">{footerEl}</div>}>
+            <DesktopNavigation
+              header={brandEl}
+              footer={footerEl}
+              navigation={shell.navigation}
+              activePath={commandPane?.activePath ?? ""}
+              expanded={sidebarExpanded}
+              onCollapse={() => toggleSidebar(false)}
+              t={t}
+            />
           </NavigationHost>
         ) : (
-          <aside className="h-full w-64 shrink-0" />
+          <aside className="h-full shrink-0" style={{ width: sidebarExpanded ? 240 : 0 }} />
         )}
-        <div ref={containerRef} className="flex min-w-0 flex-1 items-stretch py-2 pr-2">
+        <div className="flex min-w-0 flex-1 flex-col pb-2 has-[>footer]:pb-0">
+        <div className={cn("min-h-0 flex-1 pr-2", sidebarHidden && "pl-2")}>
+        <div ref={containerRef} className="flex h-full items-stretch" style={sidePanel ? { marginRight: sidePanel } : undefined}>
           {workspace.panes.map((pane, i) => (
             <div
               key={pane.id}
@@ -2016,13 +2004,16 @@ function Shell() {
                   role="separator"
                   aria-orientation="vertical"
                   onPointerDown={(e) => startResize(i, e)}
-                  className="group mx-0.5 flex w-2 shrink-0 cursor-col-resize items-center justify-center"
+                  className="group flex w-2 shrink-0 cursor-col-resize items-center justify-center"
                 >
-                  <div className="h-10 w-1 rounded-control bg-border transition-colors group-hover:bg-primary" />
+                  <div className="h-10 w-0.5 rounded-control bg-transparent transition-colors group-hover:bg-muted-foreground/60" />
                 </div>
               ) : null}
             </div>
           ))}
+        </div>
+        </div>
+        {strip}
         </div>
         {rowMenuEl}
         {tabMenuEl}
@@ -2036,7 +2027,7 @@ function Shell() {
   // large phones (pinned bottom-right). Account lives on the /account page here.
   return (
     <ShellContext.Provider value={shellContext}>
-    <div className="h-full w-full overflow-hidden" style={{ background: pageBg }}>
+    <div className="h-full w-full overflow-hidden bg-background">
       <MobileNavigationFrame
         path={focusedPane?.activePath || routePath}
         pageKey={activeTab(focusedPane)?.renderKey}
@@ -2044,9 +2035,15 @@ function Shell() {
         backLabel={t("action.back")}
         back={path => {
           const current = focusedPane?.activePath || routePath;
+          // Back is a phone's Cancel: a picker waiting for this New form stops waiting.
+          const [, kind, name] = /^\/(catalogs|documents)\/([^/?]+)\/new(?:[/?]|$)/.exec(current) ?? [];
+          const leave = () => {
+            if (kind && name) quickCreate.cancel(kind, name);
+            openPath(path);
+          };
           if (dirtyForms.isDirty(current)) setConfirm({title:t("confirm.discard.title"), message:t("confirm.discard.message"),
-            confirmLabel:t("action.discard"), danger:true, onConfirm:() => {dirtyForms.clear(current); openPath(path);}});
-          else openPath(path);
+            confirmLabel:t("action.discard"), danger:true, onConfirm:() => {dirtyForms.clear(current); leave();}});
+          else leave();
         }}
         render={path => <ContentPane path={path} onRouteChange={changeListRoute}
           onAction={onCustomAction} skeletonBg={skeletonBg} onNotFound={handleContentNotFound} />}

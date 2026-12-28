@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 
 /** Stable outlets supplied by the shell and the CRM. Applications may render additional namespaced outlets. */
-export type ExtensionSlotName = "shell.account.settings" | "shell.navigation.actions" | "entity.list.context-menu" | "entity.list.actions" | "entity.list.selection" | "entity.form.actions" | "entity.form.aside" | "crm.chat.header" | "crm.chat.composer" | "crm.chat.aside" | "crm.chat.context-menu" | "crm.chat.message.actions" | "crm.chat.timeline.start" | "crm.contact.actions" | "crm.contact.profile" | "crm.contact.page.aside" | "crm.inbox.toolbar" | (string & {});
+export type ExtensionSlotName = "shell.account.settings" | "shell.navigation.actions" | "shell.navigation.footer" | "entity.list.context-menu" | "entity.list.actions" | "entity.list.selection" | "entity.form.actions" | "entity.form.aside" | "crm.chat.header" | "crm.chat.composer" | "crm.chat.aside" | "crm.chat.context-menu" | "crm.chat.message.actions" | "crm.chat.timeline.start" | "crm.contact.actions" | "crm.contact.profile" | "crm.contact.page.aside" | "crm.inbox.toolbar" | (string & {});
 /** A stored file an outlet puts in the reply's attachment tray (`ExtensionContext.insertDraft`). */
 export type DraftFile = { readonly url: string; readonly filename: string; readonly contentType?: string; readonly size?: number };
 
@@ -47,8 +47,16 @@ export interface UiExtension {
   visible?: (context: ExtensionContext) => boolean;
   component: ComponentType<ExtensionProps>;
 }
+export type ExtensionSlotLayout = "toolbar" | "stack";
 export interface ExtensionSlotProps {
   name: ExtensionSlotName;
   context: ExtensionContext;
+  /**
+   * How contributions sit together: `toolbar` in a row beside the host's controls, `stack` one under
+   * another as unframed sections. The framework's own outlets have one; a custom outlet without it
+   * is an unstyled block.
+   */
+  layout?: ExtensionSlotLayout;
+  /** Merged over the layout's classes. */
   className?: string;
 }

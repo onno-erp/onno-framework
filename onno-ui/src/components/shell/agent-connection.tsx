@@ -43,7 +43,7 @@ export function AgentConnection({ onReserve, columns }: { onReserve?: (width: nu
   const translate = useMessages();
   // Phones and touch tablets already have the bottom navigation; the chat is a desktop surface.
   const desktop = useShellLayout() === "desktop";
-  const barRef = useRef<HTMLElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<AgentStatus | null>(null);
   const [open, setOpen] = useState(false);

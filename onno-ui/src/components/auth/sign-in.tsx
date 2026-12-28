@@ -165,7 +165,7 @@ export function LoginLayout({ children, title, subtitle, footer, error }: {
   // The login mark: a configured logo (dark variant in dark mode), else the app name, else "onno".
   const logo = (resolved === "dark" && branding.logoUrlDark) || branding.logoUrl;
   return (
-    <main className="flex min-h-screen bg-background">
+    <main className="flex min-h-screen bg-canvas">
       <section className="hidden flex-1 flex-col justify-between px-12 py-10 md:flex">
         {logo ? (
           // Honor the configured logo size (px) the same way the shell does — a fixed

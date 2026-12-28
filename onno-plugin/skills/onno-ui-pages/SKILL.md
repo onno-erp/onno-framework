@@ -50,7 +50,8 @@ injected `form` is live state (`RecordPageProps<E>`). Compose `EntityList`, `Rec
 `RecordFields` (`fields={["supplier"]}` picks and orders), `RecordLines`, and normal React
 controls; pass `overrides` only for what differs on that page. See
 [the package examples](../../../onno-ui/README.md). Icons below are imports from `@onno/ui/icons`,
-not strings. The desktop rail exposes `shell.navigation.actions` for custom React buttons.
+not strings. The desktop sidebar exposes `shell.navigation.actions` for custom React buttons
+and `shell.navigation.footer` for a block above them.
 
 
 ```tsx
@@ -385,12 +386,13 @@ defineApp({
 ```
 
 `context.kind`/`context.name` are the route segments (`documents`, `stock_receipts`).
-Slots: `entity.list.context-menu`, `entity.list.actions`, `entity.list.selection`,
+Slots: `shell.navigation.actions`, `shell.navigation.footer`, `entity.list.context-menu`, `entity.list.actions`, `entity.list.selection`,
 `entity.form.actions`, `entity.form.aside`, `crm.chat.header`, `crm.chat.composer`,
 `crm.chat.aside`, `crm.chat.context-menu`, `crm.contact.actions`, `crm.contact.profile`,
 `crm.inbox.toolbar`. The `context` carries the surface, record, selection, permissions, `refresh`,
 and on CRM outlets `execute(command, inputs)` for the named commands it supplies. Visibility never
-replaces server authorization. Render your own outlet with `<ExtensionSlot name context />`.
+replaces server authorization. Outlets lay contributions out: a row of controls, or stacked blocks
+where `Section` drops its card. Render your own with `<ExtensionSlot name context layout="stack" />`.
 
 ## Full-height workspaces
 

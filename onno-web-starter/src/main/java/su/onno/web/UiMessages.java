@@ -468,6 +468,8 @@ public final class UiMessages {
         // AI agent.
         d.put("agent.conversations", "Conversations");
         d.put("agent.newChat", "New chat");
+        d.put("agent.launch", "Agent");
+        d.put("agent.strip", "Agent chats");
         d.put("agent.message", "Write a message");
         d.put("agent.send", "Send");
         d.put("agent.empty", "What can I help you with?");

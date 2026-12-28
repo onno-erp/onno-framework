@@ -83,8 +83,8 @@ export function EntityTags({ kind, name, id, readOnly: locked = false }: EntityT
             onChange={event => setQuery(event.target.value)}
             onKeyDown={event => { if (event.key === "Enter" && typed && !busy) { event.preventDefault(); if (matching.length === 1) void mutate(() => request(`${base}/${id}/${matching[0].id}`, "POST")); else if (!exists) createAndAssign(); } }} />
           <div className="max-h-48 overflow-y-auto">
-            {matching.map(tag => <Button key={tag.id} variant="ghost" size="toolbar" className="h-8 w-full justify-center gap-2.5 rounded-field px-3 font-normal hover:bg-muted hover:text-foreground" tooltip={false} disabled={busy} onClick={() => void mutate(() => request(`${base}/${id}/${tag.id}`, "POST"))}><span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} />{tag.name}</Button>)}
-            {typed && !exists && <Button variant="ghost" size="toolbar" className="h-8 w-full justify-center gap-2 rounded-field px-3 font-normal hover:bg-muted hover:text-foreground" tooltip={false} disabled={busy} onClick={createAndAssign}><Plus size={14} />{t("tags.create", { name: typed })}</Button>}
+            {matching.map(tag => <Button key={tag.id} variant="ghost" size="toolbar" className="h-8 w-full justify-center gap-2.5 rounded-field px-3 font-normal" tooltip={false} disabled={busy} onClick={() => void mutate(() => request(`${base}/${id}/${tag.id}`, "POST"))}><span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} />{tag.name}</Button>)}
+            {typed && !exists && <Button variant="ghost" size="toolbar" className="h-8 w-full justify-center gap-2 rounded-field px-3 font-normal" tooltip={false} disabled={busy} onClick={createAndAssign}><Plus size={14} />{t("tags.create", { name: typed })}</Button>}
             {!matching.length && !typed && <p className="text-xs text-muted-foreground">{t("tags.empty")}</p>}
           </div>
           {error && <p role="alert" className="text-xs text-destructive">{error}</p>}

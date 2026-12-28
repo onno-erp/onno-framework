@@ -1,13 +1,16 @@
 import { shortRecordNumber } from "../../lib/record-number";
+import { Boundary } from "../pages/boundary";
+import { ShellBackContext } from "../../lib/shell-back";
+import { matchesKey, shortcutLabel } from "../../lib/keybindings";
 import { CommentThread } from "../collaboration/comments";
 import { RecordHistoryButton } from "../collaboration/record-history";
 import { findEntity, useModel } from "../../lib/model-store";
 import { closeRoute, openRoute } from "../../lib/navigation";
 import { ExtensionSlot } from "../../lib/ui-extensions";
 import type { ExtensionContext } from "../../lib/extension-types";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useId, type ReactNode, type ComponentType } from "react";
+import { useCallback, useEffect, useLayoutEffect, useContext, useMemo, useRef, useState, useId, memo, type ReactNode, type ComponentType } from "react";
 import { toast } from "../ui/toast";
-import { Check, CircleCheck, Undo2, Plus, RefreshCw, Trash2, X, Copy, RotateCcw, List, CircleDot } from "lucide-react";
+import { CircleCheck, Undo2, Plus, RefreshCw, Trash2, Copy, RotateCcw, List, CircleDot } from "lucide-react";
 import { SECRET_SET, type AttributeMeta, type EntityRecord, type SystemColumnMeta, type TabularSectionMeta } from "../../lib/types";
 import { useEntityEvents } from "../../hooks/use-entity-events";
 import type { WhereClause } from "../../lib/measure";
@@ -24,6 +27,7 @@ import {
 import { notifyError } from "../../lib/notify-error";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
+import { Badge } from "../ui/badge";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { HintIcon } from "../ui/hint-icon";
@@ -57,10 +61,6 @@ import { ErrorBoundary } from "../../lib/error-boundary";
 import { useRecordRelations } from "./record-relations";
 
 const MapEditor = lazyComponent(async () => ({ default: (await import("../maps/map-editor")).MapEditor }), "Map editor", 380);
-
-// The form's action pill: a compact dark pill, icon + label, rounded-control, text-sm/medium.
-const actionBtn =
-  "inline-flex items-center gap-1.5 rounded-control bg-secondary px-3.5 py-2 text-sm font-medium transition-colors hover:bg-accent disabled:opacity-50";
 
 // Radix Select reserves the empty string for "no value", so an optional enum needs a stable
 // non-empty item value that we normalize back to null before updating form state.
@@ -365,11 +365,13 @@ type RecordPageOptions = {
   commands?: EntityCustomization["commands"];
   panels?: RecordPanel[];
   comments?: boolean;
+  /** On the body under the sticky header, which always spans the page. */
+  className?: string;
   /** The record's change history under the form (default: when the entity records history). */
   history?: boolean;
 };
-export function RecordPage({ form, children, className, ...options }: { form: RecordFormState; children?: ReactNode; className?: string } & RecordPageOptions) {
-  return <div className={cn("w-full p-4", className)}>{form.renderPage(children, options)}</div>;
+export function RecordPage({ form, children, className, ...options }: { form: RecordFormState; children?: ReactNode } & RecordPageOptions) {
+  return <div className="w-full p-4">{form.renderPage(children, { ...options, className })}</div>;
 }
 
 /**
@@ -386,13 +388,35 @@ export function RecordLines({ form, section, overrides }: { form: RecordFormStat
   return form.renderLines(section, overrides);
 }
 
+/** Scrolls to the first field or message a failed save marked, and puts the caret there. */
+function revealFirstError(root: HTMLElement | null) {
+  const problem = root?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"], [data-form-error]');
+  if (!root || !problem) return;
+  const focusable = 'input:not([type="file"], [type="hidden"], :disabled), textarea:not(:disabled), '
+    + 'button:not([data-onno-hint], :disabled), [tabindex]:not([tabindex="-1"], input, textarea, button)';
+  const group = problem.closest('[role="group"], td');
+  const control = problem.matches(focusable) ? problem : problem.querySelector<HTMLElement>(focusable)
+    // Only the message is marked (a checkbox, an upload): its control shares the field's group or line cell.
+    ?? group?.querySelector<HTMLElement>(focusable);
+  // Nothing to type in: the message itself takes the focus, so it is announced.
+  const target = control ?? group?.querySelector<HTMLElement>("[data-form-error]") ?? problem;
+  if (!control) target.tabIndex = -1;
+  // The answer can come after the user went on to another pane or a dialog: leave them there.
+  const active = document.activeElement;
+  if (active && active !== document.body && !root.contains(active)) return;
+  problem.scrollIntoView?.({ block: "center" });
+  target.focus({ preventScroll: true });
+}
+
 /** The default host uses the same controller custom record hosts import from the SDK. */
-export function RecordForm({ form, component: Component }: {
+export function RecordForm({ form, comments, component: Component }: {
   form: FormDescriptor;
+  /** Shows the record's comments under the default layout; a custom page decides for itself. */
+  comments?: boolean;
   component?: ComponentType<{ form: RecordFormState }>;
 }) {
   const state = useRecordForm(form);
-  return Component ? <Component form={state} /> : state.renderPage();
+  return Component ? <Component form={state} /> : state.renderPage(undefined, { comments });
 }
 
 export function useRecordField(form: RecordFormState, field: string, options?: FieldCustomization): RecordFieldBinding {
@@ -414,6 +438,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   const presentation: Record<string, FieldCustomization> = {};
   const presentedMeta = () => applyForm(form, [{ fields: presentation }]).meta;
   const { kind, name, id, meta, initial, refreshable } = form;
+  const shellBack = useContext(ShellBackContext);
   const model = useModel();
   const t = useMessages();
   // A duplicate carries the source id (for pane routing/close) but still creates a new record.
@@ -540,6 +565,8 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   // form is being filled top-to-bottom would be noise.
   const [touched, setTouched] = useState<Set<string>>(() => new Set());
   // Monotonic guard and timer handle so a slow or queued live validate can't overwrite Save's verdict.
+  // Counts the times a section's rows were added, removed or moved: row numbers from before are not today's.
+  const rowRevisions = useRef<Record<string, number>>({});
   const validateSeq = useRef(0);
   const validateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancelPendingValidation = useCallback(() => {
@@ -582,6 +609,9 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
         }
         return next;
       });
+      // The emptied cells' messages were about the values they no longer hold.
+      clearErrors((path) => dependentCells.some(({ name, cols }) =>
+        path.startsWith(`${name}[`) && cols.some((col) => path.endsWith(`].${col}`))));
     }
     setTouched((prev) => (prev.has(key) ? prev : new Set(prev).add(key)));
     // Clear a field's error as soon as the user edits it; it re-checks on the next save (and the
@@ -615,6 +645,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       setRecord(fresh);
       setData(seedDataFrom(fresh, fields));
       setRowsBySection(seedRowsFrom(fresh, sections));
+      for (const ts of sections) rowRevisions.current[ts.name] = (rowRevisions.current[ts.name] ?? 0) + 1;
       setSectionDraftId((id) => id + 1);
       setErrors({});
       setServerErrors({});
@@ -670,9 +701,13 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
     if (ids || !dirty.isDirty()) void refetch(true);
   });
 
+  // A line with nothing in it stays on screen and is not sent.
+  const isSentRow = useCallback((ts: TabularSectionMeta, row: EntityRecord) =>
+    (isEdit && row.id != null && ts.attributes.some((attr) => attr.readOnly)) ||
+    ts.attributes.some((a) => !a.readOnly && row[a.fieldName] !== null && row[a.fieldName] !== undefined && row[a.fieldName] !== ""),
+  [isEdit]);
   // The request body a save (or a dry-run validate) sends: the field state plus each tabular
-  // section as rows keyed by fieldName (what insertTabularSections reads server-side). Rows where
-  // every attribute is blank are dropped.
+  // section as rows keyed by fieldName (what insertTabularSections reads server-side).
   const buildPayload = useCallback((): EntityRecord => {
     const payload = { ...data };
     for (const attr of meta.attributes) {
@@ -685,13 +720,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
     for (const ts of sections) {
       const trackRowId = isEdit && ts.attributes.some((attr) => attr.readOnly);
       const rows = (rowsBySection[ts.name] ?? [])
-        .filter((row) => (trackRowId && row.id != null) ||
-          ts.attributes.some((a) => {
-            if (a.readOnly) return false;
-            const v = row[a.fieldName];
-            return v !== null && v !== undefined && v !== "";
-          })
-        )
+        .filter((row) => isSentRow(ts, row))
         .map((row) => {
           const out: EntityRecord = {};
           if (trackRowId) out.id = row.id ?? null;
@@ -711,7 +740,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       payload[ts.name] = rows;
     }
     return payload;
-  }, [data, isEdit, kind, record?.date, meta.attributes, sections, rowsBySection]);
+  }, [data, isEdit, kind, record?.date, meta.attributes, sections, rowsBySection, isSentRow]);
 
   const formValidations = meta.formValidations ?? [];
   const asyncDependencyKey = JSON.stringify(
@@ -803,8 +832,13 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
     return errs;
   };
 
+  const clearErrors = (matches: (key: string) => boolean) => setErrors((prev) =>
+    Object.keys(prev).some(matches) ? Object.fromEntries(Object.entries(prev).filter(([key]) => !matches(key))) : prev);
   const replaceRows = (section: string, rows: EntityRecord[]) => {
     dirty.mark();
+    rowRevisions.current[section] = (rowRevisions.current[section] ?? 0) + 1;
+    // Line errors are addressed by row number, which adding or removing a row shifts.
+    clearErrors((key) => key.startsWith(`${section}[`));
     setRowsBySection((prev) => ({ ...prev, [section]: rows }));
   };
   const setCell = (section: string, idx: number, key: string, value: unknown) => {
@@ -815,6 +849,8 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
     const dependentCols = attributes
       .filter((a) => !a.readOnly && a.fieldName !== key && cascadesOn(a, key))
       .map((a) => a.fieldName);
+    const changed = new Set([key, ...dependentCols].map((column) => `${section}[${idx}].${column}`));
+    clearErrors((path) => changed.has(path));
     setRowsBySection((prev) => ({
       ...prev,
       [section]: (prev[section] ?? []).map((row, i) => {
@@ -826,6 +862,31 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
     }));
   };
 
+  // Write sits in the sticky header, so what stopped it can be far off screen: go to the first problem.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [failedSaves, setFailedSaves] = useState(0);
+  useEffect(() => {
+    if (failedSaves) revealFirstError(rootRef.current);
+  }, [failedSaves]);
+
+  // Fields whose error a page draws itself, through `useRecordField` or by reading `form.errors`; the
+  // standard ones are marked in the DOM.
+  const boundFields = new Set<string>();
+  let readsAllErrors = false;
+  /** The messages of a failed save that no field on screen shows: they go to the form's banner. */
+  const unplacedMessages = (failed: Record<string, string>) => {
+    const root = rootRef.current;
+    if (!root || readsAllErrors) return [];
+    const shown = new Set([...root.querySelectorAll<HTMLElement>("[data-onno-field]")].map((node) => node.dataset.onnoField));
+    return Object.entries(failed).filter(([path]) => !shown.has(path) && !boundFields.has(path)).map(([path, message]) => {
+      const [, section, row, column] = /^([^[]+)\[(\d+)\]\.(.+)$/.exec(path) ?? [];
+      const ts = sections.find((candidate) => candidate.name === section);
+      const label = ts ? `${ts.label ?? ts.name} ${Number(row) + 1}, ${ts.attributes.find((a) => a.fieldName === column)?.displayName ?? column}`
+        : meta.attributes.find((a) => a.fieldName === path)?.displayName;
+      return !label || message.includes(label) ? message : `${label}: ${message}`;
+    });
+  };
+
   const save = async (thenPost = false) => {
     if (readOnly || saving || (thenPost && (!postable || !canPost))) return;
     // Instant client-side check first — don't round-trip a form we already know is invalid.
@@ -833,7 +894,8 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
     if (Object.keys(clientErrors).length > 0) {
       cancelPendingValidation();
       setErrors(clientErrors);
-      setServerFormErrors([]);
+      setServerFormErrors(unplacedMessages(clientErrors));
+      setFailedSaves((n) => n + 1);
       return;
     }
     // Discard any in-flight or queued live /validate so its older answer cannot clobber Save's result.
@@ -842,6 +904,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
     setServerErrors({});
     setServerFormErrors([]);
     setSaving(true);
+    const sentRevisions = { ...rowRevisions.current };
     try {
       const payload = buildPayload();
       const related = relationState.payload();
@@ -900,9 +963,10 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       // owns it.
       // A relation row's errors name the join entity's fields, not this form's: toast them.
       const formKeys = new Set([...fields.map((f) => f.key), ...sections.map((ts) => ts.name)]);
-      // Form-level errors (several fields together) show in the alert banner above the footer.
+      // Form-level errors (several fields together) show in the alert banner under the fields.
+      // A line's error is addressed as `items[0].quantity`.
       const ownFieldErrors = e instanceof ApiError && !!e.fieldErrors
-        && Object.keys(e.fieldErrors).some((field) => formKeys.has(field));
+        && Object.keys(e.fieldErrors).some((field) => formKeys.has(field.replace(/\[.*$/, "")));
       const formErrors = e instanceof ApiError ? (e.formErrors ?? []) : [];
       if (!onScreen.current) {
         // Nobody is looking at the fields any more, and the record was not saved.
@@ -910,12 +974,30 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       } else if (e instanceof ApiError && (ownFieldErrors || formErrors.length)) {
         // Also discard any /validate started while the save request itself was in flight.
         cancelPendingValidation();
+        // The server counts the rows it was sent; blank ones stayed behind, so count them back in.
+        const sentRows = Object.fromEntries(sections.map((ts) =>
+          [ts.name, (rowsBySection[ts.name] ?? []).flatMap((row, i) => (isSentRow(ts, row) ? [i] : []))]));
         const mapped: Record<string, string> = {};
+        // The rows changed while the save was on its way: the message names a line, but no longer a known one.
+        const movedOn: string[] = [];
         for (const [field, messages] of Object.entries(e.fieldErrors ?? {})) {
-          mapped[field] = Array.isArray(messages) ? messages[0] : String(messages);
+          const message = Array.isArray(messages) ? messages[0] : String(messages);
+          const [, lineSection, column] = /^([^[]+)\[\d+\]\.(.+)$/.exec(field) ?? [];
+          if (lineSection && rowRevisions.current[lineSection] !== sentRevisions[lineSection]) {
+            const ts = sections.find((candidate) => candidate.name === lineSection);
+            const label = `${ts?.label ?? lineSection}, ${ts?.attributes.find((a) => a.fieldName === column)?.displayName ?? column}`;
+            movedOn.push(`${label}: ${message}`);
+            continue;
+          }
+          const path = field.replace(/^([^[]+)\[(\d+)\]/, (sent, section: string, index: string) => {
+            const row = sentRows[section]?.[Number(index)];
+            return row === undefined ? sent : `${section}[${row}]`;
+          });
+          mapped[path] = message;
         }
         setErrors(mapped);
-        setServerFormErrors(formErrors);
+        setServerFormErrors([...formErrors, ...movedOn, ...unplacedMessages(mapped)]);
+        setFailedSaves((n) => n + 1);
       } else {
         notifyError(e, { format: (error) => t("form.saveError", { error }) });
       }
@@ -956,7 +1038,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   const renderFieldRow = (field: Field) => {
     const fieldDisabled = readOnly || (field.kind === "attr" && field.attr.readOnly === true);
     return (
-      <fieldset disabled={fieldDisabled} className="contents">
+      <fieldset disabled={fieldDisabled} className="contents" data-onno-field={field.key}>
         <FormFieldRow
           field={field}
           disabled={fieldDisabled}
@@ -992,12 +1074,12 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
     return <fieldset disabled={readOnly} className="contents">{groups.map((g, gi) => (
         <div
           key={g.title || "__default"}
-          className={cn("rounded-card border border-border bg-card p-5", gi > 0 && "mt-4")}
+          className={cn(gi > 0 && "mt-8")}
         >
           {g.title ? (
-            <h2 className="mb-4 text-sm font-medium text-foreground">{g.title}</h2>
+            <h2 className="mb-4 border-b border-border pb-2 text-sm font-medium text-foreground">{g.title}</h2>
           ) : null}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
             {g.fields.map((f) => (
               <div key={f.key} className={cn(!isHalf(f) && "sm:col-span-2")}>
                 {renderFieldRow(f)}
@@ -1021,6 +1103,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
           documentId={isEdit ? id ?? undefined : undefined}
           owner={owner}
           feedback={asyncFeedback}
+          errors={errors}
           onRows={(rows) => replaceRows(ts.name, rows)}
           onCell={(idx, key, value) => setCell(ts.name, idx, key, value)}
         />
@@ -1052,28 +1135,45 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       ? <RecordHistoryButton key={id} target={{ kind, name, id }} />
       : null;
     return (
-    <div className={cn("mx-auto flex w-full flex-wrap justify-center gap-5", grids === 0 && "max-w-5xl")}>
-      <div className={cn("w-full min-w-0 flex-1", grids === 0 && "max-w-2xl")}>
-      <div data-onno-page-header="" className="mb-5 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2.5">
-            <h1 className="truncate text-xl font-medium text-foreground">{title}</h1>
-            {postable && wasPosted ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-xs font-medium text-success-text">
-                <CircleCheck className="size-3" aria-hidden="true" />
-                {t("status.posted")}
-              </span>
+    <div ref={rootRef} className="w-full min-w-0">
+      {/* The record's bar stays while its body scrolls: the title, then what can be done with it.
+          Write is the one filled action. A phone has Back for Cancel. The negative margins cover the page's own gutter. */}
+      <div data-record-header="" className="sticky top-0 z-20 -mx-4 -mt-4 border-b border-border bg-background px-4 py-2">
+        <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1">
+          <div data-onno-page-header="" className="flex min-w-[min(100%,14rem)] flex-1 items-center gap-2.5">
+            <h1 className="truncate text-base font-medium text-foreground">{title}</h1>
+            {postable && wasPosted ? <Badge tone="success" className="gap-1 text-xs">
+              <CircleCheck className="size-3" aria-hidden="true" />
+              {t("status.posted")}
+            </Badge> : null}
+            {subtitleParts.length > 0 ? (
+              <p className="min-w-0 truncate text-sm text-muted-foreground">{subtitleParts.join(" · ")}</p>
             ) : null}
           </div>
-          {subtitleParts.length > 0 ? (
-            <p className="mt-0.5 truncate text-sm text-muted-foreground">{subtitleParts.join(" · ")}</p>
-          ) : null}
+          <div className="flex max-w-full flex-wrap items-center gap-2 max-sm:w-full max-sm:justify-end max-md:[&_button]:min-h-10 max-md:[&_button]:min-w-10">
+            <ExtensionSlot name="entity.form.actions" context={extensionContext} />
+            {actions?.length || historyButton ? <RecordActions items={actions ?? []} beforeMenu={historyButton} /> : null}
+            {readOnly ? null : <>
+              <Button type="button" variant="ghost" size="sm" className={cn("text-muted-foreground", shellBack && "hidden")} tooltip={false} onClick={cancel} disabled={saving}>
+                {t("action.cancel")}
+              </Button>
+              {postable && canPost && (options.commands?.post === "hidden" ? "hidden" : typeof options.commands?.post === "object" ? options.commands.post.placement : postPlacement) !== "hidden" ? (
+                <Button type="button" variant="outline" size="sm" tooltip={false} onClick={() => save(true)} disabled={saving}>
+                  <CircleCheck className="text-success-text" aria-hidden="true" />
+                  {wasPosted ? t("action.repost") : t("action.post")}
+                </Button>
+              ) : null}
+              <Button type="button" size="sm" tooltip={shortcutLabel({ key: "s", mod: true })} aria-keyshortcuts="Meta+S Control+S" onClick={() => save(false)} disabled={saving}>
+                {saving ? t("action.saving") : postable || isEdit ? t("action.save") : t("action.create")}
+              </Button>
+            </>}
+          </div>
         </div>
-        {/* Record-level actions (unpost / duplicate / delete / record commands) — the same
-            cluster the old read-only detail header rendered, now pinned beside the form title. */}
-        {actions?.length || historyButton ? <RecordActions items={actions ?? []} beforeMenu={historyButton} /> : null}
-        <ExtensionSlot name="entity.form.actions" context={extensionContext} className="flex items-center gap-2" />
       </div>
+      {/* The aside sits beside the form while the pane is wide enough for both, else under it. */}
+      {/* `isolate`: a field's own layers (an upload, a timeline) stay under the sticky bar. */}
+      <div className={cn("isolate flex w-full flex-wrap gap-x-10 gap-y-8 pb-4 pt-6", grids === 0 && "max-w-5xl", options.className)}>
+      <div className={cn("min-w-0 flex-[999_1_min(100%,30rem)]", grids === 0 && "max-w-2xl")}>
       {/* The record changed elsewhere while the user has unsaved edits — offer a non-destructive
           reload rather than silently overwriting their input (#244). Reload re-seeds from the
           stored record, discarding the in-progress edits the user chose to abandon. */}
@@ -1092,7 +1192,15 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
           </button>
         </div>
       ) : null}
-      <fieldset disabled={readOnly} className="contents">
+      <fieldset disabled={readOnly} className="contents"
+        onKeyDown={(event) => {
+          // Write sits above the fields, so the keyboard gets its own way to it. Comments, panels, portaled
+          // pickers and an editor that handles the key itself are not the record's fields.
+          if (event.defaultPrevented || event.nativeEvent.isComposing || !(event.metaKey || event.ctrlKey) || event.altKey
+              || event.shiftKey || !matchesKey(event.nativeEvent, "s") || !event.currentTarget.contains(event.target as Node)) return;
+          event.preventDefault();
+          void save(false);
+        }}>
       {children}
       </fieldset>
       {isEdit && id && record && pagePanels.length > 0 ? (
@@ -1106,59 +1214,27 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
         />
       ) : null}
       {/* Cross-field rule failures from the live dry-run (e.g. "slot already booked") have no
-          single input to attach to — surface them as a quiet form-level notice above the footer. */}
+          single input to attach to — surface them as a quiet form-level notice under the fields. It stays
+          there so live validation never pushes the field being typed in; a failed save scrolls to it. */}
       {!readOnly && (serverFormErrors.length > 0 || asyncFormFeedback.length > 0) ? (
         <div
-          className="mt-4 rounded-card border border-border bg-muted/30 px-4 py-2.5 text-sm"
+          data-form-error=""
+          tabIndex={-1}
+          className="mt-4 rounded-card border border-border bg-muted/30 px-4 py-2.5 text-sm outline-none"
           aria-live="polite"
           role={serverFormErrors.length > 0 || asyncFormFeedback.some((f) => f.severity === "ERROR") ? "alert" : "status"}
         >
           {serverFormErrors.map((msg, i) => (
-            <p className="text-destructive" key={`server-${i}`}>{msg}</p>
+            <p className="text-destructive-text" key={`server-${i}`}>{msg}</p>
           ))}
           <FeedbackMessages feedback={asyncFormFeedback} />
         </div>
       ) : null}
-      {readOnly ? null : (
-        <div className="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            className={cn(actionBtn, "text-muted-foreground hover:text-foreground")}
-            onClick={cancel}
-            disabled={saving}
-          >
-            <X className="size-4" aria-hidden="true" />
-            {t("action.cancel")}
-          </button>
-          <button
-            type="button"
-            // The form's primary affirmative action carries the brand (falls back to the neutral
-            // near-black --primary when unbranded). Cancel/secondary actions stay quiet.
-            className={cn(actionBtn, "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground")}
-            onClick={() => save(false)}
-            disabled={saving}
-          >
-            <Check className="size-4" aria-hidden="true" />
-            {saving ? t("action.saving") : postable || isEdit ? t("action.save") : t("action.create")}
-          </button>
-          {postable && canPost && (options.commands?.post === "hidden" ? "hidden" : typeof options.commands?.post === "object" ? options.commands.post.placement : postPlacement) !== "hidden" ? (
-            <button
-              type="button"
-              className={cn(
-                actionBtn,
-                "bg-success-solid text-white hover:bg-success-solid/90 hover:text-white"
-              )}
-              onClick={() => save(true)}
-              disabled={saving}
-            >
-              <CircleCheck className="size-4" aria-hidden="true" />
-              {wasPosted ? t("action.repost") : t("action.post")}
-            </button>
-          ) : null}
-        </div>
-      )}
-      {options.comments && model?.features.comments && isEdit && id ? <CommentThread target={{ kind, name, id }} /> : null}
-    </div><ExtensionSlot name="entity.form.aside" context={extensionContext} className="w-72 max-w-full space-y-4" /></div>
+      {options.comments && model?.features.comments && isEdit && id ? <RecordComments kind={kind} name={name} id={id} /> : null}
+      </div>
+      <ExtensionSlot name="entity.form.aside" context={extensionContext} className="flex-[1_1_17.5rem]" />
+      </div>
+    </div>
   );
   };
   const setValue = (key: string, value: unknown) => {
@@ -1170,6 +1246,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   const values = { ...record, ...data, ...rowsBySection };
   const bindField = (key: string, options?: FieldCustomization): RecordFieldBinding => {
     if (options) presentation[key] = options;
+    boundFields.add(key);
     const customized = presentedMeta();
     const attribute = customized.attributes.find((attr) => attr.fieldName === key) ?? null;
     const section = customized.tabularSections?.find((section) => section.name === key) ?? null;
@@ -1196,15 +1273,25 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   const resolvedActions = headerActions.map((action) => ({ ...action,
     icon: typeof action.icon === "string" ? actionIcons[action.icon as keyof typeof actionIcons] ?? CircleDot : action.icon,
   }));
+  const pageErrors = new Proxy<Record<string, string>>({ ...serverErrors, ...errors }, {
+    get: (all, key) => { boundFields.add(String(key)); return all[key as string]; },
+    ownKeys: (all) => { readsAllErrors = true; return Reflect.ownKeys(all); },
+  });
   return {
     id: isEdit ? id : null, kind, name, title, meta, canPost: postable && canPost && !readOnly, posted: wasPosted,
     dirty: dirty.isDirty(), stale: staleExternal, actions: resolvedActions,
     cancel, refresh: () => refetch(true), reload: () => refetch(), bindField,
-    values, errors: { ...serverErrors, ...errors }, formErrors: serverFormErrors, feedback: asyncFeedback, isNew: !isEdit,
+    values, errors: pageErrors, formErrors: serverFormErrors, feedback: asyncFeedback, isNew: !isEdit,
     readOnly, saving, set: setValue, save, defaultLayout, renderPage, renderFields,
     renderLines: (section, options) => renderLines(section, options),
   };
 }
+
+/** The record's comments: apart from the form's state, so typing in a field never redraws the thread. */
+const RecordComments = memo(function RecordComments({ kind, name, id }: { kind: FormDescriptor["kind"]; name: string; id: string }) {
+  const t = useMessages();
+  return <Boundary label={t("comments.title")}><CommentThread target={{ kind, name, id }} /></Boundary>;
+});
 
 /** The app's record panels under a saved record's form, each handed the record. */
 function RecordPanels({
@@ -1224,7 +1311,7 @@ function RecordPanels({
 }) {
   const context = { kind, name, id, data: record, readOnly };
   return (
-    <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
       {panels.map(({ component: Panel, title, width }, index) => {
         const half = /^(half|1\/2|50%?)$/i.test((width ?? "").trim());
         return (
@@ -1243,7 +1330,7 @@ function RecordPanels({
 // same AttrControl the top-level fields use (so Ref pickers, enum selects, dates and typed
 // inputs all behave identically). Only visible-in-form attributes get a column.
 export function TabularSectionEditor({
-  section, rows, draftId, readOnly, allowAdd = true, headerValues, documentId, owner, feedback, onRows, onCell,
+  section, rows, draftId, readOnly, allowAdd = true, headerValues, documentId, owner, feedback, errors, onRows, onCell,
 }: {
   section: TabularSectionMeta;
   rows: EntityRecord[];
@@ -1255,6 +1342,8 @@ export function TabularSectionEditor({
   /** The entity whose form holds this section (selects its fields' PickerOptions). */
   owner?: PickerOwner;
   feedback?: FormFeedback[];
+  /** Messages of a refused save, keyed by path: `items[0].quantity`. */
+  errors?: Record<string, string>;
   onRows: (rows: EntityRecord[]) => void;
   onCell: (idx: number, key: string, value: unknown) => void;
 }) {
@@ -1320,20 +1409,20 @@ export function TabularSectionEditor({
   const columnWidth = (attr: AttributeMeta) => {
     if (/^(boolean|Boolean)$/.test(attr.javaType)) return 96;
     if (attr.isRef || attr.isEnum) return 240;
-    if (/^(BigDecimal|Integer|Long|Double|int|long|double)$/.test(attr.javaType)) return 144;
+    if (isNumericAttr(attr)) return 144;
     return 200;
   };
 
   return (
-    <div ref={root} className="mt-4 min-w-0 rounded-panel border border-border bg-card">
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+    <div ref={root} className="onno-lines mt-8 min-w-0">
+      <div className="flex min-h-8 flex-wrap items-center gap-2 pb-2">
         <h2 className="flex shrink-0 items-center gap-2 whitespace-nowrap text-sm font-medium">
-          {title}<span className="rounded-pill bg-muted px-2 py-0.5 text-xs text-muted-foreground">{rows.length}</span>
+          {title}<span className="text-xs font-normal tabular-nums text-muted-foreground">{rows.length}</span>
         </h2>
-        {canAdd && <HintIcon text={t("form.tabularKeyboardHint")} size={16} />}
+        {canAdd && <HintIcon text={t("form.tabularKeyboardHint")} size={13} />}
       </div>
       {rows.length === 0 ? (
-        <div className="border-t border-border px-4 py-6 text-sm text-muted-foreground">
+        <div className="border-y border-border py-6 text-sm text-muted-foreground">
           {t(canAdd ? "form.tabularEmptyHint" : "empty.noRows")}
         </div>
       ) : (
@@ -1346,11 +1435,11 @@ export function TabularSectionEditor({
               {columns.map((attr) => <col key={attr.fieldName} style={{ width: columnWidth(attr) }} />)}
               {!readOnly && <col style={{ width: 48 }} />}
             </colgroup>
-            <thead className="sticky top-0 z-10 bg-muted">
+            <thead className="sticky top-0 z-10 bg-background shadow-[inset_0_-1px_hsl(var(--border))]">
               <tr>
-                <th scope="col" className="px-2 py-3 text-xs font-medium text-muted-foreground">#</th>
+                <th scope="col" className="px-2 py-2 text-xs font-medium text-muted-foreground">#</th>
                 {columns.map((attr) => (
-                  <th key={attr.fieldName} scope="col" className="px-2 py-3 text-left text-xs font-medium text-muted-foreground">
+                  <th key={attr.fieldName} scope="col" className={cn("px-3.5 py-2 text-xs font-medium text-muted-foreground", isNumericAttr(attr) ? "text-right" : "text-left")}>
                     {attr.displayName}{attr.required && !attr.readOnly && <span className="ml-0.5 text-destructive">*</span>}
                     <HintIcon text={attr.hint} size={13} />
                   </th>
@@ -1360,13 +1449,17 @@ export function TabularSectionEditor({
             </thead>
             <tbody>
               {rows.map((row, idx) => (
-                <tr key={rowKeys.current[idx]} className="border-t border-border hover:bg-muted/30 focus-within:bg-muted/50">
-                  <th scope="row" className="px-2 py-2 align-middle text-center text-xs font-normal tabular-nums text-muted-foreground">{idx + 1}</th>
+                <tr key={rowKeys.current[idx]} className="border-t border-border/70">
+                  <th scope="row" className="px-2 py-0.5 align-middle text-center text-xs font-normal tabular-nums text-muted-foreground">{idx + 1}</th>
                   {columns.map((attr, column) => {
+                    const cellError = errors?.[`${section.name}[${idx}].${attr.fieldName}`];
                     const cellFeedback = feedback?.filter((item) => item.field === `${section.name}.${attr.fieldName}`) ?? [];
                     const feedbackId = `${instanceId}-${rowKeys.current[idx]}-${attr.fieldName}`;
                     return (
-                      <td key={attr.fieldName} data-row={idx} data-column={column} className="px-2 py-2 align-top"
+                      <td key={attr.fieldName} data-row={idx} data-column={column} data-onno-field={`${section.name}[${idx}].${attr.fieldName}`}
+                        data-numeric={isNumericAttr(attr) || undefined}
+                        data-missing={(attr.required && !attr.readOnly && !readOnly && (row[attr.fieldName] == null || row[attr.fieldName] === "")) || undefined}
+                        className="px-0.5 py-0.5 align-top"
                         onKeyDown={(event) => {
                           // Portaled pickers, multiline text and IME keep their native key behavior.
                           if (readOnly || event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -1383,14 +1476,14 @@ export function TabularSectionEditor({
                           else focusCell(Math.floor(next / columns.length), next % columns.length);
                         }}>
                         <fieldset disabled={readOnly || attr.readOnly} aria-label={t("form.rowField", { row: idx + 1, field: attr.displayName })}
-                          aria-describedby={cellFeedback.length ? feedbackId : undefined} className="min-w-0">
+                          aria-describedby={cellError || cellFeedback.length ? feedbackId : undefined} className="min-w-0">
                         <AttrControl
                           attr={attr}
                           disabled={readOnly || attr.readOnly}
                           value={row[attr.fieldName]}
                           compact
                           placeholder={attr.placeholder}
-                          invalid={feedback?.some(
+                          invalid={!!cellError || feedback?.some(
                             (item) => item.field === `${section.name}.${attr.fieldName}` && item.severity === "ERROR"
                           )}
                           // Row values win over header values, so a cell can cascade on either.
@@ -1414,12 +1507,14 @@ export function TabularSectionEditor({
                           }
                           onChange={(v) => { if (!readOnly && !attr.readOnly) onCell(idx, attr.fieldName, v); }}
                         />
-                          {cellFeedback.length > 0 && <div id={feedbackId} aria-live="polite"><FeedbackMessages feedback={cellFeedback} /></div>}
+                          {(cellError || cellFeedback.length > 0) && <div id={feedbackId} aria-live="polite">
+                            {cellError ? <p data-form-error="" className="px-3 pb-1 text-xs text-destructive-text">{cellError}</p> : null}
+                            <FeedbackMessages feedback={cellFeedback} /></div>}
                         </fieldset>
                       </td>
                     );
                   })}
-                  {!readOnly && <td className="px-1 py-2 align-top">
+                  {!readOnly && <td className="px-1 py-0.5 align-top">
                     <div className="flex">
                       <Button data-remove-row={idx} type="button" variant="ghost" size="icon" className="size-9 text-muted-foreground hover:text-destructive" onClick={() => remove(idx)}
                         aria-label={t("form.removeRow", { row: idx + 1 })} tooltip={t("form.removeRow", { row: idx + 1 })}>
@@ -1433,8 +1528,8 @@ export function TabularSectionEditor({
           </table>
         </div>
       )}
-      {!readOnly && (canAdd || removed) && <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-        {canAdd && <Button ref={addButton} type="button" variant="subtle" size="toolbar" tooltip={t("tooltip.form.addRow")} onClick={add}>
+      {!readOnly && (canAdd || removed) && <div className="flex flex-wrap items-center gap-3 pt-2">
+        {canAdd && <Button ref={addButton} type="button" variant="ghost" size="toolbar" className="-ml-3" tooltip={t("tooltip.form.addRow")} onClick={add}>
           <Plus className="size-4" />{t("action.addRow")}
         </Button>}
         {removed && <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -1445,6 +1540,8 @@ export function TabularSectionEditor({
     </div>
   );
 }
+
+const isNumericAttr = (attr: AttributeMeta) => !attr.isRef && !attr.isEnum && isNumeric(attr.javaType);
 
 const SHORT_TYPES = /^(?:LocalDate|LocalDateTime|LocalTime|Instant|BigDecimal|Integer|int|Long|long|Double|double)$/;
 
@@ -1539,7 +1636,7 @@ function FormFieldRow({
             <Switch id={field.key} disabled={fieldDisabled} checked={!!value} onCheckedChange={(v) => onChange(v === true)} />
           </div>
           <div id={feedbackId} aria-live="polite">
-            {error ? <p className="mt-1 text-xs text-destructive">{error}</p> : null}
+            {error ? <p data-form-error="" className="mt-1 text-xs text-destructive-text">{error}</p> : null}
             <FeedbackMessages feedback={feedback.filter((item) => item.message !== error)} />
           </div>
         </div>
@@ -1558,7 +1655,7 @@ function FormFieldRow({
           <HintIcon text={hint} size={13} />
         </div>
         <div id={feedbackId} aria-live="polite">
-          {error ? <p className="mt-1 text-xs text-destructive">{error}</p> : null}
+          {error ? <p data-form-error="" className="mt-1 text-xs text-destructive-text">{error}</p> : null}
           <FeedbackMessages feedback={feedback.filter((item) => item.message !== error)} />
         </div>
       </div>
@@ -1576,7 +1673,7 @@ function FormFieldRow({
       </div>
       {control}
       <div id={feedbackId} aria-live="polite">
-        {error ? <p className="text-xs text-destructive">{error}</p> : null}
+        {error ? <p data-form-error="" className="text-xs text-destructive-text">{error}</p> : null}
         <FeedbackMessages feedback={feedback.filter((item) => item.message !== error)} />
       </div>
     </div>
@@ -1591,7 +1688,7 @@ function FeedbackMessages({ feedback }: { feedback: FormFeedback[] }) {
           key={`${item.severity}-${item.field}-${index}`}
           className={cn(
             "mt-1 text-xs",
-            item.severity === "ERROR" && "text-destructive",
+            item.severity === "ERROR" && "text-destructive-text",
             item.severity === "WARNING" && "text-warning-text",
             item.severity === "INFO" && "text-info-text"
           )}
@@ -1704,6 +1801,7 @@ function AttrControl({
         attr={attr}
         disabled={controlDisabled}
         value={value as string | undefined}
+        invalid={invalid}
         onChange={onChange}
       />
     );
@@ -1720,14 +1818,17 @@ function AttrControl({
   }
 
   if (attr.isEnum && attr.enumValues) {
+    const selected = attr.enumValues.find((option) => option.id === value);
+    const selectedLabel = selected ? selected.label ?? selected.name : undefined;
     return (
       <Select
         disabled={controlDisabled}
         value={(value as string | null | undefined) ?? ""}
         onValueChange={(next) => onChange(next === NO_SELECTION_VALUE ? null : next)}
       >
-        <SelectTrigger>
-          <SelectValue placeholder={t("form.select", { name: attr.displayName })} />
+        <SelectTrigger aria-invalid={invalid || undefined}>
+          {/* The label is given, not read from the option: on a phone the options mount only once opened. */}
+          <SelectValue placeholder={t("form.select", { name: attr.displayName })}>{selectedLabel}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           {!attr.required ? (
@@ -1837,11 +1938,13 @@ function PolymorphicRefInput({
   attr,
   value,
   disabled = false,
+  invalid,
   onChange,
 }: {
   attr: AttributeMeta;
   value?: string;
   disabled?: boolean;
+  invalid?: boolean;
   onChange: (value: unknown) => void;
 }) {
   const t = useMessages();
@@ -1888,6 +1991,7 @@ function PolymorphicRefInput({
       <RefSelect
         key={target.javaType}
         disabled={disabled}
+        invalid={invalid}
         targetName={target.name}
         refKind={target.kind}
         value={encodedType === target.javaType ? encodedId : undefined}

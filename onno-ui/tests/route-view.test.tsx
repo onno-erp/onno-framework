@@ -8,14 +8,14 @@ import type { AppModel } from "@/lib/app-model";
 
 // The surfaces' renderers are stubbed: these tests are about the page RouteView draws around them.
 vi.mock("@/components/entities/record-form", () => ({
-  RecordForm: () => <div data-testid="form" />,
+  // The form draws the thread itself, inside its sticky header's container.
+  RecordForm: ({ form, comments }: { form: { id: string }; comments?: boolean }) => <div data-testid="form">
+    {comments ? <div data-testid="comments">{form.id}</div> : null}
+  </div>,
   formTitle: () => "Order",
 }));
 vi.mock("@/components/lists/entity-list", () => ({ EntityListView: () => <div data-testid="list" /> }));
 vi.mock("@/components/lists/register-surface", () => ({ RegisterSurface: () => <div data-testid="register" /> }));
-vi.mock("@/components/collaboration/comments", () => ({
-  CommentThread: ({ target }: { target: { id: string } }) => <div data-testid="comments">{target.id}</div>,
-}));
 
 function model(comments: boolean): AppModel {
   return {
