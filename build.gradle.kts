@@ -51,6 +51,22 @@ java {
     tasks.withType<Test> {
         useJUnitPlatform()
     }
+
+    // Tomcat and Jackson arrive through the Spring Boot starters at the version that Boot release
+    // was built with. These constraints raise them to the patched versions in the catalog, and are
+    // published with each module. An app using io.spring.dependency-management overrides them with
+    // Boot's own versions, so it also sets `tomcat.version` and `jackson-bom.version` (see example
+    // and docs/CONSUMING.md).
+    dependencies {
+        constraints {
+            listOf(
+                rootProject.libs.tomcat.embed.core,
+                rootProject.libs.tomcat.embed.el,
+                rootProject.libs.tomcat.embed.websocket,
+                rootProject.libs.jackson.databind,
+            ).forEach { add("implementation", it) }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

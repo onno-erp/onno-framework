@@ -207,7 +207,11 @@ repositories {
     maven("https://repo.onno.su/releases") // onno pre-releases
 }
 
-val onnoVersion = "5.0.0-alpha.13"
+val onnoVersion = "5.0.0-alpha.14"
+
+// Security patches newer than the versions Spring Boot manages (docs/CONSUMING.md).
+extra["tomcat.version"] = "10.1.62"
+extra["jackson-bom.version"] = "2.21.7"
 
 dependencies {
     implementation("su.onno:onno-framework-starter:$onnoVersion")
