@@ -40,13 +40,13 @@ final class OpenAiResponses {
      *
      * @param access runs a request with a valid token, renewing it when the provider rejects it
      */
-    AgentProvider.Exchange open(Access access, List<AgentController.Message> context, Model model, String effort,
+    AgentProvider.Exchange open(Access access, List<AgentProvider.Turn> context, Model model, String effort,
                                 String instructions, List<AgentTool> tools, Integer maxOutputTokens) {
         if (effort != null && !effort.isBlank() && !model.efforts().contains(effort)) {
             throw failure(HttpStatus.BAD_REQUEST, "agent.error.effort");
         }
         var input = new ArrayList<Object>();
-        for (var message : context) input.add(Map.of("role", message.role(), "content", message.text()));
+        for (var message : context) input.add(Map.of("role", message.role(), "content", content(message)));
         // Optional arguments stay optional; strict mode would make every one of them required.
         var functions = tools.stream().map(tool -> Map.of("type", "function", "name", tool.name(),
                 "description", tool.description(), "parameters", tool.parameters(), "strict", false)).toList();
@@ -65,7 +65,7 @@ final class OpenAiResponses {
                     payload.put("tools", functions);
                     if (!toolsAllowed) payload.put("tool_choice", "none");
                 }
-                var output = access.with(token -> send(token, payload, text));
+                var output = access.with(token -> send(token, payload, text, context));
                 input.addAll(output);
                 return output.stream().filter(item -> "function_call".equals(item.path("type").asText()))
                         .map(item -> new ToolCall(item.path("call_id").asText(), item.path("name").asText(),
@@ -79,11 +79,24 @@ final class OpenAiResponses {
         };
     }
 
+    private static Object content(AgentProvider.Turn turn) {
+        if (turn.files().isEmpty()) return turn.text();
+        var parts = new ArrayList<Map<String, Object>>();
+        if (!turn.text().isEmpty()) parts.add(Map.of("type", "input_text", "text", turn.text()));
+        for (var file : turn.files()) {
+            parts.add(file.image()
+                    ? Map.of("type", "input_image", "image_url", file.dataUrl())
+                    : Map.of("type", "input_file", "filename", file.name(), "file_data", file.dataUrl()));
+        }
+        return parts;
+    }
+
     interface Access {
         <T> T with(Function<String, T> request);
     }
 
-    private List<JsonNode> send(String token, Map<String, Object> payload, Consumer<String> text) {
+    private List<JsonNode> send(String token, Map<String, Object> payload, Consumer<String> text,
+                                List<AgentProvider.Turn> context) {
         try {
             return rest.post().uri(RESOURCE + "/responses").headers(h -> h.setBearerAuth(token))
                     .accept(MediaType.TEXT_EVENT_STREAM).contentType(MediaType.APPLICATION_JSON)
@@ -91,6 +104,9 @@ final class OpenAiResponses {
                     .exchange((request, response) -> {
                         HttpStatusCode status = response.getStatusCode();
                         if (!status.is2xxSuccessful()) {
+                            if (AgentProvider.refusesFiles(status, context)) {
+                                throw failure(HttpStatus.BAD_GATEWAY, "agent.error.fileRejected");
+                            }
                             throw responseFailure(status, response.getBody());
                         }
                         return readOutput(response.getBody(), text);

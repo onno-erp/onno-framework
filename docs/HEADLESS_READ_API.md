@@ -1085,10 +1085,12 @@ With an agent configured, signed-in users have `/api/agent`. A pending password 
   `provider` (its display name), `redirectUri` and, once connected, `email`.
 - `GET /api/agent/models` and `GET /api/agent/conversations`: the standard collection envelope.
 - `GET /api/agent/conversations/{id}`: one conversation of the current session with its `messages`
-  (`role`, `text`). While a reply is being written, `replying` is the message it answers; neither is
+  (`role`, `text` and, for a message with attachments, `files` of `{name, type, size}`). While a reply is being written, `replying` is the message it answers (with `replyingFiles`; empty when it is only files); neither is
   among the `messages` yet. A client that lost the event stream polls this until `replying` is gone. A message whose reply broke off keeps what was written and has
   `error`, a code such as `agent.error.incomplete`.
 - `POST /api/agent/conversations[/{id}]/messages`: sends a message and answers with the conversation.
+  The body has `text`, `files` (`[{name, data}]`, `data` in Base64) or both; the limits are in the
+  [auth starter guide](../onno-auth-starter/README.md#agent-chat-experimental).
   With `Accept: text/event-stream` it answers with events instead: `started` `{id}`, any number of
   `text` `{text}` (append it), `activity` `{tool, subject}` and `open` `{link}`, and finally `done` with
   the conversation or `error` `{code}`. A request refused before `started` is an ordinary problem.

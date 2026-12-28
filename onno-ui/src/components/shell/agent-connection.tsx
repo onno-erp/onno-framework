@@ -11,6 +11,7 @@ import { DialogShell } from "../ui/dialog-shell";
 import { Input } from "../ui/input";
 import { AgentBar } from "./agent-bar";
 import { AgentChat } from "./agent-chat";
+import { joinDrafts, type Draft } from "./agent-files";
 
 const addressForm = "agent-address-form";
 const addressError = "agent-address-error";
@@ -56,7 +57,7 @@ export function AgentConnection({ onReserve, columns }: { onReserve?: (width: nu
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
   // A message the provider refused because the sign-in had ended; it waits for the next one.
-  const [unsent, setUnsent] = useState("");
+  const [unsent, setUnsent] = useState<Draft>();
   // Closing the dialog abandons the sign-in: a reply that arrives afterwards must not reopen a step.
   const attempt = useRef(0);
   const canReadClipboard = typeof navigator !== "undefined" && typeof navigator.clipboard?.readText === "function";
@@ -69,6 +70,10 @@ export function AgentConnection({ onReserve, columns }: { onReserve?: (width: nu
     }).catch(() => { /* An app without the optional integration has no launcher. */ });
     return () => { active = false; };
   }, []);
+
+  // The chat took it over when it mounted; the next sign-in must not bring it back.
+  const signedIn = !!status?.ready;
+  useEffect(() => { if (signedIn) setUnsent(undefined); }, [signedIn]);
 
   const waiting = open && !!authorizeUrl && !done;
   useEffect(() => {
@@ -211,7 +216,8 @@ export function AgentConnection({ onReserve, columns }: { onReserve?: (width: nu
     account={{
       provider: status.provider ?? "", email: status.email, onDisconnect: disconnect, disconnecting: busy, error,
       onReconnect: message => {
-        setUnsent(message ?? "");
+        // Several chats may have been waiting for a reply when the session ended.
+        setUnsent(previous => previous && message ? joinDrafts(previous, message) : previous ?? message);
         setError(t("agent.error.reconnect"));
         setStatus(signedOut);
       },

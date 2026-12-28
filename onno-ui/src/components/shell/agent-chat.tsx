@@ -1,6 +1,6 @@
-import { lazy, memo, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
-import { ArrowUp, Ellipsis, LoaderCircle, MessageCircle, Square } from "lucide-react";
-import { agentErrorKey, api, type AgentConversation, type AgentConversationSummary, type AgentModel, type AgentMode, type AgentReplyEvent } from "../../lib/api";
+import { lazy, memo, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type FormEvent } from "react";
+import { ArrowUp, Ellipsis, LoaderCircle, MessageCircle, Paperclip, Square } from "lucide-react";
+import { agentErrorKey, api, type AgentConversation, type AgentConversationSummary, type AgentFile, type AgentModel, type AgentMode, type AgentReplyEvent } from "../../lib/api";
 import { ApiError } from "../../lib/api-error";
 import { describeActivity, useAgentWorkspace, type AgentWorkspaceView } from "../../lib/agent-workspace";
 import type { Translate } from "../../lib/messages";
@@ -12,6 +12,7 @@ import { Textarea } from "../ui/textarea";
 import { cn } from "../../lib/utils";
 import { FloatingWindow, windows } from "../ui/window-manager";
 import { AgentBar, AgentTabs, chatTabId, type AgentTab } from "./agent-bar";
+import { ACCEPTED_FILES, AgentFileList, EMPTY_DRAFT, filesProblem, isEmptyDraft, joinDrafts, pastedFiles, readDraftFile, type Draft } from "./agent-files";
 import { AgentHistory } from "./agent-history";
 import { TWO_COLUMN_WIDTH } from "../../lib/side-panel";
 import { AgentComposerOptions, offersModelChoice } from "./agent-composer-options";
@@ -29,7 +30,7 @@ export interface AgentAccount {
   provider: string;
   email?: string;
   /** The sign-in ended; `message` is what could not be sent. */
-  onReconnect: (message?: string) => void;
+  onReconnect: (message?: Draft) => void;
   onDisconnect: () => Promise<void>;
   disconnecting: boolean;
   /** Why the last disconnect failed, already translated. */
@@ -42,8 +43,8 @@ interface Props {
   account?: AgentAccount;
   /** The assistant can look things up in the application; without it, it only writes. */
   workspace?: boolean;
-  /** Text for the first new chat's composer. */
-  initialDraft?: string;
+  /** For the first new chat's composer. */
+  initialDraft?: Draft;
   /** How much of the workspace's width the chat takes: it sits beside the page when the screen has room. */
   onReserve?: (width: number) => void;
   /** How many columns the workspace shows. */
@@ -85,7 +86,7 @@ async function recoverReply(id: string, before: number): Promise<AgentConversati
   for (let attempt = 0; attempt < RECOVER_TRIES && offline < RECOVER_OFFLINE_TRIES; attempt++) {
     try {
       const chat = await api.getAgentConversation(id);
-      if (!chat.replying) return chat.messages.length > before ? chat : null;
+      if (chat.replying === undefined) return chat.messages.length > before ? chat : null;
     } catch (reason) {
       // Answered, so the connection is back: the chat is gone, or the session is.
       if (reason instanceof ApiError && reason.status >= 400 && reason.status < 500) return null;
@@ -100,11 +101,19 @@ async function recoverReply(id: string, before: number): Promise<AgentConversati
 interface Reply {
   /** What the user asked; it joins the conversation once the reply is saved. */
   message: string;
+  files?: AgentFile[];
   text: string;
   activity?: { tool: string; subject?: string };
   /** The conversation's id on the server, which Stop needs; a new chat learns it when the reply starts. */
   serverId?: string;
   stopping?: boolean;
+}
+
+function UserMessage({ text, files }: { text: string; files?: AgentFile[] }) {
+  return <div className="ml-auto flex w-fit max-w-[85%] flex-col items-end gap-1">
+    {!!files?.length && <AgentFileList files={files} />}
+    {text && <p className="whitespace-pre-wrap break-words rounded-panel bg-accent px-3 py-2 text-sm leading-relaxed">{text}</p>}
+  </div>;
 }
 
 const localChatPrefix = "draft:";
@@ -145,7 +154,21 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
   const [localTitles, setLocalTitles] = useState<Record<string, string>>({});
   const [chats, setChats] = useState<AgentConversationSummary[]>([]);
   const [details, setDetails] = useState<Record<string, AgentConversation>>({});
-  const [drafts, setDrafts] = useState<Record<string, string>>(initialDraft ? { "": initialDraft } : {});
+  const [drafts, setDrafts] = useState<Record<string, Draft>>(initialDraft ? { "": initialDraft } : {});
+  const latestDrafts = useRef(drafts);
+  /** Hands a draft over to the sign-in that replaces this chat: once, however many requests find the session gone. */
+  const takeDraft = useCallback((id: string) => {
+    const draft = latestDrafts.current[id];
+    latestDrafts.current = withoutEntry(latestDrafts.current, id);
+    return draft;
+  }, []);
+  const filePicker = useRef<HTMLInputElement>(null);
+  // Files being read from disk; the message waits for them.
+  const [reading, setReading] = useState(0);
+  const reads = useRef<Promise<unknown>>(Promise.resolve());
+  // A chat gets another id when it is saved, or when it was not: what arrives late follows it.
+  const renamed = useRef(new Map<string, string>());
+  const [dropping, setDropping] = useState(false);
   const [tabIds, setTabIds] = useState<string[]>([]);
   const [activeId, setActiveId] = useState("");
   const [ready, setReady] = useState(false);
@@ -184,7 +207,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
     else onOpenChange(false);
   }, [beside, onOpenChange]);
 
-  useLayoutEffect(() => { reconnect.current = account?.onReconnect; latestView.current = view; latestMakeWay.current = makeWay; latestHide.current = hide; });
+  useLayoutEffect(() => { reconnect.current = account?.onReconnect; latestView.current = view; latestMakeWay.current = makeWay; latestHide.current = hide; latestDrafts.current = drafts; });
   useLayoutEffect(() => {
     if (!open || !beside) return;
     onReserve?.(RESERVED);
@@ -197,11 +220,13 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
       if (living) setModels(rows);
     }).catch(reason => {
       if (!living) return;
-      if (agentErrorKey(reason) === "agent.error.reconnect" && reconnect.current) reconnect.current();
+      if (agentErrorKey(reason) === "agent.error.reconnect" && reconnect.current) {
+        void reads.current.then(() => reconnect.current?.(takeDraft(visibleId.current)));
+      }
       else setModelsUnavailable(true);
     });
     return () => { living = false; };
-  }, []);
+  }, [takeDraft]);
 
   useEffect(() => {
     let living = true;
@@ -228,7 +253,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
         ? previous : { ...previous, [chat.id]: chat });
       setErrors(previous => previous[chat.id] === "agent.error.conversation"
         ? withoutEntry(previous, chat.id) : previous);
-      if (chat.replying && !inFlight.current.has(chat.id)) void follow(chat);
+      if (chat.replying !== undefined && !inFlight.current.has(chat.id)) void follow(chat);
     }).catch(() => {
       if (living) setErrors(previous => ({ ...previous, [activeId]: "agent.error.conversation" }));
     });
@@ -242,7 +267,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
   const pending = replies[activeId];
   const busyIds = new Set(Object.keys(replies));
   const error = errors[activeId];
-  const canSend = ready && !pending && (!activeId || isLocalChat(activeId) || !!selected);
+  const canSend = ready && !reading && !pending && (!activeId || isLocalChat(activeId) || !!selected);
 
   useLayoutEffect(() => {
     visibleId.current = open ? activeId : "";
@@ -288,7 +313,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
   function showError(reason: unknown, id: string) {
     const key = agentErrorKey(reason);
     if (key === "agent.error.reconnect" && account) {
-      account.onReconnect(drafts[id]);
+      account.onReconnect(takeDraft(id));
     } else {
       setErrors(previous => ({ ...previous, [id]: key }));
     }
@@ -314,7 +339,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
   async function follow(chat: AgentConversation) {
     inFlight.current.add(chat.id);
     const question = chat.replying ?? "";
-    setReplies(previous => ({ ...previous, [chat.id]: { message: question, text: "", serverId: chat.id } }));
+    setReplies(previous => ({ ...previous, [chat.id]: { message: question, files: chat.replyingFiles, text: "", serverId: chat.id } }));
     try {
       const saved = await recoverReply(chat.id, chat.messages.length);
       if (saved) {
@@ -326,17 +351,19 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
       let id = chat.id;
       if (!chat.messages.length) {
         id = `${localChatPrefix}${++draftCount.current}`;
+        renamed.current.set(chat.id, id);
         chatsVersion.current++;
         setChats(previous => previous.filter(item => item.id !== chat.id));
         setTabIds(previous => previous.map(tabId => tabId === chat.id ? id : tabId));
         setActiveId(previous => previous === chat.id ? id : previous);
-        setLocalTitles(previous => ({ ...previous, [id]: question }));
+        setLocalTitles(previous => ({ ...previous, [id]: chat.title || question }));
       }
-      setDrafts(previous => {
-        const typed = previous[chat.id];
-        return { ...withoutEntry(previous, chat.id), [id]: typed ? `${question}\n\n${typed}` : question };
-      });
-      if (!stoppedIds.current.has(chat.id)) setErrors(previous => ({ ...previous, [id]: "agent.error.reply" }));
+      setDrafts(previous => ({
+        ...withoutEntry(previous, chat.id), [id]: joinDrafts({ text: question, files: [] }, previous[chat.id]),
+      }));
+      // The page that had their content is gone.
+      if (chat.replyingFiles?.length) setErrors(previous => ({ ...previous, [id]: "agent.error.fileAgain" }));
+      else if (!stoppedIds.current.has(chat.id)) setErrors(previous => ({ ...previous, [id]: "agent.error.reply" }));
     } finally {
       inFlight.current.delete(chat.id);
       stoppedIds.current.delete(chat.id);
@@ -405,19 +432,64 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
     }
   }
 
-  async function send(message: string) {
-    const text = message.trim();
-    if (!canSend || !text) return;
+  const clearFileError = (id: string) => setErrors(previous =>
+    previous[id]?.startsWith("agent.error.file") ? withoutEntry(previous, id) : previous);
+
+  function attach(files: File[]) {
+    if (files.length) reads.current = Promise.all([reads.current, addFiles(files)]);
+  }
+
+  async function addFiles(files: File[]) {
+    clearFileError(activeId);
+    composer.current?.focus({ preventScroll: true });
+    // Too large to be sent is too large to be read.
+    setReading(count => count + 1);
+    const read = filesProblem(files.map(({ size }) => ({ size, type: "" }))) ? [] : await Promise.all(files.map(readDraftFile));
+    setReading(count => count - 1);
+    let id = activeId;
+    while (renamed.current.has(id)) id = renamed.current.get(id)!;
+    const readable = read.filter(file => file !== null);
+    const draft = latestDrafts.current[id] ?? EMPTY_DRAFT;
+    const problem = filesProblem([...draft.files, ...(read.length ? readable : files)])
+      ?? (readable.length < files.length ? "agent.error.fileType" : undefined);
+    if (problem) setErrors(previous => ({ ...previous, [id]: problem }));
+    if (problem && problem !== "agent.error.fileType") return;
+    const added = { text: "", files: readable };
+    latestDrafts.current = { ...latestDrafts.current, [id]: joinDrafts(draft, added) };
+    setDrafts(previous => ({ ...previous, [id]: joinDrafts(previous[id] ?? EMPTY_DRAFT, added) }));
+  }
+
+  function removeFile(key: string) {
+    clearFileError(activeId);
+    setDrafts(previous => {
+      const draft = previous[activeId] ?? EMPTY_DRAFT;
+      return { ...previous, [activeId]: { ...draft, files: draft.files.filter(file => file.key !== key) } };
+    });
+    composer.current?.focus({ preventScroll: true });
+  }
+
+  const bringsFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files");
+
+  async function send(message: Draft) {
+    const { files } = message;
+    const text = message.text.trim();
+    if (!canSend || isEmptyDraft(message)) return;
+    // A message handed back may have joined files that do not fit together.
+    const problem = filesProblem(files);
+    if (problem) {
+      setErrors(previous => ({ ...previous, [activeId]: problem }));
+      return;
+    }
 
     const id = activeId || `${localChatPrefix}${++draftCount.current}`;
     const local = isLocalChat(id);
     if (!activeId) openChat(id);
     // The tab is named after the first message right away; the composer is free for the next one.
-    if (local) setLocalTitles(previous => previous[id] ? previous : { ...previous, [id]: text });
+    if (local) setLocalTitles(previous => previous[id] ? previous : { ...previous, [id]: text || files[0].name });
     // An example prompt is sent past whatever is in the composer.
-    setDrafts(previous => previous[activeId]?.trim() === text ? withoutEntry(previous, activeId) : previous);
+    setDrafts(previous => previous[activeId] === message ? withoutEntry(previous, activeId) : previous);
     setErrors(previous => withoutEntry(previous, id));
-    setReplies(previous => ({ ...previous, [id]: { message: text, text: "", serverId: local ? undefined : id } }));
+    setReplies(previous => ({ ...previous, [id]: { message: text, files, text: "", serverId: local ? undefined : id } }));
     following.current = true;
     const before = selected?.messages.length ?? 0;
     let serverId = local ? "" : id;
@@ -426,6 +498,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
       const chat = await api.sendAgentMessage(local ? "" : id, {
         text, model: selectedModel?.id, mode: workspace ? undefined : mode, effort: effort || undefined,
         screen: workspace ? view.screen : undefined,
+        files: files.length ? files.map(({ name, data }) => ({ name, data })) : undefined,
       }, event => {
         if (event.type === "started") serverId = event.id;
         onReplyEvent(id, event);
@@ -439,6 +512,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
       remember(chat);
       if (visibleId.current !== id) setUnreadIds(previous => new Set(previous).add(chat.id));
       if (local) {
+        renamed.current.set(id, chat.id);
         // The tab gets another id, and with it another element.
         if (document.activeElement?.id === chatTabId(idPrefix, id)) {
           requestAnimationFrame(() => document.getElementById(chatTabId(idPrefix, chat.id))?.focus());
@@ -463,9 +537,12 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
         chatsVersion.current++;
         setChats(previous => previous.filter(item => item.id !== serverId));
       }
+      const signedOut = agentErrorKey(reason) === "agent.error.reconnect" && !!account;
+      // Signing in replaces this chat: what is still being read comes along.
+      if (signedOut) await reads.current;
       // The message was not answered: hand it back, ahead of whatever the user has typed since.
-      setDrafts(previous => ({ ...previous, [id]: previous[id] ? `${text}\n\n${previous[id]}` : text }));
-      if (agentErrorKey(reason) === "agent.error.reconnect" && account) account.onReconnect(text);
+      if (!signedOut) setDrafts(previous => ({ ...previous, [id]: joinDrafts({ text, files }, previous[id]) }));
+      if (signedOut) account.onReconnect(joinDrafts({ text, files }, takeDraft(id)));
       // Stopped before it said anything: the user did that, so there is nothing to report.
       else if (agentErrorKey(reason) !== "agent.error.stopped" && !stoppedIds.current.has(serverId)) showError(reason, id);
     } finally {
@@ -489,6 +566,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
     }
   }
 
+  const draft = drafts[activeId] ?? EMPTY_DRAFT;
   // With nothing to choose, Send sits beside the text instead of under it.
   const hasOptions = !workspace || offersModelChoice(models, selectedModel);
   // A first message on its way is a chat on the server already; here its own tab stands for it.
@@ -524,7 +602,22 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
       width={WIDTH} height={540} minWidth={330} anchorRef={barRef} fillHeight={beside} persist="agent-chat-height"
       padded={false} bodyClassName="relative overflow-hidden">
       <div role="tabpanel" id={panelId} aria-labelledby={hasTab ? chatTabId(idPrefix, activeId) : undefined}
-        aria-label={hasTab ? undefined : title} className="flex min-h-0 flex-1 flex-col">
+        aria-label={hasTab ? undefined : title} className="flex min-h-0 flex-1 flex-col"
+        onDragOver={event => {
+          if (!bringsFiles(event)) return;
+          event.preventDefault();
+          setDropping(true);
+        }}
+        onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false); }}
+        onDrop={event => {
+          if (!bringsFiles(event)) return;
+          event.preventDefault();
+          setDropping(false);
+          attach(Array.from(event.dataTransfer.files));
+        }}>
+        {dropping && <div className="pointer-events-none absolute inset-[7px] z-10 grid place-items-center rounded-[calc(var(--radius-card)-0.5rem)] border border-dashed border-primary bg-card text-sm font-medium">
+          {t("agent.dropFiles")}
+        </div>}
         <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 py-4" aria-live="polite" aria-busy={!!pending}
           onScroll={({ currentTarget: element }) => {
             following.current = element.scrollHeight - element.scrollTop - element.clientHeight < FOLLOW_PX;
@@ -539,12 +632,12 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
             <div role="group" aria-label={t("agent.examples")} className="mt-3 flex flex-wrap justify-center gap-1.5">
               {examples(t, workspace ? view : undefined).map(prompt => <Button key={prompt} type="button" variant="outline" size="toolbar"
                 tooltip={false} disabled={!canSend} className="h-7 font-normal text-muted-foreground hover:text-foreground"
-                onClick={() => void send(prompt)}>{prompt}</Button>)}
+                onClick={() => void send({ text: prompt, files: [] })}>{prompt}</Button>)}
             </div>
           </div>}
           <div className="space-y-4">
             {selected?.messages.map((message, index) => message.role === "user"
-              ? <p key={index} className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-panel bg-accent px-3 py-2 text-sm leading-relaxed">{message.text}</p>
+              ? <UserMessage key={index} text={message.text} files={message.files} />
               : <div key={index} className="space-y-1.5">
                 <Suspense fallback={<PlainReply text={message.text} />}>
                   <AgentMarkdown text={message.text} destination={view.destination} onFollow={makeWay} />
@@ -552,7 +645,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
                 {message.error && <p className="text-xs text-muted-foreground">{t(message.error)}</p>}
               </div>)}
             {pending && <>
-              {pending.message && <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-panel bg-accent px-3 py-2 text-sm leading-relaxed">{pending.message}</p>}
+              <UserMessage text={pending.message} files={pending.files} />
               {/* Read out once, when it is finished, not word by word. */}
               {pending.text && <div aria-live="off"><Suspense fallback={<PlainReply text={pending.text} />}>
                 <AgentMarkdown text={pending.text} writing destination={view.destination} onFollow={makeWay} />
@@ -565,13 +658,21 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
           </div>
         </div>
         {/* Concentric corners: the window's radius less this 8px inset (border included) is the composer's. */}
-        <form onSubmit={(event: FormEvent) => { event.preventDefault(); void send(drafts[activeId] ?? ""); }} className="shrink-0 space-y-2 p-[7px] pt-0">
+        <form onSubmit={(event: FormEvent) => { event.preventDefault(); void send(draft); }} className="shrink-0 space-y-2 p-[7px] pt-0">
           {(error || account?.error) && <p role="alert" className="px-2 text-sm text-destructive">{error ? t(error) : account?.error}</p>}
-          <div className={cn("rounded-[calc(var(--radius-card)-0.5rem)] border border-border bg-muted p-1 focus-within:border-ring/60", !hasOptions && "flex items-end")}>
-            <Textarea ref={composer} aria-label={t("agent.message")} placeholder={t("agent.message")} value={drafts[activeId] ?? ""}
+          <div className="rounded-[calc(var(--radius-card)-0.5rem)] border border-border bg-muted p-1 focus-within:border-ring/60">
+            {draft.files.length > 0 && <div className="p-1 pb-0.5"><AgentFileList files={draft.files} onRemove={removeFile} /></div>}
+            <div className={cn(!hasOptions && "flex items-end")}>
+            <Textarea ref={composer} aria-label={t("agent.message")} placeholder={t("agent.message")} value={draft.text}
               className="min-h-9 max-h-36 resize-none border-0 bg-transparent px-2 py-1.5 text-sm shadow-none [field-sizing:content] focus-visible:ring-0 focus-visible:ring-offset-0"
               rows={1} maxLength={8000}
-              onChange={event => setDrafts(previous => ({ ...previous, [activeId]: event.target.value }))}
+              onChange={event => setDrafts(previous => ({ ...previous, [activeId]: { ...(previous[activeId] ?? EMPTY_DRAFT), text: event.target.value } }))}
+              onPaste={event => {
+                const files = pastedFiles(event.clipboardData);
+                if (!files.length) return;
+                event.preventDefault();
+                attach(files);
+              }}
               onKeyDown={event => {
                 if (event.nativeEvent.isComposing) return;
                 if (event.key === "Enter" && !event.shiftKey) {
@@ -583,6 +684,15 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
                 }
               }} />
             <div className={cn("flex items-center gap-1", hasOptions ? "min-w-0" : "shrink-0 p-1")}>
+              <input ref={filePicker} type="file" multiple hidden accept={ACCEPTED_FILES} aria-label={t("agent.attach")}
+                onChange={({ currentTarget: input }) => {
+                  attach(Array.from(input.files ?? []));
+                  input.value = "";
+                }} />
+              <Button type="button" size="icon" variant="ghost" className="size-7 shrink-0 text-muted-foreground hover:text-foreground"
+                tooltip={t("agent.attach.tooltip")} aria-label={t("agent.attach")} onClick={() => filePicker.current?.click()}>
+                <Paperclip />
+              </Button>
               <AgentComposerOptions modes={!workspace} mode={mode} onMode={setMode} models={models} selected={selectedModel}
                 onModel={id => { setModel(id); setEffort(""); }} effort={effort} onEffort={setEffort}
                 modelsUnavailable={modelsUnavailable} />
@@ -594,9 +704,10 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
                 </Button>
                 : <Button key="send" type="submit" size="icon" className="ml-auto size-7 shrink-0 disabled:bg-transparent disabled:text-muted-foreground/70 disabled:opacity-100"
                   tooltip={t("agent.send")} aria-label={t("agent.send")}
-                  disabled={!canSend || !drafts[activeId]?.trim()}>
+                  disabled={!canSend || isEmptyDraft(draft)}>
                   <ArrowUp />
                 </Button>}
+            </div>
             </div>
           </div>
         </form>

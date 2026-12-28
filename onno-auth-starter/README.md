@@ -629,7 +629,15 @@ records and prefilled New forms. It changes nothing itself.
 
 **What it looks up is sent to the AI provider.** It reads what the signed-in user may read (roles and
 record policies apply), never `secret` attributes. If records must not leave your installation, set
-`ONNO_AGENT_WORKSPACE_ACCESS=false`: the chat then sees only what the user types.
+`ONNO_AGENT_WORKSPACE_ACCESS=false`: the chat then sees only what the user types and attaches.
+
+**So are attached files.** A message takes up to 5 images (PNG, JPEG, GIF, WebP), PDFs or UTF-8 text files
+such as CSV, 10 MB together, of which 200 KB text. The content decides what a file is, not its name. Files are
+not written to disk, the database or the HTTP session: they stay in the memory of the instance that received
+them for follow-up questions, up to an hour after their last use and 64 MB in all. After that the assistant asks
+for the file again. The model has to support images and PDFs; one that refuses them ends in
+`agent.error.fileRejected`. Files travel as Base64 in JSON, so a proxy in front of the application must accept
+request bodies of 14 MB (nginx: `client_max_body_size`).
 
 Configure one of three providers; the first match wins. Every
 `onno.agent.*` property is in [CONFIGURATION.md](../docs/CONFIGURATION.md), and each can be set as an
@@ -686,7 +694,7 @@ and the backend in another:
 | GET / POST | `/api/agent/conversations` | List or create conversations. |
 | GET / DELETE | `/api/agent/conversations/{id}` | Read or delete one. |
 | POST | `/api/agent/conversations/messages` | Send the first message; the conversation is saved with the reply. |
-| POST | `/api/agent/conversations/{id}/messages` | Send `text` with optional `model`, `effort` and `mode` (`guided`, `plan`, `builder`). |
+| POST | `/api/agent/conversations/{id}/messages` | Send `text` and/or `files` with optional `model`, `effort` and `mode` (`guided`, `plan`, `builder`). |
 | POST | `/api/agent/conversations/{id}/stop` | End the reply being written and keep what was said. |
 
 Both send commands stream the reply to a client that accepts `text/event-stream`; see

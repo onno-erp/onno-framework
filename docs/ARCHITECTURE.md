@@ -1524,6 +1524,11 @@ to 100 messages, of which the latest 24 accompany a new one. A reply that
 breaks off keeps what was written, marked with its error; one that fails before its first word changes no
 history. A new conversation is saved with its first reply.
 
+`AgentFiles` checks the files attached to a message by their content and keeps them in the instance's memory
+(bounded, for an hour after the last use), never in the session, which only holds their name, type and size. Text files are written
+into the message; images and PDFs go to the provider as content parts, again with every later message while they
+are kept and fit into one request. For a file that is gone the model is told to ask again.
+
 The model works with the application through `AgentWorkspace` (`su.onno.agent.spi`, core): per message it
 returns instructions and a list of `AgentTool`s for the signed-in user and the screen they are on.
 `onno-web-starter` implements it as `WorkspaceAgent`: a map of the entities, balance registers and

@@ -34,7 +34,7 @@ final class OpenAiApiKeyProvider implements AgentProvider {
     }
 
     @Override
-    public Exchange open(HttpSession session, String owner, List<AgentController.Message> context,
+    public Exchange open(HttpSession session, String owner, List<Turn> context,
                          AgentController.Send input, String instructions, List<AgentTool> tools) {
         var model = AgentProvider.chooseModel(models, input.model());
         return responses.open(this::withKey, context, model, input.effort(), instructions, tools, MAX_OUTPUT_TOKENS);

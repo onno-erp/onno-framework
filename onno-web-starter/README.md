@@ -621,7 +621,8 @@ bottom navigation there. A UI on its own `backend` has no agent chat.
 it. The first message opens a tab named after it, with a spinner while the reply is pending and a dot
 when a background reply is unread. **Hide** (or Escape in the composer) keeps the tab; **Close chat**,
 the tab's ×, a middle click or Delete closes it. Arrow keys move between tabs. The history button
-searches, reopens and deletes the session's chats. Replies render as Markdown, without images or HTML.
+searches, reopens and deletes the session's chats. Images, PDFs and text files are attached with the paperclip,
+by dropping them on the chat or by pasting them. Replies render as Markdown, without images or HTML.
 
 The assistant's tools come from the `WorkspaceAgent` bean: it looks records up with the user's own rights
 and links to them, a line shows what it is reading, and **Stop** ends a reply. Asked to open or create

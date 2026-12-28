@@ -3,6 +3,7 @@ package su.onno.auth.agent;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import su.onno.agent.spi.AgentTool;
 
 import java.io.Serializable;
@@ -20,8 +21,19 @@ interface AgentProvider {
     List<Model> models(HttpSession session, String owner);
 
     /** Prepares one reply; nothing is generated until {@link Exchange#next}. */
-    Exchange open(HttpSession session, String owner, List<AgentController.Message> context,
+    Exchange open(HttpSession session, String owner, List<Turn> context,
                   AgentController.Send input, String instructions, List<AgentTool> tools);
+
+    /** @param files images and PDFs; a text file is already part of {@code text} */
+    record Turn(String role, String text, List<AgentFiles.Attached> files) {}
+
+    /** Whether the provider refused a request because of what is attached: most often a model that cannot see. */
+    static boolean refusesFiles(HttpStatusCode status, List<Turn> context) {
+        return switch (status.value()) {
+            case 400, 413, 415, 422 -> context.stream().anyMatch(turn -> !turn.files().isEmpty());
+            default -> false;
+        };
+    }
 
     /** The conversation with the model behind one reply, in the provider's own wire format. */
     interface Exchange {
