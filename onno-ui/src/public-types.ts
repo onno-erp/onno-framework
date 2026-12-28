@@ -102,11 +102,11 @@ export type FieldOf<E> = [EntryOf<E>] extends [never] ? string : EntryOf<E> exte
 export type TopField<E> = Exclude<FieldOf<E>, `${string}.${string}`>;
 /**
  * The fields a record form lays out: the entity's own fields, minus its tabular sections (they
- * render below) and a document's `number`, `date` and `posted` (the form header shows those).
+ * render below) and a document's `number` and `posted` (the form header shows those).
  */
 export type FormField<E> = [EntryOf<E>] extends [never]
   ? string
-  : Exclude<TopField<E>, SectionOf<E> | (EntryOf<E> extends { kind: "documents" } ? "number" | "date" | "posted" : never)>;
+  : Exclude<TopField<E>, SectionOf<E> | (EntryOf<E> extends { kind: "documents" } ? "number" | "posted" : never)>;
 /** What a create/update body may carry: the record's own fields (companions like `…Display` excluded). */
 export type ValuesOf<E> = [EntryOf<E>] extends [never]
   ? EntityRecord

@@ -4,6 +4,8 @@ import { MemoryRouter, useLocation } from "react-router";
 import { AppShell, clearModelCache } from "@/views/app-shell";
 import { appModel, entity, mockModelFetch } from "./app-shell-fixtures";
 import { closeRoute, openRoute } from "@/lib/navigation";
+import { DirtyFormsProvider, useFormDirty } from "@/lib/dirty-forms";
+import type { ReactNode } from "react";
 
 function CurrentRoute() {
   const location = useLocation();
@@ -65,12 +67,21 @@ function mockShell(...entities: ReturnType<typeof entity>[]) {
 const route = () => screen.getByTestId("current-route").textContent;
 const tabs = () => [...document.querySelectorAll<HTMLElement>("[data-tab]")].map((el) => el.dataset.tab);
 
-function renderShell(initial = "/catalogs/customers") {
+/** Stands in for the record form, which reports its edits under its route without the prefill. */
+function DirtyForm({ path }: { path: string }) {
+  const form = useFormDirty(path);
+  return <button onClick={form.mark}>Edit the form</button>;
+}
+
+function renderShell(initial = "/catalogs/customers", beside?: ReactNode) {
   // The workspace seeds its first tab from the browser URL, which a real browser shares with the router.
   window.history.replaceState(null, "", initial);
   render(
     <MemoryRouter initialEntries={[initial]}>
-      <AppShell />
+      <DirtyFormsProvider>
+        <AppShell />
+        {beside}
+      </DirtyFormsProvider>
       <CurrentRoute />
     </MemoryRouter>
   );
@@ -240,5 +251,38 @@ describe("AppShell tab history", () => {
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
     await waitFor(() => expect(route()).toBe("/catalogs/customers"));
     expect(document.querySelectorAll("[data-tab]")).toHaveLength(2);
+  });
+
+  describe("a prefilled New form with unsaved edits", () => {
+    const form = "/documents/orders/new?customer=alice";
+    async function editForm() {
+      renderShell("/catalogs/customers", <DirtyForm path="/documents/orders/new" />);
+      await screen.findByTitle("Клиенты");
+      act(() => openRoute(form, { newWorkspaceTab: true }));
+      await screen.findByTestId(`content-${form}`);
+      fireEvent.click(screen.getByRole("button", { name: "Edit the form" }));
+    }
+
+    it("stays open when something else is opened from outside it", async () => {
+      await editForm();
+      act(() => openRoute("/reports"));
+      await screen.findByTestId("content-/reports");
+      expect(tabs()).toContain(form);
+    });
+
+    it("asks before another prefill replaces it", async () => {
+      await editForm();
+      act(() => openRoute("/documents/orders/new?customer=bob"));
+      expect(tabs()).toContain(form);
+      fireEvent.click(await screen.findByRole("button", { name: "Discard" }));
+      await screen.findByTestId("content-/documents/orders/new?customer=bob");
+      expect(tabs()).not.toContain(form);
+    });
+
+    it("closes by its own route, as Cancel does", async () => {
+      await editForm();
+      act(() => closeRoute("/documents/orders/new"));
+      await waitFor(() => expect(tabs()).not.toContain(form));
+    });
   });
 });

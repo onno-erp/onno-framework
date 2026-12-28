@@ -6,6 +6,8 @@ import { format, parseISO, startOfHour, startOfISOWeek, startOfMonth } from "dat
 import { api, type CollectionPage } from "./api";
 import { toSnakeCase } from "./utils";
 import type { EntityRecord } from "./types";
+import { CLOCK_TIME, SHORT_DAY, createFormatters, type Formatters } from "./format";
+import { DEFAULT_MESSAGES, makeTranslate, type Translate } from "./messages";
 
 /**
  * Shared data plumbing for the data components (chart, stat, sparkline, gauge, and the row-shaped
@@ -69,50 +71,54 @@ export function useEntityRows(source: EntitySource | null): EntityRowsPage {
   }), [data, enabled, isError, refetch]);
 }
 
-/** A label for one bucket value — formatted dates for time buckets, else the raw value. */
-export function bucketLabel(value: unknown, groupByDate?: GroupByDate): string {
-  if (typeof value === "string" && groupByDate) {
-    try {
-      const d = parseISO(value);
-      if (groupByDate === "minute") return format(d, "HH:mm");
-      // An hour bucket is labelled by its start ("20:00"), not the first row's minutes ("20:29").
-      if (groupByDate === "hour") return format(startOfHour(d), "HH:mm");
-      if (groupByDate === "day") return format(d, "MMM d");
-      if (groupByDate === "week") return format(startOfISOWeek(d), "MMM d");
-      if (groupByDate === "month") return format(d, "MMM yyyy");
-    } catch {
-      // fall through
-    }
-  }
-  if (typeof value === "boolean") return value ? "Posted" : "Draft";
+export interface BucketLabels {
+  date: Formatters["date"];
+  t: Translate;
+}
+
+const DEFAULT_LABELS: BucketLabels = { date: createFormatters("en-US").date, t: makeTranslate(DEFAULT_MESSAGES) };
+const MONTH_YEAR = { month: "short", year: "numeric" } as const;
+
+export function bucketLabel(value: unknown, t = DEFAULT_LABELS.t): string {
+  if (typeof value === "boolean") return t(value ? "status.posted" : "status.draft");
   if (value === null || value === undefined || value === "") return "—";
   return String(value);
 }
 
-// A sortable key + display label for a bucket. Date buckets get a zero-padded key (yyyy-MM-dd,
-// yyyy-MM, ISO week-year) so chronological order is plain string order; everything else keys on
-// its own label and keeps insertion order.
-// `iso` is the bucket's start date (yyyy-MM-dd) for a date bucket — used to map a drag-selected
-// region on a chart back to an absolute time range. Empty for non-date buckets (no zoom).
-export function bucketKey(value: unknown, groupByDate?: GroupByDate): { key: string; label: string; iso: string } {
+// The sortable key and bucket start ISO are independent of the displayed locale. The ISO
+// timestamp is also used to convert a drag-selected region back to an absolute time range.
+export function bucketKey(
+  value: unknown,
+  groupByDate?: GroupByDate,
+  labels = DEFAULT_LABELS,
+): { key: string; label: string; iso: string } {
   if (typeof value === "string" && groupByDate) {
-    try {
-      const d = parseISO(value);
-      if (groupByDate === "minute")
-        return { key: format(d, "yyyy-MM-dd'T'HH:mm"), label: format(d, "HH:mm"), iso: format(d, "yyyy-MM-dd'T'HH:mm") };
-      if (groupByDate === "hour")
-        return { key: format(d, "yyyy-MM-dd'T'HH"), label: format(startOfHour(d), "HH:mm"), iso: format(d, "yyyy-MM-dd'T'HH:00") };
-      if (groupByDate === "day")
-        return { key: format(d, "yyyy-MM-dd"), label: format(d, "MMM d"), iso: format(d, "yyyy-MM-dd") };
-      if (groupByDate === "week")
-        return { key: format(d, "RRRR-'W'II"), label: format(startOfISOWeek(d), "MMM d"), iso: format(startOfISOWeek(d), "yyyy-MM-dd") };
-      if (groupByDate === "month")
-        return { key: format(d, "yyyy-MM"), label: format(d, "MMM yyyy"), iso: format(startOfMonth(d), "yyyy-MM-dd") };
-    } catch {
-      // fall through
+    const d = parseISO(value);
+    if (!Number.isNaN(d.getTime())) {
+      switch (groupByDate) {
+        case "minute": {
+          const iso = format(d, "yyyy-MM-dd'T'HH:mm");
+          return { key: iso, label: labels.date(d, CLOCK_TIME), iso };
+        }
+        case "hour": {
+          const start = startOfHour(d);
+          const key = format(start, "yyyy-MM-dd'T'HH");
+          return { key, label: labels.date(start, CLOCK_TIME), iso: `${key}:00` };
+        }
+        case "day": {
+          const iso = format(d, "yyyy-MM-dd");
+          return { key: iso, label: labels.date(d, SHORT_DAY), iso };
+        }
+        case "week": {
+          const start = startOfISOWeek(d);
+          return { key: format(d, "RRRR-'W'II"), label: labels.date(start, SHORT_DAY), iso: format(start, "yyyy-MM-dd") };
+        }
+        case "month":
+          return { key: format(d, "yyyy-MM"), label: labels.date(d, MONTH_YEAR), iso: format(startOfMonth(d), "yyyy-MM-dd") };
+      }
     }
   }
-  const label = bucketLabel(value, undefined);
+  const label = bucketLabel(value, labels.t);
   return { key: label, label, iso: "" };
 }
 
@@ -128,7 +134,11 @@ export const ISO_KEY = "__iso";
  * (a duplicated category label is the server's business). Escalates only as far as needed: first
  * the day for time buckets / the year for day-week buckets, then the full date-time.
  */
-function disambiguateLabels(buckets: Array<{ label: string; iso: string }>, groupByDate?: GroupByDate): void {
+function disambiguateLabels(
+  buckets: Array<{ label: string; iso: string }>,
+  groupByDate: GroupByDate | undefined,
+  date: Formatters["date"],
+): void {
   if (!groupByDate) return;
   const hasDupes = (fmtOf: (b: { label: string; iso: string }) => string) => {
     const seen = new Set<string>();
@@ -141,19 +151,17 @@ function disambiguateLabels(buckets: Array<{ label: string; iso: string }>, grou
   };
   if (!hasDupes((b) => b.label)) return;
   const timed = groupByDate === "minute" || groupByDate === "hour";
-  const widen = (fmt: string) => {
+  const widen = (year: boolean) => {
     for (const b of buckets) {
       if (!b.iso) continue;
-      try {
-        b.label = format(parseISO(b.iso), fmt);
-      } catch {
-        // keep the compact label for an unparseable iso
-      }
+      const start = parseISO(b.iso);
+      const day = date(start, year ? { ...SHORT_DAY, year: "numeric" } : SHORT_DAY);
+      b.label = timed ? `${day} ${date(start, CLOCK_TIME)}` : day;
     }
   };
-  widen(timed ? "MMM d HH:mm" : "MMM d, yyyy");
+  widen(!timed);
   // Hour buckets spanning multiple years can still collide ("Jul 3 15:00") — go fully qualified.
-  if (timed && hasDupes((b) => b.label)) widen("MMM d, yyyy HH:mm");
+  if (timed && hasDupes((b) => b.label)) widen(true);
 }
 
 export interface SeriesSpec {
@@ -174,6 +182,8 @@ export interface SeriesData {
   rows: Array<Record<string, number | string>>;
   /** Series keys in stable order; `["value"]` (the single-series sentinel) when not split. */
   seriesKeys: string[];
+  /** Display name for the generated catch-all series when it has a different data key. */
+  seriesNames?: Record<string, string>;
   /** The grand total across every bucket and series. */
   total: number;
 }
@@ -189,12 +199,6 @@ export interface ComboData {
 // ----- interactive control transforms (range window, value rescaling) ---------------------------
 
 export type ScaleMode = "absolute" | "indexed" | "normalized";
-
-export const SCALE_LABELS: Record<ScaleMode, string> = {
-  absolute: "Absolute",
-  indexed: "Indexed",
-  normalized: "Normalized",
-};
 
 /**
  * Rescale each series independently so series of very different magnitudes (e.g. revenue in RUB vs
@@ -228,7 +232,7 @@ export function applyScale(data: SeriesData, mode: ScaleMode): SeriesData {
     for (const key of data.seriesKeys) out[key] = (Number(row[key]) || 0) * (factor.get(key) ?? 1);
     return out;
   });
-  return { rows, seriesKeys: data.seriesKeys, total: data.total };
+  return { ...data, rows };
 }
 
 /** The single-series sentinel key used when `seriesBy` is unset. */
@@ -245,15 +249,24 @@ export function assembleSeries(
   total: number,
   split: boolean,
   maxSeries: number,
-  groupByDate?: GroupByDate
+  groupByDate?: GroupByDate,
+  labels = DEFAULT_LABELS,
 ): SeriesData {
   let seriesKeys: string[];
+  let seriesNames: SeriesData["seriesNames"];
   if (!split) {
     seriesKeys = [SINGLE_SERIES];
   } else {
     const ranked = [...seriesTotals.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
     if (ranked.length > maxSeries) {
       const keep = new Set(ranked.slice(0, maxSeries - 1));
+      const otherLabel = labels.t("chart.other");
+      const baseKey = DEFAULT_MESSAGES["chart.other"];
+      let otherKey = baseKey;
+      // Preserve the key across locales (legend toggles, colors), including when a real series
+      // already uses the default name.
+      for (let i = 2; keep.has(otherKey); i++) otherKey = `${baseKey} (${i})`;
+      if (otherKey !== otherLabel) seriesNames = { [otherKey]: otherLabel };
       for (const bucket of buckets.values()) {
         let other = 0;
         for (const [k, v] of bucket.series) {
@@ -262,9 +275,9 @@ export function assembleSeries(
             bucket.series.delete(k);
           }
         }
-        if (other) bucket.series.set("Other", (bucket.series.get("Other") ?? 0) + other);
+        if (other) bucket.series.set(otherKey, other);
       }
-      seriesKeys = [...ranked.slice(0, maxSeries - 1), "Other"];
+      seriesKeys = [...keep, otherKey];
     } else {
       seriesKeys = ranked;
     }
@@ -274,7 +287,7 @@ export function assembleSeries(
   if (groupByDate) {
     ordered.sort((a, b) => (a.sortKey < b.sortKey ? -1 : a.sortKey > b.sortKey ? 1 : 0));
   }
-  disambiguateLabels(ordered, groupByDate);
+  disambiguateLabels(ordered, groupByDate, labels.date);
 
   const out = ordered.map((bucket) => {
     const wide: Record<string, number | string> = { label: bucket.label, [ISO_KEY]: bucket.iso };
@@ -282,7 +295,7 @@ export function assembleSeries(
     return wide;
   });
 
-  return { rows: out, seriesKeys, total };
+  return { rows: out, seriesKeys, total, ...(seriesNames && { seriesNames }) };
 }
 
 // ----- server-aggregated buckets (#199) ---------------------------------------------------------
@@ -350,9 +363,9 @@ export function useAggregateBuckets(
 // The sort/display identity of one server bucket: date buckets go through bucketKey so they key,
 // label and zoom (`iso`) chronologically; everything else prefers the server-resolved
 // label over the raw key (a UUID would label the axis otherwise).
-function serverBucketKey(b: AggregateBucket, groupByDate?: GroupByDate): { key: string; label: string; iso: string } {
-  if (groupByDate && typeof b.key === "string") return bucketKey(b.key, groupByDate);
-  const label = b.label ?? bucketLabel(b.key);
+function serverBucketKey(b: AggregateBucket, groupByDate: GroupByDate | undefined, labels: BucketLabels): { key: string; label: string; iso: string } {
+  if (groupByDate && typeof b.key === "string") return bucketKey(b.key, groupByDate, labels);
+  const label = b.label ?? bucketLabel(b.key, labels.t);
   return { key: label, label, iso: "" };
 }
 
@@ -362,14 +375,14 @@ function serverBucketKey(b: AggregateBucket, groupByDate?: GroupByDate): { key: 
  * on the server's resolved label, ranked by total (largest first) with the long tail beyond
  * `maxSeries` folded into "Other" ({@link assembleSeries}).
  */
-export function seriesFromBuckets(resp: AggregateBuckets, spec: SeriesSpec): SeriesData {
+export function seriesFromBuckets(resp: AggregateBuckets, spec: SeriesSpec, labels = DEFAULT_LABELS): SeriesData {
   const maxSeries = spec.maxSeries ?? 8;
   const buckets = new Map<string, BucketAcc>();
   const seriesTotals = new Map<string, number>();
   let total = 0;
 
   for (const b of resp.buckets) {
-    const { key, label, iso } = serverBucketKey(b, spec.groupByDate);
+    const { key, label, iso } = serverBucketKey(b, spec.groupByDate, labels);
     let bucket = buckets.get(key);
     if (!bucket) {
       bucket = { sortKey: key, label, iso, series: new Map() };
@@ -378,13 +391,13 @@ export function seriesFromBuckets(resp: AggregateBuckets, spec: SeriesSpec): Ser
     // A zero-fill filler for an empty period (#246) carries no series: keep the bucket on the
     // axis but don't materialize a spurious "—" series — the wide rows read 0 for every series.
     if (spec.seriesBy && b.series == null && b.seriesLabel == null && !b.value) continue;
-    const seriesKey = spec.seriesBy ? b.seriesLabel ?? bucketLabel(b.series) : SINGLE_SERIES;
+    const seriesKey = spec.seriesBy ? b.seriesLabel ?? bucketLabel(b.series, labels.t) : SINGLE_SERIES;
     bucket.series.set(seriesKey, (bucket.series.get(seriesKey) ?? 0) + b.value);
     seriesTotals.set(seriesKey, (seriesTotals.get(seriesKey) ?? 0) + b.value);
     total += b.value;
   }
 
-  return assembleSeries(buckets, seriesTotals, total, !!spec.seriesBy, maxSeries, spec.groupByDate);
+  return assembleSeries(buckets, seriesTotals, total, !!spec.seriesBy, maxSeries, spec.groupByDate, labels);
 }
 
 /**
@@ -392,12 +405,12 @@ export function seriesFromBuckets(resp: AggregateBuckets, spec: SeriesSpec): Ser
  * mapping each bucket's `value` to the primary measure and `value2` to the secondary — two
  * measures with their own magnitudes, each bound to its own Y axis.
  */
-export function comboFromBuckets(resp: AggregateBuckets, spec: { groupByDate?: GroupByDate }): ComboData {
+export function comboFromBuckets(resp: AggregateBuckets, spec: { groupByDate?: GroupByDate }, labels = DEFAULT_LABELS): ComboData {
   const buckets = new Map<string, { sortKey: string; label: string; iso: string; primary: number; secondary: number }>();
   let primaryTotal = 0;
   let secondaryTotal = 0;
   for (const b of resp.buckets) {
-    const { key, label, iso } = serverBucketKey(b, spec.groupByDate);
+    const { key, label, iso } = serverBucketKey(b, spec.groupByDate, labels);
     let bucket = buckets.get(key);
     if (!bucket) {
       bucket = { sortKey: key, label, iso, primary: 0, secondary: 0 };
@@ -414,7 +427,7 @@ export function comboFromBuckets(resp: AggregateBuckets, spec: { groupByDate?: G
   if (spec.groupByDate) {
     ordered.sort((a, b) => (a.sortKey < b.sortKey ? -1 : a.sortKey > b.sortKey ? 1 : 0));
   }
-  disambiguateLabels(ordered, spec.groupByDate);
+  disambiguateLabels(ordered, spec.groupByDate, labels.date);
   return {
     rows: ordered.map((b) => ({ label: b.label, [ISO_KEY]: b.iso, primary: b.primary, secondary: b.secondary })),
     totals: { primary: primaryTotal, secondary: secondaryTotal },

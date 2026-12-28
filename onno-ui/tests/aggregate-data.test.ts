@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { seriesFromBuckets, SINGLE_SERIES, type AggregateBucket } from "@/lib/aggregate-data";
 
+import { createFormatters } from "@/lib/format";
+import { DEFAULT_MESSAGES, makeTranslate } from "@/lib/messages";
+
 const of = (buckets: AggregateBucket[]) => ({ buckets, truncated: false });
 
 describe("seriesFromBuckets — single series", () => {
@@ -15,6 +18,21 @@ describe("seriesFromBuckets — single series", () => {
       { label: "open", __iso: "", value: 3 },
       { label: "closed", __iso: "", value: 4 },
     ]);
+  });
+
+  it("localizes month labels without changing ISO dates, chronological order, or totals", () => {
+    const out = seriesFromBuckets(of([
+      { key: "2026-03-01T00:00", value: 3 },
+      { key: "2026-01-01T00:00", value: 2 },
+    ]), { groupBy: "date", groupByDate: "month", metric: "count" }, {
+      date: createFormatters("ru-RU").date,
+      t: makeTranslate(DEFAULT_MESSAGES),
+    });
+    expect(out.rows.map((row) => [String(row.label).replace(/\s/g, " "), row.__iso, row.value])).toEqual([
+      ["янв. 2026 г.", "2026-01-01", 2],
+      ["март 2026 г.", "2026-03-01", 3],
+    ]);
+    expect(out.total).toBe(5);
   });
 
   it("orders date buckets chronologically regardless of bucket order", () => {

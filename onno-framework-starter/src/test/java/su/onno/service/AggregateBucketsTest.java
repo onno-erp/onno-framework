@@ -82,6 +82,25 @@ class AggregateBucketsTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void largestFirst_ranksBeforeTheCap() {
+        // More groups than the cap, and the largest one sorts last by key.
+        for (int i = 0; i <= AggregateBuckets.MAX_BUCKETS; i++) {
+            insert(String.format("k%05d", i), null, LocalDateTime.of(2026, 1, 5, 10, 0), "1");
+        }
+        insert("zz", null, LocalDateTime.of(2026, 1, 5, 10, 0), "500");
+
+        Map<String, Object> out = service.aggregateBuckets(AccessSubject.system(), orders,
+                new AggregateBuckets.Request("sum", col("amount"), null, null, col("status"), null, null,
+                        null, null, null, null, true));
+
+        List<Map<String, Object>> buckets = (List<Map<String, Object>>) out.get("buckets");
+        assertThat(buckets.getFirst().get("key")).isEqualTo("zz");
+        assertThat(buckets).hasSize(AggregateBuckets.MAX_BUCKETS);
+        assertThat((Boolean) out.get("truncated")).isTrue();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void groupsByDiscreteColumn_countPerBucket() {
         insert("new", null, LocalDateTime.of(2026, 1, 5, 10, 0), "10");
         insert("new", null, LocalDateTime.of(2026, 1, 6, 10, 0), "20");

@@ -104,7 +104,8 @@ starter's selection downloads; a `selection` component does its own batch work a
 
 `form: { fields: ["customer", "status", "note"] }` — the header fields the record form shows, in
 order (tabular sections render below them). Omitted: every visible field in model order. A
-document's `number`, `date` and `posted` live in the form header, so the type rejects them here.
+document's `date` is an ordinary field here (blank = the time of saving); its `number` and `posted`
+live in the form header, so the type rejects them.
 
 ## `fields`
 
