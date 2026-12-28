@@ -369,11 +369,28 @@ public class AccessService {
      * authorities for the in-flight request. See issue #54.
      */
     public Set<String> roles(Principal principal) {
+        if (principal != null && isAnonymousToken(principal)) {
+            return Set.of();
+        }
         Set<String> roles = authoritiesOf(principal);
         if (roles.isEmpty()) {
-            roles = authoritiesOf(currentAuthentication());
+            Object auth = currentAuthentication();
+            if (auth != null && !isAnonymousToken(auth) && isAuthenticated(auth)) {
+                roles = authoritiesOf(auth);
+            }
         }
         return withDeclaredRoles(roles);
+    }
+
+    /** Normalize {@code rawRoles} and add any declared {@code RoleGrants} roles mapped via {@code fromIdp}. */
+    Set<String> expandRoles(Collection<String> rawRoles) {
+        if (rawRoles == null || rawRoles.isEmpty()) return Set.of();
+        Set<String> normalized = new LinkedHashSet<>();
+        for (String role : rawRoles) {
+            String n = AccessSubject.normalizeRole(role);
+            if (!n.isEmpty()) normalized.add(n);
+        }
+        return withDeclaredRoles(java.util.Collections.unmodifiableSet(normalized));
     }
 
     /**
@@ -390,21 +407,24 @@ public class AccessService {
     }
 
     /**
-     * The caller's login: the injected principal's name, else the name of the request's
-     * {@code Authentication}, else {@code null} (anonymous).
+     * The caller's login: the injected principal's name (unless it is Spring's anonymous token),
+     * else the name of the request's {@code Authentication}, else {@code null} (anonymous).
      */
     public String username(Principal principal) {
-        if (principal != null && principal.getName() != null) {
-            return principal.getName();
+        if (principal != null) {
+            if (isAnonymousToken(principal)) {
+                return null;
+            }
+            String name = principal.getName();
+            return name == null || name.isBlank() ? null : name;
         }
         Object auth = currentAuthentication();
-        if (auth == null) return null;
+        if (auth == null || isAnonymousToken(auth)) return null;
         try {
             Object authenticated = invokePublic(auth, "isAuthenticated");
             if (Boolean.FALSE.equals(authenticated)) return null;
-            if (auth.getClass().getName().endsWith("AnonymousAuthenticationToken")) return null;
             Object name = invokePublic(auth, "getName");
-            return name instanceof String s ? s : null;
+            return name instanceof String s && !s.isBlank() ? s : null;
         } catch (ReflectiveOperationException ignored) {
             return null;
         }
@@ -421,7 +441,19 @@ public class AccessService {
 
     /** A user subject resolved for a request without a signed-in user. */
     private static boolean anonymous(AccessSubject subject) {
-        return subject instanceof AccessSubject.User user && (user.username() == null || user.username().isBlank());
+        return subject instanceof AccessSubject.User user && !user.signedIn();
+    }
+
+    private static boolean isAnonymousToken(Object source) {
+        return source.getClass().getName().endsWith("AnonymousAuthenticationToken");
+    }
+
+    private static boolean isAuthenticated(Object auth) {
+        try {
+            return !Boolean.FALSE.equals(invokePublic(auth, "isAuthenticated"));
+        } catch (ReflectiveOperationException ignored) {
+            return false;
+        }
     }
 
     /** The entity check for the caller of the current request; an anonymous caller may do nothing. */
@@ -443,12 +475,8 @@ public class AccessService {
      * Whether a user is signed in for this request: a named principal (not Spring's anonymous token),
      * or an authenticated token in the {@code SecurityContext}.
      */
-    private boolean signedIn(Principal principal) {
-        if (principal != null) {
-            return principal.getName() != null
-                    && !principal.getClass().getName().endsWith("AnonymousAuthenticationToken");
-        }
-        return username(null) != null;
+    boolean signedIn(Principal principal) {
+        return username(principal) != null;
     }
 
     /** The Java class of the entity of {@code type} named {@code name} (route segment or display name), or null. */

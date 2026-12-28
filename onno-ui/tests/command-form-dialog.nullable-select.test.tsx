@@ -63,4 +63,26 @@ describe("CommandFormDialog nullable selects (#270)", () => {
     expect(screen.queryByRole("option", { name: "No selection" })).toBeNull();
     expect(await screen.findAllByRole("option")).toHaveLength(2);
   });
+
+  it("replaces the selected status when another option is chosen with the keyboard", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    render(
+      <CommandFormDialog
+        title="Run"
+        fields={[{ key: "status", label: "Status", type: "select", options: ["Planned", "Done"], value: "Planned", required: true }]}
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    const select = screen.getByRole("combobox");
+    fireEvent.keyDown(select, { key: "ArrowDown" });
+    expect(await screen.findByRole("option", { name: "Planned" })).toHaveAttribute("data-state", "checked");
+    fireEvent.keyDown(screen.getByRole("option", { name: "Done" }), { key: "Enter" });
+    expect(select).toHaveTextContent("Done");
+
+    fireEvent.keyDown(select, { key: "ArrowDown" });
+    expect(await screen.findByRole("option", { name: "Done" })).toHaveAttribute("data-state", "checked");
+    expect(screen.getByRole("option", { name: "Planned" })).toHaveAttribute("data-state", "unchecked");
+  });
 });

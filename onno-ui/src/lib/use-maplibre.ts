@@ -1,8 +1,12 @@
 import { useEffect, useRef } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { Map as MlMap, StyleSpecification } from "maplibre-gl";
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { resolveBasemap, isDarkNow, useIsDark } from "./map-style";
+
+// Vite's dependency bundle is separate from the MapLibre worker asset.
+maplibregl.setWorkerUrl(workerUrl);
 
 /**
  * Shared MapLibre lifecycle for the read map and the editor: create the map once, swap the basemap
@@ -18,7 +22,7 @@ export interface UseMapLibreOpts {
   styleOverride?: string | StyleSpecification;
   /**
    * One-time setup right after the map object is created, before the first style loads — for
-   * handlers that must not miss first-render events (e.g. {@code styleimagemissing}).
+   * setup needed before rendering (e.g. a missing style image resolver).
    */
   onInit?: (map: MlMap) => void;
   /** (Re)add overlay sources + layers here; runs on initial load and after each theme swap. */
@@ -31,6 +35,7 @@ export function useMapLibre(opts: UseMapLibreOpts) {
   const { interactive = true, styleOverride, onInit, onStyle, onReady } = opts;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MlMap | null>(null);
+  const appliedThemeRef = useRef<boolean | null>(null);
   const dark = useIsDark();
   // Keep the latest callbacks without re-initializing the map.
   const onInitRef = useRef(onInit);
@@ -43,9 +48,10 @@ export function useMapLibre(opts: UseMapLibreOpts) {
   // Initialize the map exactly once for this control's lifetime.
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
+    const initialDark = isDarkNow();
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: resolveBasemap(isDarkNow(), styleOverride),
+      style: resolveBasemap(initialDark, styleOverride),
       center: [0, 20],
       zoom: 1.4,
       attributionControl: false,
@@ -53,12 +59,12 @@ export function useMapLibre(opts: UseMapLibreOpts) {
       dragRotate: false,
       pitchWithRotate: false,
     });
-    // A compact, collapsed attribution (the tiny ⓘ) — not the sprawling default footer.
-    map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
+    map.addControl(new maplibregl.AttributionControl({ compact: false }), "bottom-right");
     if (interactive) {
       map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     }
     mapRef.current = map;
+    appliedThemeRef.current = initialDark;
 
     // Dev-only escape hatch: reach live map instances from the console/tests.
     if (import.meta.env.DEV) {
@@ -66,7 +72,7 @@ export function useMapLibre(opts: UseMapLibreOpts) {
       w.__onnoMaps = [...(w.__onnoMaps ?? []).filter((m) => m !== map), map];
     }
 
-    // Before the first style loads, so first-render events (styleimagemissing) aren't missed.
+    // Before the first style loads so the image resolver is ready when needed.
     onInitRef.current?.(map);
 
     map.on("style.load", () => onStyleRef.current?.(map));
@@ -89,8 +95,9 @@ export function useMapLibre(opts: UseMapLibreOpts) {
   // Theme flip → swap the basemap; the style.load handler re-adds the overlay with fresh colors.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
+    if (!map || appliedThemeRef.current === dark) return;
     map.setStyle(resolveBasemap(dark, styleOverride), { diff: false });
+    appliedThemeRef.current = dark;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dark]);
 

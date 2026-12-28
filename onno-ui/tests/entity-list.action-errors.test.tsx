@@ -15,7 +15,7 @@ const toast = vi.hoisted(() => ({
 vi.mock("@/components/ui/toast", () => ({ toast }));
 vi.mock("@/lib/presence-store", () => ({ useViewersById: () => new Map() }));
 vi.mock("@/components/maps/list-map-view", () => ({ ListMapView: () => null }));
-vi.mock("maplibre-gl", () => ({ default: {} }));
+vi.mock("maplibre-gl", () => ({ default: {}, setWorkerUrl: () => {} }));
 
 import { EntityListView, type ListDescriptor } from "@/components/lists/entity-list";
 import { CommandFeedbackProvider } from "@/lib/command-feedback";

@@ -21,7 +21,7 @@ class GmailExternalReplyTest {
         var jdbc=new JdbcTemplate(ds);var json=new ObjectMapper();var client=mock(GmailClient.class);
         var chats=mock(ConversationRepository.class);var messages=mock(ConversationMessageRepository.class);
         var stored=new ArrayList<ConversationMessage>();var c=new Conversation();c.setId(UUID.randomUUID());c.setUnreadCount(2);
-        var at=LocalDateTime.ofInstant(Instant.ofEpochMilli(2000000),ZoneId.systemDefault());
+        var at=LocalDateTime.ofInstant(Instant.ofEpochMilli(2000000),ZoneOffset.UTC);
         for(int delta:new int[]{-10,10}){var m=new ConversationMessage();m.setDirection(MessageDirection.INBOUND);m.setSentAt(at.plusSeconds(delta));stored.add(m);}
         when(chats.findActiveById(c.getId())).thenReturn(Optional.of(c));
         when(messages.findByConversationAndDeletionMarkFalseOrderBySentAtAsc(any())).thenAnswer(i->new ArrayList<>(stored));

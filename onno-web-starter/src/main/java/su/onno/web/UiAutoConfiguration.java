@@ -1,5 +1,8 @@
 package su.onno.web;
 
+import su.onno.types.InfrastructureTime;
+import java.time.Clock;
+
 import su.onno.service.AccessService;
 import su.onno.service.AccessSubjectResolver;
 import su.onno.service.BatchRunner;
@@ -153,8 +156,8 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
     }
 
     @Bean
-    ListExportJournal listExportJournal(Jdbi jdbi) {
-        var journal = new ListExportJournal(jdbi);
+    ListExportJournal listExportJournal(Jdbi jdbi, org.springframework.beans.factory.ObjectProvider<Clock> clocks) {
+        var journal = new ListExportJournal(jdbi, clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
         journal.initialize();
         return journal;
     }
@@ -169,21 +172,24 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
                 access, messages, properties, journal, transactionManager);
     }
 
+    /** An insufficient-balance problem's key and shortfall only for a caller who may read the whole register. */
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean(su.onno.error.http.BalanceDisclosure.class)
+    public su.onno.error.http.BalanceDisclosure registerBalanceDisclosure(MetadataRegistry registry,
+            AccessService access, su.onno.access.RecordPolicies policies, AccessSubjectResolver subjects) {
+        return new RegisterBalanceDisclosure(registry, access, policies, subjects);
+    }
+
     @Bean
     public ProcessController processController(
             su.onno.process.ProcessEngine processEngine,
             su.onno.process.ProcessDefinitions processDefinitions,
             com.fasterxml.jackson.databind.ObjectMapper objectMapper,
-            AccessService access,
             TaskAssigneeDirectory taskAssigneeDirectory,
-            CurrentUserResolver currentUserResolver,
             RecordAccess recordAccess,
             AccessSubjectResolver accessSubjectResolver) {
-        ProcessController controller = new ProcessController(
-                processEngine, processDefinitions, objectMapper, access,
-                taskAssigneeDirectory, currentUserResolver);
-        controller.setRecordAccess(recordAccess, accessSubjectResolver);
-        return controller;
+        return new ProcessController(processEngine, processDefinitions, objectMapper,
+                taskAssigneeDirectory, recordAccess, accessSubjectResolver);
     }
 
     @Bean
@@ -196,24 +202,6 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
             AccessSubjectResolver accessSubjectResolver) {
         return new TaskAssigneeDirectory(
                 registry, catalogQueryService, access, identityBinding, commentAuthorAvatars, accessSubjectResolver);
-    }
-
-    @Bean
-    @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
-    public OnnoValidationExceptionHandler onnoValidationExceptionHandler() {
-        return new OnnoValidationExceptionHandler();
-    }
-
-    @Bean
-    @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
-    public ServiceExceptionHandler serviceExceptionHandler() {
-        return new ServiceExceptionHandler();
-    }
-
-    @Bean
-    @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
-    public CommandRejectedExceptionHandler commandRejectedExceptionHandler() {
-        return new CommandRejectedExceptionHandler();
     }
 
     @Bean
@@ -233,8 +221,9 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
     @ConditionalOnProperty(prefix = "onno.web.update-check", name = "enabled", havingValue = "true",
             matchIfMissing = true)
     public UpdateChecker updateChecker(UpdateProperties updateProperties,
-                                       com.fasterxml.jackson.databind.ObjectMapper objectMapper) {
-        return new UpdateChecker(updateProperties, OnnoBuildInfo.version(), objectMapper);
+                                       com.fasterxml.jackson.databind.ObjectMapper objectMapper, org.springframework.beans.factory.ObjectProvider<Clock> clocks) {
+        return new UpdateChecker(updateProperties, OnnoBuildInfo.version(), objectMapper,
+                clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
     }
 
     @Bean
@@ -250,7 +239,7 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
     @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
     public EventPublisher uiEventPublisher(AccessService access, WebProperties properties,
                                              RecordScopeCompiler recordScopeCompiler, Jdbi jdbi,
-                                             MetadataRegistry registry) {
+                                             MetadataRegistry registry, org.springframework.beans.factory.ObjectProvider<Clock> clocks) {
         // onno.web.dev-mode unset → dev mode exactly when devtools is around: on the classpath under
         // bootRun/exploded runs, excluded from the production boot jar. See WebProperties#devMode.
         boolean devMode = properties.getDevMode() != null
@@ -258,15 +247,14 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
                 : org.springframework.util.ClassUtils.isPresent(
                         "org.springframework.boot.devtools.settings.DevToolsSettings",
                         UiAutoConfiguration.class.getClassLoader());
-        EventPublisher publisher = new EventPublisher(access, devMode);
+        EventPublisher publisher = new EventPublisher(access, devMode, clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
         publisher.setRecordScopes(recordScopeCompiler, jdbi, registry);
         return publisher;
     }
 
     @Bean
-    public EventController uiEventController(EventPublisher publisher, AccessService access,
-                                              CurrentUserResolver currentUserResolver) {
-        return new EventController(publisher, access, currentUserResolver);
+    public EventController uiEventController(EventPublisher publisher) {
+        return new EventController(publisher);
     }
 
     @Bean(destroyMethod = "stop")
@@ -297,8 +285,8 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
     @Bean
     @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
     public su.onno.web.presence.PresenceRegistry presenceRegistry(su.onno.cluster.ClusterEventBus clusterEventBus,
-                                                                 EventPublisher publisher) {
-        return new su.onno.web.presence.PresenceRegistry(clusterEventBus, publisher);
+                                                                 EventPublisher publisher, org.springframework.beans.factory.ObjectProvider<Clock> clocks) {
+        return new su.onno.web.presence.PresenceRegistry(clusterEventBus, publisher, clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
     }
 
     @Bean
@@ -323,15 +311,16 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
 
     @Bean
     public ResolvedMetadataService resolvedMetadataService(MetadataRegistry registry,
-                                                           CheckRegistry checkRegistry) {
-        return new ResolvedMetadataService(registry, checkRegistry);
+                                                           CheckRegistry checkRegistry,
+                                                           su.onno.access.FieldWriteAccess fieldWrites) {
+        return new ResolvedMetadataService(registry, checkRegistry, fieldWrites);
     }
 
     /** Per-user recently picked ref values, offered first by the ref picker (#409). */
     @Bean
     @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
-    public RefRecentStore refRecentStore(Jdbi jdbi) {
-        return new RefRecentStore(jdbi);
+    public RefRecentStore refRecentStore(Jdbi jdbi, org.springframework.beans.factory.ObjectProvider<Clock> clocks) {
+        return new RefRecentStore(jdbi, clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
     }
 
     @Bean
@@ -360,12 +349,6 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
     @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
     public su.onno.web.period.PeriodCloseAccess periodCloseAccess(AccessService access) {
         return new su.onno.web.period.PeriodCloseAccess(access);
-    }
-
-    @Bean
-    @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
-    public su.onno.web.period.PeriodClosedExceptionHandler periodClosedExceptionHandler() {
-        return new su.onno.web.period.PeriodClosedExceptionHandler();
     }
 
     @Bean

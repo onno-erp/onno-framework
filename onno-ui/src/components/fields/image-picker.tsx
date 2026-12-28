@@ -41,11 +41,13 @@ export function ImagePicker({
   onChange,
   owner,
   variant = "image",
+  disabled = false,
 }: {
   owner: MediaOwner;
   value?: string;
   onChange: (val: string) => void;
   variant?: "image" | "avatar";
+  disabled?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -54,7 +56,7 @@ export function ImagePicker({
   const hasImage = typeof value === "string" && looksLikeImageUrl(value);
 
   const accept = async (file: File | undefined | null) => {
-    if (!file || busy) return;
+    if (disabled || !file || busy) return;
     setBusy(true);
     try {
       const url = await uploadImage(file, owner);
@@ -65,7 +67,7 @@ export function ImagePicker({
   };
 
   const openPicker = () => {
-    if (!busy) inputRef.current?.click();
+    if (!disabled && !busy) inputRef.current?.click();
   };
 
   return (
@@ -74,6 +76,7 @@ export function ImagePicker({
         ref={inputRef}
         type="file"
         accept="image/*"
+        disabled={disabled}
         className="hidden"
         onChange={(e) => {
           void accept(e.target.files?.[0]);
@@ -82,15 +85,18 @@ export function ImagePicker({
       />
       <div
         role="button"
-        tabIndex={0}
+        tabIndex={disabled ? -1 : 0}
+        aria-disabled={disabled || undefined}
         onClick={openPicker}
         onKeyDown={(e) => {
+          if (disabled) return;
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
             openPicker();
           }
         }}
         onDragOver={(e) => {
+          if (disabled) return;
           e.preventDefault();
           setDragging(true);
         }}
@@ -98,12 +104,14 @@ export function ImagePicker({
           if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
         }}
         onDrop={(e) => {
+          if (disabled) return;
           e.preventDefault();
           setDragging(false);
           void accept(e.dataTransfer.files?.[0]);
         }}
         className={cn(
-          "relative flex cursor-pointer items-center justify-center overflow-hidden border border-dashed border-border bg-muted/30 text-muted-foreground transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "relative flex items-center justify-center overflow-hidden border border-dashed border-border bg-muted/30 text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-muted/60",
           dragging && "border-primary bg-primary/10 text-foreground",
           busy && "pointer-events-none opacity-70",
           avatar ? "size-28 rounded-full" : "h-44 w-full rounded-card"
@@ -134,7 +142,7 @@ export function ImagePicker({
           <button
             type="button"
             onClick={openPicker}
-            disabled={busy}
+            disabled={disabled || busy}
             className="inline-flex items-center gap-1.5 rounded-control px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
           >
             <Upload className="size-3.5" aria-hidden="true" />
@@ -143,7 +151,7 @@ export function ImagePicker({
           <button
             type="button"
             onClick={() => onChange("")}
-            disabled={busy}
+            disabled={disabled || busy}
             className="inline-flex items-center gap-1.5 rounded-control px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-destructive disabled:opacity-50"
           >
             <Trash2 className="size-3.5" aria-hidden="true" />
@@ -168,10 +176,12 @@ export function GalleryPicker({
   value,
   onChange,
   owner,
+  disabled = false,
 }: {
   owner: MediaOwner;
   value?: string;
   onChange: (val: string) => void;
+  disabled?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -186,7 +196,7 @@ export function GalleryPicker({
   latest.current = urls;
 
   const addFiles = async (files: FileList | File[] | null | undefined) => {
-    if (!files) return;
+    if (disabled || !files) return;
     const list = Array.from(files);
     setUploading((n) => n + list.length);
     const accepted: string[] = [];
@@ -206,13 +216,16 @@ export function GalleryPicker({
     }
   };
 
-  const removeAt = (idx: number) =>
-    onChange(urls.filter((_, i) => i !== idx).join(GALLERY_SEP));
+  const removeAt = (idx: number) => {
+    if (!disabled) onChange(urls.filter((_, i) => i !== idx).join(GALLERY_SEP));
+  };
 
   return (
     <div
-      className="grid gap-2"
+      aria-disabled={disabled || undefined}
+      className={cn("grid gap-2", disabled && "opacity-60")}
       onDragOver={(e) => {
+        if (disabled) return;
         e.preventDefault();
         setDragging(true);
       }}
@@ -220,6 +233,7 @@ export function GalleryPicker({
         if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
       }}
       onDrop={(e) => {
+        if (disabled) return;
         e.preventDefault();
         setDragging(false);
         void addFiles(e.dataTransfer.files);
@@ -230,6 +244,7 @@ export function GalleryPicker({
         type="file"
         accept="image/*"
         multiple
+        disabled={disabled}
         className="hidden"
         onChange={(e) => {
           void addFiles(e.target.files);
@@ -250,9 +265,10 @@ export function GalleryPicker({
             <img src={url} alt="" className="h-full w-full object-cover" />
             <button
               type="button"
+              disabled={disabled}
               aria-label={`Remove image ${idx + 1}`}
               onClick={() => removeAt(idx)}
-              className="absolute right-1 top-1 grid size-6 place-items-center rounded-control bg-black/60 text-white opacity-0 transition-opacity hover:bg-black/80 group-hover:opacity-100"
+              className="absolute right-1 top-1 grid size-6 place-items-center rounded-control bg-black/60 text-white opacity-0 transition-opacity hover:bg-black/80 group-hover:opacity-100 disabled:hidden"
             >
               <X className="size-3.5" aria-hidden="true" />
             </button>
@@ -268,9 +284,10 @@ export function GalleryPicker({
         ))}
         <button
           type="button"
+          disabled={disabled}
           onClick={() => inputRef.current?.click()}
           className={cn(
-            "flex aspect-square flex-col items-center justify-center gap-1 rounded-control border border-dashed border-border bg-muted/30 text-muted-foreground transition-colors hover:bg-muted/60",
+            "flex aspect-square flex-col items-center justify-center gap-1 rounded-control border border-dashed border-border bg-muted/30 text-muted-foreground transition-colors hover:bg-muted/60 disabled:cursor-not-allowed disabled:opacity-50",
             dragging && "border-primary bg-primary/10 text-foreground"
           )}
         >

@@ -16,7 +16,7 @@ import su.onno.model.DocumentObject;
 import su.onno.model.TabularSectionRow;
 import su.onno.repository.RegisterRepositoryImpl;
 import su.onno.rules.BusinessRule;
-import su.onno.rules.Validated;
+import su.onno.rules.HasBusinessRules;
 import su.onno.schema.SchemaGenerator;
 import su.onno.validation.ValidationException;
 
@@ -50,7 +50,7 @@ class PostingWriteBoundaryTest {
     @Setter
     @Document(name = "WriteBoundaryDocuments")
     public static class BoundaryDocument extends DocumentObject
-            implements BeforeWriteHandler, BeforePostHandler, Postable, Validated {
+            implements BeforeWriteHandler, BeforePostHandler, Postable, HasBusinessRules {
         @Attribute private String memo;
         @Attribute private UUID product;
         @Attribute private BigDecimal quantity;

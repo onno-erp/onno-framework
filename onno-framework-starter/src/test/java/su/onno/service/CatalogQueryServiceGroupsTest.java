@@ -16,9 +16,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.TimeZone;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -37,6 +41,10 @@ class CatalogQueryServiceGroupsTest {
         private String tier;
         @Attribute
         private LocalDate placedOn;
+        @Attribute
+        private Instant placedAt;
+        @Attribute
+        private LocalDateTime scheduledAt;
         @Attribute(precision = 15, scale = 2)
         private BigDecimal amount;
     }
@@ -105,6 +113,49 @@ class CatalogQueryServiceGroupsTest {
         assertThat(expand).allSatisfy(e -> assertThat(e.get("column")).isEqualTo(col("placedOn")));
         assertThat((String) expand.get(0).get("value")).startsWith("2024-01-01");
         assertThat((String) expand.get(1).get("value")).startsWith("2024-01-31");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void bucketsInstantsByHourAndExpandsUsingUtcBounds() {
+        String column = col("placedAt");
+        jdbi.useHandle(h -> {
+            for (String time : List.of("2026-03-08T16:59:59.999999+02:00", "2026-03-08T17:30+02:00")) {
+                OffsetDateTime instant = OffsetDateTime.parse(time);
+                h.createUpdate("INSERT INTO " + catalog.tableName()
+                                + " (_id, _code, _description, " + column + ") VALUES (:id, :code, :code, :time)")
+                        .bind("id", UUID.randomUUID()).bind("code", "C-" + instant.getHour())
+                        .bind("time", instant).execute();
+            }
+        });
+
+        var groups = service.groups(AccessSubject.system(), catalog, column, "hour", null,
+                NONE, NONE, NONE, NONE, NONE, NONE, null, List.of()).groups();
+        assertThat(groups).extracting(group -> group.get("label"))
+                .containsExactly("2026-03-08 14:00", "2026-03-08 15:00");
+        var expand = (List<Map<String, Object>>) groups.getFirst().get("expand");
+        assertThat(expand).containsExactly(
+                Map.of("op", "ge", "column", column, "value", "2026-03-08T14:00:00.000000Z"),
+                Map.of("op", "le", "column", column, "value", "2026-03-08T14:59:59.999999Z"));
+        assertThat(count(List.of(column + "," + expand.get(0).get("value")),
+                List.of(column + "," + expand.get(1).get("value")))).isEqualTo(1);
+    }
+
+    @Test
+    void whereMatchesWallTimeInTheJvmDstGap() {
+        TimeZone previous = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+            jdbi.useHandle(h -> h.createUpdate("INSERT INTO " + catalog.tableName()
+                            + " (_id, _code, _description, " + col("scheduledAt") + ")"
+                            + " VALUES (:id, 'gap', 'gap', TIMESTAMP '2026-03-08 02:30:00')")
+                    .bind("id", UUID.randomUUID()).execute());
+
+            assertThat(service.count(AccessSubject.system(), catalog, null, NONE, NONE, NONE, NONE, NONE, NONE,
+                    "{\"scheduledAt\":\"2026-03-08T02:30:00\"}")).isEqualTo(1);
+        } finally {
+            TimeZone.setDefault(previous);
+        }
     }
 
     @Test

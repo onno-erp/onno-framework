@@ -4,7 +4,7 @@ import { EntityListView, type ListDescriptor } from "@/components/lists/entity-l
 
 vi.mock("@/lib/presence-store", () => ({ useViewersById: () => new Map() }));
 vi.mock("@/components/maps/list-map-view", () => ({ ListMapView: () => null }));
-vi.mock("maplibre-gl", () => ({ default: {} }));
+vi.mock("maplibre-gl", () => ({ default: {}, setWorkerUrl: () => {} }));
 vi.mock("@/lib/icons", () => ({ Icon: ({ name }: { name: string }) => <i data-icon={name} /> }));
 
 class ResizeObserverMock { observe() {} unobserve() {} disconnect() {} }

@@ -3,7 +3,6 @@ package su.onno.auth;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.core.AuthenticationException;
@@ -30,6 +29,10 @@ import su.onno.auth.users.AccountUserDetails;
 import su.onno.auth.spi.LoginMethod;
 import su.onno.auth.spi.LoginRejectedException;
 import su.onno.auth.users.UserAccounts;
+import su.onno.error.ConflictException;
+import su.onno.error.InvalidRequestException;
+import su.onno.error.NotFoundException;
+import su.onno.error.UnauthenticatedException;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -114,10 +117,10 @@ class AuthApiController {
         // OIDC / resource-server modes authenticate against Keycloak, not this endpoint. Tell the
         // SPA so it can route the user to the right place instead of failing silently.
         if (authenticationManager == null) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(AuthUser.anonymous(authMode()));
+            throw new ConflictException("Use the configured identity provider to sign in");
         }
         if (body == null || body.username() == null || body.password() == null) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
+            throw new InvalidRequestException("Username and password are required");
         }
         try {
             Authentication authentication = authenticationManager.authenticate(
@@ -126,8 +129,9 @@ class AuthApiController {
             return ResponseEntity.ok(signIn(authentication, body.remember(), request, response));
         } catch (AuthenticationException ex) {
             // Bad credentials, an unknown user and a disabled account all answer the same 401, so
-            // the endpoint does not reveal which accounts exist or are disabled.
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+            // the endpoint does not reveal which accounts exist or are disabled. No detail of its
+            // own: the login page shows its localized "wrong username or password".
+            throw new UnauthenticatedException(null);
         }
     }
 
@@ -141,16 +145,16 @@ class AuthApiController {
                                                   @RequestBody(required = false) Map<String, Object> body) {
         LoginMethod loginMethod = loginMethods.get(method);
         if (loginMethod == null) {
-            return ResponseEntity.notFound().build();
+            throw new NotFoundException("Unknown login method: " + method);
         }
         if (userDetailsService == null) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).build();
+            throw new ConflictException("Use the configured identity provider to sign in");
         }
         try {
             Map<String, Object> result = loginMethod.challenge(body == null ? Map.of() : body);
             return ResponseEntity.ok(result == null ? Map.of() : result);
         } catch (LoginRejectedException ex) {
-            return rejected(ex.getMessage());
+            throw rejected(ex.getMessage());
         }
     }
 
@@ -168,29 +172,29 @@ class AuthApiController {
                                 HttpServletResponse response) {
         LoginMethod loginMethod = loginMethods.get(method);
         if (loginMethod == null) {
-            return ResponseEntity.notFound().build();
+            throw new NotFoundException("Unknown login method: " + method);
         }
         // OIDC / resource-server: the identity provider owns sign-in and there is no local account
         // store to resolve the method's user against.
         if (userDetailsService == null) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(AuthUser.anonymous(authMode()));
+            throw new ConflictException("Use the configured identity provider to sign in");
         }
         Map<String, Object> credentials = body == null ? Map.of() : body;
         String username;
         try {
             username = loginMethod.authenticate(credentials);
         } catch (LoginRejectedException ex) {
-            return rejected(ex.getMessage());
+            throw rejected(ex.getMessage());
         }
         if (username == null || username.isBlank()) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+            throw rejected(null);
         }
         UserDetails user;
         try {
             user = userDetailsService.loadUserByUsername(username);
             new AccountStatusUserDetailsChecker().check(user);
         } catch (AuthenticationException ex) { // unknown (UsernameNotFound), disabled, locked
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+            throw rejected(null);
         }
         Authentication authentication = UsernamePasswordAuthenticationToken.authenticated(
                 user, null, user.getAuthorities());
@@ -198,9 +202,9 @@ class AuthApiController {
         return ResponseEntity.ok(signIn(authentication, remember, request, response));
     }
 
-    private static ResponseEntity<Map<String, Object>> rejected(String message) {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(message == null || message.isBlank() ? Map.of() : Map.of("message", message));
+    /** A refused sign-in: the method's own message, or none, so the client shows its generic one. */
+    private static UnauthenticatedException rejected(String message) {
+        return new UnauthenticatedException(message);
     }
 
     /** Stores an authenticated principal as the session's security context, as every login path does. */

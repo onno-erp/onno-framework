@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import su.onno.crm.repository.ConversationRepository;
 import su.onno.crm.service.CrmInboxWorkspaceService;
+import su.onno.error.OnnoException;
 
 /**
  * Find mail in connected Gmail mailboxes, archived included, and bring a thread back into the CRM.
@@ -104,7 +105,8 @@ public class GmailMailboxController {
     private <T> T gmail(GmailBridge.Account mailbox, GmailCall<T> call) {
         try {
             return call.call();
-        } catch (ResponseStatusException e) {
+        } catch (ResponseStatusException | OnnoException e) {
+            // Our own refusals (not found, access denied, rejected) keep their meaning.
             throw e;
         } catch (GmailClient.ApiFailure e) {
             log.warn("Gmail mailbox request for {} failed ({})", mailbox.email(), e.describe());

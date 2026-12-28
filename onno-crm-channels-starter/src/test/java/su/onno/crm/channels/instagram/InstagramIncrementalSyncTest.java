@@ -7,6 +7,8 @@ import static su.onno.crm.channels.instagram.InstagramFixture.T0;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.util.TimeZone;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import su.onno.crm.domain.MessageDirection;
@@ -15,6 +17,31 @@ import su.onno.crm.domain.MessageDirection;
 class InstagramIncrementalSyncTest {
 
     private static Instant at(long secondsFromCutoff) { return T0.plusSeconds(secondsFromCutoff); }
+
+    @Test
+    void replyWindowHasTheSameCutoffAfterChangingTheJvmTimeZone() {
+        var fixture = new InstagramFixture();
+        fixture.graph.inbound("peer", T0, "hello");
+        fixture.account(true);
+        TimeZone previous = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+            fixture.restart();
+            fixture.poll();
+            var conversation = fixture.conversationStore.values().iterator().next();
+            assertThat(fixture.messageStore.getFirst().getSentAt()).isEqualTo(LocalDateTime.parse("2026-11-12T09:00:00"));
+
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"));
+            var bridge = fixture.restart();
+            Instant deadline = T0.plus(Duration.ofHours(24));
+            fixture.clock.set(deadline.minusSeconds(1));
+            assertThat(bridge.connection(conversation).canSend()).isTrue();
+            fixture.clock.set(deadline);
+            assertThat(bridge.connection(conversation).canSend()).isFalse();
+        } finally {
+            TimeZone.setDefault(previous);
+        }
+    }
 
     @Test
     void thousandsOfOldThreadsImportNothingAndCostOneListCall() {

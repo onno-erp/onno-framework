@@ -9,7 +9,7 @@ import type { EventResizeDoneArg } from "@fullcalendar/interaction";
 import { addDays, format, isSameDay, startOfDay } from "date-fns";
 import { ru } from "date-fns/locale";
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
-import { api } from "../../lib/api";
+import { api, parseApiError } from "../../lib/api";
 import { notifyError } from "../../lib/notify-error";
 import { openRoute } from "../../lib/navigation";
 import { useEntityChanges } from "../../lib/query";
@@ -75,7 +75,7 @@ async function fetchAll(feedBase: string, params: URLSearchParams, alive: () => 
     page.set("limit", String(PAGE));
     if (cursor) page.set("cursor", cursor);
     const r = await fetch(`${feedBase}?${page.toString()}`, { credentials: "include" });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    if (!r.ok) throw await parseApiError(r);
     const data: { rows?: EntityRecord[]; nextCursor?: string | null; hasMore?: boolean } = await r.json();
     if (!alive()) return { rows, truncated: false };
     rows.push(...(data.rows ?? []));

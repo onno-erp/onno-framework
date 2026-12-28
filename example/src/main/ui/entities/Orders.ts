@@ -1,7 +1,6 @@
 import {
   ArrowRight,
   Ban,
-  BadgeCheck,
   Bell,
   ClipboardList,
   FileDown,
@@ -41,7 +40,7 @@ export const orders = {
     // Inline on every row (the server titles it per order, "→ Shipped"), plus the menus.
     advance: { placement: "row", icon: ArrowRight },
     cancel: { icon: Ban },
-    requestApproval: { icon: BadgeCheck },
+    requestApproval: "hidden",
     bulkReceive: { icon: PackagePlus },
     feedbackDemo: { icon: MessageSquareWarning },
     toastDemo: { icon: Bell },

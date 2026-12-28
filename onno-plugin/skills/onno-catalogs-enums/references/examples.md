@@ -14,6 +14,7 @@
 ```java
 package com.acme.sales.domain;
 
+import jakarta.validation.constraints.NotBlank;
 import lombok.Getter;
 import lombok.Setter;
 import su.onno.annotations.Attribute;
@@ -28,7 +29,7 @@ import java.math.BigDecimal;
 @Setter
 public class Product extends CatalogObject {
 
-    @Attribute(displayName = "Name", required = true, length = 200)
+    @Attribute(displayName = "Name", length = 200) @NotBlank
     private String name;
 
     @Attribute(displayName = "Group")
@@ -65,12 +66,20 @@ Use hierarchy when users organize a list into folders or parent-child trees.
         codePrefix = "G-", context = "Catalog")
 @Getter
 @Setter
-public class ProductGroup extends CatalogObject {
+public class ProductGroup extends HierarchicalCatalogObject<ProductGroup> {
 }
 ```
 
-`CatalogObject` already has `folder` and `parent`. Do not add your own parent column unless the
-business has a second, distinct hierarchy.
+`HierarchicalCatalogObject<ProductGroup>` provides `boolean folder` and `Ref<ProductGroup> parent`.
+Set a parent with `group.setParent(Ref.of(ProductGroup.class, parentId))`, or `null` for a root.
+The hierarchy flag and this base must be used together. The logical names `parent` and `folder`,
+and hierarchy system column names (`_parent`, `_is_folder`, `_parent_restricted`,
+`_has_child_folders`), are reserved for attributes and tabular sections (including explicit
+aliases) on all catalogs; hierarchical catalogs also reserve `parentRestricted` and
+`hasChildFolders`, while flat catalogs can use those two as ordinary business fields.
+Flat catalogs extend `CatalogObject`
+and have no folder/parent columns. Existing parent UUID values need no conversion; legacy flat
+columns are retained by safe schema reconciliation until destructive changes are explicitly allowed.
 
 ## Enumeration With Labels And Colors
 
@@ -111,7 +120,7 @@ migration plan.
 @Setter
 public class ApiAccount extends CatalogObject {
 
-    @Attribute(displayName = "Provider", required = true)
+    @Attribute(displayName = "Provider") @NotNull
     private String provider;
 
     @Attribute(displayName = "API key", secret = true, length = 2000)

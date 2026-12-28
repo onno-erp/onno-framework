@@ -36,6 +36,8 @@ class WebArchitectureTest {
     @Test
     void controllersUseScopedServices() {
         OnnoRules.CONTROLLERS_USE_SCOPED_SERVICES.check(CLASSES);
+        OnnoRules.PROCESS_ACTORS_COME_FROM_SUBJECT.check(CLASSES);
+        OnnoRules.NO_HTTP_EXCEPTIONS_OUTSIDE_CONTROLLERS.check(CLASSES);
     }
 
     /**

@@ -1,15 +1,17 @@
 package su.onno.crm.channels.telegram;
 
+import su.onno.types.InfrastructureTime;
+import su.onno.crm.channels.ReplyWindow;
+import java.time.Clock;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.Principal;
 import java.security.SecureRandom;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
@@ -23,11 +25,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 import su.onno.crm.channels.ExternalReplyReadState;
 import su.onno.crm.domain.*;
 import su.onno.crm.repository.*;
 import su.onno.crm.service.*;
+import su.onno.error.NotFoundException;
 import su.onno.types.Ref;
 
 /**
@@ -56,10 +58,21 @@ public class TelegramBusinessAccounts {
     private TelegramClient.Bot bot;
     private volatile long nextSendAt;
 
+    private final Clock clock;
+
     public TelegramBusinessAccounts(JdbcTemplate jdbc, PlatformTransactionManager transactions,
                                     CrmConnectionAccounts accounts, CrmWorkspaceService workspace, CrmContactService contacts,
                                     CrmConversationStatuses statuses, InboxRepository inboxes, ConversationRepository conversations,
                                     ConversationMessageRepository messages, CrmAttachments attachments) {
+        this(jdbc, transactions, accounts, workspace, contacts, statuses, inboxes, conversations, messages, attachments,
+                InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    public TelegramBusinessAccounts(JdbcTemplate jdbc, PlatformTransactionManager transactions,
+                                    CrmConnectionAccounts accounts, CrmWorkspaceService workspace, CrmContactService contacts,
+                                    CrmConversationStatuses statuses, InboxRepository inboxes, ConversationRepository conversations,
+                                    ConversationMessageRepository messages, CrmAttachments attachments, Clock clock) {
+        this.clock = clock;
         this.jdbc = jdbc;
         this.tx = new TransactionTemplate(transactions);
         this.accounts = accounts;
@@ -90,15 +103,17 @@ public class TelegramBusinessAccounts {
 
     public String authorize(UUID id, Principal principal) {
         var account = accounts.require(id, principal);
-        if (!PROVIDER.equals(account.provider()) || !available()) throw new IllegalArgumentException("Business bot is unavailable");
+        if (!PROVIDER.equals(account.provider()) || !available()) throw new su.onno.error.ConflictException("Business bot is unavailable");
         byte[] bytes = new byte[24];
         new SecureRandom().nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         tx.executeWithoutResult(s -> {
             workspace.lock();
-            jdbc.update("DELETE FROM onno_crm_tg_business_auth WHERE account_id=? OR expires_at<CURRENT_TIMESTAMP", id);
+            var issuedAt = InfrastructureTime.now(clock);
+            jdbc.update("DELETE FROM onno_crm_tg_business_auth WHERE account_id=? OR expires_at<?",
+                    id, InfrastructureTime.toStorage(issuedAt));
             jdbc.update("INSERT INTO onno_crm_tg_business_auth VALUES (?,?,?,?)", id, hash(token), principal.getName(),
-                    Timestamp.from(Instant.now().plusSeconds(600)));
+                    InfrastructureTime.toStorage(issuedAt.plusSeconds(600)));
         });
         return "https://t.me/" + bot.username() + "?start=crm_" + token;
     }
@@ -205,15 +220,15 @@ public class TelegramBusinessAccounts {
     private void verifyUser(TelegramClient.Update update) {
         if (update.chatId() != update.senderId()) return;
         String token = update.text().substring(START.length());
-        var candidates = jdbc.query("SELECT account_id,principal FROM onno_crm_tg_business_auth WHERE token_hash=? AND expires_at>CURRENT_TIMESTAMP",
-                (rs, n) -> Map.entry(rs.getObject(1, UUID.class), rs.getString(2)), hash(token));
+        var candidates = jdbc.query("SELECT account_id,principal FROM onno_crm_tg_business_auth WHERE token_hash=? AND expires_at>?",
+                (rs, n) -> Map.entry(rs.getObject(1, UUID.class), rs.getString(2)), hash(token), InfrastructureTime.toStorage(InfrastructureTime.now(clock)));
         if (candidates.isEmpty()) return;
         var attempt = candidates.getFirst();
         jdbc.update("DELETE FROM onno_crm_tg_business_auth WHERE account_id=?", attempt.getKey());
         CrmConnectionAccounts.Account account;
         try {
             account = accounts.find(attempt.getKey());
-        } catch (ResponseStatusException removed) {
+        } catch (NotFoundException removed) {
             return;
         }
         if (!PROVIDER.equals(account.provider()) || (account.personal() && !account.owner().equals(attempt.getValue()))) return;
@@ -258,10 +273,11 @@ public class TelegramBusinessAccounts {
         String name = (value.path("user").path("first_name").asText() + " " + value.path("user").path("last_name").asText()).trim();
         boolean enabled = value.path("is_enabled").asBoolean();
         boolean canReply = canReply(value);
-        if (jdbc.update("UPDATE onno_crm_tg_business_connections SET user_id=?,user_name=?,enabled=?,can_reply=?,updated_at=CURRENT_TIMESTAMP WHERE bot_id=? AND id=?",
-                user, cut(name, 200), enabled, canReply, bot.id(), id) == 0) {
-            jdbc.update("INSERT INTO onno_crm_tg_business_connections VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP)",
-                    bot.id(), id, user, cut(name, 200), enabled, canReply);
+        var now = InfrastructureTime.toStorage(InfrastructureTime.now(clock));
+        if (jdbc.update("UPDATE onno_crm_tg_business_connections SET user_id=?,user_name=?,enabled=?,can_reply=?,updated_at=? WHERE bot_id=? AND id=?",
+                user, cut(name, 200), enabled, canReply, now, bot.id(), id) == 0) {
+            jdbc.update("INSERT INTO onno_crm_tg_business_connections VALUES (?,?,?,?,?,?,?)",
+                    bot.id(), id, user, cut(name, 200), enabled, canReply, now);
         }
         if (enabled) {
             jdbc.update("UPDATE onno_crm_tg_business_links SET connection_id=? WHERE bot_id=? AND user_id=? AND authorized=true",
@@ -344,7 +360,7 @@ public class TelegramBusinessAccounts {
         if (outbound && chatIds.isEmpty()) return;
         String name = (data.path("from").path("first_name").asText() + " " + data.path("from").path("last_name").asText()).trim();
         if (name.isBlank()) name = "Telegram " + chat;
-        var time = LocalDateTime.ofInstant(Instant.ofEpochSecond(data.path("date").asLong()), ZoneId.systemDefault());
+        var time = InfrastructureTime.toStorage(Instant.ofEpochSecond(data.path("date").asLong()));
         Conversation conversation;
         if (chatIds.isEmpty()) {
             // The inbox id is the connection key: personal-inbox privacy filters identities by it.
@@ -357,7 +373,7 @@ public class TelegramBusinessAccounts {
             conversation.setSubject(cut("Telegram · " + name, 240));
             conversation.setDescription(conversation.getSubject());
             conversations.save(conversation);
-            jdbc.update("INSERT INTO onno_crm_tg_business_chats VALUES (?,?,?,?)", account.id(), chat, conversation.getId(), Timestamp.valueOf(time));
+            jdbc.update("INSERT INTO onno_crm_tg_business_chats VALUES (?,?,?,?)", account.id(), chat, conversation.getId(), time);
         } else {
             conversation = conversations.findActiveById(chatIds.getFirst()).orElse(null);
         }
@@ -379,7 +395,7 @@ public class TelegramBusinessAccounts {
         jdbc.update("INSERT INTO onno_crm_tg_business_messages VALUES (?,?,?,?,?)", bot.id(), connection, chat, external, message.getId());
         if (!outbound) {
             jdbc.update("UPDATE onno_crm_tg_business_chats SET last_inbound=CASE WHEN last_inbound<? THEN ? ELSE last_inbound END WHERE account_id=? AND chat_id=?",
-                    Timestamp.valueOf(time), Timestamp.valueOf(time), account.id(), chat);
+                    time, time, account.id(), chat);
         }
         if (conversation.getLastMessageAt() == null || !time.isBefore(conversation.getLastMessageAt())) {
             conversation.setLastMessageAt(time);
@@ -409,12 +425,12 @@ public class TelegramBusinessAccounts {
         });
     }
 
-    private record Route(UUID account, long chat, LocalDateTime lastInbound) {}
+    private record Route(UUID account, long chat, Instant lastInbound) {}
 
     private Optional<Route> route(Conversation c) {
         if (bot == null) return Optional.empty();
         return jdbc.query("SELECT c.account_id,c.chat_id,c.last_inbound FROM onno_crm_tg_business_chats c JOIN onno_crm_tg_business_links l ON l.account_id=c.account_id WHERE c.conversation_id=? AND l.bot_id=?",
-                (rs, n) -> new Route(rs.getObject(1, UUID.class), rs.getLong(2), rs.getTimestamp(3).toLocalDateTime()),
+                (rs, n) -> new Route(rs.getObject(1, UUID.class), rs.getLong(2), InfrastructureTime.fromStorage(rs.getObject(3, LocalDateTime.class))),
                 c.getId(), bot.id()).stream().findFirst();
     }
 
@@ -428,7 +444,7 @@ public class TelegramBusinessAccounts {
             var r = mapped.get();
             var a = accounts.find(r.account());
             var l = accountLink(a.id());
-            boolean recent = r.lastInbound().isAfter(LocalDateTime.now().minusHours(24));
+            boolean recent = ReplyWindow.isOpen(r.lastInbound(), clock.instant());
             connected = l.filter(v -> v.enabled() && v.canReply()).isPresent() && c.getInbox() != null
                     && c.getInbox().id().equals(a.inboxId())
                     && inboxes.findActiveById(a.inboxId()).map(Inbox::isActive).orElse(false)
@@ -446,17 +462,18 @@ public class TelegramBusinessAccounts {
         if (attachments.of(m).size() > CrmAttachments.MAX_PER_MESSAGE) throw new IllegalArgumentException("Too many attachments");
         var r = route(c).orElseThrow();
         var link = accountLink(r.account()).orElseThrow();
+        var now = InfrastructureTime.toStorage(InfrastructureTime.now(clock));
         if (jdbc.queryForObject("SELECT COUNT(*) FROM onno_crm_tg_business_outbox WHERE message_id=?", Integer.class, m.getId()) == 0) {
-            jdbc.update("INSERT INTO onno_crm_tg_business_outbox VALUES (?,?,?,?,'QUEUED',NULL,CURRENT_TIMESTAMP)",
-                    m.getId(), r.account(), link.connection(), r.chat());
-        } else if (jdbc.update("UPDATE onno_crm_tg_business_outbox SET state='QUEUED',connection_id=?,error=NULL,updated_at=CURRENT_TIMESTAMP WHERE message_id=? AND state='FAILED'",
-                link.connection(), m.getId()) != 1) {
+            jdbc.update("INSERT INTO onno_crm_tg_business_outbox VALUES (?,?,?,?,'QUEUED',NULL,?)",
+                    m.getId(), r.account(), link.connection(), r.chat(), now);
+        } else if (jdbc.update("UPDATE onno_crm_tg_business_outbox SET state='QUEUED',connection_id=?,error=NULL,updated_at=? WHERE message_id=? AND state='FAILED'",
+                link.connection(), now, m.getId()) != 1) {
             throw new IllegalArgumentException("Message is already queued or sent");
         }
     }
 
     void deliver() {
-        if (bot == null || System.currentTimeMillis() < nextSendAt) return;
+        if (bot == null || clock.millis() < nextSendAt) return;
         var queued = jdbc.query("SELECT o.message_id FROM onno_crm_tg_business_outbox o JOIN onno_crm_tg_business_links l ON l.account_id=o.account_id WHERE l.bot_id=? AND o.state='QUEUED' ORDER BY o.updated_at LIMIT 10",
                 (rs, n) -> rs.getObject(1, UUID.class), bot.id());
         for (UUID id : queued) {
@@ -464,7 +481,7 @@ public class TelegramBusinessAccounts {
             var conversation = message == null ? null : conversations.findActiveById(message.getConversation().id()).orElse(null);
             if (conversation != null && conversation.getInbox() != null
                     && !inboxes.findActiveById(conversation.getInbox().id()).map(Inbox::isActive).orElse(false)) continue;
-            if (!Boolean.TRUE.equals(tx.execute(s -> jdbc.update("UPDATE onno_crm_tg_business_outbox SET state='SENDING',updated_at=CURRENT_TIMESTAMP WHERE message_id=? AND state='QUEUED'", id) == 1))) continue;
+            if (!Boolean.TRUE.equals(tx.execute(s -> jdbc.update("UPDATE onno_crm_tg_business_outbox SET state='SENDING',updated_at=? WHERE message_id=? AND state='QUEUED'", InfrastructureTime.toStorage(InfrastructureTime.now(clock)), id) == 1))) continue;
             if (!deliver(id, message, conversation)) break;
         }
     }
@@ -495,8 +512,8 @@ public class TelegramBusinessAccounts {
         } catch (RuntimeException error) {
             // Nothing was sent yet: leave the reply queued and back off, honouring Telegram's retry_after.
             int seconds = error instanceof TelegramClient.ApiFailure failure ? failure.retryAfter() : 0;
-            nextSendAt = System.currentTimeMillis() + Math.max(5, seconds) * 1000L;
-            tx.executeWithoutResult(s -> jdbc.update("UPDATE onno_crm_tg_business_outbox SET state='QUEUED',updated_at=CURRENT_TIMESTAMP WHERE message_id=? AND state='SENDING'", id));
+            nextSendAt = clock.millis() + Math.max(5, seconds) * 1000L;
+            tx.executeWithoutResult(s -> jdbc.update("UPDATE onno_crm_tg_business_outbox SET state='QUEUED',updated_at=? WHERE message_id=? AND state='SENDING'", InfrastructureTime.toStorage(InfrastructureTime.now(clock)), id));
             log.warn("Telegram business delivery deferred before sending ({})", error.getClass().getSimpleName());
             return false;
         }
@@ -515,7 +532,7 @@ public class TelegramBusinessAccounts {
         } catch (RuntimeException error) {
             tx.executeWithoutResult(s -> finish(id, DeliveryStatus.FAILED, null, "Delivery not confirmed; check Telegram before retrying"));
             if (error instanceof TelegramClient.ApiFailure failure && failure.retryAfter() > 0) {
-                nextSendAt = System.currentTimeMillis() + failure.retryAfter() * 1000L;
+                nextSendAt = clock.millis() + failure.retryAfter() * 1000L;
                 return false;
             }
             return true;
@@ -537,7 +554,7 @@ public class TelegramBusinessAccounts {
     }
 
     private void finish(UUID id, DeliveryStatus status, String external, String error) {
-        jdbc.update("UPDATE onno_crm_tg_business_outbox SET state=?,error=?,updated_at=CURRENT_TIMESTAMP WHERE message_id=?", status.name(), error, id);
+        jdbc.update("UPDATE onno_crm_tg_business_outbox SET state=?,error=?,updated_at=? WHERE message_id=?", status.name(), error, InfrastructureTime.toStorage(InfrastructureTime.now(clock)), id);
         messages.findActiveById(id).ifPresent(m -> {
             m.setDeliveryStatus(status);
             if (external != null) m.setExternalMessageId(external);

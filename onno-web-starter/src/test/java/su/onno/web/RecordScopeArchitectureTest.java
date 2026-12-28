@@ -35,6 +35,7 @@ class RecordScopeArchitectureTest {
             "CatalogHierarchyValidator.java",
             // scope-aware helpers
             "RefResolver.java", "RecordAccess.java", "EventPublisher.java", "MentionResolver.java",
+            "ListSortProjection.java",
             // Checks RecordAccess.can (entity grants + record scope) before verifying live owner existence.
             "MediaAccessService.java",
             // DDL only

@@ -4,6 +4,7 @@ import jakarta.mail.*;
 import jakarta.mail.internet.*;
 import java.io.*;
 import java.time.Instant;
+import su.onno.types.InfrastructureTime;
 import java.util.*;
 
 /**
@@ -35,13 +36,17 @@ final class GmailMail {
     /** A file left in Gmail: the message part that holds it, and what it is announced as. */
     record RemoteFile(String partId,String filename,String contentType,long size,String contentId) {}
     static Incoming read(String raw) throws Exception {
+        return read(raw, InfrastructureTime.SYSTEM_CLOCK.instant());
+    }
+
+    static Incoming read(String raw, Instant fallbackTime) throws Exception {
         var message=new MimeMessage(Session.getInstance(new Properties()),new ByteArrayInputStream(Base64.getUrlDecoder().decode(raw)));
         var from=(InternetAddress)message.getFrom()[0];
         var reply=(InternetAddress)message.getReplyTo()[0];
         var files=new ArrayList<Outgoing>();collect(message,files);
         return new Incoming(from.getAddress(),from.getPersonal()==null?from.getAddress():from.getPersonal(),reply.getAddress(),
             Objects.toString(message.getSubject(),"(No subject)"),Objects.toString(message.getMessageID(),""),nonEmptyBody(body(message)),
-            message.getSentDate()==null?Instant.now():message.getSentDate().toInstant(),List.copyOf(files),EmailHtml.sanitize(html(message)),List.of(),
+            message.getSentDate()==null?fallbackTime:message.getSentDate().toInstant(),List.copyOf(files),EmailHtml.sanitize(html(message)),List.of(),
             recipients(message,Message.RecipientType.TO),recipients(message,Message.RecipientType.CC));
     }
     /** One recipient header of raw MIME; a header that cannot be parsed strictly is read leniently, else left out. */
@@ -85,6 +90,10 @@ final class GmailMail {
      * 20 MB brochure costs only its text. The files come back as {@link RemoteFile}s.
      */
     static Incoming readFull(com.fasterxml.jackson.databind.JsonNode message) throws Exception {
+        return readFull(message, InfrastructureTime.SYSTEM_CLOCK.instant());
+    }
+
+    static Incoming readFull(com.fasterxml.jackson.databind.JsonNode message, Instant fallbackTime) throws Exception {
         var payload=message.path("payload");
         var from=address(header(payload,"From"));
         if(from==null)throw new MessagingException("Email has no sender");
@@ -94,7 +103,7 @@ final class GmailMail {
         String subject=header(payload,"Subject");
         return new Incoming(from.getAddress(),from.getPersonal()==null?from.getAddress():from.getPersonal(),reply.getAddress(),
             subject==null?"(No subject)":MimeUtility.decodeText(subject),Objects.toString(header(payload,"Message-ID"),""),nonEmptyBody(fullBody(payload)),
-            message.hasNonNull("internalDate")?Instant.ofEpochMilli(message.path("internalDate").asLong()):Instant.now(),
+            message.hasNonNull("internalDate")?Instant.ofEpochMilli(message.path("internalDate").asLong()):fallbackTime,
             List.of(),EmailHtml.sanitize(fullHtml(payload)),List.copyOf(remote),fullRecipients(payload,"To"),fullRecipients(payload,"Cc"));
     }
     private static List<String> fullRecipients(com.fasterxml.jackson.databind.JsonNode payload,String name) {
@@ -252,7 +261,12 @@ final class GmailMail {
     /** {@link #reply(String,String,String,String,String,String,List,UUID,String)} copying {@code cc}. */
     static String reply(String from,String to,String subject,String reference,String body,String bodyHtml,
             List<Outgoing> files,UUID id,String signatureHtml,List<String> cc) throws Exception {
-        return compose(from,to,subject.regionMatches(true,0,"Re:",0,3)?subject:"Re: "+subject,reference,body,bodyHtml,files,id,signatureHtml,cc);
+        return reply(from,to,subject,reference,body,bodyHtml,files,id,signatureHtml,cc,InfrastructureTime.SYSTEM_CLOCK.instant());
+    }
+
+    static String reply(String from,String to,String subject,String reference,String body,String bodyHtml,
+            List<Outgoing> files,UUID id,String signatureHtml,List<String> cc,Instant sentAt) throws Exception {
+        return compose(from,to,subject.regionMatches(true,0,"Re:",0,3)?subject:"Re: "+subject,reference,body,bodyHtml,files,id,signatureHtml,cc,sentAt);
     }
     static String compose(String from,String to,String subject,String reference,String body,
             List<Outgoing> files,UUID id) throws Exception {
@@ -284,6 +298,11 @@ final class GmailMail {
      */
     static String compose(String from,String to,String subject,String reference,String body,String bodyHtml,
             List<Outgoing> files,UUID id,String signatureHtml,List<String> cc) throws Exception {
+        return compose(from,to,subject,reference,body,bodyHtml,files,id,signatureHtml,cc,InfrastructureTime.SYSTEM_CLOCK.instant());
+    }
+
+    static String compose(String from,String to,String subject,String reference,String body,String bodyHtml,
+            List<Outgoing> files,UUID id,String signatureHtml,List<String> cc,Instant sentAt) throws Exception {
         if(subject.contains("\r")||subject.contains("\n"))throw new IllegalArgumentException("Invalid email subject");
         if(from.contains("\r")||from.contains("\n")||to.contains("\r")||to.contains("\n")||reference.contains("\r")||reference.contains("\n"))throw new IllegalArgumentException("Invalid email header");
         var message=new MimeMessage(Session.getInstance(new Properties()));
@@ -310,7 +329,7 @@ final class GmailMail {
             message.setContent(parts);
         }
         if(!reference.isBlank()){message.setHeader("In-Reply-To",reference);message.setHeader("References",reference);}
-        message.setSentDate(new Date());message.saveChanges();message.setHeader("Message-ID","<onno-"+id+"@"+from.substring(from.indexOf('@')+1)+">");
+        message.setSentDate(Date.from(sentAt));message.saveChanges();message.setHeader("Message-ID","<onno-"+id+"@"+from.substring(from.indexOf('@')+1)+">");
         var out=new ByteArrayOutputStream();message.writeTo(out);return Base64.getUrlEncoder().withoutPadding().encodeToString(out.toByteArray());
     }
     /** The Cc entries as addresses, each checked to be exactly one valid address on one line. */

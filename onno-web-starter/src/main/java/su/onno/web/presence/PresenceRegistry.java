@@ -7,6 +7,8 @@ import su.onno.web.EventPublisher;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 
+import su.onno.types.InfrastructureTime;
+
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -67,7 +69,11 @@ public class PresenceRegistry {
     private ScheduledExecutorService sweeper;
 
     public PresenceRegistry(ClusterEventBus bus, EventPublisher publisher) {
-        this(bus, publisher, Clock.systemUTC(), DEFAULT_TTL_MILLIS, DEFAULT_SWEEP_INTERVAL_MILLIS);
+        this(bus, publisher, InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    public PresenceRegistry(ClusterEventBus bus, EventPublisher publisher, Clock clock) {
+        this(bus, publisher, clock, DEFAULT_TTL_MILLIS, DEFAULT_SWEEP_INTERVAL_MILLIS);
     }
 
     PresenceRegistry(ClusterEventBus bus, EventPublisher publisher, Clock clock,

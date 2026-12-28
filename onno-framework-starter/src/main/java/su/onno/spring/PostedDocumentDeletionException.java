@@ -1,13 +1,14 @@
 package su.onno.spring;
 
 import java.util.UUID;
+import su.onno.error.DocumentStateException;
 
 /**
  * A soft delete of a posted document was rejected: unpost it explicitly first. Deleting never
  * unposts implicitly, so the unpost right and {@code BeforeUnpostHandler} always apply. The generic
- * command path answers {@code 409}.
+ * command path answers {@code 409} ({@code document_state}).
  */
-public class PostedDocumentDeletionException extends IllegalStateException {
+public class PostedDocumentDeletionException extends DocumentStateException {
 
     private final UUID documentId;
 

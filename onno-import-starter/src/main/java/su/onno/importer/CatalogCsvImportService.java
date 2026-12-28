@@ -1,13 +1,13 @@
 package su.onno.importer;
 
 import su.onno.access.AccessSubject;
+import su.onno.error.InvalidRequestException;
+import su.onno.error.OnnoException;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.service.CatalogCommandService;
 
 import org.apache.commons.csv.CSVParser;
 import org.jdbi.v3.core.Jdbi;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -43,8 +43,7 @@ public class CatalogCsvImportService {
                 }
             }
         } catch (Exception e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Could not parse CSV: " + e.getMessage(), e);
+            throw new InvalidRequestException("Could not parse CSV: " + e.getMessage(), e);
         }
         return new CsvPreview(headers, rows, total);
     }
@@ -56,13 +55,14 @@ public class CatalogCsvImportService {
                                       Map<String, String> mapping, CatalogImportMode mode,
                                       boolean dryRun, AccessSubject subject) {
         if (mapping == null || mapping.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mapping is required");
+            throw new InvalidRequestException("Mapping is required");
         }
 
         int total = 0;
         int created = 0;
         int updated = 0;
         List<ImportRowError> errors = new ArrayList<>();
+        List<Integer> deferredRows = new ArrayList<>();
 
         try (CSVParser parser = CsvImportSupport.parse(csv, charsetName)) {
             List<String> headers = CsvImportSupport.displayHeaders(parser.getHeaderNames());
@@ -71,8 +71,7 @@ public class CatalogCsvImportService {
             for (var record : parser) {
                 total++;
                 if (total > properties.getMaxRows()) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                            "CSV has more than " + properties.getMaxRows() + " rows");
+                    throw new InvalidRequestException("CSV has more than " + properties.getMaxRows() + " rows");
                 }
 
                 Map<String, Object> body = CsvImportSupport.body(parser.getHeaderNames(), mapping, record);
@@ -85,7 +84,12 @@ public class CatalogCsvImportService {
                     if (existingId != null && !catalogCommands.isWritable(desc, existingId, subject)) {
                         throw new IllegalArgumentException("Code " + body.get("code") + " is already in use");
                     }
-                    if (!dryRun) {
+                    if (dryRun) {
+                        if (!catalogCommands.validateForImport(desc, existingId, body, subject)) {
+                            deferredRows.add(total);
+                            continue;
+                        }
+                    } else {
                         if (existingId == null) {
                             catalogCommands.create(desc, body, subject);
                         } else {
@@ -98,18 +102,17 @@ public class CatalogCsvImportService {
                         updated++;
                     }
                 } catch (Exception e) {
-                    errors.add(new ImportRowError(total, CsvImportSupport.message(e)));
+                    errors.add(CsvImportSupport.rowError(total, e));
                 }
             }
-        } catch (ResponseStatusException e) {
+        } catch (OnnoException e) {
             throw e;
         } catch (Exception e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Could not import CSV: " + e.getMessage(), e);
+            throw new InvalidRequestException("Could not import CSV: " + e.getMessage(), e);
         }
 
         return new ImportResult("catalog", desc.logicalName(), mode.name(), dryRun, total,
-                created, updated, 0, errors.size(), errors);
+                created, updated, 0, errors.size(), errors, deferredRows);
     }
 
     private UUID existingIdByCode(CatalogDescriptor desc, Object code) {

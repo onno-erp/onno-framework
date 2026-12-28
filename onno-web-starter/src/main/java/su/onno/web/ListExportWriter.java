@@ -6,8 +6,7 @@ import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
+import su.onno.error.OperationRejectedException;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -112,7 +111,7 @@ final class ListExportWriter {
 
     private static void writeText(Cell cell, String value) {
         if (value.length() > 32_767) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+            throw new OperationRejectedException(
                     "A value exceeds the XLSX cell text limit of 32767 characters. Export as CSV.");
         }
         cell.setCellValue(value);

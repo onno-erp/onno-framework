@@ -75,7 +75,7 @@ public class OrderCommands implements Commands<Order> {
         c.command("requestApproval").title("Request approval")
                 .description("Starts the order approval process; a manager gets an approval task.")
                 .roles("MANAGER")
-                .run(ctx -> requestApproval(ctx.id(), ctx.user()));
+                .run(this::requestApproval);
 
         // Advance to the next lifecycle status, titled "→ <next>" per order. The fixed title is what
         // surfaces without a single order in hand (a batch over a selection, an MCP tool) show.
@@ -147,8 +147,9 @@ public class OrderCommands implements Commands<Order> {
                 .run(ctx -> toastDemo());
     }
 
-    // ... the private handlers (advance, cancel, setStatus, assign, bulkReceive, feedbackDemo,
-    // toastDemo) load the order, change it, save it and return CommandResult.success(...).andRefresh().
+    // ... the private handlers (requestApproval, advance, cancel, setStatus, assign, bulkReceive,
+    // feedbackDemo, toastDemo) load the order, run ProcessActor.from(ctx.subject()) or update and
+    // save it, and return CommandResult.success(...).andRefresh().
 }
 ```
 

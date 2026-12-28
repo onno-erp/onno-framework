@@ -30,6 +30,8 @@ export interface AttributeMeta {
   javaType: string;
   length: number;
   required: boolean;
+  /** This viewer may display the field, but cannot supply a different value. */
+  readOnly?: boolean;
   isRef: boolean;
   refTarget?: string;
   isPolymorphicRef?: boolean;
@@ -91,6 +93,8 @@ export interface AttributeMeta {
   min?: number;
   max?: number;
   minLength?: number;
+  /** Validation limit from `@Size(max)`; never above `length`, the column's storage length. */
+  maxLength?: number;
   pattern?: string;
   email?: boolean;
 }

@@ -47,16 +47,16 @@ class CrmMediaOwnerPolicyTest {
         service.requireRead("gmail/123/a.pdf", subject, principal);
         // A reader may see the message but cannot create attachments in that conversation.
         assertThatThrownBy(() -> service.requireUpload(owner, subject, principal))
-                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+                .isInstanceOf(su.onno.error.NotFoundException.class);
         when(workspaces.canAccess(conversation, principal, true)).thenReturn(true);
         service.requireUpload(owner, subject, principal);
         // The authoritative registry must not fall through to a readable imported reference.
         service.bind("gmail/123/a.pdf", new MediaOwner("catalogs", "Unknown", id));
         assertThatThrownBy(() -> service.requireRead("gmail/123/a.pdf", subject, principal))
-                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+                .isInstanceOf(su.onno.error.NotFoundException.class);
         when(workspaces.canAccess(conversation, principal, false)).thenReturn(false);
         assertThatThrownBy(() -> service.requireRead("2026/b.png", subject, principal))
-                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+                .isInstanceOf(su.onno.error.NotFoundException.class);
         db.useHandle(h -> h.execute("UPDATE " + descriptor.tableName() + " SET _deletion_mark = TRUE"));
         assertThat(policy.owners("2026/b.png")).isEmpty();
     }
@@ -114,10 +114,10 @@ class CrmMediaOwnerPolicyTest {
         java.security.Principal principal = () -> "agent";
         var subject = AccessSubject.user("agent", Set.of("SUPPORT"));
         when(subjects.resolve(principal)).thenReturn(subject);
-        doThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND))
+        doThrow(new su.onno.error.NotFoundException("Media not found"))
                 .when(access).requireReadUrl("/api/media/stolen.pdf", subject, principal);
         assertThatThrownBy(() -> attachments.accept(List.of("/api/media/stolen.pdf"), principal))
-                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+                .isInstanceOf(su.onno.error.NotFoundException.class);
         verifyNoInteractions(storage);
     }
 }

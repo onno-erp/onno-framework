@@ -67,6 +67,7 @@ java {
 val publishedModules = mapOf(
     "onno-framework" to "Core domain model, JDBI persistence, and entity-change events for the onno ERP toolkit.",
     "onno-framework-starter" to "Spring Boot autoconfiguration for the onno core: datasource, JDBC repositories, JobRunr background jobs, and the transport-neutral query/command/access service layer.",
+    "onno-error-starter" to "Shared RFC 9457 HTTP error contract (problem+json) for onno Spring MVC controllers and API security filters.",
     "onno-web-starter" to "Web layer for onno: the generic REST API, live events and the endpoints the React UI calls over the core service layer; serves the bundled default UI.",
     "onno-auth-starter" to "Authentication starter for onno: in-memory and OIDC / OAuth2 (Keycloak, Zitadel) single sign-on.",
     "onno-mcp-starter" to "Model Context Protocol (MCP) server starter exposing onno query and command services to AI agents.",

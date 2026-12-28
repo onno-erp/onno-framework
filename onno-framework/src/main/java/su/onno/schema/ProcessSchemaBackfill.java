@@ -1,9 +1,10 @@
 package su.onno.schema;
 
 import org.jdbi.v3.core.Jdbi;
+import su.onno.types.InfrastructureTime;
 
-import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -33,8 +34,8 @@ final class ProcessSchemaBackfill {
                     .map((rs, context) -> new LegacyInstance(
                             rs.getObject("_id", UUID.class),
                             rs.getString("_current_step"),
-                            instant(rs.getTimestamp("_started_at")),
-                            instant(rs.getTimestamp("_updated_at"))))
+                            InfrastructureTime.fromStorage(rs.getObject("_started_at", LocalDateTime.class)),
+                            InfrastructureTime.fromStorage(rs.getObject("_updated_at", LocalDateTime.class))))
                     .list();
 
             for (LegacyInstance instance : instances) {
@@ -51,7 +52,7 @@ final class ProcessSchemaBackfill {
                         .bind("id", tokenId)
                         .bind("instance", instance.id)
                         .bind("step", instance.currentStep)
-                        .bind("enteredAt", enteredAt)
+                        .bind("enteredAt", InfrastructureTime.bind(enteredAt))
                         .execute();
                 handle.createUpdate("""
                         update onno_process_work_items
@@ -65,10 +66,6 @@ final class ProcessSchemaBackfill {
                         .execute();
             }
         });
-    }
-
-    private static Instant instant(Timestamp value) {
-        return value == null ? null : value.toInstant();
     }
 
     private record LegacyInstance(

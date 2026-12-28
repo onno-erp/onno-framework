@@ -24,11 +24,14 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
-import java.time.Instant;
+import su.onno.types.InfrastructureTime;
+
+import java.time.Clock;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -83,7 +86,8 @@ public class EventPublisher {
             Set<String> roles,
             String userId,
             String username,
-            AccessSubject subject
+            AccessSubject subject,
+            boolean processAdmin
     ) {}
 
     private final List<Subscriber> subscribers = new CopyOnWriteArrayList<>();
@@ -125,7 +129,18 @@ public class EventPublisher {
         this(access, devMode, () -> new SseEmitter(0L));
     }
 
+    private final Clock clock;
+
+    EventPublisher(AccessService access, boolean devMode, Clock clock) {
+        this(access, devMode, () -> new SseEmitter(0L), clock);
+    }
+
     EventPublisher(AccessService access, boolean devMode, Supplier<SseEmitter> emitterFactory) {
+        this(access, devMode, emitterFactory, InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    private EventPublisher(AccessService access, boolean devMode, Supplier<SseEmitter> emitterFactory, Clock clock) {
+        this.clock = clock;
         this.access = access;
         this.devMode = devMode;
         this.emitterFactory = emitterFactory;
@@ -176,9 +191,14 @@ public class EventPublisher {
      * broadcast event and its record scope gates every event about one record.
      */
     public SseEmitter subscribe(AccessSubject subject, String userId, String username) {
+        Objects.requireNonNull(subject, "subject");
         SseEmitter emitter = emitterFactory.get();
+        boolean processAdmin = subject instanceof AccessSubject.User user
+                && (user.grantedPermissions().contains(CorePermissions.ADMINISTER_PROCESSES)
+                || (user.signedIn() && user.grantedPermissions().isEmpty()
+                        && access.access(subject.roles()).granted(CorePermissions.ADMINISTER_PROCESSES)));
         Subscriber subscriber = new Subscriber(
-                emitter, Set.copyOf(subject.roles()), userId, username, subject);
+                emitter, Set.copyOf(subject.roles()), userId, username, subject, processAdmin);
         subscribers.add(subscriber);
         emitter.onCompletion(() -> subscribers.remove(subscriber));
         emitter.onTimeout(() -> subscribers.remove(subscriber));
@@ -187,7 +207,7 @@ public class EventPublisher {
         // bootId/devMode let the client detect a server restart across reconnects (dev live-reload).
         Map<String, Object> ready = new LinkedHashMap<>();
         ready.put("type", "ready");
-        ready.put("timestamp", Instant.now().toString());
+        ready.put("timestamp", InfrastructureTime.now(clock).toString());
         ready.put("bootId", bootId);
         ready.put("devMode", devMode);
         send(subscriber, "ready", ready);
@@ -213,7 +233,7 @@ public class EventPublisher {
         Map<String, Object> payload = Map.of(
                 "type", "reload",
                 "devMode", true,
-                "timestamp", Instant.now().toString());
+                "timestamp", InfrastructureTime.now(clock).toString());
         for (Subscriber subscriber : subscribers) {
             send(subscriber, "reload", payload);
         }
@@ -251,11 +271,10 @@ public class EventPublisher {
         payload.put("type", "tasks-changed");
         payload.put("entityType", "process-task");
         payload.put("id", instanceId);
-        payload.put("timestamp", Instant.now().toString());
+        payload.put("timestamp", InfrastructureTime.now(clock).toString());
 
         for (Subscriber subscriber : subscribers) {
-            boolean administrator = access.access(subscriber.roles()).granted(CorePermissions.ADMINISTER_PROCESSES);
-            if (canReceiveProcessTasks(administrator, subscriber.roles(), subscriber.userId(), users, roles)) {
+            if (canReceiveProcessTasks(subscriber.processAdmin(), subscriber.roles(), subscriber.userId(), users, roles)) {
                 send(subscriber, "tasks-changed", payload);
             }
         }
@@ -269,7 +288,7 @@ public class EventPublisher {
             Set<String> audienceRoles
     ) {
         return administrator
-                || audienceUsers.contains(actorId)
+                || (actorId != null && audienceUsers.contains(actorId))
                 || audienceRoles.stream().anyMatch(subscriberRoles::contains);
     }
 
@@ -284,7 +303,7 @@ public class EventPublisher {
         payload.put("entityName", entityName);
         payload.put("id", id == null ? null : id.toString());
         payload.put("naturalKey", naturalKey);
-        payload.put("timestamp", Instant.now().toString());
+        payload.put("timestamp", InfrastructureTime.now(clock).toString());
 
         RecordGate gate = new RecordGate(recordTypeOf(entityType, entityName), id);
         for (Subscriber subscriber : subscribers) {
@@ -386,7 +405,7 @@ public class EventPublisher {
         payload.put("entityName", entityName);
         payload.put("id", id);
         payload.put("viewers", viewers);
-        payload.put("timestamp", Instant.now().toString());
+        payload.put("timestamp", InfrastructureTime.now(clock).toString());
 
         RecordGate gate = new RecordGate(recordTypeOf(entityType, entityName), id);
         for (Subscriber subscriber : subscribers) {

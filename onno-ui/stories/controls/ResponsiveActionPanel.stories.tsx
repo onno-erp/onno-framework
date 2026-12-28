@@ -19,15 +19,18 @@ type Story = StoryObj<typeof meta>;
 
 export const Actions: Story = {
   render: () => (
-    <ResponsiveActionPanel
-      label="More actions"
-      presentation="actions"
-      trigger={<Button variant="ghost" size="toolbar" aria-label="More actions"><MoreHorizontal /></Button>}
-    >
-      <Button variant="ghost"><Printer /> Print invoice</Button>
-      <Button variant="ghost"><Download /> Export CSV</Button>
-      <Button variant="ghost"><Share2 /> Copy link</Button>
-    </ResponsiveActionPanel>
+    <div className="min-h-44">
+      <ResponsiveActionPanel
+        align="start"
+        label="More actions"
+        presentation="actions"
+        trigger={<Button variant="ghost" size="toolbar" aria-label="More actions"><MoreHorizontal /></Button>}
+      >
+        <Button variant="ghost"><Printer /> Print invoice</Button>
+        <Button variant="ghost"><Download /> Export CSV</Button>
+        <Button variant="ghost"><Share2 /> Copy link</Button>
+      </ResponsiveActionPanel>
+    </div>
   ),
 };
 

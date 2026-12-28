@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
-import { api, type CollectionPage } from "../../lib/api";
+import { api, type CollectionPage, parseApiError } from "../../lib/api";
 import type { ModelEntity } from "../../lib/app-model";
 import type { RelationCustomization } from "../../lib/entity-customizations";
 import { findEntity, useModel } from "../../lib/model-store";
@@ -24,6 +24,7 @@ export type RecordRelation = {
   /** The stored rows are in (always true on a new record), so a save may replace them. */
   loaded: boolean;
   readOnly: boolean;
+  viaReadOnly: boolean;
 };
 
 /** One relation in a save body (`@relations`): the complete row set for the record. */
@@ -54,7 +55,7 @@ async function readRelationRows(entity: ModelEntity, spec: RelationCustomization
 
 async function fetchJoinAttributes(route: string): Promise<AttributeMeta[]> {
   const r = await fetch(`/api/ui/view${route}/new`, { credentials: "include" });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  if (!r.ok) throw await parseApiError(r);
   const view = (await r.json()) as JoinForm;
   return view.form?.meta?.attributes ?? [];
 }
@@ -86,6 +87,7 @@ function toRow(record: EntityRecord, section: TabularSectionMeta): EntityRecord 
 
 function isBlank(row: EntityRecord, section: TabularSectionMeta): boolean {
   return !row.id && section.attributes.every((a) => {
+    if (a.readOnly) return true;
     const v = row[a.fieldName];
     return v === null || v === undefined || v === "" || v === false;
   });
@@ -131,7 +133,8 @@ export function useRecordRelations(
     const loaded = !!section && (!ownerId || stored[i]?.isSuccess === true);
     const rows = drafts[key]
       ?? (section && ownerId ? (stored[i]?.data ?? []).map((r) => toRow(r, section)) : []);
-    return { key, spec, entity, section, rows, loaded, readOnly: !entity?.canWrite };
+    const viaReadOnly = attributes?.some((a) => a.fieldName === spec.via && a.readOnly) ?? false;
+    return { key, spec, entity, section, rows, loaded, readOnly: !entity?.canWrite, viaReadOnly };
   });
 
   const setRows = useCallback((key: string, rows: EntityRecord[]) => {
@@ -148,7 +151,9 @@ export function useRecordRelations(
       rows: r.rows.filter((row) => !isBlank(row, r.section!)).map((row) => {
         const out: EntityRecord = row.id ? { id: row.id } : {};
         for (const a of r.section!.attributes) {
+          if (a.readOnly) continue;
           const v = row[a.fieldName];
+          if (a.secret && row.id && !v) continue;
           out[a.fieldName] = /^(boolean|Boolean)$/.test(a.javaType) ? v === true : v ?? null;
         }
         return out;

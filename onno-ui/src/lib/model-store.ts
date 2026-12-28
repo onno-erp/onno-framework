@@ -2,19 +2,18 @@ import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { modelEntities, type AppModel, type ModelEntity } from "./app-model";
 import { queryClient } from "./query";
+import { shellBackend } from "./shell-backend";
 
 /**
- * The business model as the signed-in user sees it (`GET /api/ui/model`), as server state in the
- * shell's TanStack Query cache. The shell loads it once ({@link useModelLoader}); everything else
+ * The business model as the signed-in user sees it (`GET /api/ui/model`, or the app backend's
+ * `model`), as server state in the shell's TanStack Query cache. The shell loads it once ({@link useModelLoader}); everything else
  * reads the current one with {@link useModel}.
  */
 const CURRENT = ["onno-model"] as const;
 const LOADED = ["onno-model", "loaded"] as const;
 
-async function fetchModel(): Promise<AppModel> {
-  const r = await fetch("/api/ui/model", { credentials: "include" });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return (await r.json()) as AppModel;
+function fetchModel(): Promise<AppModel> {
+  return shellBackend().model();
 }
 
 /** Loads the model for the signed-in user (the shell calls this once it is authenticated). */

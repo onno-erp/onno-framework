@@ -4,12 +4,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.h2.jdbcx.JdbcDataSource;
 import org.jdbi.v3.core.Jdbi;
 import org.junit.jupiter.api.Test;
+import su.onno.access.AccessSubject;
 import su.onno.metadata.MetadataRegistry;
 import su.onno.schema.SchemaGenerator;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -17,15 +19,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class JdbcExtendedProcessEngineTest {
 
     private static final Instant NOW = Instant.parse("2026-07-27T10:00:00Z");
     private static final ProcessActor WORKER =
-            new ProcessActor("worker", Set.of("WORKER"));
+            ProcessActor.from(AccessSubject.user("worker", Set.of("WORKER")));
 
     @Test
     void executesAutomaticStepsAndTypedDecisionsInTheStartingTransaction() throws Exception {
@@ -68,6 +72,36 @@ class JdbcExtendedProcessEngineTest {
         assertThat(harness.engine.history(waiting.id()))
                 .extracting(ProcessTransitionSnapshot::type)
                 .containsExactly(ProcessTransitionType.START, ProcessTransitionType.TIMER);
+    }
+
+    @Test
+    void durableTimerKeepsItsInstantAcrossJvmTimeZones() {
+        var startedAt = Instant.parse("2026-03-08T02:30:00.123456Z");
+        var clock = new MutableClock(startedAt);
+        var definition = new TimerDefinition();
+        TimeZone previous = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+            Harness harness = harness(clock, List.of(definition), List.of());
+            ProcessSnapshot waiting = harness.engine.start(definition, "payload", WORKER);
+            LocalDateTime stored = harness.jdbi.withHandle(h -> h.createQuery(
+                            "SELECT _started_at FROM onno_process_instances WHERE _id = :id")
+                    .bind("id", waiting.id())
+                    .map((rs, ctx) -> rs.getObject(1, LocalDateTime.class)).one());
+            assertThat(stored).isEqualTo("2026-03-08T02:30:00.123456");
+
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"));
+            harness.reopen(List.of(definition), List.of());
+            assertThat(harness.engine.find(waiting.id()).orElseThrow().startedAt()).isEqualTo(startedAt);
+            clock.advance(Duration.ofHours(1).minusNanos(1_000));
+            assertThat(harness.engine.runPending(10)).isZero();
+            clock.advance(Duration.ofNanos(1_000));
+            assertThat(harness.engine.runPending(10)).isEqualTo(1);
+            assertThat(harness.engine.find(waiting.id()).orElseThrow().completedAt())
+                    .isEqualTo(startedAt.plus(Duration.ofHours(1)));
+        } finally {
+            TimeZone.setDefault(previous);
+        }
     }
 
     @Test
@@ -154,8 +188,10 @@ class JdbcExtendedProcessEngineTest {
         MutableClock clock = new MutableClock(NOW);
         VersionOne v1 = new VersionOne();
         Harness harness = harness(clock, List.of(v1), List.of());
+        UUID authorId = UUID.randomUUID();
+        var author = ProcessActor.from(AccessSubject.user("author", Set.of()).withRecordId(authorId));
         ProcessSnapshot started = harness.engine.start(
-                v1, new VersionPayload("request", 1), WORKER);
+                v1, new VersionPayload("request", 1), author);
         UUID oldTaskId = harness.engine.inbox(WORKER).getFirst().id();
 
         VersionTwo v2 = new VersionTwo();
@@ -185,7 +221,12 @@ class JdbcExtendedProcessEngineTest {
                 };
         harness.reopen(List.of(v1, v2), List.of(migration));
 
-        ProcessSnapshot migrated = harness.engine.migrate(started.id(), WORKER);
+        var otherUser = ProcessActor.from(AccessSubject.user("author", Set.of()).withRecordId(UUID.randomUUID()));
+        assertThatThrownBy(() -> harness.engine.migrate(started.id(), otherUser))
+                .isInstanceOf(su.onno.error.AccessDeniedException.class);
+
+        var renamedAuthor = ProcessActor.from(AccessSubject.user("renamed-author", Set.of()).withRecordId(authorId));
+        ProcessSnapshot migrated = harness.engine.migrate(started.id(), renamedAuthor);
 
         assertThat(migrated.definitionVersion()).isEqualTo(2);
         assertThat(migrated.activeSteps()).containsExactly(VersionTwoStep.REVIEW.key());

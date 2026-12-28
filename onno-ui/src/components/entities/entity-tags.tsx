@@ -7,13 +7,15 @@ import { Input } from "../ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { subscribeUiEvents } from "../../lib/ui-event-bus";
 import { useMessages } from "../../providers/messages-provider";
+import { parseApiError } from "../../lib/api-error";
 
 export type Tag = { id: string; name: string; color: string };
 export type EntityTagsProps = { kind: "catalogs" | "documents"; name: string; id: string; readOnly?: boolean };
 async function request<T>(url: string, method = "GET", body?: unknown): Promise<T> {
   const token = document.cookie.split(";").map(v => v.trim()).find(v => v.startsWith("XSRF-TOKEN="))?.slice(11);
   const response = await fetch(url, { method, credentials: "same-origin", headers: { "Content-Type": "application/json", ...(token ? { "X-XSRF-TOKEN": decodeURIComponent(token) } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
-  if (!response.ok) { const error = await response.json().catch(() => ({})); throw new Error(error.message || error.detail || ""); }
+  // Only a specific server message: an empty one makes the caller show its own localized text.
+  if (!response.ok) throw new Error((await parseApiError(response)).detail ?? "");
   const text = await response.text(); return text ? JSON.parse(text) : undefined;
 }
 export function EntityTags({ kind, name, id, readOnly = false }: EntityTagsProps) {

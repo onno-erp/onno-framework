@@ -2,7 +2,9 @@ package su.onno.web;
 
 import org.jdbi.v3.core.Jdbi;
 
-import java.time.OffsetDateTime;
+import su.onno.types.InfrastructureTime;
+
+import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.UUID;
 
@@ -10,8 +12,15 @@ import java.util.UUID;
 final class ListExportJournal {
     private final Jdbi jdbi;
 
+    private final Clock clock;
+
     ListExportJournal(Jdbi jdbi) {
+        this(jdbi, InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    ListExportJournal(Jdbi jdbi, Clock clock) {
         this.jdbi = jdbi;
+        this.clock = clock;
     }
 
     void initialize() {
@@ -33,6 +42,6 @@ final class ListExportJournal {
                 INSERT INTO onno_list_export_journal
                     (id, occurred_at, actor, entity_kind, entity_name, list_view, file_format)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
-                """, UUID.randomUUID(), OffsetDateTime.now(ZoneOffset.UTC), actor, kind, name, view, format));
+                """, UUID.randomUUID(), InfrastructureTime.now(clock).atOffset(ZoneOffset.UTC), actor, kind, name, view, format));
     }
 }

@@ -492,6 +492,12 @@ public final class UiMessages {
         d.put("history.value.no", "No");
         d.put("value.yes", "Yes");
         d.put("value.no", "No");
+        d.put("tooltip.list.export", "Download the rows matching the current search and filters");
+        d.put("widget.loadError", "Couldn't load this data.");
+        d.put("widget.chart.truncated", "Showing part of the data: there are more groups than the chart can load.");
+        d.put("widget.map.empty", "No locations yet");
+        d.put("list.loadError", "Couldn't load the records.");
+        d.put("comments.loadError", "Couldn't load the comments.");
         // Button tooltips: what the action does (Button's `tooltip`).
         d.put("tooltip.calendar.today", "Jump to today");
         d.put("tooltip.calendar.openItem", "Open this record in a tab");
@@ -647,6 +653,8 @@ public final class UiMessages {
         d.put("list.searchLabel", "Search");
         d.put("list.all", "All");
         d.put("list.sortBy", "Sort by {column}");
+        d.put("list.sortPriority", "Sort priority {priority}");
+        d.put("list.sortHint", "Click to replace sorting; Shift+click to add a column");
         d.put("list.tableView", "Table");
         d.put("list.mapView", "Map");
         // Fallback toggle label for a custom list view (`list.custom`) without a label.
@@ -741,6 +749,7 @@ public final class UiMessages {
         d.put("error.unauthorized.body", "Your session has expired. Sign in again to continue.");
         d.put("error.generic.title", "Something went wrong");
         d.put("error.generic.body", "The page couldn't be loaded. This may be temporary — try again.");
+        d.put("error.unexpected", "Something went wrong on the server. Try again.");
         d.put("error.retry", "Try again");
         d.put("error.home", "Go to home");
         d.put("error.signIn", "Sign in");

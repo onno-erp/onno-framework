@@ -1,6 +1,6 @@
 import type { IconSource } from "../../lib/icons";
 import { openRoute } from "../../lib/navigation";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Ellipsis, Loader2 } from "lucide-react";
 import { toast } from "../ui/toast";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
@@ -85,7 +85,7 @@ async function runAsync(url: string, inputs: CommandFormValues | undefined, feed
 
 // Exported so the combined record surface (RecordForm) can render the same cluster
 // inline — the form is already React, so it needs no custom-element mount.
-export function RecordActions({ items }: { items: RecordAction[] }) {
+export function RecordActions({ items, beforeMenu }: { items: RecordAction[]; beforeMenu?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState<Set<string>>(new Set());
   const skipReturnFocus = useRef(false);
@@ -122,7 +122,7 @@ export function RecordActions({ items }: { items: RecordAction[] }) {
       );
   }, [feedback]);
 
-  if (items.length === 0) return null;
+  if (items.length === 0 && !beforeMenu) return null;
   const inline = items.filter((a) => a.placement !== "menu");
   // Ungrouped items first, then each group under its heading (in first-seen order).
   const menuItems = items.filter((a) => a.placement === "menu");
@@ -165,6 +165,7 @@ export function RecordActions({ items }: { items: RecordAction[] }) {
         );
       })}
 
+      {beforeMenu}
       {menu.length ? (
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>

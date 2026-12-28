@@ -937,7 +937,7 @@
   }
 }
 
-/* ---- MapLibre: theme the popup + keep attribution to a small ⓘ -------------------------- */
+/* ---- MapLibre: theme popups and the visible attribution -------------------------------- */
 /* MapLibre's popup is hardcoded white; re-skin it with the theme tokens so a popup title
    (theme foreground) stays readable in dark mode instead of near-white on white. */
 .maplibregl-popup-content {
@@ -955,13 +955,14 @@
 .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: hsl(var(--popover)); }
 .maplibregl-popup-close-button { color: hsl(var(--muted-foreground)); }
 
-/* Attribution: a small, unobtrusive ⓘ by default that reveals the credit line on hover.
-   Hover-based (not the default click-to-toggle) so it's collapsed on load every time. */
-.maplibregl-ctrl-attrib.maplibregl-compact { min-height: 24px; background: hsl(var(--popover) / 0.85); }
-.maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-inner { display: none; }
-.maplibregl-ctrl-attrib.maplibregl-compact:hover .maplibregl-ctrl-attrib-inner { display: block; }
-.maplibregl-ctrl-attrib { font-size: 10px; }
-.maplibregl-ctrl-attrib a { color: hsl(var(--muted-foreground)); }
+.maplibregl-ctrl-bottom-right { max-width: 100%; }
+.maplibregl-ctrl.maplibregl-ctrl-attrib {
+  background: hsl(var(--popover) / 0.9);
+  color: hsl(var(--popover-foreground));
+  font-size: 12px;
+  line-height: 1.4;
+}
+.maplibregl-ctrl.maplibregl-ctrl-attrib a { color: inherit; }
 
 /* Compact workspace controls share one visible scale, regardless of their primitive. */
 .onno-compact-controls .onno-facet-trigger,

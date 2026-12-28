@@ -3,6 +3,26 @@ import {afterEach, expect, it, vi} from "vitest";
 import {ResponsiveActionPanel} from "@/components/ui/responsive-action-panel";
 import {stubScreenWidth} from "./viewport-fixtures";
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
+
+it("keeps desktop actions anchored to the left-click trigger and runs their callbacks", async () => {
+  stubScreenWidth(1280);
+  const print = vi.fn();
+  render(
+    <ResponsiveActionPanel label="Tools" presentation="actions" trigger={<button>Open tools</button>}>
+      <button onClick={print}>Print invoice</button>
+    </ResponsiveActionPanel>
+  );
+  const trigger = screen.getByRole("button", { name: "Open tools" });
+  fireEvent.contextMenu(trigger);
+  expect(screen.queryByRole("dialog", { name: "Tools" })).toBeNull();
+  fireEvent.click(trigger, { button: 0 });
+  expect(await screen.findByRole("dialog", { name: "Tools" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Print invoice" }));
+  expect(print).toHaveBeenCalledOnce();
+  fireEvent.keyDown(trigger, { key: "Escape" });
+  expect(trigger).toHaveAttribute("aria-expanded", "false");
+});
+
 it("keeps mobile action sheets dismissible without a Done footer", async()=>{
   stubScreenWidth(390);
   render(<ResponsiveActionPanel label="Tools" presentation="actions" trigger={<button>Open tools</button>}><button>Schedule call</button></ResponsiveActionPanel>);

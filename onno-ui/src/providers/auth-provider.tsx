@@ -8,7 +8,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { api, setUnauthorizedHandler } from "../lib/api";
+import { setUnauthorizedHandler } from "../lib/api";
+import { shellBackend } from "../lib/shell-backend";
 import type { AuthUser } from "../lib/types";
 
 // Guards the OIDC silent re-auth redirect against loops: if a round-trip comes back still
@@ -73,7 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     try {
-      const currentUser = await api.getCurrentUser();
+      const currentUser = await shellBackend().auth.me();
       // loginUrl/logoutUrl are reported whether or not authenticated, so the UI can offer the
       // right affordance (Keycloak redirect vs. password form) even before sign-in.
       setLoginUrl(currentUser.loginUrl ?? null);
@@ -131,7 +132,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (username: string, password: string, remember?: boolean) => {
     try {
-      const currentUser = await api.login(username, password, remember);
+      const currentUser = await shellBackend().auth.login(username, password, remember);
       wasAuthenticatedRef.current = true;
       setUser(currentUser);
     } catch (err) {
@@ -142,7 +143,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loginWith = useCallback(async (method: string, credentials: Record<string, unknown>) => {
     try {
-      const currentUser = await api.loginWith(method, credentials);
+      const currentUser = await shellBackend().auth.loginWith(method, credentials);
       wasAuthenticatedRef.current = true;
       setUser(currentUser);
     } catch (err) {
@@ -164,7 +165,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     try {
-      await api.logout();
+      await shellBackend().auth.logout();
     } finally {
       setUser(null);
     }

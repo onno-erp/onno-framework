@@ -23,7 +23,7 @@ class OutboxTransactionTest {
         OnnoAutoConfiguration configuration = new OnnoAutoConfiguration();
         Jdbi jdbi = configuration.jdbi(dataSource);
         new SchemaGenerator(new MetadataRegistry()).execute(jdbi);
-        OutboxWriter writer = configuration.outboxWriter(jdbi);
+        OutboxWriter writer = configuration.outboxWriter(jdbi, configuration.onnoClock());
         TransactionTemplate transaction = new TransactionTemplate(
                 new DataSourceTransactionManager(dataSource));
 

@@ -1,5 +1,6 @@
 package su.onno.web.period;
 
+import su.onno.types.InfrastructureTime;
 import su.onno.period.PeriodCloseAuditEntry;
 import su.onno.period.PeriodCloseService;
 import su.onno.period.PeriodLock;
@@ -148,7 +149,7 @@ public class PeriodCloseController {
         m.put("label", periods.describe(lock.scope()));
         m.put("closedThrough", lock.closedThrough().toString());
         m.put("state", lock.state());
-        m.put("updatedAt", lock.updatedAt() == null ? null : lock.updatedAt().toString());
+        m.put("updatedAt", lock.updatedAt() == null ? null : InfrastructureTime.fromStorage(lock.updatedAt()).toString());
         m.put("updatedBy", lock.updatedBy());
         return m;
     }
@@ -156,7 +157,7 @@ public class PeriodCloseController {
     private static Map<String, Object> auditJson(PeriodCloseAuditEntry entry) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", entry.id().toString());
-        m.put("at", entry.at().toString());
+        m.put("at", InfrastructureTime.fromStorage(entry.at()).toString());
         m.put("action", entry.action().name());
         m.put("scope", entry.scope().toString());
         m.put("previous", entry.previous() == null ? null : entry.previous().toString());

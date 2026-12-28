@@ -9,7 +9,7 @@ import type { ReactNode } from "react";
 vi.mock("@/lib/presence-store", () => ({ useViewersById: () => new Map() }));
 vi.mock("@/components/maps/list-map-view", () => ({ ListMapView: () => null }));
 const user = { roles: ["EXPORTER"] };
-vi.mock("maplibre-gl", () => ({ default: {} }));
+vi.mock("maplibre-gl", () => ({ default: {}, setWorkerUrl: () => {} }));
 
 beforeEach(() => {
   user.roles = ["EXPORTER"];
@@ -226,4 +226,22 @@ it.each(["XLSX", "CSV"])("closes the menu and blocks duplicate downloads while %
   expect(fetchMock.mock.calls.filter(([url]) => url.startsWith("/api/list/export/"))).toHaveLength(1);
   await act(async () => { finish(new Response(null, { status: 422 })); });
   await waitFor(() => expect(trigger).not.toBeDisabled());
+});
+
+
+it("exports the full mixed-direction sort selected with Shift+click", async () => {
+  const fetchMock = mockFeed();
+  render(<EntityListView list={{ ...plainList, columns: [
+    ...plainList.columns, { columnName: "price", label: "Price", width: "" },
+  ] }} />, { wrapper });
+  const exportButton = await screen.findByRole("button", { name: "Export" });
+  fireEvent.click(screen.getByRole("button", { name: "Price" }));
+  fireEvent.click(screen.getByRole("button", { name: "Price" }));
+  fireEvent.click(screen.getByRole("button", { name: "Code" }), { shiftKey: true });
+  fireEvent.click(exportButton);
+  fireEvent.click(await screen.findByRole("menuitem", { name: "CSV" }));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/list/export/catalogs/Books",
+    expect.objectContaining({ method: "POST" })));
+  const call = fetchMock.mock.calls.find(([url]) => url.startsWith("/api/list/export/"));
+  expect(JSON.parse(String(call?.[1]?.body)).query).toMatchObject({ sort: ["-price,_code"], dir: ["asc"] });
 });

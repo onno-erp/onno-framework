@@ -44,9 +44,14 @@ public record PasswordPolicy(int minLength) {
     }
 
     /** A new password, or a reset, was refused. The message is safe to show the user. */
-    public static class InvalidPasswordException extends RuntimeException {
+    public static class InvalidPasswordException extends su.onno.validation.ValidationException {
         public InvalidPasswordException(String message) {
             super(message);
+        }
+
+        @Override
+        public String code() {
+            return "password_policy";
         }
     }
 }

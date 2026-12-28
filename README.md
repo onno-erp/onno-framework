@@ -60,13 +60,13 @@ language for the logic that makes the business unique.
 ```java
 @Catalog(name = "Customers", codePrefix = "C-", context = "Sales")
 public class Customer extends CatalogObject {
-    @Attribute(required = true, length = 200)
+    @Attribute(length = 200) @NotBlank
     private String name;
 }
 
 @Document(name = "Sales Orders", numberPrefix = "SO-", context = "Sales")
 public class SalesOrder extends DocumentObject implements Postable {
-    @Attribute(required = true)
+    @Attribute @NotNull
     private Ref<Customer> customer;
 
     @TabularSection(name = "items")
@@ -229,7 +229,7 @@ domain classes.
 | Area | Packages and modules |
 | --- | --- |
 | Foundation | [`onno-framework`](onno-framework), [`onno-framework-starter`](onno-framework-starter) |
-| Application surface | [`onno-web-starter`](onno-web-starter), [`onno-auth-starter`](onno-auth-starter) |
+| Application surface | [`onno-web-starter`](onno-web-starter), [`onno-auth-starter`](onno-auth-starter), [`onno-error-starter`](onno-error-starter) |
 | Composable messaging | [`onno-crm-starter`](onno-crm-starter) |
 | Data and integration | [`onno-import-starter`](onno-import-starter), [`onno-print-starter`](onno-print-starter) |
 | AI | [`onno-mcp-starter`](onno-mcp-starter) |
@@ -475,3 +475,7 @@ other bundled adapters currently remain shared-only. See [scoped connections](on
 Media uploads are bound to persisted records. Custom upload controls supply an owner; private storage
 implements `MediaStorage.load`. Dedicated record APIs may contribute `MediaOwnerPolicy`. See
 [media ownership and migration](docs/MEDIA_UPLOADS.md#record-ownership-and-migration).
+
+Every failed `/api/**` call answers one body, an RFC 9457 problem (`detail`, a stable `code`,
+`fieldErrors`/`formErrors`), from `onno-error-starter`; services and SPIs throw typed `su.onno.error`
+exceptions, never HTTP types. See [HTTP errors](docs/HEADLESS_READ_API.md#http-errors-and-domain-exceptions).

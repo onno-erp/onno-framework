@@ -93,6 +93,28 @@ class OnnoAuthAutoConfigurationTest {
     }
 
     @Test
+    void resourceServerAnswersMissingAndRejectedBearerTokensWithTheProblemBody() {
+        runner.withUserConfiguration(RejectingJwtDecoderConfig.class)
+                .withPropertyValues("onno.auth.mode=resource-server")
+                .run(context -> {
+                    var chain = new FilterChainProxy(List.of(context.getBean(SecurityFilterChain.class)));
+                    for (String authorization : new String[] {null, "Bearer not-a-jwt"}) {
+                        var request = new MockHttpServletRequest("GET", "/api/private");
+                        request.setServletPath("/api/private");
+                        if (authorization != null) request.addHeader("Authorization", authorization);
+                        var response = new MockHttpServletResponse();
+                        chain.doFilter(request, response, new MockFilterChain());
+                        assertThat(response.getStatus()).as(authorization).isEqualTo(401);
+                        assertThat(response.getContentType()).as(authorization).startsWith("application/problem+json");
+                        assertThat(response.getContentAsString()).as(authorization)
+                                .contains("\"code\":\"unauthenticated\"")
+                                .doesNotContain("signature secret");
+                        assertThat(response.getHeader("WWW-Authenticate")).as(authorization).startsWith("Bearer");
+                    }
+                });
+    }
+
+    @Test
     void defaultPublicPathsRemainAccessible() {
         runner.run(context -> {
             var properties = context.getBean(OnnoAuthProperties.class);
@@ -418,6 +440,16 @@ class OnnoAuthAutoConfigurationTest {
                     .expiresAt(Instant.EPOCH.plusSeconds(60))
                     .claims(claims -> claims.putAll(Map.of()))
                     .build();
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class RejectingJwtDecoderConfig {
+        @Bean
+        JwtDecoder jwtDecoder() {
+            return token -> {
+                throw new org.springframework.security.oauth2.jwt.BadJwtException("Bad signature secret");
+            };
         }
     }
 }

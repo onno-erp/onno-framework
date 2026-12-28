@@ -7,6 +7,9 @@ import su.onno.schema.SchemaMode;
 import su.onno.schema.SchemaUpgrader;
 import su.onno.schema.SearchIndexMode;
 import su.onno.schema.SqlDialect;
+import su.onno.types.InfrastructureTime;
+
+import java.time.Clock;
 
 import org.jdbi.v3.core.Jdbi;
 import org.slf4j.Logger;
@@ -34,6 +37,7 @@ public class SchemaInitializer implements InitializingBean {
     private final boolean allowDestructive;
     private final SearchIndexMode searchIndexes;
     private final List<AppMigration> migrations;
+    private final Clock clock;
 
     public SchemaInitializer(DataSource dataSource, List<String> scanPackages) {
         this(dataSource, scanPackages, SchemaMode.APPLY, false, List.of());
@@ -48,6 +52,13 @@ public class SchemaInitializer implements InitializingBean {
     public SchemaInitializer(DataSource dataSource, List<String> scanPackages,
                              SchemaMode mode, boolean allowDestructive,
                              SearchIndexMode searchIndexes, List<AppMigration> migrations) {
+        this(dataSource, scanPackages, mode, allowDestructive, searchIndexes, migrations, InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    public SchemaInitializer(DataSource dataSource, List<String> scanPackages,
+                             SchemaMode mode, boolean allowDestructive,
+                             SearchIndexMode searchIndexes, List<AppMigration> migrations, Clock clock) {
+        this.clock = clock;
         this.dataSource = dataSource;
         this.scanPackages = scanPackages;
         this.mode = mode;
@@ -136,9 +147,9 @@ public class SchemaInitializer implements InitializingBean {
     }
 
     private void applySchema(Jdbi jdbi, MetadataRegistry registry) {
-        new SchemaUpgrader(registry, mode, allowDestructive, searchIndexes).run(jdbi);
+        new SchemaUpgrader(registry, mode, allowDestructive, searchIndexes, clock).run(jdbi);
 
-        MigrationRunner runner = new MigrationRunner(registry);
+        MigrationRunner runner = new MigrationRunner(registry, clock);
         switch (mode) {
             case APPLY -> runner.run(jdbi, migrations);
             case PLAN -> {

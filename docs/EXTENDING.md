@@ -401,3 +401,11 @@ See [the pagination contract](HEADLESS_READ_API.md#collection-pagination) and
 Media uploads are bound to persisted records. Custom upload controls supply an owner; private storage
 implements `MediaStorage.load`. Dedicated record APIs may contribute `MediaOwnerPolicy`. See
 [media ownership and migration](MEDIA_UPLOADS.md#record-ownership-and-migration).
+
+### Expected failures
+
+Service and SPI implementations throw `su.onno.error.OnnoException` subclasses such as
+`NotFoundException`, `AccessDeniedException`, `ConflictException` or `ValidationException`; the HTTP
+mapping belongs to `onno-error-starter`. A UI extension decodes a failed response of its own fetch
+with `parseApiError(response)` from `@onno/ui` and shows `detail` when the server gave a specific
+message, else its own text. See [HTTP errors](HEADLESS_READ_API.md#http-errors-and-domain-exceptions).

@@ -35,6 +35,7 @@ class ImportArchitectureTest {
     @Test
     void controllersUseScopedServices() {
         OnnoRules.CONTROLLERS_USE_SCOPED_SERVICES.check(CLASSES);
+        OnnoRules.NO_HTTP_EXCEPTIONS_OUTSIDE_CONTROLLERS.check(CLASSES);
     }
 
     @Test

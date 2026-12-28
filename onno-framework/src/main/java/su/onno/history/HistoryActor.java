@@ -31,8 +31,7 @@ public record HistoryActor(String name, UUID recordId) {
     /** The actor for an {@link AccessSubject}: the user's login and identity record, or {@link #SYSTEM}. */
     public static HistoryActor of(AccessSubject subject) {
         if (subject instanceof AccessSubject.User user) {
-            return new HistoryActor(user.username() == null || user.username().isBlank()
-                    ? "anonymous" : user.username(), user.recordId());
+            return new HistoryActor(user.signedIn() ? user.username() : "anonymous", user.recordId());
         }
         return SYSTEM;
     }

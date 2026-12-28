@@ -3,6 +3,7 @@ package su.onno.crm.channels.gmail;
 import jakarta.servlet.http.HttpSession;
 import java.security.*;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.*;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -12,6 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 import su.onno.crm.service.CrmChannelAccess;
 import su.onno.crm.service.CrmConnectionAccounts;
 import su.onno.crm.service.CrmInboxWorkspaceService;
+import su.onno.types.InfrastructureTime;
 
 @RestController
 @RequestMapping("/api/crm/gmail")
@@ -22,9 +24,17 @@ public class GmailOAuthController {
     private final CrmChannelAccess access;
     private final CrmConnectionAccounts accounts;
     private final CrmInboxWorkspaceService workspaces;
+    private final Clock clock;
     private record Attempt(String state,String verifier,String user,Instant expires,String returnPath,UUID accountId) {}
     public GmailOAuthController(GmailClient client, GmailBridge bridge, CrmChannelAccess access,
                                 CrmConnectionAccounts accounts, CrmInboxWorkspaceService workspaces) {
+        this(client, bridge, access, accounts, workspaces, Optional.empty());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public GmailOAuthController(GmailClient client, GmailBridge bridge, CrmChannelAccess access,
+                               CrmConnectionAccounts accounts, CrmInboxWorkspaceService workspaces, Optional<Clock> clock) {
+        this.clock = clock.orElse(InfrastructureTime.SYSTEM_CLOCK);
         this.client = client;
         this.bridge = bridge;
         this.access = access;
@@ -54,13 +64,13 @@ public class GmailOAuthController {
         String returnPath = returnPath(request.returnPath());
         String state = random(), verifier = random();
         String challenge=Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII)));
-        String url=client.authorizationUrl(state,challenge);session.setAttribute("onno.crm.channels.gmail.oauth",new Attempt(state,verifier,principal.getName(),Instant.now().plusSeconds(600),returnPath,request.accountId()));return Map.of("url",url);
+        String url=client.authorizationUrl(state,challenge);session.setAttribute("onno.crm.channels.gmail.oauth",new Attempt(state,verifier,principal.getName(),clock.instant().plusSeconds(600),returnPath,request.accountId()));return Map.of("url",url);
     }
     @GetMapping("/callback") public ResponseEntity<Void> callback(@RequestParam(required=false) String code,@RequestParam(required=false) String state,
         @RequestParam(required=false) String error,HttpSession session,Principal principal){
         if(principal==null)throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);Attempt attempt;
         synchronized(session){attempt=(Attempt)session.getAttribute("onno.crm.channels.gmail.oauth");session.removeAttribute("onno.crm.channels.gmail.oauth");}
-        if(attempt==null||state==null||!MessageDigest.isEqual(state.getBytes(StandardCharsets.UTF_8),attempt.state.getBytes(StandardCharsets.UTF_8))||!attempt.user.equals(principal.getName())||Instant.now().isAfter(attempt.expires))
+        if(attempt==null||state==null||!MessageDigest.isEqual(state.getBytes(StandardCharsets.UTF_8),attempt.state.getBytes(StandardCharsets.UTF_8))||!attempt.user.equals(principal.getName())||clock.instant().isAfter(attempt.expires))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Gmail sign-in expired or did not match this session; start again");
         requireAccount(attempt.accountId,principal);
         String result="error";

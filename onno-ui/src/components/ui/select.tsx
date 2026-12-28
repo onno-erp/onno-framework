@@ -1,6 +1,6 @@
 import * as React from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";
-import { Check, ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { Drawer } from "vaul";
 import { cn } from "../../lib/utils";
 import { useFacetOverlay } from "./facet-sheet";
@@ -223,15 +223,13 @@ const SelectItem = React.forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex w-full cursor-default select-none items-center rounded-field py-1.5 pl-8 pr-2 text-sm outline-none focus:bg-accent focus:text-accent-foreground data-[state=checked]:font-medium data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      "group/select-item flex w-full cursor-default select-none items-center gap-2 rounded-field px-2 py-1.5 text-sm outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
       className
     )}
     {...props}
   >
-    <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
-      <SelectPrimitive.ItemIndicator>
-        <Check className="h-4 w-4" />
-      </SelectPrimitive.ItemIndicator>
+    <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center rounded-full border border-input group-data-[state=checked]/select-item:border-primary dark:group-data-[state=unchecked]/select-item:border-muted-foreground/60">
+      <SelectPrimitive.ItemIndicator className="size-2 rounded-full bg-primary" />
     </span>
     <SelectPrimitive.ItemText className="flex min-w-0 items-center">{children}</SelectPrimitive.ItemText>
   </SelectPrimitive.Item>

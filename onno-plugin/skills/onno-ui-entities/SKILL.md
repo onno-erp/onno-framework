@@ -126,6 +126,12 @@ neither shows it nor orders it.
 | `openButton`, `clearButton` | Picker's "open record" / "clear" buttons (a required reference is never clearable). |
 | `uniqueWithinSection` | Tabular column: a value may appear in one row only. |
 
+For business fields that users can see but cannot change, declare `@Attribute(readOnly = true)`
+or a Java `FieldWritePolicy` bean. Use `fields.field(Order::getDiscount).editableBy(AppRole.MANAGER)`
+or `fields.field("items.price").readOnly()`. The server emits per-caller `readOnly` metadata and the
+record form disables the corresponding input. The generic write path enforces the same rule for
+REST, CSV and MCP. The visibility options in the table control presentation.
+
 Every reference picker searches all text columns of the target, leads an empty query with the
 user's recent picks, and ends with "Show all…" — the target's own list (its customization's
 columns and filters) in a dialog, with a folder tree for hierarchical catalogs. `filterBy`, server
@@ -214,9 +220,9 @@ The component receives `{ record: RecordContext<E>; title? }` — `record.kind`,
 ## Record history
 
 An entity with `history = true` on its `@Catalog`/`@Document` is marked `history: true` in the UI
-model, and the default record page shows a collapsed **History** panel under a saved record (who
-changed which field, old → new, tabular rows and post/unpost). On an authored page,
-`<RecordPage form={form} history={false}>` hides it and `history` forces it on. Place the panel
+model, and the saved record's **History** button opens a right-side drawer with field changes,
+tabular rows and post/unpost events. On an authored page,
+`<RecordPage form={form} history={false}>` hides the button and `history` forces it on. Place a collapsible panel
 yourself with `<RecordHistory target={{ kind: "documents", name: "Orders", id }} />`. It reads
 `GET /api/history/{kind}/{name}/{id}` with the record's own read rules. Opting in is a Java model
 decision (it records on every write path), never a UI one.
@@ -232,3 +238,13 @@ decision (it records on every write path), never a UI one.
 
 Read [references/examples.md](references/examples.md) for complete customizations from the
 example app.
+
+List `sort` also accepts ordered comma-separated fields, e.g. `"status,-total"`. Ordinary header
+clicks replace the other criteria; Shift+click adds or changes one while preserving the others.
+Each criterion cycles ascending → descending → removed; numbered arrows show priority.
+Flat and grouped lists share this behavior.
+Catalog defaults use description ascending; refs/enums order by readable labels on the server.
+
+Date-only Instant sorting passes the column's display time zone with the day criterion
+(`field:day@Zone/Name`). Local calendar dates are never shifted. PolyRef sorting resolves all
+declared target types under their own read permissions rather than ordering encoded ids.

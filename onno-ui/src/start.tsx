@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import type { AppDefinition } from "./lib/app-config";
+import { configureBackend } from "./lib/shell-backend";
 import "./index.css";
 
 let mounted = false;
@@ -13,6 +14,7 @@ let mounted = false;
 export function defineApp(app: AppDefinition, container: HTMLElement | null = document.getElementById("root")): void {
   if (mounted || !container) return;
   mounted = true;
+  configureBackend(app.backend);
   createRoot(container).render(
     <StrictMode>
       <App app={app} />

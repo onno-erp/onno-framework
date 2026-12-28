@@ -6,6 +6,8 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
@@ -137,7 +139,12 @@ public record Cursor(String column, boolean descending, Object value, UUID id) {
     public static String encodeWindow(String context, java.util.List<Object> values) {
         StringBuilder raw = new StringBuilder("v2").append(SEP).append(component(context));
         for (Object value : values) {
-            String tag = typeTag(value);
+            String tag = switch (value) {
+                case LocalDateTime ignored -> "W";
+                case Instant ignored -> "I";
+                case OffsetDateTime ignored -> "I";
+                case null, default -> typeTag(value);
+            };
             raw.append(SEP).append(tag).append(SEP).append(component(encodeValue(tag, value)));
         }
         return component(raw.toString());
@@ -159,7 +166,7 @@ public record Cursor(String column, boolean descending, Object value, UUID id) {
             for (int n = 2; n < parts.length; n += 2) {
                 String tag = parts[n];
                 String value = uncomponent(parts[n + 1]);
-                if (!java.util.Set.of("S", "Z", "B", "U", "N", "L", "D", "T", "A", "M").contains(tag)) return null;
+                if (!java.util.Set.of("S", "Z", "B", "U", "N", "L", "D", "T", "A", "M", "W", "I").contains(tag)) return null;
                 if ("B".equals(tag) && !"true".equals(value) && !"false".equals(value)) return null;
                 values.add(decodeValue(tag, value));
             }
@@ -170,10 +177,10 @@ public record Cursor(String column, boolean descending, Object value, UUID id) {
         return values.size() == size ? new Window(values) : null;
     }
 
-    /** Fingerprint the complete requesting identity, including unrestricted users. */
+    /** Fingerprint the subject fields used by record scopes and keep their cursor format stable. */
     public static String subjectContext(su.onno.access.AccessSubject subject) {
-        if (subject instanceof su.onno.access.AccessSubject.User(var username, var roles, var recordId, var attributes))
-            return context(username, recordId, roles, attributes);
+        if (subject instanceof su.onno.access.AccessSubject.User user)
+            return context(user.username(), user.recordId(), user.roles(), user.attributes());
         return "system";
     }
 
@@ -239,6 +246,7 @@ public record Cursor(String column, boolean descending, Object value, UUID id) {
 
     private static String encodeValue(String tag, Object v) {
         if (v == null) return "";
+        if ("I".equals(tag) && v instanceof OffsetDateTime timestamp) return timestamp.toInstant().toString();
         return "D".equals(tag) ? localDateTime(v).toString() : v.toString();
     }
 
@@ -253,6 +261,8 @@ public record Cursor(String column, boolean descending, Object value, UUID id) {
             // Bind dates back as a Timestamp so the comparison matches the column's SQL type rather
             // than relying on driver-specific coercion of an Instant/String.
             case "D" -> Timestamp.valueOf(LocalDateTime.parse(raw));
+            case "W" -> LocalDateTime.parse(raw);
+            case "I" -> Instant.parse(raw).atOffset(ZoneOffset.UTC);
             // Legacy (pre-precision) tokens: epoch millis.
             case "T" -> new Timestamp(Long.parseLong(raw));
             // A time of day (a LocalTime attribute's TIME column) binds back as java.sql.Time.

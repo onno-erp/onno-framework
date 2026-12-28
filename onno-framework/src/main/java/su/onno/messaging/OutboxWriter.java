@@ -3,6 +3,9 @@ package su.onno.messaging;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
 
+import su.onno.types.InfrastructureTime;
+
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -11,8 +14,15 @@ public class OutboxWriter {
 
     private final Jdbi jdbi;
 
+    private final Clock clock;
+
     public OutboxWriter(Jdbi jdbi) {
+        this(jdbi, InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    public OutboxWriter(Jdbi jdbi, Clock clock) {
         this.jdbi = jdbi;
+        this.clock = clock;
     }
 
     public UUID append(String aggregateType, String aggregateId, String eventType, String payload) {
@@ -44,7 +54,7 @@ public class OutboxWriter {
                 .bind("aggregateId", aggregateId)
                 .bind("eventType", eventType)
                 .bind("payload", payload)
-                .bind("createdAt", LocalDateTime.now())
+                .bind("createdAt", InfrastructureTime.bind(InfrastructureTime.now(clock)))
                 .execute();
         return id;
     }
@@ -60,9 +70,8 @@ public class OutboxWriter {
                         rs.getString("_aggregate_id"),
                         rs.getString("_event_type"),
                         rs.getString("_payload"),
-                        rs.getTimestamp("_created_at").toLocalDateTime(),
-                        rs.getTimestamp("_published_at") == null
-                                ? null : rs.getTimestamp("_published_at").toLocalDateTime(),
+                        rs.getObject("_created_at", LocalDateTime.class),
+                        rs.getObject("_published_at", LocalDateTime.class),
                         rs.getString("_status")))
                 .list());
     }
@@ -72,7 +81,7 @@ public class OutboxWriter {
                         "UPDATE onno_outbox SET _status = 'PUBLISHED', _published_at = :publishedAt " +
                                 "WHERE _id = :id")
                 .bind("id", id)
-                .bind("publishedAt", LocalDateTime.now())
+                .bind("publishedAt", InfrastructureTime.bind(InfrastructureTime.now(clock)))
                 .execute());
     }
 }
