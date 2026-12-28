@@ -120,6 +120,13 @@ export function responseKey(col: ListColumn): string {
   return col.fieldName || col.columnName;
 }
 
+/** What a row's checkbox calls it: its description, else its first column as shown. */
+export function rowLabel(row: EntityRecord, columns: ListColumn[], index: number, t: Translate): string {
+  const text = row.description ?? row._description;
+  if (text) return String(text);
+  return (columns[0] && displayCellValue(rawCellValue(row, columns[0], t), columns[0])) || String(index + 1);
+}
+
 export function entityRowId(row: EntityRecord): string | null {
   const value = row.id ?? row._id;
   return value == null ? null : String(value);
@@ -1946,7 +1953,7 @@ export function EntityListView({
   // Rows on their own route run on under the phone's floating navigation: the list covers its page's
   // bottom padding and ends its own scroll body with the same room instead.
   const bleeds = surfaceMode && ownsSurfacePadding && !mapMode && !scheduleMode && !(customMode && toolbarPlacement === "renderer");
-  const bodyInset = bleeds ? { paddingBottom: "var(--onno-page-inset-bottom, 0px)" } : undefined;
+  const bodyInset = bleeds ? { paddingBottom: "var(--onno-page-inset-bottom, 0px)", scrollPaddingBottom: "var(--onno-page-inset-bottom, 0px)" } : undefined;
 
   // Last successfully resolved late-bound descriptors. A failed menu-open refresh deliberately
   // keeps this snapshot (or the startup static descriptors before the first success).
@@ -2721,9 +2728,16 @@ export function EntityListView({
   }, [clearSelection]);
   const selecting = phone && (choosing || selected.size > 0 || selectingAll);
   const longPress = useLongPress(phone && openable);
-  const startChoosing = useCallback((id: string) => {
+  // The rows chosen by hand, for what the server says of a single one (`_actions`): a grouped body holds its own.
+  const chosenRows = useRef(new Map<string, EntityRecord>());
+  const startChoosing = useCallback((id: string, row: EntityRecord) => {
+    chosenRows.current.set(id, row);
     setChoosing(true);
     setSelected((prev) => selectLoaded(prev, [id], true));
+  }, []);
+  const toggleChosen = useCallback((id: string, row: EntityRecord) => {
+    chosenRows.current.set(id, row);
+    setSelected((prev) => selectLoaded(prev, [id], !prev.has(id)));
   }, []);
   const toggleAllSelection = (checked: boolean) => { if (checked) void selectAllMatching(); else clearSelection(); };
 
@@ -2775,7 +2789,7 @@ export function EntityListView({
   // menu/dialog/drawer is a higher layer — it takes this press (and consumes it itself); the
   // selection clears on the next one. Cascade: layer → selection → tab.
   useEffect(() => {
-    if (selected.size === 0 && !selectingAll) return;
+    if (selected.size === 0 && !selectingAll && !choosing) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       if (isInteractiveLayerOpen()) return;
@@ -2784,7 +2798,7 @@ export function EntityListView({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [selected.size, selectingAll, clearSelection]);
+  }, [selected.size, selectingAll, choosing, clearSelection]);
 
   // One batch runs at a time. A ref (not the pending set) is the re-entrancy guard: a setState
   // updater's side effects aren't guaranteed to run synchronously (React only eager-evaluates the
@@ -3474,6 +3488,12 @@ export function EntityListView({
   const selectionContext: ExtensionSlotProps["context"] = {execute:async(key,input)=>{const c=allCommands.find(c=>c.key===key&&c.target!=="collection");if(!c)throw new Error("Unknown selection command");await runBatchCommand(c,[...selected],input as CommandFormValues,true);},surface:"entity-list",kind,name,selectedIds:[...selected],permissions:{canWrite},refresh:reload,openRecord:(kind,name,id)=>openRoute(`onno://${kind}/${name}/${id}`)};
   const collectionContext: ExtensionSlotProps["context"] = {execute:async(key,input)=>{const c=allCommands.find(c=>c.key===key&&c.target==="collection");if(!c)throw new Error("Unknown list command");await runCommand(c,undefined,input as CommandFormValues,true);},surface:"entity-list",kind,name,selectedIds:[...selected],permissions:{canWrite},refresh:reload,openRecord:(kind,name,id)=>openRoute(`onno://${kind}/${name}/${id}`)};
   const renderedCommands = collectionCommands.filter(c => showControl("actions") && (!toolbarOptions?.actionKeys || toolbarOptions.actionKeys.includes(c.key)));
+  // One chosen row: what the server says of that record. Of several, each is checked when the command runs.
+  const onlyId = selected.size === 1 ? [...selected][0] : null;
+  const onlyRow = onlyId ? (pageRows ?? []).find((row) => row && entityRowId(row) === onlyId) ?? chosenRows.current.get(onlyId) : undefined;
+  const selectionCommands = recordCommands
+    .map((command) => ({ command, state: onlyId ? resolvedCommandStates[onlyId]?.[command.key] ?? (onlyRow && rowCommandState(onlyRow)?.[command.key]) : undefined }))
+    .filter(({ state }) => state?.visible !== false);
   const exportOffered = canExport && !picking && !mapMode && !scheduleMode;
   const rowsShown = !mapMode && !customMode && !scheduleMode;
   const phoneActions: PhoneListAction[] = phoneBar ? [
@@ -3555,12 +3575,12 @@ export function EntityListView({
                   {d.title}
                 </Button>
               ))}
-              {recordCommands.map(c => (
-                <Button key={c.key} size="toolbar" variant="subtle" tooltip={c.description || false} disabled={pending.has(`batch:${c.key}`)}
+              {selectionCommands.map(({ command: c, state }) => (
+                <Button key={c.key} size="toolbar" variant="subtle" tooltip={c.description || false} disabled={state?.enabled === false || pending.has(`batch:${c.key}`)}
                   onClick={() => { setArmedDelete(false); void runBatchCommand(c, [...selected]); }}>
                   {pending.has(`batch:${c.key}`) ? <Loader2 className="animate-spin" />
-                    : <Icon name={commandIcon(c)} size={16} />}
-                  {c.title}
+                    : <Icon name={commandIcon(c, onlyRow ?? null)} size={16} />}
+                  {state?.title || c.title}
                 </Button>
               ))}
               {canWrite && !builtInHidden("delete") ? <Button size="toolbar" variant="subtle" className="hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
@@ -3892,6 +3912,7 @@ export function EntityListView({
           selecting={selecting}
           holdRow={longPress}
           startChoosing={startChoosing}
+          toggleChosen={toggleChosen}
           bodyInset={bodyInset}
         />
       ) : (
@@ -4037,10 +4058,10 @@ export function EntityListView({
                         e.preventDefault();
                         openRoute(url, { newWorkspaceTab: true });
                       }}
-                      {...(recordId ? longPress(() => startChoosing(recordId)) : undefined)}
+                      {...(recordId ? longPress(() => startChoosing(recordId, row)) : undefined)}
                       onClick={(e) => {
                         if (selecting) {
-                          if (recordId) setSelected((prev) => selectLoaded(prev, [recordId], !prev.has(recordId)));
+                          if (recordId) toggleChosen(recordId, row);
                           return;
                         }
                         // ⌘/Ctrl toggles a row in and out; Shift selects the range from the last
@@ -4103,7 +4124,7 @@ export function EntityListView({
                       style={phone ? { height: rowH } : { minHeight: ROW_H, gridTemplateColumns: template }}
                     >
                       {(phone ? selecting : showSelectionCheckboxes) ? <ListSelectionCheckbox
-                        label={t("list.selectRow", { row: String(row.description ?? row._description ?? row[columns[0]?.columnName] ?? absIdx + 1) })}
+                        label={t("list.selectRow", { row: rowLabel(row, columns, absIdx, t) })}
                         disabled={!recordId}
                         checked={isSelected}
                         onChange={checked => {

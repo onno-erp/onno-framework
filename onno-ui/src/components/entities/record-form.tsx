@@ -1153,7 +1153,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       <div data-record-header="" className="sticky top-0 z-20 -mx-4 -mt-4 border-b border-border bg-background px-4 py-2">
         <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 max-md:flex-nowrap max-md:gap-x-2">
           <div data-onno-page-header="" className="flex min-w-0 flex-1 items-center gap-2.5 max-md:flex-col max-md:items-start max-md:justify-center max-md:gap-0.5 md:min-w-[min(100%,14rem)]">
-            <h1 className="max-w-full truncate text-base font-medium text-foreground">{title}</h1>
+            <h1 className={cn("max-w-full text-base font-medium text-foreground", phone && !wasPosted ? "line-clamp-2 leading-tight" : "truncate")}>{title}</h1>
             {postable && wasPosted ? <Badge tone="success" className="gap-1 text-xs">
               <CircleCheck className="size-3" aria-hidden="true" />
               {t("status.posted")}

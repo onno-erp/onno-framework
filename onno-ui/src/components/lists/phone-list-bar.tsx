@@ -52,8 +52,28 @@ export function PhoneListBar({ title, count, search, actions, onNew, selection, 
     </div>
   );
 
+  const more = actions.length ? <>
+    <Button variant="ghost" size="icon" className={iconButton} tooltip={false} aria-label={t("action.moreActions")} aria-haspopup="menu" onClick={() => setMenu(true)}><Ellipsis /></Button>
+    <FacetSheet label={title || t("action.moreActions")} open={menu} onClose={() => setMenu(false)}>
+      <div role="menu" className="p-2">
+        {actions.map((action) => (
+          <button key={action.key} type="button" role="menuitem" disabled={action.busy}
+            onClick={() => { setMenu(false); action.run(); }}
+            className="flex min-h-12 w-full items-center gap-3 rounded-field px-3 py-2 text-left active:bg-accent disabled:opacity-60">
+            <span className="text-muted-foreground">{action.busy ? <Loader2 className="size-5 animate-spin" /> : <Icon name={action.icon} size={20} />}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-base">{action.label}</span>
+              {action.description ? <span className="block truncate text-sm text-muted-foreground">{action.description}</span> : null}
+            </span>
+          </button>
+        ))}
+      </div>
+    </FacetSheet>
+  </> : null;
+
+  // ⋯ stays while searching: an export or a selection of what was found starts here.
   if (searchOpen) return (
-    <div className={cn(row, "gap-2")}>
+    <div className={row}>
       <div className="relative min-w-0 flex-1">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <Input ref={input} type="search" enterKeyHint="search" value={search.value} onChange={(event) => search.onChange(event.target.value)}
@@ -61,6 +81,7 @@ export function PhoneListBar({ title, count, search, actions, onNew, selection, 
           onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
           className="h-10 w-full bg-muted pl-9 [&::-webkit-search-cancel-button]:hidden" />
       </div>
+      {more}
       <Button variant="ghost" className="-mr-2 h-10 px-2" tooltip={false} onClick={() => { search.onChange(""); setSearching(false); }}>{t("action.cancel")}</Button>
     </div>
   );
@@ -72,23 +93,8 @@ export function PhoneListBar({ title, count, search, actions, onNew, selection, 
         {count ? <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{count}</span> : null}
       </div>
       {search ? <Button variant="ghost" size="icon" className={iconButton} tooltip={false} aria-label={t("list.searchLabel")} onClick={() => setSearching(true)}><Search /></Button> : null}
-      {actions.length ? <Button variant="ghost" size="icon" className={iconButton} tooltip={false} aria-label={t("action.moreActions")} aria-haspopup="menu" onClick={() => setMenu(true)}><Ellipsis /></Button> : null}
+      {more}
       {onNew ? <Button size="icon" className="ml-1 size-10 shrink-0 [&_svg]:size-5" tooltip={false} aria-label={t("action.new")} onClick={onNew}><Plus /></Button> : null}
-      <FacetSheet label={title || t("action.moreActions")} open={menu} onClose={() => setMenu(false)}>
-        <div role="menu" className="p-2">
-          {actions.map((action) => (
-            <button key={action.key} type="button" role="menuitem" disabled={action.busy}
-              onClick={() => { setMenu(false); action.run(); }}
-              className="flex min-h-12 w-full items-center gap-3 rounded-field px-3 py-2 text-left active:bg-accent disabled:opacity-60">
-              <span className="text-muted-foreground">{action.busy ? <Loader2 className="size-5 animate-spin" /> : <Icon name={action.icon} size={20} />}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-base">{action.label}</span>
-                {action.description ? <span className="block truncate text-sm text-muted-foreground">{action.description}</span> : null}
-              </span>
-            </button>
-          ))}
-        </div>
-      </FacetSheet>
     </div>
   );
 }
@@ -102,9 +108,10 @@ export function PhoneSortFacet({ columns, sort, onSort, triggerClassName, childr
   const [first] = sortColumns(sort);
   const current = columns.find((c) => c.columnName === first?.column);
   const Direction = first?.descending ? ArrowDown : ArrowUp;
+  const direction = t(first?.descending ? "list.sortDescending" : "list.sortAscending");
   return (
     <>
-      <button type="button" className={triggerClassName} onClick={() => setOpen(true)} aria-label={current ? t("list.sortBy", { column: current.label }) : t("list.sort")}>
+      <button type="button" className={triggerClassName} onClick={() => setOpen(true)} aria-label={current ? `${t("list.sortBy", { column: current.label })}, ${direction}` : t("list.sort")}>
         {current ? <Direction className="size-3.5 shrink-0" /> : <ArrowUpDown className="size-3.5 shrink-0 opacity-60" />}
         <span className="whitespace-nowrap">{current?.label || t("list.sort")}</span>
         {children}
@@ -114,7 +121,7 @@ export function PhoneSortFacet({ columns, sort, onSort, triggerClassName, childr
           {columns.map((c) => {
             const active = c === current;
             return (
-              <button key={c.columnName} type="button" aria-pressed={active}
+              <button key={c.columnName} type="button" aria-pressed={active} aria-label={active ? `${c.label}, ${direction}` : undefined}
                 // The active column turns around; another starts ascending, as a header click does.
                 onClick={() => { onSort({ column: c.columnName, descending: active ? !first.descending : false }); if (!active) setOpen(false); }}
                 className={cn("flex min-h-12 w-full items-center justify-between gap-3 rounded-field px-3 py-2 text-left text-base active:bg-accent", active && "font-medium")}>

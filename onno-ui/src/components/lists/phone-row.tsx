@@ -41,17 +41,21 @@ export function phoneRowLayout(columns: ListColumn[]): PhoneRowLayout {
   return { media, title, amount, status, details: open.filter((c) => c !== title) };
 }
 
+const ownCell = (row: EntityRecord, col: ListColumn) =>
+  !!col.render || isRestrictedRef(row, responseKey(col)) || isRestrictedRef(row, col.columnName);
+
 /** One value as running text; an app's own renderer, a colour and a withheld reference keep their cell. */
 function Value({ row, col }: { row: EntityRecord; col: ListColumn }) {
   const t = useMessages();
-  if (col.render || col.input === "color" || isRestrictedRef(row, responseKey(col)) || isRestrictedRef(row, col.columnName))
+  if (ownCell(row, col) || col.input === "color")
     return <ListCell row={row} col={col} />;
   return <>{displayCellValue(rawCellValue(row, col, t), col)}</>;
 }
 
 function detail(row: EntityRecord, col: ListColumn, raw: string): ReactNode {
+  if (ownCell(row, col)) return <Value row={row} col={col} />;
   if (col.type === "boolean" && !isPosted(col)) return raw === "true" ? col.label : null;
-  if (raw === "" && !col.render && !isRestrictedRef(row, responseKey(col))) return null;
+  if (raw === "") return null;
   // A bare number says nothing without its column's header.
   return col.type === "number" && !isCode(col) ? <>{col.label} <Value row={row} col={col} /></> : <Value row={row} col={col} />;
 }
@@ -69,7 +73,7 @@ export const PhoneRowCells = memo(function PhoneRowCells({ row, layout, viewers 
     .filter(({ node }) => node != null);
   const statusText = status ? displayCellValue(rawCellValue(row, status, t), status) : "";
   const dot = status && enumDotStyle((row[`${responseKey(status)}Color`] ?? row[`${status.columnName}_color`]) as string | undefined);
-  const hasTitle = title && (title.render || rawCellValue(row, title, t) !== "");
+  const hasTitle = title && (ownCell(row, title) || rawCellValue(row, title, t) !== "");
   return (
     <>
       {media ? <span className="flex w-9 shrink-0 justify-center [&_img]:size-9"><ListCell row={row} col={media} /></span> : null}

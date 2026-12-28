@@ -21,6 +21,7 @@ import {
   type ListAggregate,
   type ListColumn,
   type ListSelectMode,
+  rowLabel,
 } from "./entity-list";
 
 import { PHONE_ROW_H, PhoneRowCells, type PhoneRowLayout } from "./phone-row";
@@ -96,6 +97,7 @@ export function GroupedList({
   selecting = false,
   holdRow,
   startChoosing,
+  toggleChosen,
   bodyInset,
 }: {
   /** Set on a phone: rows are two lines laid out by it, without a table header. */
@@ -103,7 +105,8 @@ export function GroupedList({
   /** A phone is choosing rows: a tap toggles one. */
   selecting?: boolean;
   holdRow?: ReturnType<typeof useLongPress>;
-  startChoosing?: (id: string) => void;
+  startChoosing?: (id: string, row: EntityRecord) => void;
+  toggleChosen?: (id: string, row: EntityRecord) => void;
   /** Room the scroll body ends with, under the phone's floating navigation. */
   bodyInset?: CSSProperties;
   renderColumnHeader?: (column: ListColumn) => ReactNode;
@@ -496,10 +499,10 @@ export function GroupedList({
                         onMouseDown={(e) => {
                           if (e.shiftKey && rowId) e.preventDefault();
                         }}
-                        {...(rowId && holdRow && startChoosing ? holdRow(() => startChoosing(rowId)) : undefined)}
+                        {...(rowId && holdRow && startChoosing ? holdRow(() => startChoosing(rowId, row)) : undefined)}
                         onClick={(e) => {
                           if (selecting) {
-                            if (rowId) setSelected((prev) => selectLoaded(prev, [rowId], !prev.has(rowId)));
+                            if (rowId) toggleChosen?.(rowId, row);
                             return;
                           }
                           if (rowId && (e.metaKey || e.ctrlKey || e.shiftKey)) {
@@ -552,7 +555,7 @@ export function GroupedList({
                         style={phoneRow ? { height: PHONE_ROW_H } : { minHeight: ROW_H, gridTemplateColumns: template }}
                       >
                         {(phoneRow ? selecting : selectionCheckboxes) ? <ListSelectionCheckbox
-                          label={t("list.selectRow", { row: String(row.description ?? row._description ?? row[columns[0]?.columnName] ?? absIdx + 1) })}
+                          label={t("list.selectRow", { row: rowLabel(row, columns, absIdx, t) })}
                           disabled={!rowId} checked={isSelected}
                           onChange={checked => {
                             if (!rowId) return;

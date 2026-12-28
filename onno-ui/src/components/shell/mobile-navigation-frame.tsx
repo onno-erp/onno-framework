@@ -138,7 +138,7 @@ export function MobileNavigationFrame({ path, pageKey, roots, render, navigation
     <div ref={pagesRef} className="relative min-h-0 flex-1 overflow-hidden">
       {retainedPages.map(page => <div key={page.key} data-slide-page={page.key}
         hidden={page.key !== currentPage.key && page.key !== outgoing} inert={page.key !== currentPage.key} aria-hidden={page.key !== currentPage.key}
-        className={page.key === currentPage.key ? "relative h-full w-full overflow-y-auto overflow-x-hidden overscroll-contain pb-[var(--onno-page-inset-bottom)]" : "absolute inset-0 h-full w-full overflow-y-auto overflow-x-hidden pb-[var(--onno-page-inset-bottom)] pointer-events-none"}
+        className={page.key === currentPage.key ? "relative h-full w-full overflow-y-auto overflow-x-hidden overscroll-contain pb-[var(--onno-page-inset-bottom)] scroll-pb-[var(--onno-page-inset-bottom)]" : "absolute inset-0 h-full w-full overflow-y-auto overflow-x-hidden pb-[var(--onno-page-inset-bottom)] pointer-events-none"}
         style={page.key === currentPage.key ? undefined : {transform: "translateX(-100%)"}}
       ><MobileDetailScope route={page.key} setRequests={setRequests}>
         <MobileRouteHeader enabled={!isRootPage(page)}

@@ -132,6 +132,42 @@ describe("a list on a phone", () => {
     expect(rowOf("Ben")).toHaveClass("px-4");
   });
 
+  it("keeps ⋯ while searching, so what was found can be exported or chosen", async () => {
+    render(<EntityListView list={list()} />);
+    await screen.findByText("Ada");
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Ada" } });
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Select" })).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { hidden: true })).toHaveValue("Ada");
+  });
+
+  it("offers a single chosen record only the commands it allows, and leaves on Escape", async () => {
+    fetchMock.mockImplementation(async () => response({ total: 2, hasMore: false, nextCursor: null,
+      rows: [{ ...rows[0], actions: { ship: { visible: false, enabled: true }, tag: { visible: true, enabled: false, title: "Tag Ada" } } }, rows[1]] }));
+    render(<EntityListView list={list({ commands: [{ key: "ship", title: "Ship", target: "record" }, { key: "tag", title: "Tag", target: "record" }] })} />);
+    await screen.findByText("Ada");
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Select" }));
+    fireEvent.click(rowOf("Ada"));
+    expect(screen.queryByRole("button", { name: "Ship" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Tag Ada" })).toBeDisabled();
+    fireEvent.click(rowOf("Ben"));
+    expect(screen.getByRole("button", { name: "Ship" })).toBeEnabled();
+    fireEvent.click(rowOf("Ada"));
+    fireEvent.click(rowOf("Ben"));
+    await waitFor(() => { fireEvent.keyDown(window, { key: "Escape" }); expect(screen.queryByRole("checkbox")).toBeNull(); });
+  });
+
+  it("draws a withheld reference and an app's own cell as the table does", async () => {
+    fetchMock.mockImplementation(async () => response({ total: 1, hasMore: false, nextCursor: null,
+      rows: [{ id: "one", _number: "O-1", customer: null, customerRestricted: true, vip: false }] }));
+    render(<EntityListView list={list({ columns: [col("_number", "text"), col("customer", "ref"),
+      col("vip", "boolean", { render: () => <b>regular</b> } as never)] })} />);
+    expect(await screen.findByText("regular")).toBeInTheDocument();
+    expect(screen.queryByText("—")).toBeNull();
+  });
+
   it("keeps the table a picker scores its candidates in", async () => {
     render(<EntityListView list={list()} selectMode={{ onSelect: vi.fn() } as never} />);
     await screen.findByText("Ada");

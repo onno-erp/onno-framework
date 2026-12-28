@@ -913,6 +913,8 @@ public final class UiMessages {
         d.put("list.selectAllShort", "Select all");
         d.put("list.select", "Select");
         d.put("list.sort", "Sort");
+        d.put("list.sortAscending", "ascending");
+        d.put("list.sortDescending", "descending");
         d.put("list.selectingAll", "Selecting all matching rows…");
         d.put("list.selectAllFailed", "Could not select all matching rows. Try again.");
         d.put("list.selectRow", "Select {row}");

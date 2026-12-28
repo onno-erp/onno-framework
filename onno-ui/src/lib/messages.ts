@@ -886,6 +886,8 @@ export const DEFAULT_MESSAGES: Record<string, string> = {
   "list.selectAllShort": "Select all",
   "list.select": "Select",
   "list.sort": "Sort",
+  "list.sortAscending": "ascending",
+  "list.sortDescending": "descending",
   "list.selectingAll": "Selecting all matching rows…",
   "list.selectAllFailed": "Could not select all matching rows. Try again.",
   "list.selectRow": "Select {row}",
