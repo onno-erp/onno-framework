@@ -112,6 +112,26 @@ describe("a session that ends under the user", () => {
     otherTab.close();
   });
 
+  it("waits for a slow answer about whose session it is instead of asking over it", async () => {
+    await state("anna");
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      let answer = (_: unknown) => {};
+      me.mockClear();
+      me.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+      const otherTab = new BroadcastChannel("onno-session");
+      otherTab.postMessage({ type: "signed-in", user: userMark("boris") });
+      await vi.waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("anna expired"));
+      act(() => { vi.advanceTimersByTime(10_000); });
+      expect(me).toHaveBeenCalledTimes(1);
+      await act(async () => answer(anna));
+      expect(screen.getByRole("status").textContent).toBe("anna");
+      otherTab.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("asks every guard on the page whether something would be lost", () => {
     const guard = (event: Event) => event.preventDefault();
     expect(hasUnsavedEdits()).toBe(false);
