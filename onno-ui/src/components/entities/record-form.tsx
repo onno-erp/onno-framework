@@ -5,6 +5,7 @@ import { matchesKey, shortcutLabel } from "../../lib/keybindings";
 import { CommentThread } from "../collaboration/comments";
 import { RecordHistoryButton, RecordHistoryDrawer } from "../collaboration/record-history";
 import { findEntity, useModel } from "../../lib/model-store";
+import { useRoomForTitle } from "../../lib/use-room-for-title";
 import { useViewport } from "../../lib/viewport";
 import { closeRoute, openRoute } from "../../lib/navigation";
 import { ExtensionSlot } from "../../lib/ui-extensions";
@@ -870,6 +871,8 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
 
   // Write sits in the sticky header, so what stopped it can be far off screen: go to the first problem.
   const rootRef = useRef<HTMLDivElement>(null);
+  // Not while saving: "Saving…" is another width, and the bar should not change under the finger.
+  const titleHasRoom = useRoomForTitle(rootRef, phone && postable && !saving);
   const [failedSaves, setFailedSaves] = useState(0);
   useEffect(() => {
     if (failedSaves) revealFirstError(rootRef.current);
@@ -1143,10 +1146,11 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
     const hasHistory = showHistory && isEdit && !!id;
     const showPost = postable && canPost && (options.commands?.post === "hidden" ? "hidden" : typeof options.commands?.post === "object" ? options.commands.post.placement : postPlacement) !== "hidden";
     // A phone's bar holds the title and the next step. History, and posting again what is posted, are in its ⋯ menu.
-    const repostInMenu = phone && showPost && wasPosted;
+    // Post goes there too where the labels of a language would leave the title no room.
+    const postInMenu = phone && showPost && (wasPosted || !titleHasRoom);
     const historyButton = hasHistory && !phone ? <RecordHistoryButton key={id} target={{ kind, name, id: id! }} /> : null;
     const phoneItems: RecordMenuItem[] = phone ? [
-      ...(repostInMenu && !readOnly ? [{ key: "repost", label: t("action.repost"), icon: <CircleCheck className="size-4" aria-hidden="true" />, disabled: saving, onSelect: () => void save(true) }] : []),
+      ...(postInMenu && !readOnly ? [{ key: "post", label: t(wasPosted ? "action.repost" : "action.post"), icon: <CircleCheck className="size-4" aria-hidden="true" />, disabled: saving, onSelect: () => void save(true) }] : []),
       ...(hasHistory ? [{ key: "history", label: t("history.title"), icon: <History className="size-4" aria-hidden="true" />, onSelect: () => setHistoryOpen(true) }] : []),
     ] : [];
     return (
@@ -1173,7 +1177,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
               <Button type="button" variant="ghost" size="sm" className={cn("text-muted-foreground", shellBack && "hidden")} tooltip={false} onClick={cancel} disabled={saving}>
                 {t("action.cancel")}
               </Button>
-              {showPost && !repostInMenu ? (
+              {showPost && !postInMenu ? (
                 <Button type="button" variant="outline" size="sm" tooltip={false} onClick={() => save(true)} disabled={saving}>
                   <CircleCheck className="text-success-text" aria-hidden="true" />
                   {wasPosted ? t("action.repost") : t("action.post")}

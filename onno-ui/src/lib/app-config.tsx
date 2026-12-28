@@ -125,7 +125,7 @@ export function pagePath(page: PageDefinition, model: AppModel | null): string |
 
 /** An app's own record page lays the fields out itself; what the entity is called still comes from its customization. */
 function AuthoredRecord({ form, component }: { form: FormDescriptor; component: ComponentType<{ form: RecordFormState }> }) {
-  const singular = useEntityCustomizations(form.kind, form.name).find((c) => c.singular)?.singular;
+  const singular = useEntityCustomizations(form.kind, form.name).reduce<string | undefined>((name, c) => c.singular || name, undefined);
   const named = useMemo(() => (singular && !form.singular ? { ...form, singular } : form), [form, singular]);
   return <RecordForm form={named} component={component} />;
 }

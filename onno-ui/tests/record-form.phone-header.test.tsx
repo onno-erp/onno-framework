@@ -45,6 +45,18 @@ it("keeps Post beside Write until the document is posted", () => {
   expect(screen.getByRole("button", { name: "Post" })).toBeInTheDocument();
 });
 
+it("moves Post into the menu where the labels leave the title no room", async () => {
+  screenIs(true);
+  const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(40);
+  const bar = vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(328);
+  render(<RecordForm form={order({ initial: { id: "o-1", number: "O-000007", posted: false } })} />);
+  expect(screen.queryByRole("button", { name: "Post" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+  expect(await screen.findByRole("button", { name: "Post" })).toBeInTheDocument();
+  width.mockRestore();
+  bar.mockRestore();
+});
+
 it("moves a prominent command into the menu, so Write stays on the screen", async () => {
   screenIs(true);
   render(<RecordForm form={order({ commands: [{ key: "ship", title: "Ship", target: "record" }] as never, commandPresentation: { ship: { placement: "primary" } } as never })} />);

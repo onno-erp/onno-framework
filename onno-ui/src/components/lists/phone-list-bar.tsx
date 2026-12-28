@@ -49,10 +49,11 @@ export function PhoneListBar({ title, count, search, filter, actions, onNew, sel
   useEffect(() => {
     const before = shown.current;
     shown.current = mode;
-    // An opening search field takes the focus itself.
-    if (before === mode || mode === "search" || (document.activeElement && document.activeElement !== document.body)) return;
+    // An opening search field takes the focus itself; "Select all" goes away once everything is selected.
+    if ((before === mode && mode !== "selection") || (before === "title" && mode === "search")
+      || (document.activeElement && document.activeElement !== document.body)) return;
     (mode === "selection" ? clearButton : before === "search" ? searchButton : moreButton).current?.focus({ preventScroll: true });
-  }, [mode]);
+  }, [mode, selection?.all]);
   const row = cn("flex min-h-14 items-center gap-1", gutter);
 
   if (selection) return (
@@ -106,7 +107,7 @@ export function PhoneListBar({ title, count, search, filter, actions, onNew, sel
     <div className={row}>
       <div className="flex min-w-0 flex-1 items-baseline gap-2">
         {title ? <Title className={cn("truncate font-medium", embedded ? "text-lg" : "text-2xl")} title={title}>{title}</Title> : null}
-        {count ? <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{count}</span> : null}
+        {count ? <span className={cn("shrink-0 text-sm tabular-nums text-muted-foreground", filter && "max-[359px]:hidden")}>{count}</span> : null}
       </div>
       {search ? <Button ref={searchButton} variant="ghost" size="icon" className={iconButton} tooltip={false} aria-label={t("list.searchLabel")} onClick={() => setSearching(true)}><Search /></Button> : null}
       {filter}

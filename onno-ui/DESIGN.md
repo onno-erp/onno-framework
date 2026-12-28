@@ -413,7 +413,8 @@ The record header (`data-record-header` in `record-form.tsx`) is one sticky bar 
 Posted badge, then `entity.form.actions`, history and record actions, Cancel, Post and Write. Write
 is the only filled button. There is no footer bar; a failed save scrolls to the first problem (a field, a line's cell or the form message) and focuses it. ⌘S / Ctrl+S writes from any field. On phones the bar is one
 row: Back (for Cancel), the title over the Posted badge, ⋯, Post and Write; the record's commands (whatever
-their `placement`), History, and posting again what is posted are in the ⋯ menu. Field groups are titled blocks on the panel, not cards, on the same left
+their `placement`), History, and posting again what is posted are in the ⋯ menu,
+and Post too where long labels would leave the title under 120px (`useRoomForTitle`). Field groups are titled blocks on the panel, not cards, on the same left
 gutter as the title; `recordPanels` and the comments follow under them. `entity.form.aside` sits
 beside them and wraps under them when the pane is narrow.
 

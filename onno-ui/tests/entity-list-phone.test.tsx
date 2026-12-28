@@ -192,6 +192,32 @@ describe("a list on a phone", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
+  it("starts the selection's actions at their beginning, however far the filters were scrolled", async () => {
+    const { container } = render(<EntityListView list={list()} />);
+    await screen.findByText("Ada");
+    const rail = container.querySelector<HTMLElement>("[data-filter-rail]")!;
+    const scrollTo = vi.fn();
+    rail.scrollTo = scrollTo as never;
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Select" }));
+    expect(scrollTo).not.toHaveBeenCalled();
+    fireEvent.click(rowOf("Ada"));
+    expect(scrollTo).toHaveBeenCalledWith({ left: 0 });
+  });
+
+  it("returns to a search with the focus on ⋯, not in the field", async () => {
+    render(<EntityListView list={list()} />);
+    await screen.findByText("Ada");
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Ada" } });
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Select" }));
+    const clear = screen.getByRole("button", { name: "Clear selection" });
+    await waitFor(() => expect(clear).toHaveFocus());
+    fireEvent.click(clear);
+    await waitFor(() => expect(screen.getByRole("button", { name: "More actions" })).toHaveFocus());
+  });
+
   it("puts Delete beside Open, and names the group of the commands after it", async () => {
     render(<EntityListView list={list({ commands: [{ key: "done", title: "Done now", target: "record", group: "Change status" }] })} />);
     await screen.findByText("Ada");

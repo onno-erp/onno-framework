@@ -2750,6 +2750,9 @@ export function EntityListView({
     setSelected(new Set(ids));
   }, [clearSelection]);
   const selecting = phone && (choosing || selected.size > 0 || selectingAll);
+  // The rail's filters give way to the selection's actions: those start at their beginning.
+  const railShowsActions = phone && selected.size > 0;
+  useLayoutEffect(() => { railRef.current?.scrollTo?.({ left: 0 }); }, [railShowsActions]);
   const longPress = useLongPress(phone && openable && !mobileControls);
   const startChoosing = useCallback((id: string, row: EntityRecord) => {
     chosenRows.current.set(id, row);
@@ -3802,7 +3805,7 @@ export function EntityListView({
           ) : null}
         </div>}
       </div>
-      {filterItems.length && !(phoneBar && selecting) ? <FilterChips items={filterItems} className={cn("pb-2", phoneBar || fullBleed ? "px-4" : "px-3")} footer={toolbarFooter} /> : null}
+      {filterItems.length && !(phoneBar && selected.size) ? <FilterChips items={filterItems} className={cn("pb-2", phoneBar || fullBleed ? "px-4" : "px-3")} footer={toolbarFooter} /> : null}
       {toolbarContent && <div className="border-t border-border/50 px-2.5 py-2">{toolbarContent}</div>}
       </div>
 
