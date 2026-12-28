@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient, startQueryInvalidation } from "./lib/query";
 import { BrowserRouter, Navigate, Routes, Route, useLocation } from "react-router";
@@ -15,10 +15,12 @@ import { NotificationsProvider } from "./lib/notification-store";
 import { PresenceProvider } from "./lib/presence-store";
 import { DirtyFormsProvider } from "./lib/dirty-forms";
 import { QuickCreateProvider } from "./lib/quick-create";
+import { AgentConnection } from "./components/shell/agent-connection";
 import { UpdateNotice } from "./components/shell/update-notice";
 import { Toaster } from "./components/ui/toast";
 import { WindowLayer } from "./components/ui/window-manager";
 import { BASE_PATH } from "./lib/base-path";
+import { SidePanel } from "./lib/side-panel";
 import { CommandFeedbackProvider } from "./lib/command-feedback";
 import { AppConfigProvider, type AppDefinition } from "./lib/app-config";
 import { configureBackend } from "./lib/shell-backend";
@@ -62,7 +64,7 @@ function ProtectedApp() {
           <CommandFeedbackProvider>
             <DirtyFormsProvider>
               <QuickCreateProvider>
-                <AppShell />
+                <WorkspaceWithChat />
                 {/* Non-modal windows (docked composers, floating panels) stay open across pages. */}
                 <WindowLayer />
               </QuickCreateProvider>
@@ -71,6 +73,23 @@ function ProtectedApp() {
         </PresenceProvider>
       </NotificationsProvider>
     </TimeRangeProvider>
+  );
+}
+
+/** The workspace, its bottom bar, and the room it gives up while a chat is open beside it. */
+function WorkspaceWithChat() {
+  const [chatWidth, setChatWidth] = useState(0);
+  const [columns, setColumns] = useState(1);
+  const sidePanel = useMemo(() => ({ width: chatWidth, onColumns: setColumns }), [chatWidth]);
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden">
+      <div className="min-h-0 flex-1" style={chatWidth ? { paddingRight: chatWidth } : undefined}>
+        <SidePanel value={sidePanel}>
+          <AppShell />
+        </SidePanel>
+      </div>
+      <AgentConnection onReserve={setChatWidth} columns={columns} />
+    </div>
   );
 }
 

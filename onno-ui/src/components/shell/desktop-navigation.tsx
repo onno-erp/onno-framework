@@ -102,7 +102,7 @@ export function DesktopNavigation({
     <aside
       data-testid="desktop-navigation"
       data-expanded={drawerOpen}
-      className="t-resize flex h-screen shrink-0 gap-2 overflow-hidden p-2"
+      className="t-resize flex h-full shrink-0 gap-2 overflow-hidden p-2"
       style={{ width: drawerOpen ? 280 : 64 }}
     >
       <div

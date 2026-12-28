@@ -55,11 +55,24 @@ public final class AggregateBuckets {
      * (blank → one grand-total bucket, the gauge/metric case); {@code groupByDate} buckets a
      * timestamp column by unit. {@code dateField}+{@code from}/{@code to} window the rows to the
      * dashboard's shared time range before aggregating. {@code where} is the structured
-     * {@link Where} JSON the typed client sends.
+     * {@link Where} JSON the typed client sends. {@code largestFirst} orders the buckets by value
+     * instead of by key, so the cap keeps the largest groups; date periods are then not zero-filled. It is nullable
+     * because the web layer binds this record from query parameters, where it is usually absent.
      */
     public record Request(String metric, String field, String metric2, String field2,
                           String groupBy, String groupByDate, String seriesBy,
-                          String where, String dateField, String from, String to) {
+                          String where, String dateField, String from, String to, Boolean largestFirst) {
+
+        /** Buckets in key order. */
+        public Request(String metric, String field, String metric2, String field2,
+                       String groupBy, String groupByDate, String seriesBy,
+                       String where, String dateField, String from, String to) {
+            this(metric, field, metric2, field2, groupBy, groupByDate, seriesBy, where, dateField, from, to, null);
+        }
+
+        public boolean orderedByValue() {
+            return Boolean.TRUE.equals(largestFirst);
+        }
 
         public boolean grouped() {
             return groupBy != null && !groupBy.isBlank();
@@ -89,7 +102,8 @@ public final class AggregateBuckets {
     /**
      * Render the bucket query. Result columns: {@code _bucket} (absent when un-grouped),
      * {@code _series} (only with {@code seriesBy}), {@code _value}, and {@code _value2} (only for
-     * a combo). Ordered by bucket so date buckets come back chronological, capped at
+     * a combo). Ordered by bucket so date buckets come back chronological
+     * (by value with {@code largestFirst}), capped at
      * {@link #MAX_BUCKETS}{@code + 1} rows so the caller can detect truncation.
      *
      * @throws IllegalArgumentException on an unknown metric/column or date unit
@@ -141,7 +155,7 @@ public final class AggregateBuckets {
         if (r.grouped()) {
             sql.append(" GROUP BY ").append(groupExpr);
             if (r.hasSeries()) sql.append(", ").append(requireColumn(r.seriesBy(), columns, "seriesBy"));
-            sql.append(" ORDER BY 1");
+            sql.append(r.orderedByValue() ? " ORDER BY _value DESC NULLS LAST, 1" : " ORDER BY 1");
             sql.append(" LIMIT ").append(MAX_BUCKETS + 1);
         }
         return new Query(sql.toString(), bindings);
@@ -217,7 +231,7 @@ public final class AggregateBuckets {
         // in Java (generate_series isn't portable to H2) over the request window; a spine wider
         // than MAX_BUCKETS truncates like an oversized GROUP BY would. Skipped when the query
         // itself already truncated — the tail periods are unknown.
-        if (!truncated && r.dateBucketed()) {
+        if (!truncated && r.dateBucketed() && !r.orderedByValue()) {
             FillResult filled = zeroFill(rows, r);
             rows = filled.rows();
             truncated = filled.truncated();

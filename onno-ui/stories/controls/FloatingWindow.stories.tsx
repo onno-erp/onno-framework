@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button, FloatingWindow, Textarea, windows, useOpenWindows } from "@onno/ui";
 import { NotebookPen } from "@onno/ui/icons";
 
@@ -42,6 +42,28 @@ export const Docked: Story = {
         <Button onClick={() => setOpen(true)}>Compose</Button>
         <FloatingWindow {...args} open={open} onOpenChange={setOpen} width={380} height={360}>
           <div className="p-3 text-sm text-muted-foreground">A composer docked to the corner.</div>
+        </FloatingWindow>
+      </>
+    );
+  },
+};
+
+/** Pinned above its own bar with `anchorRef`; `fillHeight` makes it a side panel. The bar restores it. */
+export const Anchored: Story = {
+  args: { title: "Assistant" },
+  render: function AnchoredStory(args) {
+    const bar = useRef<HTMLDivElement>(null);
+    const [open, setOpen] = useState(true);
+    const [fillHeight, setFillHeight] = useState(false);
+    return (
+      <>
+        <Button variant="outline" onClick={() => setFillHeight(!fillHeight)}>{fillHeight ? "Float" : "Fill the height"}</Button>
+        <div ref={bar} className="fixed inset-x-2 bottom-2 flex justify-end rounded-panel border border-border bg-card p-1">
+          <Button size="sm" onClick={() => setOpen(true)}>Assistant</Button>
+        </div>
+        <FloatingWindow {...args} open={open} onOpenChange={setOpen} onMinimize={() => setOpen(false)}
+          minimizeLabel="Hide" closeLabel="Close chat" anchorRef={bar} fillHeight={fillHeight} width={360} height={380}>
+          <p className="text-sm text-muted-foreground">Stays above the bar.</p>
         </FloatingWindow>
       </>
     );

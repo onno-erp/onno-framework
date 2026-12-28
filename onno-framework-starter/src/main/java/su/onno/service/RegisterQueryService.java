@@ -590,7 +590,7 @@ public class RegisterQueryService {
                 request.metric2(), storageColumn(desc, request.field2()),
                 storageColumn(desc, request.groupBy()), request.groupByDate(),
                 storageColumn(desc, request.seriesBy()), request.where(),
-                dateField, request.from(), request.to());
+                dateField, request.from(), request.to(), request.largestFirst());
         Set<String> resources = desc.resources().stream()
                 .map(r -> r.columnName().toLowerCase())
                 .collect(Collectors.toSet());
