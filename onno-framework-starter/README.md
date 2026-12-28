@@ -202,6 +202,12 @@ void receiveAndPost(GoodsReceipt doc) {
 }
 ```
 
+Concurrent postings that the database aborts as a deadlock or serialization failure are repeated up to
+`onno.posting.max-attempts` times (default 10; `1` disables it). `handlePosting` may run more than
+once; `beforePost`, `afterPost` and the events below run once. A posting called inside a transaction
+is never repeated, because the abort ended the caller's transaction as well. What runs when is
+listed in [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md#concurrent-posting).
+
 ### Reacting to a post (integration hook)
 
 After a post (or unpost) transaction commits, the framework publishes a Spring application event —

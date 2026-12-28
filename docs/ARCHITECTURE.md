@@ -106,7 +106,8 @@ In brief:
   resource totals on dimension tuples touched by the post and `allowNegative = true` opts a
   debt/overdraft register out; unrelated stale negative tuples do not block otherwise valid posts;
   `postingOrder = CHRONOLOGICAL` makes a backdated post/unpost restore and repost later affected
-  documents in date order;
+  documents in date order, and `@Dimension(sequenceKey = true)` narrows those to the ones the change
+  can reach;
   `@Dimension` keys and `@Resource` numbers; rows extend `AccumulationRecord` (`period`, `active`,
   `documentRef`, `movementType = RECEIPT | EXPENSE`). Enum dimensions use the same deterministic
   UUID representation as enum attributes throughout movement insertion, totals, filters, and typed
@@ -380,13 +381,47 @@ unposting a draft or deleted document is rejected.
 
 For a register declared with `postingOrder = PostingOrder.CHRONOLOGICAL`, posting, reposting, or unposting a
 backdated document discovers later active documents through that register (including documents
-linked through other chronological registers), reverses them newest-first, applies the requested
+linked through other chronological registers), reverses them together, applies the requested
 change, and reposts them oldest-first. The restoration uses one serializable JDBI transaction, and
 register balance reads made by `handlePosting` see that same transaction. The requested document's own
 movements are computed after the later documents are reversed (its `handlePosting` runs again
 inside the restoring transaction), so a backdated issue is costed at the balance as of its own
 date. Documents with identical timestamps are not re-sequenced among themselves. Restored documents do not
 emit duplicate external post events; only the requested command does.
+
+By default every later document of the register is replayed, because the framework cannot tell which
+balances a `handlePosting` depends on. `@Dimension(sequenceKey = true)` declares it: each value of the
+key (for a cost register, each product) is a sequence of its own, and a document's movements depend
+on register balances only in the sequences it moves. Restoration then follows the change: later
+documents of the changed sequences, the other sequences those documents move, the later documents
+there, and so on. A document that reaches a new sequence while it is replayed extends the set.
+Posting verifies the declaration on every `handlePosting` run. A document fails with a
+`FrameworkException` when it reads a keyed register without the key in the filter, reads a sequence it
+does not move, or moves a keyed register and also reads one without a key (of any posting order,
+except a chronological one it moves). Hand-written SQL is not seen by the check. A change that reaches a chronological
+register without a key falls back to the full replay.
+
+### Concurrent posting
+
+Post, repost, unpost and restoration collect the changes of all registers first and write the totals
+rows in one order (totals table, then dimension values), so documents that list the same products in
+different orders wait for each other instead of deadlocking. A transaction the database still aborts
+as a deadlock (`40P01`) or serialization failure (`40001`) is repeated from the start, at most
+`onno.posting.max-attempts` times (default 10, `1` disables it) with a random, growing delay.
+Chronological restoration is serializable, so concurrent changes to one chronological register
+depend on this.
+
+| Step | Runs |
+| --- | --- |
+| `beforePost`, `beforeUnpost` and business rules of the requested document | once, before the first attempt |
+| `beforePost` and business rules of a replayed later document | once per attempt, on a freshly loaded document |
+| `handlePosting` | per attempt, and again when a restoration recomputes it; document fields and rows are reset to what `beforePost` left |
+| movements, totals, `_posted`, outbox and history rows | written per attempt; a failed attempt rolls back all of them |
+| `afterPost`, `DocumentPostedEvent`, `EntityChangedEvent` | once, after the commit |
+
+Refusals (a negative balance, a closed period, a rule) are never repeated. Nothing is repeated when
+the caller already opened a transaction on the posting connection: the abort ended that transaction,
+and only its owner can start it again.
 
 Two semantics that bite every integration:
 
