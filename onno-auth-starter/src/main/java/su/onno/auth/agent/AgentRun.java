@@ -93,13 +93,19 @@ final class AgentRun {
         }
         if (opened[0] == null) {
             if (answer.toString().isBlank()) throw failure(HttpStatus.BAD_GATEWAY, "agent.error.reply");
-        } else if (answer.indexOf(opened[0]) < 0) {
+        } else if (!linksTo(answer, opened[0])) {
             // The reply leads back to what it opened, also for a user who was looking elsewhere at that
             // moment. Some models even consider opening the screen the whole answer.
             if (!answer.isEmpty()) answer.append("\n\n");
-            answer.append("[↗](").append(opened[0]).append(')');
+            // In angle brackets a space or a parenthesis in a prefilled value does not end the address.
+            answer.append("[↗](<").append(opened[0]).append(">)");
         }
         return new Reply(answer.toString(), error);
+    }
+
+    private static boolean linksTo(CharSequence markdown, String link) {
+        String text = markdown.toString();
+        return text.contains("](" + link + ")") || text.contains("](<" + link + ">)");
     }
 
     private static AgentTool.Result call(List<AgentTool> tools, ToolCall call, Listener listener) {

@@ -433,6 +433,12 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   }, [refreshedHeader, form.actions, form.commands, form.commandPresentation, isEdit, kind, name, id, initial, t]);
   const formPath = `/${kind}/${name}/${isDuplicate ? `${id}/duplicate` : isEdit ? id : "new"}`;
   const dirty = useFormDirty(formPath);
+  // A save may outlive its form; another form may be open under the same route by then.
+  const onScreen = useRef(false);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => { onScreen.current = false; };
+  }, []);
   const quickCreate = useQuickCreate();
   // Many-to-many join rows edited on the form and saved with it (the `relations` customization).
   const relationState = useRecordRelations(form.relations, isEdit ? id : null, dirty.mark);
@@ -854,6 +860,11 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
           // to us. The saved record then opens as above.
           notifyError(error);
         }
+      }
+      if (!onScreen.current) {
+        // Left while saving: the record is stored, and what is on screen now is not this form's to close.
+        if (!isEdit && !quickCreate.consume(kind, name, savedId)) toast.success(t("toast.saved"));
+        return;
       }
       dirty.clear(); // saved — nothing left for the discard guard to protect
       resetRelations();

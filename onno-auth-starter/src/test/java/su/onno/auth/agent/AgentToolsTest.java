@@ -133,7 +133,7 @@ class AgentToolsTest {
         upstream.verify();
         // The model opened the screen and said nothing more; that is a reply, not a failure.
         assertEquals(List.of("started", "activity", "open", "done"), events(body));
-        assertTrue(body.contains("(onno://ops)"));
+        assertTrue(body.contains("(<onno://ops>)"));
     }
 
     @Test
@@ -216,7 +216,7 @@ class AgentToolsTest {
         var opening = new ToolCall("1", "open_in_app", "{\"link\":\"onno://ops\"}");
         var reply = new AgentRun().reply(new Script(new ArrayList<>(), List.of(opening), List.of()), List.of(open),
                 AgentRun.Listener.SILENT);
-        assertEquals("said 2\n\n[↗](onno://ops)", reply.text());
+        assertEquals("said 2\n\n[↗](<onno://ops>)", reply.text());
     }
 
     @Test

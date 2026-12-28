@@ -172,6 +172,8 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
   const chatsVersion = useRef(0);
   // Chats this page is already waiting on.
   const inFlight = useRef(new Set<string>());
+  // Replies the user ended: one that had said nothing yet is not a failure.
+  const stoppedIds = useRef(new Set<string>());
 
   /** A screen was opened from the chat: it must not stay under the chat. */
   const makeWay = useCallback(() => {
@@ -329,10 +331,14 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
         setActiveId(previous => previous === chat.id ? id : previous);
         setLocalTitles(previous => ({ ...previous, [id]: question }));
       }
-      setDrafts(previous => ({ ...previous, [id]: previous[chat.id] || question }));
-      setErrors(previous => ({ ...previous, [id]: "agent.error.reply" }));
+      setDrafts(previous => {
+        const typed = previous[chat.id];
+        return { ...withoutEntry(previous, chat.id), [id]: typed ? `${question}\n\n${typed}` : question };
+      });
+      if (!stoppedIds.current.has(chat.id)) setErrors(previous => ({ ...previous, [id]: "agent.error.reply" }));
     } finally {
       inFlight.current.delete(chat.id);
+      stoppedIds.current.delete(chat.id);
       setReplies(previous => withoutEntry(previous, chat.id));
     }
   }
@@ -431,6 +437,10 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
       remember(chat);
       if (visibleId.current !== id) setUnreadIds(previous => new Set(previous).add(chat.id));
       if (local) {
+        // The tab gets another id, and with it another element.
+        if (document.activeElement?.id === chatTabId(idPrefix, id)) {
+          requestAnimationFrame(() => document.getElementById(chatTabId(idPrefix, chat.id))?.focus());
+        }
         setTabIds(previous => previous.map(tabId => tabId === id ? chat.id : tabId));
         setActiveId(previous => previous === id ? chat.id : previous);
         setLocalTitles(previous => withoutEntry(previous, id));
@@ -446,6 +456,11 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
         }
       }
     } catch (reason) {
+      if (local && serverId) {
+        // The server dropped the chat with its first message; History may have listed it meanwhile.
+        chatsVersion.current++;
+        setChats(previous => previous.filter(item => item.id !== serverId));
+      }
       // The message was not answered: hand it back, ahead of whatever the user has typed since.
       setDrafts(previous => ({ ...previous, [id]: previous[id] ? `${text}\n\n${previous[id]}` : text }));
       if (agentErrorKey(reason) === "agent.error.reconnect" && account) account.onReconnect(text);
@@ -453,6 +468,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
       else if (agentErrorKey(reason) !== "agent.error.stopped") showError(reason, id);
     } finally {
       inFlight.current.delete(id);
+      stoppedIds.current.delete(serverId);
       setReplies(previous => withoutEntry(previous, id));
     }
   }
@@ -462,8 +478,10 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
     if (!serverId || pending.stopping) return;
     updateReply(activeId, reply => ({ ...reply, stopping: true }));
     try {
+      stoppedIds.current.add(serverId);
       await api.stopAgentReply(serverId);
     } catch (reason) {
+      stoppedIds.current.delete(serverId);
       updateReply(activeId, reply => ({ ...reply, stopping: false }));
       showError(reason, activeId);
     }

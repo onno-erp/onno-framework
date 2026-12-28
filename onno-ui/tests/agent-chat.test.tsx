@@ -455,6 +455,21 @@ it("shows the question again after a reload, and hands it back when it got no re
   }
 });
 
+it("forgets a first message's chat that History listed before it failed", async () => {
+  const { emit, fail } = await converse("/");
+  emit({ type: "started", id: "early" });
+  vi.mocked(api.listAgentConversations).mockResolvedValue({ rows: [{ id: "early", title: "Early chat" }], nextCursor: null, hasMore: false });
+  fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+  const reads = vi.mocked(api.listAgentConversations).mock.calls.length;
+  fireEvent.click(screen.getByRole("tab", { name: "Open the newest order" }));
+  await waitFor(() => expect(vi.mocked(api.listAgentConversations).mock.calls.length).toBeGreaterThan(reads));
+  await act(async () => {});
+  fail(new ApiError("stopped", 409, undefined, undefined, [], "agent.error.stopped", undefined));
+  await waitFor(() => expect(composer()).toHaveProperty("value", "Open the newest order"));
+  fireEvent.click(screen.getByRole("button", { name: "Chat history" }));
+  expect(screen.queryByRole("button", { name: "Early chat" })).toBeNull();
+});
+
 it("keeps a draft in New chat when another chat sends", async () => {
   const { finish } = await converse("/");
   finish({ id: "saved", title: "Newest", messages: [{ role: "user", text: "Q" }, { role: "assistant", text: "A" }] });
@@ -538,6 +553,14 @@ it("treats only records, lists, New forms and the app's own pages as places", ()
     "onno://redirect/https://evil.example", "onno://open/https://evil.example", "onno://download/api/export", `onno://main/documents/orders/${ORDER}`,
     `onno://command/documents/orders/cancel/${ORDER}`, `onno://documents/orders/${ORDER}/duplicate`, "onno://documents/secret",
     "onno://documents/orders/../../logout", `onno://registers/stock/${ORDER}`, "https://example.com", "javascript:alert(1)"]) expect(leads(link), link).toBe(false);
+});
+
+it("names the server's link to what was opened, prefilled values with spaces included", async () => {
+  const { finish } = await converse("/");
+  finish({ id: "saved", title: "Newest", messages: [
+    { role: "user", text: "Q" }, { role: "assistant", text: "Done\n\n[↗](<onno://catalogs/customers/new?description=Acme (EU)>)" },
+  ] });
+  expect(await screen.findByRole("link", { name: "New Customers" })).toBeTruthy();
 });
 
 it("formats the assistant's Markdown, without loading images or running HTML, and leaves the user's text alone", async () => {
