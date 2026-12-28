@@ -3,6 +3,7 @@ import type { EntityCustomization } from "@onno/ui";
 
 export const suppliers = {
   icon: Truck,
+  singular: "supplier",
   list: { columns: ["description", "email", "phone"], sort: "description" },
   fields: {
     description: { label: "Name" },

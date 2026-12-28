@@ -76,7 +76,7 @@ export type ShellBackend = {
   /** Server-sent CSS variables (`GET /api/theme`); empty for a custom backend. */
   theme: () => Promise<Record<string, string>>;
   /** The live-event stream; null when the backend sends none. */
-  events: ((onEvent: (event: UiEvent) => void, signal: AbortSignal) => Promise<void>) | null;
+  events: ((onEvent: (event: UiEvent) => void, signal: AbortSignal, onActivity?: () => void) => Promise<void>) | null;
   notifications: NotificationsBackend | null;
   presence: PresenceBackend | null;
   /** Whether the server offers the agent chat; null when the backend has none. */
@@ -104,7 +104,7 @@ export const onnoBackend: ShellBackend = {
   config: () => api.getConfig(),
   branding: () => api.getBranding(),
   theme: () => api.getTheme(),
-  events: (onEvent, signal) => streamUiEvents(onEvent, signal),
+  events: (onEvent, signal, onActivity) => streamUiEvents(onEvent, signal, onActivity),
   notifications: {
     list: (opts) => api.getNotifications(opts),
     markRead: (id) => api.markNotificationRead(id),

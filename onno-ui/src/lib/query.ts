@@ -110,6 +110,12 @@ export function startQueryInvalidation(): () => void {
   };
 
   const off = subscribeUiEvents(event => {
+    if (event.type === "resync") {
+      // Which records changed while the connection was down is unknown: every view loads again.
+      for (const q of queryClient.getQueryCache().findAll({ queryKey: ["onno-changes"] })) signal(q.queryKey, null, session.signal);
+      void queryClient.invalidateQueries({ queryKey: ["onno"] });
+      return;
+    }
     const target = entityTarget(event);
     if (!target) return;
     if (target.name === "*") {

@@ -77,6 +77,8 @@ import { useCommandFeedback } from "../lib/command-feedback";
 import { Button } from "../components/ui/button";
 import { DialogShell } from "../components/ui/dialog-shell";
 import { BrandButton, DesktopNavigation, SidebarToggle, useSidebar } from "../components/shell/desktop-navigation";
+import { downloadFile, hasUnsavedEdits } from "../lib/page-leave";
+import { hasStoredDrafts } from "../lib/private-storage";
 import { DesktopAccountDock } from "../components/shell/desktop-account-dock";
 
 /**
@@ -357,12 +359,29 @@ function Shell() {
     // don't re-open a "/" tab for it. Real routes still open normally.
     if (routePath === "/" && focused.tabs.length === 0) return;
     if (focused.activePath === routePath && focused.tabs.some((t) => t.path === routePath)) return;
+    // A phone shows one screen, so the system Back (a gesture there) would throw a form's unsaved edits
+    // away where the desktop keeps its tab. Put the form's entry back and ask first.
+    const held = focused.activePath;
+    if (navigationType === "POP" && shellLayout !== "desktop" && held && dirtyForms.isDirty(held)) {
+      navigate(held);
+      setConfirm({
+        title: t("confirm.discard.title"),
+        message: t("confirm.discard.message"),
+        confirmLabel: t("action.discard"),
+        danger: true,
+        onConfirm: () => {
+          dirtyForms.clear(held);
+          navigate(-1);
+        },
+      });
+      return;
+    }
     updateWorkspace((current) =>
       navigationType === "POP"
         ? followBrowserHistory(current, routePath, dirtyForms.isDirty)
         : navigateInTab(current, focused.id, routePath, dirtyForms.isDirty)
     );
-  }, [routePath, navigationType, dirtyForms, updateWorkspace]);
+  }, [routePath, navigationType, dirtyForms, updateWorkspace, shellLayout, navigate, t]);
 
   const model = useModelLoader();
 
@@ -668,6 +687,21 @@ function Shell() {
   }, [openPath, openDetailRight, openFocusedList, dirtyForms, t, shell?.home, shell?.navStyle, shell?.mainRecordRoutes]);
   openSurfaceRef.current = openSurface;
 
+  const signOut = useCallback(() => {
+    const leave = () => void logout().catch(() => toast.error(t("session.signOutFailed")));
+    if (!hasUnsavedEdits() && !hasStoredDrafts()) {
+      leave();
+      return;
+    }
+    setConfirm({
+      title: t("confirm.discard.title"),
+      message: t("session.signOutUnsaved"),
+      confirmLabel: t("action.discard"),
+      danger: true,
+      onConfirm: leave,
+    });
+  }, [logout, t]);
+
   const commandFeedback = useCommandFeedback();
   const onCustomAction = useCallback(
     (action: ContentAction) => {
@@ -681,8 +715,7 @@ function Shell() {
       if (!url.startsWith("onno://")) return;
       const rest = url.slice("onno://".length); // "logout" | "theme/toggle" | "documents/foo/id"
       if (rest === "logout") {
-        clearModelCache();
-        logout().finally(() => navigate("/login"));
+        signOut();
         return;
       }
       if (rest === "theme/toggle") {
@@ -703,9 +736,8 @@ function Shell() {
       }
       if (rest.startsWith("download/")) {
         // download/{path} — a server endpoint that returns a file with Content-Disposition:
-        // attachment. A full-page GET lets the browser save it (the attachment header means the
-        // current SPA view stays put). Used by print/export actions, e.g. Print to Word.
-        window.location.href = "/" + rest.slice("download/".length);
+        // attachment, which the browser saves while the page stays put. Used by print/export actions, e.g. Print to Word.
+        downloadFile("/" + rest.slice("download/".length));
         return;
       }
       if (rest.startsWith("open/")) {
@@ -791,7 +823,7 @@ function Shell() {
     },
     [
       navigate,
-      logout,
+      signOut,
       setTheme,
       resolvedTheme,
       openPath,
@@ -1487,10 +1519,7 @@ function Shell() {
       account={shell.accountInfo}
       theme={theme}
       onThemeChange={setTheme}
-      onSignOut={() => {
-        clearModelCache();
-        logout().finally(() => navigate("/login"));
-      }}
+      onSignOut={signOut}
       t={t}
     />
   ) : null;
@@ -2051,7 +2080,7 @@ function Shell() {
         render={path => <ContentPane path={path} onRouteChange={changeListRoute}
           onAction={onCustomAction} skeletonBg={skeletonBg} onNotFound={handleContentNotFound} />}
         navigation={<nav className="pointer-events-none bg-transparent">
-          <div className={shellLayout === "tablet" ? "pointer-events-auto ml-auto w-fit" : "pointer-events-auto mx-auto max-w-md"}>
+          <div className={shellLayout === "tablet" ? "pointer-events-auto mx-auto w-fit" : "pointer-events-auto mx-auto max-w-md"}>
             <BottomTabBar compact={shellLayout === "tablet"} />
           </div>
         </nav>}

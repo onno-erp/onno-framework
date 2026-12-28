@@ -81,6 +81,11 @@ export type EntityCustomization = {
    * Presentation only: listing a field here neither shows it nor orders it.
    */
   fields?: Record<string, FieldCustomization>;
+  /**
+   * What one record is called, as it reads mid-sentence (`"order"`): titles say "New order" and
+   * "Order SO-42" instead of the entity's plural name.
+   */
+  singular?: string;
   /** Conditional row tint, evaluated per list row. */
   rowStyle?: (row: EntityRecord) => RowTone;
   /**
@@ -416,6 +421,7 @@ export function applyForm(form: FormDescriptor, customizations: EntityCustomizat
     if (c.fields) d = applyFormFields(d, c.fields);
     if (c.commands) d = applyCommandPresentation(d, c.commands);
     if (c.recordPanels?.length) d = { ...d, panels: [...(d.panels ?? []), ...c.recordPanels] };
+    if (c.singular) d = { ...d, singular: c.singular };
     if (c.relations) d = { ...d, relations: { ...(d.relations ?? {}), ...c.relations } };
   }
   return d;

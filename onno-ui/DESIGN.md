@@ -91,7 +91,7 @@ Inside the panel, content is flat. A default list or record fills it edge to edg
 parts with hairlines; it does not draw a card in the panel. A page made of blocks uses cards
 (`Section`, `Card`: `rounded-panel border bg-card`, **no shadow**), one level deep. Transient
 overlays (popover, menu, select, tooltip, dialog, drawer, window) use `bg-popover shadow-raised`; nothing else has
-a shadow except the Segmented active pill.
+a shadow except the Segmented active pill and the floating bottom tab bar.
 
 Each surface contains its own failures (`lib/error-boundary.tsx`) and a route surface owns its
 scroll: it scrolls internally (virtualized), the page body does not scroll horizontally or
@@ -205,9 +205,12 @@ loading and buckets marked `failed` (with `retry`) on failure; `useEntityRows` c
 | `Segmented` | `components/ui/segmented.tsx` | Every mutually-exclusive view/mode switcher. Documented exception: tool palettes. |
 | `AnimatedNumber` | `components/ui/animated-number.tsx` | Formatted KPI/count/stat values that should replay the shared character pop-in when replaced. |
 | `NotificationBadgeMotion` | `components/ui/notification-badge-motion.tsx` | Unread dots/count pills that slide and pop when the unread count increases. |
-| `Toaster` / `toast` | `components/ui/toast.tsx` | The single shadcn-style Base UI toast host and global manager: large themed surfaces, typed title/message/detail hierarchy, semantic icon wells, actions, swipe dismissal, and an animated stack. |
+| `Toaster` / `toast` | `components/ui/toast.tsx` | The single shadcn-style Base UI toast host and global manager: large themed surfaces, typed title/message/detail hierarchy, semantic icon wells, actions, swipe dismissal, and an animated stack. `defineApp({ toasts })` sets edge, density, duration and limit, with `mobile` overrides; phones default to `compact`. |
 | `Drawer` | `components/ui/drawer.tsx` | The canonical shadcn-style Base UI drawer composition (portal, backdrop, viewport, popup, content); use it for notification and edge panels instead of hand-rolled fixed overlays. |
 | `useViewport` | `lib/viewport.ts` | The shared device class (`mobile` / `tablet` / `desktop`): page `Row`s, the calendar, facet overlays, windows, and the mobile boundary of `AppShell` (`useShellLayout` adds `(pointer: fine)` at `tablet` widths) switch on it. |
+| `BottomTabBar` | `components/shell/mobile-shell.tsx` | The tabs of phones and tablets: a floating translucent island (`bg-popover/80`, blur, `shadow-raised`) with a sliding neutral pill. See "Bottom tab bar". |
+| `useSlidingPill` | `lib/use-sliding-pill.ts` | The pill that slides to the active option, shared by `Segmented` and `BottomTabBar`. |
+| `PhoneListBar` / `PhoneRowCells` | `components/lists/phone-list-bar.tsx`, `components/lists/phone-row.tsx` | A list's head and rows on a phone. See "Lists on a phone". |
 | `FacetSheet` / `useFacetOverlay` | `components/ui/facet-sheet.tsx` | Responsive overlay: bottom sheet (phone) / modal (tablet) / popover (desktop), from `useViewport`. |
 | `Popover`, `Tooltip`, `HintIcon` | `components/ui/*` | Anchored overlays; `HintIcon` is the authored "?" help glyph. |
 | `Button`, `Input`, `Textarea`, `Checkbox`, `Switch`, `Label`, `Badge` | `components/ui/*` | Form controls & pills. `Badge tone` is the status chip (`neutral`/`info`/`success`/`warning`/`danger`); `color` is for a configured hex. |
@@ -351,6 +354,9 @@ exceptions. Keep component tests for every custom picker trigger.
   acknowledgement/dismiss controls use the quiet button. Prefer a server-side
   `CommandResult` with `.title(...)`/`.detail(...)` over a bare message when an outcome benefits from a
   title, explanation, or details.
+- Toasts stay clear of what is fixed at the edge: `--onno-bottom-navigation`, the safe areas and
+  `--onno-toast-keyboard`. A state that lasts (no connection, a new version) keeps one toast under a
+  stable id and removes it when the state ends.
 - One failed request, one toast (#505). `fetchJson` toasts a failure by default and marks the
   `ApiError` `notified`; the decision is each call's own, so callers sharing one in-flight GET get
   a toast if any of them is not silent, and only one. A caller with its own wording passes
@@ -364,7 +370,11 @@ exceptions. Keep component tests for every custom picker trigger.
   (`claimFeedback` in `lib/feedback-toast.tsx`).
 - A lapsed session (401) is never toasted in this package: the api layer hands it to the auth
   recovery, every catch skips it with `isSessionLapse`, and a raw `fetch` passes its 401 to
-  `handleUnauthorized()` (both in `lib/api.ts`).
+  `handleUnauthorized()` (both in `lib/api.ts`). With unsaved edits the sign-in covers the workspace
+  (`components/auth/session-expired.tsx`) instead of replacing it.
+- Phones: a control at the screen's edge adds the safe-area inset (`env(safe-area-inset-*)`), never
+  disables zoom, and its touch target may reach past its drawing. A list toolbar gives the title and
+  actions the first row and the filters the second; its row count shows whole or not at all.
 - The shell logo's empty `onno://` action is a semantic home intent. Resolve it through
   `shell.home`; only apps that declare a `/` page land on `/`.
 - Esc closes the topmost layer only (overlay before page).
@@ -401,8 +411,10 @@ Both share `DateInput` and the calendar; the legacy `DatePicker includeTime` pro
 
 The record header (`data-record-header` in `record-form.tsx`) is one sticky bar at the top: title,
 Posted badge, then `entity.form.actions`, history and record actions, Cancel, Post and Write. Write
-is the only filled button. There is no footer bar; a failed save scrolls to the first problem (a field, a line's cell or the form message) and focuses it. ⌘S / Ctrl+S writes from any field. On phones the actions are a second row and Back replaces
-Cancel where the shell shows one. Field groups are titled blocks on the panel, not cards, on the same left
+is the only filled button. There is no footer bar; a failed save scrolls to the first problem (a field, a line's cell or the form message) and focuses it. ⌘S / Ctrl+S writes from any field. On phones the bar is one
+row: Back (for Cancel), the title over the Posted badge, ⋯, Post and Write; the record's commands (whatever
+their `placement`), History, and posting again what is posted are in the ⋯ menu,
+and Post too where long labels would leave the title under 120px (`useRoomForTitle`). Field groups are titled blocks on the panel, not cards, on the same left
 gutter as the title; `recordPanels` and the comments follow under them. `entity.form.aside` sits
 beside them and wraps under them when the pane is narrow.
 
@@ -418,6 +430,31 @@ same row. Keep a single muted Remove action per row. Localize row actions throug
 Forms with tabular sections use the available pane width rather than the scalar form's
 `max-w-2xl` cap. Keep section titles and counts unbroken; show keyboard help through the shared `HintIcon`
 in the section header. The table remains the horizontal scroll boundary on narrow panes.
+
+### Lists on a phone
+
+Below 768px `EntityListView` shows the same columns as two-line rows (64px, `PHONE_ROW_H`), never as a
+table that scrolls sideways. `phoneRowLayout` places them: an image leads; the first text or reference
+is the title; the money column (or the only number) and the status stand at the right edge; the rest
+is the second line, in column order. A band's own column is left out under it. An app's
+`render` still draws its value. A picker (`selectMode`) keeps its table.
+
+The head is one row: title and count, search, ⋯ and New. Search takes the row while it is open. Every
+command, Select and the exports are named in the ⋯ sheet; do not put unlabelled icons in the row.
+Under it one rail scrolls: view switcher, sort, group by, filters. Touch and hold a row, or ⋯ → Select,
+starts choosing rows; the head then shows the count and Select all, the rail the actions for them: Open,
+Delete, then the commands under their groups' names. A changed order or filter drops the rows, not the
+choosing. With `listFilters: "menu"` the `FilterMenu` button stands in the head, its chips under the rail.
+Commands placed on a row stay in the record and in that rail.
+
+### Bottom tab bar
+
+The page runs to the screen's bottom edge and scrolls behind the bar. The frame publishes the covered
+height as `--onno-page-inset-bottom`: page scrollers end with that padding, a full-height list extends
+under the bar and pads its own scroll body, and `useFillHeight` subtracts it. A surface that
+scrolls by itself must do one of the two, so its last row can always rise above the bar. A short
+gradient dims content at the edge; every label has one weight, so the bar holds still while the pill glides; the bar has no line and no band of its own. Tabs are as wide as their
+labels need. A tap on the open tab scrolls its page to the top. A page outside the tabs belongs to More.
 
 ### CRM workspace sizing
 
@@ -435,7 +472,7 @@ headerless/loading/error pages retain a fallback Back row. Desktop headers are u
 The shell allocates its page viewport,
 and a measured reservation for the floating bottom navigation. Each retained route owns its page scroller;
 full-height list/workspace surfaces consume that allocation and scroll only their inner panes.
-Content-sized forms and dashboards may scroll within the route viewport. The bottom menu has a transparent fixed wrapper, safe-area clearance, and an additional gap above
+Content-sized forms and dashboards may scroll within the route viewport. The bottom menu has a transparent wrapper, safe-area clearance, and a gap above
 the screen edge. Reserve its actual measured height, never guessed padding, for full-height surfaces.
 
 Compact CRM composers use a full-width account selector, an accessible icon Send button,

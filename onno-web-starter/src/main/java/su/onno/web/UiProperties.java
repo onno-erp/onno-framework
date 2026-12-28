@@ -151,6 +151,12 @@ public class UiProperties {
         private Integer logoHeight;
         /** Favicon URL. */
         private String faviconUrl;
+        /**
+         * Icon of the installed app: a square, opaque PNG of at least 512 px with the mark inside the
+         * middle 80%, since phones crop it to their own shape. Blank uses the favicon, or onno's icon.
+         * An iPhone needs this one; it does not show an SVG.
+         */
+        private String appIconUrl;
         /** Compact square mark shown beside the app name in the sidebar (light theme). */
         private String markUrl;
         /** Compact mark for the dark theme; blank reuses the light mark. */
@@ -174,6 +180,8 @@ public class UiProperties {
         public void setLogoHeight(Integer logoHeight) { this.logoHeight = logoHeight; }
         public String getFaviconUrl() { return faviconUrl; }
         public void setFaviconUrl(String faviconUrl) { this.faviconUrl = faviconUrl; }
+        public String getAppIconUrl() { return appIconUrl; }
+        public void setAppIconUrl(String appIconUrl) { this.appIconUrl = appIconUrl; }
         public String getMarkUrl() { return markUrl; }
         public void setMarkUrl(String markUrl) { this.markUrl = markUrl; }
         public String getMarkUrlDark() { return markUrlDark; }

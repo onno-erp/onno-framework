@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, History, X } from "lucide-react";
 import { api, type HistoryChangeView, type HistoryEntryView } from "../../lib/api";
 import { formatTimestampDefault } from "../../lib/cell-format";
@@ -140,10 +140,22 @@ export function RecordHistoryButton({ target }: RecordHistoryProps) {
   const [open, setOpen] = useState(false);
   const title = t("history.title");
   return (
-    <Drawer open={open} onOpenChange={setOpen} swipeDirection="right">
-      <DrawerTrigger render={<Button type="button" variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground" tooltip={title} aria-label={title} />}>
+    <RecordHistoryDrawer target={target} open={open} onOpenChange={setOpen}
+      trigger={<DrawerTrigger render={<Button type="button" variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground" tooltip={title} aria-label={title} />}>
         <History aria-hidden="true" />
-      </DrawerTrigger>
+      </DrawerTrigger>} />
+  );
+}
+
+/** The change history in a right drawer, opened by its own trigger or by the host (a phone's ⋯ menu). */
+export function RecordHistoryDrawer({ target, open, onOpenChange, trigger }: RecordHistoryProps & {
+  open: boolean; onOpenChange: (open: boolean) => void; trigger?: ReactNode;
+}) {
+  const t = useMessages();
+  const title = t("history.title");
+  return (
+    <Drawer open={open} onOpenChange={onOpenChange} swipeDirection="right">
+      {trigger}
       <DrawerContent className="bottom-3 right-3 top-3 w-[420px] max-w-[calc(100vw-1.5rem)] rounded-panel">
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-5 py-4">
           <DrawerTitle className="text-base font-medium">{title}</DrawerTitle>

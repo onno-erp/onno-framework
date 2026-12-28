@@ -15,6 +15,7 @@ import { OrderStatus } from "../model.gen";
 /** Orders: one declaration for the list, the record form and every list that embeds orders. */
 export const orders = {
   icon: ClipboardList,
+  singular: "order",
   list: {
     columns: ["number", "date", "customer", "status", "total", "assignedTo"],
     sort: "-date",

@@ -64,6 +64,58 @@ class SpaIndexHtmlTest {
     }
 
     @Test
+    void presentsTheConfiguredAppBeforeAnyScriptRuns() throws IOException {
+        var properties = new UiProperties();
+        properties.setLocale("ru");
+        properties.getBranding().setAppName("Ёж & <Co>");
+        properties.getBranding().setFaviconUrl("/ui/branding/favicon.svg");
+        properties.getBranding().setAppIconUrl("/ui/branding/app.png");
+        properties.getBranding().getLight().put("surface", "#fafafa");
+        properties.getBranding().getDark().put("surface", "red}</style><script>");
+
+        String served = read(new SpaIndexHtml(properties, List.of(html("<html lang=\"en\" class=\"x\"><head>"
+                + "<link rel=\"icon\" href=\"/favicon.svg\"><link rel=\"apple-touch-icon\" href=\"/favicon.svg\">"
+                + "<meta name=\"apple-mobile-web-app-title\" content=\"onno\"><title>onno</title></head></html>"))).resource());
+
+        assertThat(served).startsWith("<html lang=\"ru\" class=\"x\">")
+                .contains("<title>Ёж &amp; &lt;Co&gt;</title>", "<link rel=\"icon\" href=\"/ui/branding/favicon.svg\">",
+                        "<link rel=\"apple-touch-icon\" href=\"/ui/branding/app.png\">",
+                        "<link rel=\"manifest\" href=\"/manifest.webmanifest\">",
+                        "<meta name=\"theme-color\" content=\"#fafafa\">", "html.dark{background:#16171a}")
+                .doesNotContain("\"/favicon.svg\"", "<title>onno</title>", "content=\"onno\"", "red}");
+    }
+
+    @Test
+    void keepsTheTagsAnApplicationWroteItself() throws IOException {
+        String own = "<link rel=\"icon\" href=\"/own.ico\"><link rel=\"apple-touch-icon\" href=\"/own.png\">"
+                + "<link rel=\"manifest\" href=\"/own.json\"><meta name=\"theme-color\" content=\"#123456\"><title>Own</title>";
+
+        String served = read(new SpaIndexHtml(new UiProperties(), List.of(html("<head>" + own + "</head>"))).resource());
+
+        assertThat(served).contains(own).doesNotContain("manifest.webmanifest", "app-icons");
+    }
+
+    @Test
+    void charsetAndViewportComeBeforeWhatDependsOnThem() throws IOException {
+        String served = read(new SpaIndexHtml(new UiProperties(), List.of(html("<head><title>x</title>"
+                + "<meta charset=\"UTF-8\" /><meta name=\"viewport\" content=\"width=device-width\" /></head>"))).resource());
+
+        assertThat(served).startsWith("<head><meta charset=\"UTF-8\"><meta name=\"viewport\" content=\"width=device-width\" /><script>")
+                .containsOnlyOnce("charset=").containsOnlyOnce("viewport\"");
+    }
+
+    @Test
+    void theVersionFollowsThePage() throws IOException {
+        var properties = new UiProperties();
+        var first = new SpaIndexHtml(properties, List.of(html("<head><script src=\"/assets/a-11111111.js\"></script></head>")));
+        var same = new SpaIndexHtml(properties, List.of(html("<head><script src=\"/assets/a-11111111.js\"></script></head>")));
+        var next = new SpaIndexHtml(properties, List.of(html("<head><script src=\"/assets/a-22222222.js\"></script></head>")));
+
+        assertThat(first.version()).isEqualTo(same.version()).isNotEqualTo(next.version());
+        assertThat(read(first.resource())).contains("window.__onnoShellVersion = \"" + first.version() + "\";");
+    }
+
+    @Test
     void noShellOnTheClasspathResolvesToNull() {
         assertThat(new SpaIndexHtml("/ui", List.of(new ClassPathResource("missing/index.html"))).resource())
                 .isNull();

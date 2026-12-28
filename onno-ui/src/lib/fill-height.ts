@@ -18,6 +18,11 @@ export function trailingPaddingTo(el: HTMLElement, boundary: HTMLElement): numbe
   return padding;
 }
 
+/** The page scroller's own bottom padding: what the phone shell keeps clear of its floating navigation. */
+export function scrollerInset(scroller: HTMLElement): number {
+  return Number.parseFloat(getComputedStyle(scroller).paddingBottom) || 0;
+}
+
 /**
  * Height that makes `ref` reach exactly the bottom of its page scroller, so the page itself never
  * scrolls and the element scrolls internally — the list surface's fill contract, shared with
@@ -39,7 +44,7 @@ export function useFillHeight(ref: RefObject<HTMLElement | null>, enabled: boole
       const sc = nearestScrollAncestor(el);
       if (sc) {
         const offsetInContent = top - sc.getBoundingClientRect().top - sc.clientTop + sc.scrollTop;
-        setHeight(Math.max(min, Math.floor(sc.clientHeight - offsetInContent - trailingPaddingTo(el, sc))));
+        setHeight(Math.max(min, Math.floor(sc.clientHeight - offsetInContent - trailingPaddingTo(el, sc) - scrollerInset(sc))));
       } else {
         setHeight(Math.max(min, Math.floor(window.innerHeight - top)));
       }

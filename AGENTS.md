@@ -1364,11 +1364,12 @@ heavy dependencies back into these initial loading graphs.
 in one `EntityCustomization<E>` per entity**, its own file `entities/Orders.ts`
 (`export const orders = { … } satisfies EntityCustomization<"Orders">`), registered as
 `defineApp({ entities: { Orders: orders } })`. It applies wherever the entity shows — its default
-list and form, embedded `<EntityList entity="Orders" />`, custom pages: `icon`, `list` (columns,
+list and form, embedded `<EntityList entity="Orders" />`, custom pages: `icon`, `singular` (`"order"`: "New order"), `list` (columns,
 filters, grouping, calendar, timeline, …), `form`, `fields`, `rowStyle`, `commands`, `recordPanels`,
 `comments`, `relations`. Selection and order are always explicit arrays (`list.columns`, `form.fields`); `fields`
 is presentation only, keyed by field (`"items.book"` for line columns) — its key order selects and
-orders nothing. Logical entity names are checked against the generated model.
+orders nothing. Logical entity names are checked against the generated model. Phones show the same
+`list.columns` as two-line rows (title, amount, status, then the rest); no separate phone configuration.
 
 - **Entity pages** exist only when the layout differs from the default: `{ list: "Orders",
   component: OrdersPage }` receives `ListPageProps<E>` (`list`, the server descriptor), `{ record:
@@ -1425,6 +1426,10 @@ orders nothing. Logical entity names are checked against the generated model.
   `su.onno.auth.spi.LoginMethod` bean, `redirect(provider)` for SSO); compose `LoginLayout`,
   `SignInMethods`, `PasswordLogin`, `SsoButtons`, `LoginButton`. A `LoginMethod` only names the
   user; the framework creates the session. Do not hand-roll a login controller.
+- **Toasts**: `defineApp({ toasts: { position, density, duration, limit, mobile } })` places and sizes
+  every toast; `mobile` overrides single settings on phones, which default to `compact`. Raise them
+  with `toast`; never mount a second host. The shell itself reports a lost connection, an expired
+  session and a newly deployed version.
 - **Another server**: `defineApp({ backend })` (an `AppBackend`: `auth` required, `model`,
   `config`, `branding` optional) runs the shell on a server that is not `onno-web-starter`; live
   events, notifications and presence are off. Only for a UI whose server is not onno — an onno app

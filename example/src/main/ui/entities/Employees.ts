@@ -3,6 +3,7 @@ import type { EntityCustomization } from "@onno/ui";
 
 export const employees = {
   icon: User,
+  singular: "employee",
   list: {
     columns: ["avatarUrl", "description", "email", "position"],
     // The photo column needs no header.

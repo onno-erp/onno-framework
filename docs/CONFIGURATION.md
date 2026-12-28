@@ -66,6 +66,7 @@ Standard Spring keys (`spring.datasource.*`, `spring.mail.*`,
 | `onno.notifications.page-size` | `Integer` | `100` | Rows fetched per timeline window (the bell panel scrolls these keyset windows). Defaults to 100; the shared hard ceiling is 500. |
 | `onno.notifications.replies.enabled` | `Boolean` | `true` | Whether replying to a user's comment raises a notification for that user. |
 | `onno.notifications.retention-days` | `Integer` | `90` | How many days a <em>read</em> notification is kept before the daily retention sweep deletes it. Unread notifications are never pruned. `0` disables pruning (keep read history forever). Defaults to 90. |
+| `onno.ui.branding.app-icon-url` | `String` | — | Icon of the installed app: a square, opaque PNG of at least 512 px with the mark inside the middle 80%, since phones crop it to their own shape. Blank uses the favicon, or onno's icon. An iPhone needs this one; it does not show an SVG. |
 | `onno.ui.branding.app-name` | `String` | — | App name shown in the shell and on the login screen; blank uses "onno". |
 | `onno.ui.branding.dark` | `Map<String,String>` | — | Dark-theme color overrides, same keys as `light`. |
 | `onno.ui.branding.favicon-url` | `String` | — | Favicon URL. |

@@ -47,7 +47,7 @@ export function InformationRegisterSurface({ register, route }: { register: Info
   // filters still apply to the selected values, after the latest record is selected.
   const list = latest ? { ...customized, filters: customized.filters?.filter(f => f.column !== "_period") } : customized;
   const controls = register.periodic ? (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex shrink-0 items-center gap-2 md:flex-wrap">
       <Segmented value={mode} onChange={value => changeSlice(value, at)} options={[
         { value: "records", label: t("register.records") },
         { value: "latest", label: t("register.latest") },

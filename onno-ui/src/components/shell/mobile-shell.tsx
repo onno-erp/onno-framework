@@ -6,6 +6,7 @@ import { Bell, LogOut, Moon, Sun } from "lucide-react";
 import { Icon } from "../../lib/icons";
 import { UnreadBadge, UnreadDot } from "../collaboration/notification-indicators";
 import { cn } from "../../lib/utils";
+import { useSlidingPill } from "../../lib/use-sliding-pill";
 import type { Translate } from "../../lib/messages";
 import type { ShellData, ShellNavItem, ShellNavSection } from "../../lib/view-types";
 
@@ -52,46 +53,64 @@ export function bottomBarItems(navigation: ShellNavSection[]): ShellNavItem[] {
     .map(({ item }) => item);
 }
 
+/** A tap on the tab that is already open returns its page, and the list in it, to the top. */
+function scrollActivePageToTop() {
+  const page = document.querySelector<HTMLElement>("[data-slide-page]:not([inert])");
+  if (!page) return;
+  const behavior = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+  for (const node of [page, ...page.querySelectorAll<HTMLElement>("[data-scroll-body]")]) node.scrollTo?.({ top: 0, behavior });
+}
+
 /**
- * The floating bottom tab bar (phones and tablets). {@code compact} (tablet) hugs its tabs so it can
- * pin to a corner; otherwise it stretches and the tabs share the width.
+ * The floating bottom tab bar (phones and tablets): a translucent island the page scrolls behind.
+ * {@code compact} (tablet) hugs its tabs in the middle of the screen; otherwise the tabs share the
+ * width, each at least as wide as its label. A destination outside the bar belongs to More.
  */
 export function BottomTabBar({ compact }: { compact: boolean }) {
   const { shell, activePath, onAction, t } = useShell();
   const items = bottomBarItems(shell?.navigation ?? []);
   const more: ShellNavItem = { label: t("shell.more"), mobileLabel: t("shell.more"), icon: "menu", path: "/menu" };
+  const tabs = [...items, more];
+  const current = tabs.find((item) => isNavItemActive(activePath, item.path)) ?? more;
+  const { pillRef, optionRef } = useSlidingPill(current.path, tabs.length);
   return (
-    <div
-      className={cn(
-        "m-3 flex rounded-[22px] border border-border bg-card p-2",
-        compact ? "w-fit gap-1 rounded-3xl" : "w-auto"
-      )}
-    >
-      {[...items, more].map((item) => {
-        const active = isNavItemActive(activePath, item.path);
-        return (
-          <button
-            key={item.path}
-            type="button"
-            aria-label={item.label}
-            aria-current={active ? "page" : undefined}
-            onClick={() => onAction(item.path)}
-            className={cn(
-              "flex min-w-0 flex-col items-center gap-[3px] rounded-xl py-2 text-xs transition-colors",
-              compact ? "px-3.5" : "flex-1 px-0.5",
-              active ? "bg-accent text-foreground" : "text-muted-foreground"
-            )}
-          >
-            <span className="relative">
-              <Icon name={item.icon || "circle"} size={14} />
-              {item.path === "/menu" ? (
-                <span className="absolute -right-1 -top-1 size-2"><UnreadDot /></span>
-              ) : null}
-            </span>
-            <span className="max-w-full truncate">{item.mobileLabel || item.label}</span>
-          </button>
-        );
-      })}
+    <div data-bottom-bar="" className={cn(
+      "mx-3 rounded-[26px] border border-border/70 bg-popover/80 p-1 shadow-raised backdrop-blur-xl backdrop-saturate-150",
+      compact && "w-fit"
+    )}>
+      <div className="relative flex">
+        <span ref={pillRef} aria-hidden="true" className="t-tabs-pill !top-0 !h-full rounded-[22px] bg-foreground/[0.07]" />
+        {tabs.map((item) => {
+          const active = item === current;
+          return (
+            <button
+              key={item.path}
+              ref={optionRef(item.path)}
+              type="button"
+              aria-label={item.label}
+              aria-current={active ? (isNavItemActive(activePath, item.path) ? "page" : "true") : undefined}
+              onClick={() => {
+                if (activePath.split("?")[0] === item.path) scrollActivePageToTop();
+                else onAction(item.path);
+              }}
+              // One weight for every label: a bolder one is wider, and the bar would shift as the pill glides.
+              className={cn(
+                "group/tab relative z-[1] flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-[22px] text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                compact ? "px-4" : "flex-auto px-1 max-[359px]:px-0 max-[359px]:text-[11px]",
+                active ? "text-foreground" : "text-muted-foreground"
+              )}
+            >
+              <span className="relative motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-active/tab:scale-90">
+                <Icon name={item.icon || "circle"} size={20} />
+                {item.path === "/menu" ? (
+                  <span className="absolute -right-1 -top-0.5 size-2"><UnreadDot /></span>
+                ) : null}
+              </span>
+              <span className="max-w-full truncate">{item.mobileLabel || item.label}</span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -107,13 +126,14 @@ export function MobileMenu() {
   const row = "flex w-full items-center gap-3 px-4 py-3 text-left text-sm";
   return (
     <div className="flex flex-col gap-1.5 p-4">
-      <div className="mb-3.5">
-        {shell?.logo ? (
-          <img src={shell.logo} alt={shell.brand ?? ""} className="h-8 w-auto" />
-        ) : (
-          <h1 className="text-2xl font-medium">{shell?.brand || t("shell.menu")}</h1>
-        )}
-      </div>
+      {/* The brand opens home, as it does in the sidebar: a home page need not be in the navigation. */}
+      <h1 className="mb-1.5">
+        <button type="button" aria-label={shell?.brand ? `${shell.brand} — ${t("error.home")}` : t("error.home")}
+          className="flex min-h-11 max-w-full items-center rounded-control text-left text-2xl font-medium" onClick={() => onAction("onno://")}>
+          {shell?.logo ? <img src={shell.logo} alt="" className="h-8 w-auto" />
+            : <span className="truncate">{shell?.brand || t("shell.menu")}</span>}
+        </button>
+      </h1>
       {shell?.notifications ? (
         <div className="overflow-hidden rounded-card border border-border bg-card">
           <button type="button" className={row} onClick={() => onAction("onno://notifications")}>

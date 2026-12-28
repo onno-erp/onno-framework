@@ -18,6 +18,7 @@ import static org.springframework.http.MediaType.TEXT_HTML;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class UiResourceRoutingTest {
@@ -81,9 +82,36 @@ class UiResourceRoutingTest {
     }
 
     @Test
-    void bundledRootAssetStillLoads() throws Exception {
-        mvc.perform(get("/manifest.webmanifest"))
+    void theManifestsIconsAreServed() throws Exception {
+        mvc.perform(get("/app-icons/fixture.png"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("image/png"))
+                .andExpect(header().string("Cache-Control", "no-cache, private"))
+                .andExpect(header().exists("ETag"));
+        mvc.perform(get("/app-icons/missing.png")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aTimestampNeverValidatesTheShellOfAnEarlierDeployment() throws Exception {
+        mvc.perform(get("/ui").accept(TEXT_HTML).header("If-Modified-Since", "Fri, 01 Jan 2100 00:00:00 GMT"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void manifestIsGeneratedForTheMount() throws Exception {
+        mvc.perform(get("/manifest.webmanifest"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("application/manifest+json"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("\"start_url\":\"/ui\"")));
+    }
+
+    @Test
+    void theShellIsNeverStored() throws Exception {
+        for (String page : new String[]{"/ui", "/ui/documents/orders/123", "/ui/index.html"}) {
+            var response = mvc.perform(get(page).accept(TEXT_HTML)).andReturn().getResponse();
+            assertThat(response.getContentAsString()).contains("__onnoShellVersion");
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        }
     }
 
     @Test
@@ -100,6 +128,38 @@ class UiResourceRoutingTest {
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith("text/css"))
                 .andExpect(content().string(".app-routing-test { color: blue; }\n"));
+    }
+
+    @Test
+    void fingerprintedAssetIsImmutableInEveryEncoding() throws Exception {
+        String url = "/assets/cached-AbCd1234.js";
+        for (String[] variant : new String[][]{{"gzip, deflate, br", "br"}, {"gzip", "gzip"}, {"br;q=0, gzip;q=0.5", "gzip"}, {"identity", null}}) {
+            var response = mvc.perform(get(url).header("Accept-Encoding", variant[0]))
+                    .andExpect(status().isOk())
+                    .andExpect(content().contentTypeCompatibleWith("text/javascript"))
+                    .andReturn().getResponse();
+            assertThat(response.getHeader("Content-Encoding")).isEqualTo(variant[1]);
+            assertThat(response.getHeaders("Vary")).contains("Accept-Encoding");
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("max-age=31536000, private, immutable");
+        }
+    }
+
+    @Test
+    void assetWithoutAFingerprintIsNeverServedFromTheCacheUnchecked() throws Exception {
+        var response = mvc.perform(get("/assets/routing-test.css")).andReturn().getResponse();
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-cache, private");
+        // A jar's constant timestamp would answer 304 for a file the deployment changed.
+        assertThat(response.getHeader("Last-Modified")).isNull();
+        mvc.perform(get("/assets/routing-test.css").header("If-None-Match", response.getHeader("ETag")))
+                .andExpect(status().isNotModified());
+        mvc.perform(get("/assets/routing-test.css").header("If-None-Match", "\"another build\""))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void missingFingerprintedAssetIsANotCacheable404() throws Exception {
+        var response = mvc.perform(get("/assets/gone-AbCd1234.js")).andExpect(status().isNotFound()).andReturn().getResponse();
+        assertThat(String.valueOf(response.getHeader("Cache-Control"))).doesNotContain("immutable");
     }
 
     @Test

@@ -290,6 +290,8 @@ export interface UiEvent {
   // bus answers both with a full page reload (see ui-event-bus.ts).
   bootId?: string;
   devMode?: boolean;
+  /** On `ready`: identifies the page the server now serves; see `lib/shell-version.ts`. */
+  shellVersion?: string;
 }
 
 /** Optional narrowing for consumers of the shared live-event bus (including custom widgets). */
@@ -298,6 +300,8 @@ export interface UiEventFilter {
   entityType?: string;
   entityName?: string;
   id?: string;
+  /** Also call the listener with `{ type: "resync" }` when events may have been missed (a lost connection). */
+  resync?: boolean;
 }
 
 export type EntityRecord = Record<string, unknown>;

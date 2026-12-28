@@ -399,6 +399,11 @@ export interface EntityCustomization<E extends EntityName = EntityName> {
   form?: FormCustomization<E>;
   /** How each field presents, keyed by field name (`"section.field"` for line columns). */
   fields?: { [F in FieldOf<E>]?: FieldCustomization<E, F> };
+  /**
+   * What one record is called, as it reads mid-sentence (`"order"`): titles say "New order" and
+   * "Order SO-42" instead of the entity's plural name.
+   */
+  singular?: string;
   rowStyle?: (row: RecordOf<E>) => RowTone;
   /**
    * How each command is offered, by key: the entity's server commands, the built-ins (`post`,
@@ -768,6 +773,8 @@ export interface AppDefinition<P extends PagePath = PagePath> {
   listFilters?: "chips" | "menu";
   /** Optional policy for date charts and dashboard ranges. */
   timeAxis?: import("./lib/time-axis").TimeAxis;
+  /** Where toasts appear, how large they are and how long they stay; `mobile` overrides on phones. */
+  toasts?: import("./components/ui/toast").ToastSettings;
   /**
    * The app's own login page, replacing the framework's at `/login`: a one-time-code form, a
    * single "Sign in with Keycloak" button, a kiosk badge scan, … Compose it from `LoginLayout`,

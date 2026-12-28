@@ -149,14 +149,14 @@ Everything an app can import is in [`src/index.ts`](src/index.ts); the types are
 | The app | `defineApp(app)` — `entities` (one `EntityCustomization<E>` per entity name), `pages` (`path` or `list` or `record`, `component`, `label`, `icon`, `roles`, `when`, `view`), `navigation` (sections of entity names and page paths, or a function of the model), `extensions` (components for named `ExtensionSlot` outlets), `listFilters` (`"menu"`: every list offers its filters in one menu with chips under the toolbar; default a chip each), `login` (the app's own login page), `backend` (an `AppBackend` for a server that is not onno's; see [Another server](#another-server)). |
 | Login | `useSignIn()` (`password`, `method(id, credentials)`, `challenge(id, input)`, `redirect(provider)`), `useLoginMethods()`, `LoginLayout`, `SignInMethods`, `PasswordLogin`, `SsoButtons`, `LoginButton`, `DefaultLogin`, `SignInError`; types `LoginPageProps`, `LoginMethods`, `SsoOption`. |
 | Navigation UI | `Navigation`, `NavigationSection`, `NavigationGroup`, `NavigationLink`, `DefaultNavigation`; section `actions`, nested `items`, optional `navigationComponent`. |
-| Navigation | `openRecord(entity, id?, prefill?)`, `openRoute(link \| path, { newWorkspaceTab?, newTab? })` (an open replaces the active tab's screen and its Back returns; `newWorkspaceTab` opens a new workspace tab, `newTab` a browser tab), `RouteLink` (an anchor that opens in the workspace), `links.record` / `newRecord` / `list` / `page` (typed `onno://` links). A command result's `navigateTo` is applied after its feedback and refresh. |
+| Navigation | `openRecord(entity, id?, prefill?)`, `openRoute(link \| path, { newWorkspaceTab?, newTab? })` (an open replaces the active tab's screen and its Back returns; `newWorkspaceTab` opens a new workspace tab, `newTab` a browser tab, or a workspace tab in an iOS home-screen app, which has no browser tabs), `RouteLink` (an anchor that opens in the workspace), `links.record` / `newRecord` / `list` / `page` (typed `onno://` links). A command result's `navigateTo` is applied after its feedback and refresh. |
 | Model | `useModel()`, `useHasRole(...roles)`, `useHasPermission(permission)`. |
 | Page blocks | `Page`, `Row`, `RecordPage`, `RecordFields`, `RecordLines`, `PageHeader`, `useTabTitle` (a page's own tab name; `PageHeader` and records set it themselves), `DefaultView`, `DefaultHome`, `EntityList` (an entity's full list; controllable: `where`, `defaultGroupBy`/`groupBy`, `sort`, `view`, `search`, `selection` with `on…Change`; `calendar`/`timeline` views). `RecordPage` takes `className` (on the body under the sticky header) and `history` (default: when the entity records history). |
 | Widgets | `Stat`, `Sparkline`, `Gauge`, `Chart`, `TimeRange`, `RecentRecords`, `Kanban`, `Calendar`, `EntityMap`, `Setting`, `TaskInbox`, `UserAccounts`, `ChangePassword`, `PeriodClose` (period-close administration), `RecordHistory` (one record's change history). Typed per entity; they read data themselves and follow the page's time range. `Chart`, `Stat` and `Sparkline` also plot data the page already has: `<Chart data={rows} x="day" value="reach" />`, `<Stat value={n} previous={m} points={[…]} />`, `<Sparkline points={[…]} />`; a dated `data` chart follows and zooms the page's time range too, and `useTimeRange()` with `rangeDays(range)` gives a page the window to load. |
 | Controls | `Button`, `Badge`, `Input`, `Label`, `Textarea`, `Checkbox`, `Switch`, `Segmented`, `Tabs`, `Card…`, `Popover…`, `Select…`, `ContextMenu…`, `DialogShell`, `ResponsiveActionPanel`, `WorkspaceToolbar`, `DatePicker`, `DateTimePicker`, `TimePicker`, `InstantPicker`, `ColorPicker`, `RefSelect`, `EntityTags`, `EntityTagMenu`, `CommentComposer`, `CommentBody`, `EntityListView`, `OptionsFacet`, `toast`, `HintIcon`. |
 | Data | `useRecords(entity, { where, sort, limit })`, `useRecord`, `useAggregate(measure, by)`, `useBalance`, `useTurnover`, `useMovements` (every window of the register feed), `useInformationRegister`, `useConstant`, `useSetConstants`, `useCreateRecord`, `useUpdateRecord`, `useDeleteRecord`, `usePostDocument`, `useUnpostDocument`, `useCommand(entity, key)`, `useCommandPresentations(kind, name)` (the entity's `commands` customization, merged, for a surface that lists commands itself); `api` (register reads `getMovements`/`getBalance`/`getTurnover` return one `{ rows, nextCursor, hasMore }` window; `allRegisterRows` follows the cursor), `queryClient` and TanStack Query's `useQuery`/`useMutation`. |
 | Measures | `count`, `sum`, `avg`, `min`, `max` — `sum("Orders", "total", { posted: true })`. |
-| Live events | `useUiEvents(listener, filter)`, `subscribeUiEvents` — for comments, presence, tasks; entity data refreshes by itself. |
+| Live events | `useUiEvents(listener, filter)`, `subscribeUiEvents` — for comments, presence, tasks; entity data refreshes by itself. The stream has no replay: with `resync: true` in the filter the listener also gets `{ type: "resync" }` after a gap, to refetch what it holds. |
 | Text | `useTranslate`, `useLocale`, `text`, `locale`, `formatMoney`, `formatDate`, `displayOf`. |
 | Mobile, outlets | `useMobileDetail`, `usePageSlide`, `ExtensionSlot`. |
 
@@ -213,7 +213,8 @@ JSON); formats `{ money: "USD" }`, `{ number: { decimals: 0 } }`, `{ date: "medi
 imported Lucide components (see Icons below); groupings `"status"` or `{ date: "month" }`; subtotals
 `{ sum: "total", label, format }`. With the generated model all of it is checked per entity.
 
-**Entity customization** (`EntityCustomization<E>`, one per entity in `defineApp({ entities })`): `list` (columns, labels, `where`, sort,
+**Entity customization** (`EntityCustomization<E>`, one per entity in `defineApp({ entities })`): `singular` (the name of one
+record as it reads mid-sentence, `"order"`: forms and tabs then say "New order" and "Order O-3" instead of the list's title), `list` (columns, labels, `where`, sort,
 `groupBy`, `groupable`, `aggregates`, `filters`, `map`, `calendar` (`{ start, end?, title?, color?, mode? }`), `timeline` (`{ start, end, lane?, laneEntity?, slotMinutes?, startHour?, endHour?, … }`; drags save as ordinary record updates), `custom` view component, `selection` toolbar
 component, `selectionCheckboxes`, `groupsExpanded`), `form` (`fields`: the header fields shown, in order),
 `fields` — presentation only, keyed by field (`"section.field"` for line columns; `code`/`description`
@@ -223,6 +224,10 @@ picker, openButton/clearButton, `commandGroup` for a cell's right-click menu), `
 "hidden"`, icon — also for the built-ins `post`, `unpost`, `duplicate`, `delete`, `openInList` and
 modules' `print-*`), `recordPanels`, `icon`, `comments`, `relations` (a many-to-many join entity's rows edited like a tabular section and saved with the record: `{ entity: "Supplier Offers", via: "supplier", columns: ["book", "purchasePrice"] }`). Relation editors load every cursor window before enabling edits; saving therefore preserves links beyond the first 500 rows. Failed or invalid continuations never produce a partial replacement payload. The commands themselves, their inputs and
 who may run them are the server's (`Commands` beans).
+
+On a phone a list shows each record as two lines instead of a table row, from the same `columns`: an image,
+the first text or reference as the title, the money column (or the only number) and the status at the right edge, the
+rest below. Order `columns` so that what names the record comes first.
 
 **Time.** `LocalTime` fields use `TimePicker`; `Instant` fields use `InstantPicker` and display in
 the zone `/api/config` reports (`onno.ui.time-zone`), else the viewer's browser zone.
@@ -343,7 +348,8 @@ const backend: AppBackend = {
 defineApp({ backend, pages: [{ path: "/", component: Home, label: "Home" }] });
 ```
 
-Only `auth` is required. `me()` resolves `{ authenticated: false, … }` for no session; `login()`
+Only `auth` is required. `me()` resolves `{ authenticated: false, … }` for no session and rejects only
+when the server cannot answer: the shell then says so and retries, and does not sign the user out. `login()`
 rejects with an `ApiError` — 401 shows `login.invalid`, any other status its own message.
 `loginWith`/`challenge` back `useSignIn().method`/`challenge` when the server has such methods.
 `model` describes entities for the default lists and forms; without it the model is empty, the
@@ -352,6 +358,44 @@ value or a loader. Live events, notifications and presence are off. The app's ow
 its own: on a 401 from one, call `handleUnauthorized()` to send the shell back to the login screen.
 Controls, page blocks and widgets that read no entity data work unchanged; entity widgets and data
 hooks need onno's REST API.
+
+## Toasts
+
+`toast("Saved")`, `toast.success/info/warning/error/loading(title, options)` show one; `options` take a
+`description`, `action`, `cancel`, `duration`, a stable `id` to update it, and an `icon` (`false` for
+none). `defineApp({ toasts })` sets how all of them look:
+
+```tsx
+defineApp({
+  toasts: {
+    position: "bottom-right",   // "top-center", "bottom-left", …
+    density: "comfortable",     // or "compact"
+    duration: 5500,
+    limit: 5,
+    mobile: { duration: 4000 },
+  },
+});
+```
+
+On a phone a toast is `compact`, takes the width of the screen and keeps clear of the bottom
+navigation, the safe areas and the on-screen keyboard. `mobile` overrides single settings there; what
+it omits follows the settings beside it.
+
+## Sessions, connection and new versions
+
+The shell handles these; an app writes nothing for them.
+
+- **Expired session.** With unsaved edits the sign-in page covers the workspace and the form is still
+  there after signing in. An app's own `login` page is used here too: sign in through `useSignIn()`,
+  which knows not to navigate away, and SSO opens in a new tab.
+- **Signing out**, or signing in as someone else, loads a new page in every tab.
+- **Lost connection** and **a newly deployed version** show a toast. The page never reloads itself.
+- **Leaving with unsaved edits** asks first. iOS does not reliably ask when an installed app is
+  closed, and may drop it in the background: unsaved edits are not stored on the device.
+
+`index.html` needs `<meta name="viewport" content="width=device-width, initial-scale=1.0,
+viewport-fit=cover">` for the safe areas of phones. The server adds the manifest, icons, language and
+first colours to the page, so an app's `index.html` declares none of them.
 
 ## Replace built-in components
 

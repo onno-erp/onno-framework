@@ -45,9 +45,17 @@ export function routeHref(route: string): string | undefined {
   return withBasePath(route.startsWith("onno://") ? "/" + route.slice("onno://".length) : route);
 }
 
+/**
+ * Whether this is an app on an iPhone's or iPad's home screen. It has no browser tabs: iOS shows a
+ * new window in a browser sheet over the app, with an address bar and without the app's workspace.
+ */
+export function isIosHomeScreenApp(): boolean {
+  return (navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+
 /** How {@link openRoute} places a route. */
 export type OpenRouteOptions = {
-  /** Open in a new browser tab under the UI's base path, outside the workspace. */
+  /** Open in a new browser tab under the UI's base path, outside the workspace; in an iOS home-screen app, in a workspace tab. */
   newTab?: boolean;
   /** Open in a new workspace tab instead of showing the route in the active tab. */
   newWorkspaceTab?: boolean;
@@ -62,10 +70,13 @@ export function openRoute(route: string, options?: OpenRouteOptions): void {
   if (!route.startsWith("onno://") && !isAppRoute(route)) return;
   if (options?.newTab) {
     const href = routeHref(route);
-    if (href) window.open(href, "_blank", "noopener,noreferrer");
-    return;
+    if (!href) return;
+    if (!isIosHomeScreenApp()) {
+      window.open(href, "_blank", "noopener,noreferrer");
+      return;
+    }
   }
-  window.dispatchEvent(new CustomEvent<string>(options?.newWorkspaceTab ? OPEN_TAB : OPEN, { detail: route }));
+  window.dispatchEvent(new CustomEvent<string>(options?.newWorkspaceTab || options?.newTab ? OPEN_TAB : OPEN, { detail: route }));
 }
 
 /**

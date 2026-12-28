@@ -1075,6 +1075,16 @@ API calls. Browsers without Web Locks/`BroadcastChannel` fall back to one stream
 `useUiEvents` for other events (comments, presence, tasks). A component must not open its own
 `EventSource`, which would bypass cross-tab sharing, reconnect/session handling, and listener cleanup.
 
+The stream has no replay. When it returns after a gap (a lost network, a sleeping phone, a stream
+silent for 50 seconds), every tab refetches what it shows, and `useUiEvents` listeners that asked for
+`resync` receive `{ type: "resync" }`. Reconnects back off with jitter. `ready` also carries
+`shellVersion`, which tells a page opened before a deployment that a newer build is served.
+
+A session that ends while a form holds unsaved edits is renewed in place: the sign-in page covers the
+workspace, and the form is there again after the same user signs in. Another user, or an explicit
+sign-out, always loads a new page, in every tab of the browser, so nothing of the previous user stays
+in memory.
+
 ## Scaling out (horizontal)
 
 Running more than one instance behind a load balancer needs these, beyond a shared database:
@@ -1105,7 +1115,8 @@ Running more than one instance behind a load balancer needs these, beyond a shar
   `onno.auth.session.remember-me.allow-ephemeral-key=true`. Built-in in-memory users need an explicit
   key to keep remember-me cookies valid across restarts; password or key changes invalidate them.
   Sessions are in-memory servlet sessions,
-  so use sticky routing or a shared session store.
+  so use sticky routing or a shared session store. Sticky routing also keeps a page on the node that
+  has its build's chunks during a rolling deployment.
 - **Media** — `FilesystemMediaStorage` is per-node; supply a shared `MediaStorage` bean (object store)
   so uploads are reachable from any node.
 - Already cluster-safe: **JobRunr** scheduled jobs (DB-backed leader election), `onno_schema_history`

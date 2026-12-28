@@ -38,7 +38,8 @@ export const orders = {
 
 It applies wherever the entity shows: its default list and form, an embedded
 `<EntityList entity="Orders" />`, custom pages. Keys: `icon` (an imported component from
-`@onno/ui/icons`, never a name string), `list`, `form`, `fields`, `rowStyle`, `commands`,
+`@onno/ui/icons`, never a name string), `singular` (one record's name mid-sentence, `"order"`: titles read
+"New order", "Order O-3"), `list`, `form`, `fields`, `rowStyle`, `commands`,
 `recordPanels`, `comments`. **Selection is an array, presentation is a map:** `list.columns` and
 `form.fields` choose which fields show and in what order; `fields` only says how each looks — its
 key order selects and orders nothing.
@@ -150,6 +151,13 @@ cross-navigation, a prefilled link: `openRecord("Orders", "new", { customer: id 
 
 Live as-you-type feedback and picker badges/disabled options are server code
 (`Checks<E>`, `PickerOptions<E>`) — see `onno-commands`.
+
+## On a phone
+
+Below 768px the same `list.columns` become two-line rows: an image leads, the first text or reference is
+the title, the money column (or the only number) and the status stand at the right edge, the rest is the second
+line. Put the column that names the record before other text and references. Commands are named in the ⋯ sheet;
+`"row"` buttons are left to the record page and the selection.
 
 ## `rowStyle`
 
