@@ -11,7 +11,7 @@ import {
 import { ApiError, setUnauthorizedHandler } from "../lib/api";
 import { withBasePath } from "../lib/base-path";
 import { hasUnsavedEdits, leavePage } from "../lib/page-leave";
-import { claimStoredDrafts, dropStoredDrafts, userMark } from "../lib/private-storage";
+import { claimStoredDrafts, dropStoredDrafts, setPageOwner, userMark } from "../lib/private-storage";
 import { queryClient } from "../lib/query";
 import { resyncUiEvents, wakeUiEvents } from "../lib/ui-event-bus";
 import { shellBackend } from "../lib/shell-backend";
@@ -46,6 +46,9 @@ type SessionMessage = { type: "signed-out" } | { type: "signed-in"; user: string
 
 /** A session check that hangs must not hold back the next one. */
 const CHECK_TIMEOUT_MS = 15_000;
+/** How long a page may stay usable while it is unknown whether its session is another user's now. */
+const DOUBT_MS = 1_000;
+const DOUBT_RETRY_MS = 5_000;
 function answered<T>(request: Promise<T>): Promise<T> {
   let timer: number | undefined;
   const late = new Promise<never>((_, reject) => {
@@ -118,6 +121,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const sessionChannel = useRef<BroadcastChannel | null>(null);
   const recheckRef = useRef(() => {});
+  // Another tab signed in as someone else and the server has not yet said who this page's requests
+  // act as. An unanswered page is covered by the sign-in screen, keeping its forms, and asks again.
+  const doubtRef = useRef(false);
+  const doubtTimer = useRef<number | undefined>(undefined);
+  const cover = useCallback(() => {
+    if (!doubtRef.current || leavingRef.current) return;
+    expiredRef.current = true;
+    setExpired(true);
+    window.clearTimeout(doubtTimer.current);
+    doubtTimer.current = window.setTimeout(() => {
+      if (!doubtRef.current) return;
+      recheckRef.current();
+      doubtTimer.current = window.setTimeout(cover, DOUBT_RETRY_MS);
+    }, DOUBT_RETRY_MS);
+  }, []);
+  const settle = useCallback(() => {
+    doubtRef.current = false;
+    window.clearTimeout(doubtTimer.current);
+  }, []);
+  useEffect(() => settle, [settle]);
   const tellTabs = useCallback((message: SessionMessage) => sessionChannel.current?.postMessage(message), []);
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return;
@@ -135,6 +158,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Perhaps someone else, whose requests this page would now be making. The server says who:
         // an app's own backend may keep a session per tab, and then nothing has changed here.
         const other = pageUser !== null && userMark(pageUser) !== data.user;
+        if (other && wasAuthenticatedRef.current) {
+          doubtRef.current = true;
+          window.clearTimeout(doubtTimer.current);
+          doubtTimer.current = window.setTimeout(cover, DOUBT_MS);
+        }
         if (other || !wasAuthenticatedRef.current || expiredRef.current) recheckRef.current();
       }
     };
@@ -142,11 +170,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessionChannel.current = null;
       channel.close();
     };
-  }, [leave]);
+  }, [cover, leave]);
 
-  const signedIn = useCallback((next: AuthUser) => {
+  /** `chosen`: the user just signed in here, rather than a check finding them signed in. */
+  const signedIn = useCallback((next: AuthUser, chosen = false) => {
     if (leavingRef.current) return;
-    const news = pageUser === null || expiredRef.current || pageUser !== next.username;
+    // A doubt that proved unfounded is no news; answering it with a message would raise one elsewhere.
+    const news = chosen || pageUser === null || (expiredRef.current && !doubtRef.current) || pageUser !== next.username;
+    settle();
     claimStoredDrafts(next.username);
     if (news) tellTabs({ type: "signed-in", user: userMark(next.username) });
     if (pageUser !== null && pageUser !== next.username) {
@@ -155,6 +186,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     pageUser = next.username;
+    setPageOwner(next.username);
     wasAuthenticatedRef.current = true;
     // A fresh session clears the re-auth guard so a later lapse can redirect again.
     try { sessionStorage.removeItem(REAUTH_GUARD_KEY); } catch { /* ignore */ }
@@ -168,7 +200,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       wakeUiEvents();
       resyncUiEvents();
     }
-  }, [leave, tellTabs]);
+  }, [leave, settle, tellTabs]);
 
   // A session we once had has gone anonymous. With unsaved edits on the page it stays, under the
   // sign-in screen. Otherwise, in OIDC mode, bounce through the IdP to re-auth against its
@@ -177,6 +209,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // fall back to the login screen.
   const handleSessionLost = useCallback((url: string | null) => {
     if (leavingRef.current) return;
+    settle();
     if (wasAuthenticatedRef.current && hasUnsavedEdits()) {
       expiredRef.current = true;
       setExpired(true);
@@ -189,7 +222,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     expiredRef.current = false;
     setExpired(false);
     setUser(null);
-  }, []);
+  }, [settle]);
 
   const check = useCallback(async () => {
     const epoch = epochRef.current;
@@ -213,11 +246,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // No answer about the session (offline, a restarting server, a proxy's error page) is not
         // "signed out": a signed-in tab stays as it is, and a page still starting says so.
         setUnreachable(true);
+        cover();
       }
     } finally {
       if (!stale()) setLoading(false);
     }
-  }, [handleSessionLost, signedIn]);
+  }, [cover, handleSessionLost, signedIn]);
 
   /** One check at a time: a burst of 401s asks once. */
   const refresh = useCallback((): Promise<void> => {
@@ -273,14 +307,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const next = await shellBackend().auth.login(username, password, remember);
     epochRef.current += 1;
     checkRef.current = null;
-    signedIn(next);
+    signedIn(next, true);
   }, [signedIn]);
 
   const loginWith = useCallback(async (method: string, credentials: Record<string, unknown>) => {
     const next = await shellBackend().auth.loginWith(method, credentials);
     epochRef.current += 1;
     checkRef.current = null;
-    signedIn(next);
+    signedIn(next, true);
   }, [signedIn]);
 
   const logout = useCallback(async () => {

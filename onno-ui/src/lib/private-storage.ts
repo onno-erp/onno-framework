@@ -24,6 +24,14 @@ export function hasStoredDrafts(): boolean {
   return guarded(() => draftKeys().length > 0, false);
 }
 
+/**
+ * Whose page this is, for the CRM's draft store: the stored owner may already be the next user, whom
+ * another tab signed in.
+ */
+export function setPageOwner(username: string): void {
+  (window as Window & { __onnoPageOwner?: string }).__onnoPageOwner = userMark(username);
+}
+
 /** The signed-in user owns this browser's drafts from here on; anyone else's, or nobody's, go. */
 export function claimStoredDrafts(username: string): void {
   guarded(() => {

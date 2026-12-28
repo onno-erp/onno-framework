@@ -113,6 +113,7 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
         // As for /assets/: the locations name the directory, since the pattern's prefix is stripped.
         registry.addResourceHandler("/app-icons/**")
                 .addResourceLocations(app + "app-icons/", shell + "app-icons/")
+                .setCacheControl(CacheControl.noCache())
                 .setUseLastModified(false)
                 .setEtagGenerator(UiAutoConfiguration::contentTag)
                 .resourceChain(true);
@@ -134,10 +135,20 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
                 .addResolver(new SpaResourceResolver(spaIndexHtml, base));
     }
 
+    private static final java.util.Map<String, String> CONTENT_TAGS = new java.util.concurrent.ConcurrentHashMap<>();
+
     /** A file's content as its ETag, so that one a deployment did not change is not sent again. */
     private static String contentTag(org.springframework.core.io.Resource resource) {
-        try (var content = resource.getInputStream()) {
-            return org.springframework.util.DigestUtils.md5DigestAsHex(content);
+        try {
+            String url = resource.getURL().toString();
+            String known = CONTENT_TAGS.get(url);
+            if (known != null) return known;
+            try (var content = resource.getInputStream()) {
+                String tag = org.springframework.util.DigestUtils.md5DigestAsHex(content);
+                // Packaged files cannot change while the server runs; loose ones can, in development.
+                if (org.springframework.util.ResourceUtils.isJarURL(resource.getURL())) CONTENT_TAGS.put(url, tag);
+                return tag;
+            }
         } catch (java.io.IOException e) {
             return null;
         }

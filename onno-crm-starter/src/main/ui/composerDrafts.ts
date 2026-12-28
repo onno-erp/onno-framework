@@ -93,7 +93,7 @@ export function createDraftStore({ storage = defaultStorage, now = Date.now, deb
       const store = storage();
       if (!store) return undefined;
       const current = store.getItem(OWNER_KEY);
-      if (owner === undefined) owner = current;
+      if (owner === undefined) owner = (globalThis as { __onnoPageOwner?: string }).__onnoPageOwner ?? current;
       // Another tab signed out or signed in as someone else: storage is no longer this user's.
       return owner === current ? work(store) : undefined;
     } catch {

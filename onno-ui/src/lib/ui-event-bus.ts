@@ -23,8 +23,6 @@ const RECONNECT_MS = 1000;
 const RECONNECT_MAX_MS = 30_000;
 /** The server sends a keep-alive every 20 s. A stream silent for longer is dead, whatever the socket says. */
 const SILENCE_MS = 50_000;
-/** A free leadership is granted at once; waiting longer than this means another tab held it. */
-const QUEUED_MS = 500;
 
 type Listener = (event: UiEvent) => void;
 
@@ -245,7 +243,11 @@ function start() {
   // Become leader as soon as the lock is free. request() queues behind the current holder; its
   // callback holds the lock (and thus leadership) until we resolve `released`. A leader tab that
   // closes releases the lock automatically, so a queued follower takes over.
-  const joined = Date.now();
+  // Asked before the lock is requested, so it is answered before the lock can be granted.
+  let queued = false;
+  navigator.locks.query?.()
+    .then(({ held }) => { queued = !!held?.some((lock) => lock.name === LEADER_LOCK); })
+    .catch(() => { /* the lock request below decides */ });
   navigator.locks
     .request(LEADER_LOCK, () =>
       new Promise<void>((resolve) => {
@@ -255,7 +257,7 @@ function start() {
         }
         releaseLock = resolve;
         // Queued behind another tab: what happened since its stream ended reached nobody.
-        startStream(true, Date.now() - joined > QUEUED_MS);
+        startStream(true, queued);
       })
     )
     .catch(() => {

@@ -96,6 +96,13 @@ describe("a session that ends under the user", () => {
     await waitFor(() => expect(me).toHaveBeenCalled());
     await state("anna");
     expect(leavePage).not.toHaveBeenCalled();
+    // No answer about who it is: the page is covered until there is one.
+    me.mockRejectedValue(new ApiError("Bad gateway", 502));
+    otherTab.postMessage({ type: "signed-in", user: userMark("boris") });
+    await state("anna expired");
+    me.mockResolvedValue(anna);
+    await press("check");
+    await state("anna");
     me.mockResolvedValue({ ...anna, username: "boris" });
     otherTab.postMessage({ type: "signed-in", user: userMark("boris") });
     await waitFor(() => expect(leavePage).toHaveBeenCalledWith("/"));

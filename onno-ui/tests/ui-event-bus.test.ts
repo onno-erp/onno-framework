@@ -116,20 +116,20 @@ describe("ui-event-bus", () => {
   });
 
   it("reloads after taking over from a tab that closed: events in between reached nobody", async () => {
-    vi.useFakeTimers();
     let grant = () => {};
     (navigator as unknown as { locks: unknown }).locks = {
+      query: async () => ({ held: [{ name: "onno-ui-events-leader" }] }),
       request: (_name: string, cb: () => Promise<void>) => new Promise<void>((resolve) => { grant = () => resolve(cb()); }),
     };
     const { subscribeUiEvents } = await import("@/lib/ui-event-bus");
     const received: string[] = [];
     const off = subscribeUiEvents((e) => received.push(e.type));
-    vi.advanceTimersByTime(60_000);
+    await Promise.resolve();
+    await Promise.resolve();
     grant();
     lastStream().onEvent(evt({ type: "ready" }));
     expect(received).toEqual(["ready", "resync"]);
     off();
-    vi.useRealTimers();
   });
 
   it("matches filtered entityName across case, spaces and underscores (#247)", async () => {

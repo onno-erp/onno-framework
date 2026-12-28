@@ -710,7 +710,9 @@ export const api = {
     }
     return fetchJson<T>(normalized, undefined, {silent:true});
   },
-  getCurrentUser: () => fetchJson<AuthUser>(`${BASE}/auth/me`, undefined, { silent: true }),
+  // Never shared with a request already under way: that one may have been answered for the session
+  // before a sign-in or sign-out, or may hang.
+  getCurrentUser: () => doFetch<AuthUser>(`${BASE}/auth/me`),
   getAgentStatus: () => fetchJson<AgentStatus>(`${BASE}/agent/status`, undefined, { silent: true }),
   startAgentConnection: () =>
     fetchJson<{ authorizeUrl: string }>(`${BASE}/agent/connection/attempt`, { method: "POST" }, { silent: true }),
