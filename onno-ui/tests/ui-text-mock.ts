@@ -8,7 +8,8 @@ import { DEFAULT_MESSAGES } from "@/lib/messages";
  * the real {@link DEFAULT_MESSAGES} keeps assertions written against the English copy meaningful —
  * and makes a key that was never given a default fail loudly, as the key string.
  */
-const uiText = (key: string) => DEFAULT_MESSAGES[key] ?? key;
+const uiText = (key: string, params: Record<string, unknown> = {}) =>
+  (DEFAULT_MESSAGES[key] ?? key).replace(/\{(\w+)\}/g, (whole, name: string) => name in params ? String(params[name]) : whole);
 
 export const text = uiText;
 export const useTranslate = () => uiText;

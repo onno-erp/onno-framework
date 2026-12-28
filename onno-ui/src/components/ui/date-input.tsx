@@ -30,7 +30,7 @@ export const dateInputCls = inputCls;
 export const dateSegmentCls = segmentCls;
 
 const popoverCls =
-  "z-50 rounded-card border bg-popover p-0 text-popover-foreground shadow-raised outline-none data-[entering]:animate-in data-[exiting]:animate-out data-[entering]:fade-in-0 data-[exiting]:fade-out-0 data-[entering]:zoom-in-95 data-[exiting]:zoom-out-95";
+  "z-50 rounded-card border bg-popover p-0 text-popover-foreground shadow-raised outline-none data-[entering]:animate-in data-[entering]:fade-in-0 data-[entering]:zoom-in-95 data-[entering]:duration-100 motion-reduce:animate-none";
 
 interface DateInputProps<T extends DateValue>
   extends Omit<AriaDatePickerProps<T>, "children"> {

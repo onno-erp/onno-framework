@@ -191,6 +191,11 @@ public final class UiMessages {
         d.put("crm.group.new", "New group…");
         d.put("crm.group.options", "Group options");
         d.put("crm.group.remove", "Remove from group");
+        d.put("crm.group.rename", "Rename…");
+        d.put("crm.group.renameTitle", "Rename group");
+        d.put("crm.chat.messageMenu", "Message options");
+        d.put("crm.chat.copyMessage", "Copy text");
+        d.put("crm.chat.messageCopied", "Message copied.");
         d.put("crm.group.save", "Save name");
         d.put("crm.group.settings", "Group settings");
         d.put("crm.inbox.list", "Conversation list");
@@ -366,6 +371,10 @@ public final class UiMessages {
         d.put("crm.inbox.channelsAndAccounts", "Channels and accounts");
         d.put("crm.inbox.chatSelection", "Chat selection");
         d.put("crm.inbox.conversations", "Conversations");
+        d.put("crm.inbox.chatCount", "{count} chats");
+        d.put("crm.inbox.chatsLoaded", "{count} loaded chats");
+        d.put("crm.inbox.chatsInView", "{count} chats in the current view");
+        d.put("crm.inbox.folderCount", "{count} folders");
         d.put("crm.inbox.emptyFolder", "No chats in this folder match the current filters.");
         d.put("crm.inbox.everything", "Everything");
         d.put("crm.inbox.folders", "Folders");
@@ -846,6 +855,7 @@ public final class UiMessages {
         d.put("shell.themeDark", "Dark");
         d.put("shell.themeSystem", "System");
         d.put("shell.signOut", "Sign out");
+        d.put("shell.menuPinned", "Pinned menu");
         d.put("shell.menu", "Menu");
         d.put("shell.more", "More");
         d.put("shell.collapseNavigation", "Collapse navigation");
@@ -993,6 +1003,13 @@ public final class UiMessages {
         d.put("list.granYear", "Year");
         // Faceted filter bar: chip labels, date-range presets, clear-all.
         d.put("list.filters", "Filters");
+        d.put("list.addFilter", "Add filter");
+        d.put("list.addFilterPlaceholder", "Add filter…");
+        d.put("list.filterOptions", "Filter…");
+        d.put("list.removeFilter", "Remove filter {label}");
+        d.put("list.filterIs", "is");
+        d.put("list.filterIsAnyOf", "is any of");
+        d.put("list.filterContains", "contains");
         d.put("list.filterHint", "Filter by {label}");
         d.put("list.clear", "Clear");
         d.put("list.clearAll", "Clear all");

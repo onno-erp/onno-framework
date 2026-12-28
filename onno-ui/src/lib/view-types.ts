@@ -21,7 +21,16 @@ export type ViewNode =
 export type ShellNavItem = { label: string; icon?: IconSource; path: string; mobileLabel?: string; mobileOrder?: number };
 export type ShellNavGroup = { title: string; icon?: IconSource | null; actions?: ReactNode; items: ShellNavNode[]; path?: never; label?: never };
 export type ShellNavNode = ShellNavItem | ShellNavGroup;
-export type ShellNavSection = { title?: string | null; icon?: IconSource | null; actions?: ReactNode; items: ShellNavNode[] };
+export type ShellNavSection = {
+  title?: string | null;
+  icon?: IconSource | null;
+  actions?: ReactNode;
+  /** `false`: the title is a caption and the links always show. */
+  collapsible?: boolean;
+  /** `"bottom"`: stays under the account at the foot of the desktop sidebar while the rest scrolls. */
+  pinned?: "bottom";
+  items: ShellNavNode[];
+};
 
 export type NavStyle = "sidebar" | "bottom_bar";
 
