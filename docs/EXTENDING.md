@@ -46,8 +46,9 @@ UI extensions navigate with `openRecord("Sales Orders", id)` or `openRoute(links
 Orders", id))` from `@onno/ui` (or through an extension context's `openRecord`); the typed `links`
 take the logical name and build the `onno://` URL. A raw `onno://` URL or a notification `link` uses
 the snake_case route name, not the logical name REST uses: `@Document(name = "SalesOrders")` is
-`onno://documents/sales_orders/{id}`, while REST is `/api/documents/SalesOrders`. A link with the
-REST spelling still renders, but live updates and the localized tab title don't apply to it (#247).
+`onno://documents/sales_orders/{id}`, while REST is `/api/documents/SalesOrders`. Live updates also
+reach forms and lists opened with the REST spelling or different letter case (#247). Use the
+canonical route for localized tab titles.
 
 ## Key idea: a connector wraps an external system, it does not model the business
 

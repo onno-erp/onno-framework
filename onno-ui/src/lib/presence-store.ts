@@ -2,6 +2,7 @@ import { createContext, createElement, useCallback, useContext, useEffect, useMe
 import type { PresenceViewer } from "./api";
 import { shellBackend } from "./shell-backend";
 import { useUiEvents } from "../hooks/use-ui-events";
+import { entityNameKey } from "./entity-events";
 import type { UiEvent } from "./types";
 
 /**
@@ -52,11 +53,6 @@ function routeStoreId(path: string): string {
   const seg = path.split("/").filter(Boolean);
   if (seg.length >= 3 && (seg[0] === "catalogs" || seg[0] === "documents")) return seg[2];
   return "/" + seg.join("/");
-}
-
-// Mirror of the server's snake-casing, so a route name matches an entity name across cases.
-function toSnake(name: string): string {
-  return name.replace(/ /g, "").replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
 }
 
 const RESYNC_MS = 20_000;
@@ -187,11 +183,11 @@ export function useViewersById(): Map<string, PresenceViewer[]> {
 export function useEntityViewers(kind: string, name: string): PresenceViewer[] {
   const { byId, you } = useContext(PresenceContext);
   return useMemo(() => {
-    const want = toSnake(name);
+    const want = entityNameKey(name);
     const seen = new Set<string>();
     const out: PresenceViewer[] = [];
     for (const [, entry] of byId) {
-      if (entry.kind !== kind || toSnake(entry.name) !== want) continue;
+      if (entry.kind !== kind || entityNameKey(entry.name) !== want) continue;
       for (const v of entry.viewers) {
         if (v.userId !== you && !seen.has(v.userId)) {
           seen.add(v.userId);

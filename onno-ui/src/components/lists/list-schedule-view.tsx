@@ -13,7 +13,7 @@ import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { api, parseApiError } from "../../lib/api";
 import { notifyError } from "../../lib/notify-error";
 import { openRoute } from "../../lib/navigation";
-import { useEntityChanges } from "../../lib/query";
+import { useEntityEvents } from "../../hooks/use-entity-events";
 import { findEntity, useModel } from "../../lib/model-store";
 import { cn, toSnakeCase } from "../../lib/utils";
 import type { EntityRecord } from "../../lib/types";
@@ -131,7 +131,7 @@ function useScheduleRows(
   useEffect(() => { load(false); }, [load]);
   const reload = useCallback(() => load(true), [load]);
   // Live: any change to the entity (a save here, another user's edit, a post) re-reads the period.
-  useEntityChanges(`${kind}/${name}`, reload);
+  useEntityEvents({ kind, name }, reload);
 
   /** Optimistically apply a change to one record (the live event / a reload confirms it). */
   const patch = useCallback((id: string, values: EntityRecord) => {

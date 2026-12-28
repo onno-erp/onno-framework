@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronDown, History, X } from "lucide-react";
 import { api, type HistoryChangeView, type HistoryEntryView } from "../../lib/api";
 import { formatTimestampDefault } from "../../lib/cell-format";
-import { useEntityChanges } from "../../lib/query";
+import { useEntityEvents } from "../../hooks/use-entity-events";
 import { useMessages } from "../../providers/messages-provider";
 import type { Translate } from "../../lib/messages";
 import { Button } from "../ui/button";
@@ -188,9 +188,7 @@ function RecordHistoryEntries({ target, open, className }: RecordHistoryProps & 
   useEffect(() => load(), [load]);
 
   // Live: a change to this record (a save, post or someone else's edit) refreshes the open panel.
-  useEntityChanges(`${kind}/${name}`, (ids) => {
-    if (open && (!ids || ids.includes(id))) load();
-  });
+  useEntityEvents(open ? { kind, name, id } : null, load);
 
   const loadMore = () => {
     if (!nextCursor || loadingMore) return;
