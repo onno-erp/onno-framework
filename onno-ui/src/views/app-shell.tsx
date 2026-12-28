@@ -51,6 +51,7 @@ import type { OpenPlacement } from "../lib/open-placement";
 import { Icon } from "../lib/icons";
 import { BottomTabBar, MobileMenu, ShellContext, type ShellContextValue } from "../components/shell/mobile-shell";
 import { shellBrand, shellFromModel } from "../lib/app-model";
+import { clearTabTitles, useTabTitles } from "../lib/tab-titles";
 import { clearModel, useModelLoader } from "../lib/model-store";
 import { matchRoute, route } from "../lib/routes";
 import { ShellRoutes, useAppConfig, useNavigation } from "../lib/app-config";
@@ -138,6 +139,7 @@ type ConfirmState = {
 /** Drops the loaded model so the next mount refetches `/api/ui/model` (sign-out, tests). */
 export function clearModelCache(): void {
   clearModel();
+  clearTabTitles();
 }
 
 let paneSeq = 0;
@@ -151,17 +153,21 @@ function newPaneId(): string {
 // language. Prefers the entity's localized title from {@code titles}; falls back to the
 // humanized route token when the entity isn't in the nav (a directly-routed, unlisted entity)
 // or the shell hasn't loaded yet. The new/duplicate verbs come from UiMessages so the
-// whole tab localizes, not just the entity name.
+// whole tab localizes, not just the entity name. An open record or page names its own tab
+// (`published`), except where the navigation already gives that exact path a label.
 function titleForPath(
   pathname: string,
   titles: Record<string, string> | undefined,
-  t: Translate
+  t: Translate,
+  published: ReadonlyMap<string, string>
 ): string {
   const path = stripQuery(pathname || "/");
   if (path === "/") return titles?.["/"] ?? t("nav.dashboard");
 
   const [kind, name, detail, action] = path.split("/").filter(Boolean);
   const basePath = name ? `/${kind}/${name}` : `/${kind ?? ""}`;
+  const own = titles?.[path] ? undefined : published.get(path);
+  if (own) return own;
   const entity =
     titles?.[basePath] ?? (name ? humanizeRouteToken(name) : humanizeRouteToken(kind ?? "Page"));
 
@@ -367,9 +373,10 @@ function Shell() {
 
   // Resolve a tab's localized display title from its path. Memoized on the shell's title map and
   // the translator so every open tab re-titles the moment the shell loads or the language changes.
+  const publishedTitles = useTabTitles();
   const tabTitle = useCallback(
-    (path: string) => titleForPath(path, shell?.titles, t),
-    [shell?.titles, t]
+    (path: string) => titleForPath(path, shell?.titles, t, publishedTitles),
+    [shell?.titles, t, publishedTitles]
   );
   const tabIcon = useCallback(
     (path: string) => iconForPath(path, shell?.icons),
@@ -615,9 +622,9 @@ function Shell() {
   // detail, list, page, dashboard, register), so every screen the app can show is shareable by URL.
   const copyLink = useCallback((path: string) => {
     void copyToClipboard(shareableUrl(path)).then((ok) =>
-      ok ? toast.success("Link copied") : toast.error("Couldn't copy link")
+      ok ? toast.success(t("clipboard.linkCopied")) : toast.error(t("clipboard.linkFailed"))
     );
-  }, []);
+  }, [t]);
 
   // All navigation sources use the same pane placement and existing-tab reuse rules.
   const openSurfaceRef = useRef<((path: string, explicitMain?: boolean, newTab?: boolean) => void) | null>(null);
@@ -675,7 +682,7 @@ function Shell() {
       if (!url.startsWith("onno://")) return;
       const rest = url.slice("onno://".length); // "logout" | "theme/toggle" | "documents/foo/id"
       if (rest === "logout") {
-        clearModel();
+        clearModelCache();
         logout().finally(() => navigate("/login"));
         return;
       }
@@ -1489,7 +1496,7 @@ function Shell() {
       border={borderColor}
       onThemeChange={setTheme}
       onSignOut={() => {
-        clearModel();
+        clearModelCache();
         logout().finally(() => navigate("/login"));
       }}
       t={t}
@@ -1853,7 +1860,7 @@ function Shell() {
                 </button>
                 <button
                   type="button"
-                  aria-label={`Close ${label}`}
+                  aria-label={t("workspace.closeTab", { label })}
                   className="mr-1 grid size-5 shrink-0 place-items-center rounded-md opacity-60 transition hover:bg-foreground/10 hover:opacity-100"
                   onClick={(event) => {
                     event.stopPropagation();
@@ -1890,7 +1897,7 @@ function Shell() {
         <div className="relative min-h-0 flex-1">
           {pane.tabs.length === 0 ? (
             <div className="grid h-full place-items-center">
-              <p className="text-sm text-muted-foreground">No open tabs</p>
+              <p className="text-sm text-muted-foreground">{t("workspace.noOpenTabs")}</p>
             </div>
           ) : (
             pane.tabs.map((tab) => (

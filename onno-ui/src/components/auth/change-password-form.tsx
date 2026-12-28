@@ -3,6 +3,7 @@ import { api } from "../../lib/api";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
+import { useMessages } from "../../providers/messages-provider";
 
 /**
  * The holder's own password change (POST /api/auth/password, onno.auth.mode=database). Used by the
@@ -11,11 +12,12 @@ import { Label } from "../ui/label";
  */
 export function ChangePasswordForm({
   onChanged,
-  submitLabel = "Change password",
+  submitLabel,
 }: {
   onChanged: () => void | Promise<void>;
   submitLabel?: string;
 }) {
+  const t = useMessages();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -31,11 +33,11 @@ export function ChangePasswordForm({
     e.preventDefault();
     setError(null);
     if (next.length < minLength) {
-      setError(`Use at least ${minLength} characters.`);
+      setError(t("password.minLength", { n: minLength }));
       return;
     }
     if (next !== confirm) {
-      setError("The new passwords don't match.");
+      setError(t("password.mismatch"));
       return;
     }
     setSaving(true);
@@ -55,7 +57,7 @@ export function ChangePasswordForm({
   return (
     <form className="flex flex-col gap-3" onSubmit={submit}>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="pw-current">Current password</Label>
+        <Label htmlFor="pw-current">{t("password.current")}</Label>
         <Input
           id="pw-current"
           type="password"
@@ -66,7 +68,7 @@ export function ChangePasswordForm({
         />
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="pw-new">New password</Label>
+        <Label htmlFor="pw-new">{t("password.new")}</Label>
         <Input
           id="pw-new"
           type="password"
@@ -76,10 +78,10 @@ export function ChangePasswordForm({
           onChange={(e) => setNext(e.target.value)}
           required
         />
-        <p className="text-xs text-muted-foreground">At least {minLength} characters.</p>
+        <p className="text-xs text-muted-foreground">{t("password.minLength", { n: minLength })}</p>
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="pw-confirm">Repeat new password</Label>
+        <Label htmlFor="pw-confirm">{t("password.repeat")}</Label>
         <Input
           id="pw-confirm"
           type="password"
@@ -95,7 +97,7 @@ export function ChangePasswordForm({
         </p>
       ) : null}
       <Button type="submit" tooltip={false} disabled={saving} className="mt-1">
-        {saving ? "Saving…" : submitLabel}
+        {saving ? t("password.saving") : submitLabel ?? t("password.change")}
       </Button>
     </form>
   );

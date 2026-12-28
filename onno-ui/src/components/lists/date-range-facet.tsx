@@ -21,7 +21,7 @@ import {
 /**
  * Shared faceted-filter chrome, used by both the list toolbar (search/filter facets) and the
  * dashboard time-range control so the two read as the same UI. A facet trigger is a shadcn/Linear
- * style "chip": a pill that reads as an inert prompt while empty (dashed border, muted, a leading +)
+ * style "chip": a pill that reads as an inert prompt while empty (plain border, muted)
  * and as a committed selection once it carries a value (solid accented border, the picked value(s)
  * shown inline as small badges).
  */
@@ -30,7 +30,7 @@ export const facetTriggerCls = (active: boolean) =>
     "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-control border px-3 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
     active
       ? "border-solid border-primary/40 bg-primary/5 text-foreground hover:bg-primary/10"
-      : "border-dashed border-input bg-transparent text-muted-foreground hover:border-solid hover:border-input hover:bg-accent hover:text-foreground"
+      : "border-solid border-input bg-transparent text-muted-foreground hover:border-input hover:bg-accent hover:text-foreground"
   );
 
 /** A thin vertical rule between a facet's label and its selected-value badges. */
