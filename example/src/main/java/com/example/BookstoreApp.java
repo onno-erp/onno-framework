@@ -15,7 +15,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  *   <li>{@code domain.catalogs} — master data ({@code @Catalog}): Books, Categories, Customers,
  *       Suppliers, Employees.</li>
  *   <li>{@code domain.enumerations} — code-controlled fixed lists ({@code @Enumeration}):
- *       {@code OrderStatus} (rendered as colored status pills), {@code Position}.</li>
+ *       {@code OrderStatus} (shown with colored status dots), {@code Position}.</li>
  *   <li>{@code domain.documents} — business events ({@code @Document}): a customer {@code Order}
  *       (lines are {@code OrderLine} rows) and a {@code StockReceipt} (lines are
  *       {@code StockReceiptLine} rows).</li>

@@ -52,7 +52,7 @@ final class ChatGptPlanProvider implements AgentProvider {
     private record Offered(String account, Instant at, List<Model> models) implements Serializable {}
 
     @Override
-    public Exchange open(HttpSession session, String owner, List<AgentController.Message> context,
+    public Exchange open(HttpSession session, String owner, List<Turn> context,
                          AgentController.Send input, String instructions, List<AgentTool> tools) {
         var model = AgentProvider.chooseModel(offered(session, owner), input.model());
         var access = new OpenAiResponses.Access() {

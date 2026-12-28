@@ -79,7 +79,7 @@ export function BottomTabBar({ compact }: { compact: boolean }) {
             className={cn(
               "flex min-w-0 flex-col items-center gap-[3px] rounded-xl py-2 text-xs transition-colors",
               compact ? "px-3.5" : "flex-1 px-0.5",
-              active ? "bg-accent text-primary" : "text-muted-foreground"
+              active ? "bg-accent text-foreground" : "text-muted-foreground"
             )}
           >
             <span className="relative">

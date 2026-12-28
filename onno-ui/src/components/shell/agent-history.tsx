@@ -78,12 +78,12 @@ export function AgentHistory({ chats, activeId, busyIds, unreadIds, ready, onSel
     <PopoverTrigger asChild>
       <Button type="button" size="toolbar" variant="ghost" tooltip={t("agent.history")} disabled={!ready}
         aria-label={t("agent.history")}
-        className={cn(barItem, "min-w-6 px-[5px] text-muted-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground")}>
+        className={cn(barItem, "w-7 px-0 data-[state=open]:bg-foreground/5 data-[state=open]:text-foreground [&_svg]:size-4")}>
         <History aria-hidden />
       </Button>
     </PopoverTrigger>
     <PopoverContent align="end" side="top" sideOffset={8}
-      onCloseAutoFocus={event => { if (picked.current) event.preventDefault(); }} className="w-[min(23rem,90vw)] overflow-hidden rounded-panel bg-card p-1 shadow-xl">
+      onCloseAutoFocus={event => { if (picked.current) event.preventDefault(); }} className="w-[min(23rem,90vw)] overflow-hidden rounded-panel p-1">
       <label className="flex h-10 items-center gap-2 border-b border-border px-2.5 text-muted-foreground">
         <Search aria-hidden className="size-3.5 shrink-0" />
         <input aria-label={t("agent.searchChats")} placeholder={t("agent.searchChats")}

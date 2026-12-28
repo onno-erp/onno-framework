@@ -6,6 +6,7 @@ import { appModel, entity, mockModelFetch } from "./app-shell-fixtures";
 import { closeRoute, openRoute } from "@/lib/navigation";
 import { DirtyFormsProvider, useFormDirty } from "@/lib/dirty-forms";
 import type { ReactNode } from "react";
+import { SidePanel } from "@/lib/side-panel";
 
 function CurrentRoute() {
   const location = useLocation();
@@ -285,4 +286,23 @@ describe("AppShell tab history", () => {
       await waitFor(() => expect(tabs()).not.toContain(form));
     });
   });
+});
+
+it("draws the agent strip under the content panels, beside the sidebar", async () => {
+  mockShell();
+  render(
+    <MemoryRouter initialEntries={["/catalogs/customers"]}>
+      <DirtyFormsProvider>
+        <SidePanel value={{ width: 408, onColumns: () => {}, strip: <footer>Agent</footer> }}><AppShell /></SidePanel>
+      </DirtyFormsProvider>
+    </MemoryRouter>
+  );
+  const sidebar = await screen.findByTestId("desktop-navigation");
+  const strip = screen.getByText("Agent");
+  expect(sidebar.contains(strip)).toBe(false);
+  expect(strip.parentElement?.previousElementSibling).toBe(sidebar);
+  // The panels leave the open chat its room; the strip keeps the full width.
+  const panes = document.querySelector("[data-workspace-pane-id]")!.parentElement!.parentElement!;
+  expect(panes.style.marginRight).toBe("408px");
+  expect(panes.contains(strip)).toBe(false);
 });

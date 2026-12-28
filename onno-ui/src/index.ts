@@ -44,7 +44,7 @@ export type { CommandFeedback, CommandInputs, CommandResult, EntityRecord } from
 export type { ListRendererProps, ListRendererComponent } from "./components/lists/entity-list";
 export type { RouteProps, RouteOptions } from "./lib/routes";
 export type {
-  DraftFile, ExtensionContext, ExtensionProps, ExtensionSlotName, ExtensionSlotProps, UiExtension,
+  DraftFile, ExtensionContext, ExtensionProps, ExtensionSlotLayout, ExtensionSlotName, ExtensionSlotProps, UiExtension,
 } from "./lib/extension-types";
 export type { Translate } from "./lib/messages";
 
@@ -163,6 +163,7 @@ export {
   Section, StatRow, Field, FieldGrid, EmptyState, LoadingState, ErrorState, QueryState, Notice, Meter, Facts, Figures, Steps, Tabs, ItemList, Item, seriesColor,
   type Tone, type SectionProps, type FieldProps, type QueryLike, type MeterSegment, type Figure, type TabItem,
 } from "./components/ui/blocks";
+export type { SectionVariant } from "./lib/section-variant";
 /** A dropdown in one element (options in, value out). */
 export { SelectField, type SelectFieldProps, type SelectOption } from "./components/fields/select-field";
 /** Search and filters, and a table, over data the page loads itself; entity records are `EntityList`. */

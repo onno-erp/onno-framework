@@ -2,10 +2,10 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import {
-  DefaultNavigation, EntityList, Navigation, NavigationLink, NavigationSection, Page, useRecords,
-  type AppDefinition, type NavigationProps,
+  Button, DefaultNavigation, EntityList, Navigation, NavigationLink, NavigationSection, Page, Section, useRecords,
+  type AppDefinition, type NavigationProps, type UiExtension,
 } from "@onno/ui";
-import { Activity, Book, BookOpen, ChartColumn, ClipboardList, Package, ShoppingCart, Users } from "@onno/ui/icons";
+import { Activity, Book, BookOpen, ChartColumn, ClipboardList, Package, Plus, Printer, ShoppingCart, Users } from "@onno/ui/icons";
 import { AppShell } from "../../src/views/app-shell";
 
 /**
@@ -121,4 +121,19 @@ function AppNavigation({ navigation, header, footer }: NavigationProps) {
 /** A replaced navigation layout (`navigationComponent`), composed from the navigation blocks. */
 export const CustomNavigationComponent: Story = {
   parameters: { onno: { app: { ...bookstore, navigationComponent: AppNavigation }, route: "/documents/orders" } },
+};
+
+/** Contributions carry no layout classes: each outlet arranges them. */
+const contributions: UiExtension[] = [
+  { id: "books.sync", slot: "shell.navigation.footer", component: () => <Section title="Marketplace sync"><p className="text-xs">Last run 4 minutes ago</p></Section> },
+  { id: "books.new-order", slot: "shell.navigation.actions", component: () => <Button size="sm" variant="outline" tooltip="Start a new order"><Plus /> New order</Button> },
+  { id: "books.label", slot: "entity.form.actions", component: () => <Button size="sm" variant="ghost" tooltip="Print a shipping label"><Printer /> Label</Button> },
+  { id: "books.delivery", slot: "entity.form.aside", order: 1, component: () => <Section title="Delivery">Arrives on Thursday, 14:00 to 18:00.</Section> },
+  { id: "books.customer", slot: "entity.form.aside", order: 2, component: () => <Section title="Customer">Third order this year.</Section> },
+];
+
+/** The shell and record outlets filled by `defineApp({ extensions })`. */
+export const Extensions: Story = {
+  parameters: { onno: { app: { ...bookstore, extensions: contributions }, route: "/documents/orders" } },
+  render: () => <ShellOnFirstRecord entity="Orders" />,
 };

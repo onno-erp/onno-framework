@@ -50,34 +50,52 @@ export function BrandingProvider({ children }: { children: React.ReactNode }) {
   return <BrandingContext.Provider value={branding}>{children}</BrandingContext.Provider>;
 }
 
-// shadcn variables are HSL triplets consumed as `hsl(var(--x))`, so brand hexes are converted
-// to "H S% L%". We override only the accent-bearing slots; structure (borders, surfaces, muted
-// text) stays neutral. `--primary`/`--ring` take the brand primary (buttons + focus rings), the
-// primary foreground goes white for legible text on a colored button, and `--accent` becomes a
-// soft surface in the brand HUE (hovers, selected rows, dropdown items) — derived rather than
-// taken from the soft tint, which is calibrated for the nav and reads near-white here.
-// A missing brand primary clears the overrides → CSS default (unbranded apps untouched).
+// Theme variables are HSL triplets consumed as `hsl(var(--x))`, so brand hexes are converted to
+// "H S% L%". The brand colours what the user acts on: `--primary` (filled buttons, links, the
+// selection wash) and `--ring` (focus, desaturated so it reads as a border, not a glow). Hover and
+// the active navigation row or tab stay neutral. `page`, `surface` and `border` recolour the canvas,
+// the content panel and the hairlines. A slot the brand leaves out keeps the theme's value
+// (`onno.ui.theme.*`, a stylesheet rule these inline values cover).
+const brandVariables = ["--primary", "--primary-foreground", "--ring", "--canvas", "--background", "--card", "--border"] as const;
+type BrandVariable = (typeof brandVariables)[number];
+
 function applyBrandVariables(palette: Branding["palette"], mode: "light" | "dark") {
   const root = document.documentElement;
   const colors: BrandColors | undefined = mode === "dark" ? palette?.dark : palette?.light;
-  const hsl = colors?.primary ? hexToHsl(colors.primary) : null;
-
-  if (!hsl) {
-    ["--primary", "--primary-foreground", "--ring", "--accent"].forEach((v) =>
-      root.style.removeProperty(v)
-    );
-    return;
+  const triplet = (hex: string | undefined) => {
+    const hsl = hex ? hexToHsl(hex) : null;
+    return hsl ? `${hsl.h} ${hsl.s}% ${hsl.l}%` : undefined;
+  };
+  const primary = colors?.primary ? hexToHsl(colors.primary) : null;
+  const surface = triplet(colors?.surface);
+  const next: Partial<Record<BrandVariable, string>> = {
+    "--primary": triplet(colors?.primary),
+    "--primary-foreground": colors?.primary && primary ? inkOn(colors.primary) : undefined,
+    "--ring": primary ? `${primary.h} ${Math.round(primary.s * 0.55)}% ${primary.l}%` : undefined,
+    "--canvas": triplet(colors?.page),
+    "--background": surface,
+    "--card": surface,
+    "--border": triplet(colors?.border),
+  };
+  for (const name of brandVariables) {
+    const value = next[name];
+    if (value) root.style.setProperty(name, value);
+    else root.style.removeProperty(name);
   }
-  const primary = `${hsl.h} ${hsl.s}% ${hsl.l}%`;
-  root.style.setProperty("--primary", primary);
-  root.style.setProperty("--primary-foreground", "0 0% 100%");
-  // The focus ring is an "active border" — kept on-brand but desaturated so it reads as a soft
-  // accent rather than a loud saturated line (it still has enough contrast to be a clear focus
-  // affordance). Same intent as the half-opacity focused-island border.
-  root.style.setProperty("--ring", `${hsl.h} ${Math.round(hsl.s * 0.55)}% ${hsl.l}%`);
-  // A subtle brand-hued surface: pale in light mode, a deep tint in dark — present enough to
-  // read as "ours" on hover without the loudness of the full primary.
-  root.style.setProperty("--accent", mode === "dark" ? `${hsl.h} 45% 18%` : `${hsl.h} 80% 93%`);
+}
+
+// White on a colour where that reads (4.5:1), else whichever of white and near-black contrasts more.
+function inkOn(hex: string): string {
+  const x = hex.trim().replace(/^#/, "");
+  const full = x.length === 3 ? x.split("").map((c) => c + c).join("") : x;
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const channel = parseInt(full.slice(i, i + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const white = 1.05 / (luminance + 0.05);
+  const dark = (luminance + 0.05) / (0.0124 + 0.05); // 230 10% 12%
+  return white >= 4.5 || white >= dark ? "0 0% 100%" : "230 10% 12%";
 }
 
 // "#2563EB" → {h:217, s:83, l:53}. Returns null for an unparseable hex.

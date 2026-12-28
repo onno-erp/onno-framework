@@ -1107,7 +1107,7 @@ function ChartTooltipContent({
   if (!active || !payload?.length) return null;
   const heading = label ?? (payload.length === 1 ? payload[0].name : undefined);
   return (
-    <div className="min-w-32 rounded-lg border border-border/60 bg-popover/95 px-3 py-2 text-xs shadow-lg backdrop-blur-sm">
+    <div className="min-w-32 rounded-lg border border-border/60 bg-popover/95 px-3 py-2 text-xs shadow-raised backdrop-blur-sm">
       {heading != null && heading !== "" && heading !== SINGLE_SERIES && (
         <div className="mb-1.5 font-medium text-popover-foreground">{String(heading)}</div>
       )}

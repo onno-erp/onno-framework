@@ -16,8 +16,8 @@ import java.lang.annotation.Target;
  * {@code label} of each entry in an attribute's {@code enumValues} metadata, and the form dropdown.
  * When absent (or empty), the display falls back to the constant name.
  *
- * <p>An optional {@link #color()} paints the value as a colored pill — a status chip the colour of
- * the spreadsheet cell it replaces — in list cells and the detail view. It rides
+ * <p>An optional {@link #color()} gives the value a status colour: a dot beside the label in list
+ * cells, a colored pill in read-only displays. It rides
  * the read API as {@code {column}_color} (next to {@code {column}_display}) and the {@code color} of
  * each {@code enumValues} entry; the client derives a readable (dark/light) text colour from it. When
  * absent the value renders as plain text, exactly as before.
@@ -38,7 +38,7 @@ public @interface EnumLabel {
 
     /**
      * Optional badge colour for this value, as a CSS hex string ({@code "#RRGGBB"} or {@code "#RGB"}).
-     * Drives a colored status pill in list cells and read-only displays. Empty renders plain text.
+     * Drives a colored dot in list cells and a pill in read-only displays. Empty renders plain text.
      */
     String color() default "";
 }

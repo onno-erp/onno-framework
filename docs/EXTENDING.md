@@ -286,11 +286,13 @@ record/workspace/page changes.
 
 | Outlet | Context / operations |
 | --- | --- |
+| `shell.navigation.footer` | Desktop sidebar, a stacked block above the actions and the account; `context.route` is the focused route |
+| `shell.navigation.actions` | Desktop sidebar, a row of buttons above the account; same context |
 | `entity.list.actions` | Right-side toolbar actions; entity kind/name, selection, canWrite, refresh, navigate, collection commands |
 | `entity.list.selection` | Shown with a selection; execute record commands for the selected IDs |
 | `entity.list.context-menu` | Clicked record plus selection; close menu, refresh, navigate, record commands |
-| `entity.form.actions` | Persisted record snapshot and canWrite; navigate |
-| `entity.form.aside` | Right-side content next to the ordinary entity form; same form context |
+| `entity.form.actions` | In the record header, before the record's own actions; persisted record snapshot and canWrite; navigate |
+| `entity.form.aside` | Stacked blocks beside the entity form, under it in a narrow pane; same form context |
 | `crm.chat.header` | Selected conversation, workspace, canWrite/canReply, refresh, navigate, insertDraft, execute |
 | `crm.chat.composer` | Same conversation context; draft insertion never sends and enforces the channel limit |
 | `crm.chat.aside` | Same context, below the default content in the toggleable contact-details panel |
@@ -305,14 +307,16 @@ hints, not a security boundary. Contributions are trusted application code, not 
 Form outlets deliberately omit refresh/write callbacks that could discard an unsaved form.
 
 ```tsx
-import { defineApp, type UiExtension } from "@onno/ui";
+import { defineApp, Section, type UiExtension } from "@onno/ui";
 
 const contactInsights: UiExtension = {
   id: "mycompany.contact-insights",
   slot: "entity.form.aside",
   order: 20,
-  visible: (context) => context.name === "Customers" && !!context.recordId,
-  component: ({ context }) => <section>Insights for {String(context.record?.description ?? "Contact")}</section>,
+  visible: (context) => context.name === "customers" && !!context.recordId,
+  component: ({ context }) => (
+    <Section title="Insights">Insights for {String(context.record?.description ?? "Contact")}</Section>
+  ),
 };
 
 defineApp({ extensions: [contactInsights] });
@@ -321,6 +325,13 @@ defineApp({ extensions: [contactInsights] });
 A starter package may export ready-made contributions for the app to list. Provider-specific
 contributions belong in consuming applications, not in the reusable CRM starter. Components can
 render further namespaced outlets with `ExtensionSlot` and an explicit `ExtensionContext`.
+
+The outlet lays its contributions out, so they need no styling of their own. `layout="toolbar"` is a
+row of controls (use `<Button size="sm" variant="ghost">`), `layout="stack"` is one block under
+another, where a `Section` drops its card and becomes a title over a hairline. `shell.navigation.actions`,
+`entity.list.actions`, `entity.list.selection` and `entity.form.actions` are toolbars;
+`shell.navigation.footer` and `entity.form.aside` are stacks. Any other outlet, your own included, is an
+unstyled block until its `ExtensionSlot` passes a layout.
 
 Application header contributions can use IDs `example.crm.action.assign`, `.details`, `.close`,
 `.reopen`, `.status`, and `.logActivity`. The contact action slot is empty by default; applications own any buttons and workflows they add.

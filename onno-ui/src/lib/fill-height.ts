@@ -49,6 +49,9 @@ export function useFillHeight(ref: RefObject<HTMLElement | null>, enabled: boole
     window.addEventListener("resize", measure);
     const ro = new ResizeObserver(measure);
     ro.observe(document.body);
+    // The scroller alone shrinks when something settles in under it, like the agent strip.
+    const scroller = nearestScrollAncestor(el);
+    if (scroller) ro.observe(scroller);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", measure);

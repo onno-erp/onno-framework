@@ -565,7 +565,7 @@ public enum OrderStatus {
 Give the type a display `title` and each value a human/localized label with `@EnumLabel` — surfaced
 in list cells, the dropdown, and `FieldDisplay` — **without** renaming the constants (their names
 key the stored UUIDs and any importers/filters that map to them). An optional `color` paints the
-value as a **status pill** in list cells and read-only displays. It rides the logical read API as
+value: a **status dot** beside the label in list cells, a pill in read-only displays. It rides the logical read API as
 `FieldColor` and `enumValues[].color`. The form dropdown uses the text label and a radio indicator.
 
 ```java
@@ -1381,8 +1381,8 @@ orders nothing. Logical entity names are checked against the generated model.
   leaf destinations. Register `navigationComponent: AppNavigation` for a custom layout, composing
   `Navigation`, `NavigationSection`, `NavigationGroup`, `NavigationLink`, and `DefaultNavigation`.
   `NavigationProps` provides the resolved tree, active path, mobile flag and desktop header/footer.
-  Custom links share model/page gates and the shell dispatcher. The default desktop rail also
-  exposes `shell.navigation.actions`. See [onno-ui/README.md](onno-ui/README.md) for examples.
+  Custom links share model/page gates and the shell dispatcher. The default desktop sidebar
+  also exposes the `shell.navigation.footer` and `shell.navigation.actions` outlets. See [onno-ui/README.md](onno-ui/README.md) for examples.
 - **Login page**: `defineApp({ login: MyLogin })` replaces `/login` (the seeded `pages/LoginPage.tsx`
   starts as `<DefaultLogin {...props} />`) (a one-time code form, a lone
   "Sign in with Keycloak" button, …). It gets `LoginPageProps` and signs in with `useSignIn()`

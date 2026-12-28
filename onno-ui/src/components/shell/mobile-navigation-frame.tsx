@@ -3,6 +3,7 @@ import { mountMobileHeaderSlot } from "../../lib/mobile-header";
 import { usePageSlide } from "../../lib/use-page-slide";
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { ArrowLeft } from "lucide-react";
+import { ShellBackContext } from "../../lib/shell-back";
 import { Button } from "../ui/button";
 
 export function mobileParent(path: string): string {
@@ -174,6 +175,6 @@ function MobileRouteHeader({ enabled, back, label, children }: {
   return <div ref={host} className="contents">
     {enabled && (slot ? createPortal(button, slot) :
       <header className="flex h-12 shrink-0 items-center border-b border-border bg-background px-3">{button}</header>)}
-    {children}
+    <ShellBackContext.Provider value={enabled}>{children}</ShellBackContext.Provider>
   </div>;
 }

@@ -3,7 +3,7 @@ import { openRoute } from "../../lib/navigation";
 import { ListSelectionCheckbox, selectLoaded } from "./list-selection-checkbox";
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type Ref, type SetStateAction } from "react";
 import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
-import { cn, enumPillStyle, rowStyleClass } from "../../lib/utils";
+import { cn, enumDotStyle, rowStyleClass } from "../../lib/utils";
 import { useFormatters } from "../../hooks/use-formatters";
 import { SHORT_DATE, type Formatters } from "../../lib/format";
 import { formatValue } from "../../lib/cell-format";
@@ -15,6 +15,7 @@ import {
   ListCell,
   PickRowBadge,
   ROW_H,
+  StatusLabel,
   entityRowId,
   entityRowTone,
   type ListAggregate,
@@ -317,11 +318,7 @@ export function GroupedList({
         // On a route surface the card sizes to its groups and only shrinks (min-h-0, no grow)
         // when they overflow — a short list ends at its last row, not the window bottom.
         // Explicit fill lists instead grow to consume the remaining surface height.
-        // The card chrome sits here, not on the scroller below: a classic, space-occupying
-        // scrollbar is painted in the scroller's own gutter and `border-radius` on that same
-        // element does not clip it, so the bar squares off the corners it runs past. Clipping
-        // takes an ancestor, hence rounded + overflow-hidden here and a plain scroller inside.
-        "flex flex-col overflow-hidden rounded-card border border-border bg-card",
+        "flex flex-col overflow-hidden bg-card",
         surfaceMode && "min-h-0",
         fill && "flex-1"
       )}
@@ -337,7 +334,7 @@ export function GroupedList({
         <div className="w-full" style={{ minWidth: minTableWidth }}>
           {/* Shared clickable headers keep sorting available while rows are grouped. */}
           <div
-            className={cn("sticky top-0 z-10 grid items-center gap-3 rounded-t-card border-b border-border bg-card py-2.5", leftPad)}
+            className={cn("sticky top-0 z-10 grid items-center gap-3 border-b border-border bg-card py-2", leftPad)}
             style={{ gridTemplateColumns: template }}
           >
             {selectionCheckboxes ? <ListSelectionCheckbox label={t("list.selectAll")}
@@ -355,7 +352,7 @@ export function GroupedList({
           {groups == null ? (
             Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className={cn("border-b border-border/50 py-3", leftPad)}>
-                <span className="block h-3.5 w-40 rounded bg-muted/60" />
+                <span className="block h-3.5 w-40 rounded bg-accent" />
               </div>
             ))
           ) : groups.length === 0 ? (
@@ -365,7 +362,7 @@ export function GroupedList({
               const state = expanded[i];
               const open = !!state;
               const expandable = g.expand.length > 0;
-              const pill = enumPillStyle(g.color);
+              const dot = enumDotStyle(g.color);
               const label = groupLabel(g.label, granularity, date);
               return (
                 // Each group is its own block so the sticky band's containing block ends with the
@@ -385,9 +382,9 @@ export function GroupedList({
                       "bg-[color-mix(in_srgb,hsl(var(--muted))_40%,hsl(var(--card)))]",
                       "hover:bg-[color-mix(in_srgb,hsl(var(--muted))_70%,hsl(var(--card)))]",
                       "disabled:cursor-default disabled:hover:bg-[color-mix(in_srgb,hsl(var(--muted))_40%,hsl(var(--card)))]",
-                      // 1px under the 37px column header (which sits above at z-10), so no slit of
+                      // 1px under the 33px column header (which sits above at z-10), so no slit of
                       // scrolling row pixels shows between the two sticky layers.
-                      "sticky top-[36px] z-[9]"
+                      "sticky top-8 z-[9]"
                     )}
                     style={{ minHeight: ROW_H }}
                   >
@@ -400,14 +397,12 @@ export function GroupedList({
                     ) : (
                       <span className="size-4 shrink-0" />
                     )}
-                    {pill && label ? (
-                      <span className="truncate rounded-control px-2 py-0.5 text-xs font-medium" style={pill}>
-                        {label}
-                      </span>
+                    {dot && label ? (
+                      <StatusLabel dot={dot} className="font-medium">{label}</StatusLabel>
                     ) : (
                       <span className="truncate font-medium text-foreground">{label || t("list.all")}</span>
                     )}
-                    <span className="shrink-0 rounded-control bg-background px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
+                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
                       {g.count}
                     </span>
                     {aggregates.length ? (
@@ -456,7 +451,7 @@ export function GroupedList({
                           }}
                           onContextMenu={(e) => e.preventDefault()}
                           className={cn(
-                            "relative grid cursor-pointer select-none items-center gap-3 border-b border-border/50 text-sm",
+                            "relative grid cursor-pointer select-none items-center gap-3 border-b border-border/50 text-sm tabular-nums",
                             leftPad,
                             !highlighted && rowStyleClass(entityRowTone(row, rowStyle)),
                             pick?.disabled && "cursor-not-allowed opacity-55"
@@ -522,14 +517,12 @@ export function GroupedList({
                           openRowMenu({ x: e.clientX, y: e.clientY, id: rowId, url, row });
                         }}
                         className={cn(
-                          "grid items-center gap-3 border-b border-border/50 text-sm",
+                          "grid items-center gap-3 border-b border-border/50 text-sm tabular-nums",
                           url && "cursor-pointer",
                           leftPad,
-                          // Conditional formatting (`style`, with `_style` compatibility) replaces
-                          // the zebra stripe when set;
-                          // selection still wins over both.
+                          // Conditional formatting (`style`, with `_style` compatibility);
+                          // selection wins over it.
                           !isSelected && rowStyleClass(entityRowTone(row, rowStyle)),
-                          ri % 2 === 1 && !isSelected && !rowStyleClass(entityRowTone(row, rowStyle)) && "bg-muted/20",
                           isSelected && "bg-primary/10"
                         )}
                         style={{ minHeight: ROW_H, gridTemplateColumns: template }}

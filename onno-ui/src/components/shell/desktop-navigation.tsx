@@ -1,76 +1,17 @@
-import { ExtensionSlot } from "../../lib/ui-extensions";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Icon } from "../../lib/icons";
+import { PanelLeft } from "lucide-react";
+import { ExtensionSlot } from "../../lib/ui-extensions";
 import { cn } from "../../lib/utils";
 import type { Translate } from "../../lib/messages";
-
 import type { ShellNavSection } from "../../lib/view-types";
 export type { ShellNavItem, ShellNavSection } from "../../lib/view-types";
-import { navigationActive, navigationLinks } from "../../lib/navigation-tree";
-import { placementForClick } from "../../lib/open-placement";
-import { NavigationItems, NavigationProvider, type NavigateHandler } from "./navigation";
+import { DefaultNavigation } from "./navigation";
 
-type DesktopNavigationProps = {
-  brand?: string;
-  mark?: string;
-  markFramed?: boolean;
-  navigation: ShellNavSection[];
-  activePath: string;
-  home: string;
-  onNavigate: NavigateHandler;
-  onSectionFocus?: () => void;
-  account: (compact: boolean) => ReactNode;
-  notification: ReactNode;
-  surface: string;
-  border: string;
-  primary: string;
-  primarySoft: string;
-  t: Translate;
-};
+// Not the retired rail's key: there "false" still left a rail to navigate with.
+const STORAGE_KEY = "onno.sidebar.expanded";
 
-const STORAGE_KEY = "onno.desktop-navigation.expanded";
-
-function sectionForPath(sections: ShellNavSection[], path: string): number {
-  return sections.findIndex((section) => navigationActive(section.items, path));
-}
-
-function isDirectSection(section: ShellNavSection | undefined): boolean {
-  return Boolean(section && !section.title && section.items.length === 1 && !!section.items[0].path && !section.actions);
-}
-
-function brandMark(brand: string): string {
-  return brand.trim().charAt(0).toLocaleUpperCase() || "O";
-}
-
-/**
- * Desktop navigation derived directly from authored Layout sections: a stable app rail chooses a
- * workspace and a collapsible drawer shows that workspace's routes. The drawer state is local UI
- * preference only; the server remains the source of truth for destinations and RBAC filtering.
- */
-export function DesktopNavigation({
-  brand = "",
-  mark = "",
-  markFramed = true,
-  navigation,
-  activePath,
-  home,
-  onNavigate,
-  onSectionFocus,
-  account,
-  notification,
-  surface,
-  border,
-  primary,
-  primarySoft,
-  t,
-}: DesktopNavigationProps) {
-  const sections = useMemo(() => navigation.filter((section) => section.items.length > 0 || !!section.actions), [navigation]);
-  const activeSection = sectionForPath(sections, activePath);
-  const [selected, setSelected] = useState(() => (activeSection >= 0 ? activeSection : 0));
-  const [markFailed, setMarkFailed] = useState(false);
-
-  useEffect(() => setMarkFailed(false), [mark]);
+/** Whether the sidebar shows; a preference of this browser, not of the account. */
+export function useSidebarExpanded(): [boolean, (expanded: boolean) => void] {
   const [expanded, setExpanded] = useState(() => {
     try {
       return window.localStorage.getItem(STORAGE_KEY) !== "false";
@@ -78,13 +19,6 @@ export function DesktopNavigation({
       return true;
     }
   });
-
-  useEffect(() => {
-    if (activeSection >= 0) {
-      setSelected(activeSection);
-    }
-  }, [activePath, activeSection, sections]);
-
   useEffect(() => {
     try {
       window.localStorage.setItem(STORAGE_KEY, String(expanded));
@@ -92,169 +26,107 @@ export function DesktopNavigation({
       // Storage can be unavailable in privacy modes; the in-memory preference still works.
     }
   }, [expanded]);
+  return [expanded, setExpanded];
+}
 
-  const selectedSection = sections[selected] ?? sections[0];
-  const selectedSectionIsDirect = isDirectSection(selectedSection);
-  const drawerOpen = expanded && !selectedSectionIsDirect;
-  const toggleLabel = t(expanded ? "shell.collapseNavigation" : "shell.expandNavigation");
+/** The two toggles replace each other, so focus moves to the one that is now on screen. */
+export function focusSidebarToggle() {
+  requestAnimationFrame(() => {
+    const toggles = document.querySelectorAll<HTMLElement>("[data-sidebar-toggle]");
+    [...toggles].find((toggle) => !toggle.closest("[inert]"))?.focus({ preventScroll: true });
+  });
+}
 
+/** Shows or hides the sidebar: in its header while open, at the start of the first tab strip while hidden. */
+export function SidebarToggle({ expanded, onToggle, t }: { expanded: boolean; onToggle: () => void; t: Translate }) {
+  const label = t(expanded ? "shell.collapseNavigation" : "shell.expandNavigation");
+  return (
+    <button
+      type="button"
+      data-sidebar-toggle=""
+      onClick={onToggle}
+      aria-label={label}
+      aria-expanded={expanded}
+      title={label}
+      className="grid size-7 shrink-0 place-items-center rounded-field text-muted-foreground outline-none transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <PanelLeft className="size-4" aria-hidden="true" />
+    </button>
+  );
+}
+
+function brandInitial(brand: string): string {
+  return brand.trim().charAt(0).toLocaleUpperCase() || "O";
+}
+
+/** The app's mark and name; opens its home screen. */
+export function BrandButton({ brand = "", mark, markFramed = true, onClick, t }: {
+  brand?: string;
+  mark?: string;
+  markFramed?: boolean;
+  onClick: () => void;
+  t: Translate;
+}) {
+  const [markFailed, setMarkFailed] = useState(false);
+  useEffect(() => setMarkFailed(false), [mark]);
+  const label = brand || t("nav.dashboard");
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-field px-1.5 text-left text-sm font-medium text-foreground outline-none transition-colors hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <span className={cn("grid size-5 shrink-0 place-items-center overflow-hidden rounded-[5px] text-xs", (markFramed || !mark || markFailed) && "border border-border bg-card")}>
+        {mark && !markFailed
+          ? <img src={mark} alt="" className="size-full object-contain" onError={() => setMarkFailed(true)} />
+          : brandInitial(brand)}
+      </span>
+      <span className="truncate">{brand || "onno"}</span>
+    </button>
+  );
+}
+
+/**
+ * The desktop sidebar: the app's mark, every authored section in one scrolling column, then the
+ * account. It is painted on the canvas, so only the content panel beside it reads as a surface.
+ */
+export function DesktopNavigation({ header, footer, navigation, activePath, expanded, onCollapse, t }: {
+  header: ReactNode;
+  footer: ReactNode;
+  navigation: ShellNavSection[];
+  activePath: string;
+  expanded: boolean;
+  onCollapse: () => void;
+  t: Translate;
+}) {
+  const sections = useMemo(() => navigation.filter((section) => section.items.length > 0 || !!section.actions), [navigation]);
   return (
     <aside
       data-testid="desktop-navigation"
-      data-expanded={drawerOpen}
-      className="t-resize flex h-full shrink-0 gap-2 overflow-hidden p-2"
-      style={{ width: drawerOpen ? 280 : 64 }}
+      data-expanded={expanded}
+      inert={!expanded}
+      aria-hidden={!expanded}
+      className="t-resize h-full [--resize-dur:180ms] shrink-0 overflow-hidden bg-sidebar"
+      style={{ width: expanded ? 240 : 0 }}
     >
-      <div
-        className="flex h-full w-12 shrink-0 flex-col items-center rounded-panel border py-1.5"
-        style={{ background: surface, borderColor: border }}
-      >
-        <button
-          type="button"
-          onClick={() => onNavigate(home)}
-          aria-label={brand || t("nav.dashboard")}
-          title={brand || t("nav.dashboard")}
-          className={cn(
-            "mb-2 flex h-8 w-8 items-center justify-center overflow-hidden rounded-field text-sm font-medium text-foreground hover:bg-muted",
-            markFramed && "border"
-          )}
-          style={markFramed ? { borderColor: border } : undefined}
-        >
-          {mark && !markFailed ? (
-            <img
-              src={mark}
-              alt=""
-              className="h-6 w-6 object-contain"
-              onError={() => setMarkFailed(true)}
-            />
-          ) : (
-            brandMark(brand)
-          )}
-        </button>
-
-        <nav aria-label={t("shell.menu")} className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto">
-          {sections.map((section, index) => {
-            const direct = isDirectSection(section);
-            const item = navigationLinks(section.items)[0];
-            const routeActive = navigationActive(section.items, activePath);
-            const sectionSelected = index === selected;
-            // Route selection survives drawer collapse. Only a visible submenu may supply
-            // a fallback when no page is focused; a direct link has no drawer to select.
-            const highlighted = routeActive || (drawerOpen && activeSection < 0 && sectionSelected);
-            const navigationState = routeActive
-              ? "route-active"
-              : highlighted
-                ? "section-active"
-                : "inactive";
-            const first = section.items[0];
-            const label = section.title || (first && "items" in first ? first.title : first?.label) || t("shell.menu");
-            const icon = section.icon || first?.icon || "panel-left";
-            return (
-              <button
-                key={`${label}:${index}`}
-                type="button"
-                aria-label={label}
-                aria-current={routeActive ? "page" : undefined}
-                aria-expanded={direct ? undefined : sectionSelected && expanded}
-                data-navigation-state={navigationState}
-                title={label}
-                onAuxClick={(event) => {
-                  if (event.button !== 1 || !direct || !item) return;
-                  event.preventDefault();
-                  setSelected(index);
-                  onNavigate(item.path, { newWorkspaceTab: true });
-                }}
-                onClick={(event) => {
-                  if (direct && item) {
-                    setSelected(index);
-                    const placement = placementForClick(event);
-                    if (placement === "new-island") onNavigate(item.path, { newIsland: true });
-                    else if (placement === "new-tab") onNavigate(item.path, { newWorkspaceTab: true });
-                    else onNavigate(item.path);
-                    return;
-                  }
-                  if (sectionSelected) {
-                    setExpanded((value) => {
-                      const next = !value;
-                      if (next) onSectionFocus?.();
-                      return next;
-                    });
-                  } else {
-                    setSelected(index);
-                    setExpanded(true);
-                    onSectionFocus?.();
-                  }
-                }}
-                className={cn(
-                  "flex h-9 w-9 shrink-0 items-center justify-center rounded-field transition-colors",
-                  highlighted
-                    ? "text-primary"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                )}
-                style={highlighted ? { background: primarySoft, color: primary } : undefined}
-              >
-                <Icon name={icon} size={17} />
-              </button>
-            );
-          })}
+      <div className="flex h-full w-60 flex-col">
+        <div className="flex h-11 shrink-0 items-center gap-1 px-2">
+          {header}
+          <SidebarToggle expanded onToggle={onCollapse} t={t} />
+        </div>
+        <nav aria-label={t("shell.menu")} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-2 pb-3 pt-2">
+          <DefaultNavigation sections={sections} />
         </nav>
-
-        <ExtensionSlot name="shell.navigation.actions" context={{ surface: "shell-navigation", route: activePath, permissions: {} }} className="flex flex-col items-center gap-2" />
-        <div data-testid="desktop-navigation-notifications" className="mb-1 flex shrink-0 items-center justify-center">
-          {notification}
-        </div>
-
-        {selectedSectionIsDirect ? (
-          <div data-testid="desktop-navigation-account" className="mt-1.5 flex shrink-0 items-center justify-center">
-            {account(true)}
+        <div className="flex shrink-0 flex-col gap-1 p-2">
+          {/* Contributions scroll before they push the menu or the account off a short screen; the padding is room for their focus rings. */}
+          <div className="-m-1 flex max-h-[40dvh] flex-col gap-1 overflow-y-auto p-1 empty:hidden">
+            <ExtensionSlot name="shell.navigation.footer" context={{ surface: "shell-navigation", route: activePath, permissions: {} }} />
+            <ExtensionSlot name="shell.navigation.actions" context={{ surface: "shell-navigation", route: activePath, permissions: {} }} />
           </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setExpanded((value) => !value)}
-            aria-label={toggleLabel}
-            title={toggleLabel}
-            className="mt-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-field text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            {expanded ? <ChevronLeft size={17} /> : <ChevronRight size={17} />}
-          </button>
-        )}
-      </div>
-
-      <div
-        aria-hidden={!drawerOpen}
-        className={cn(
-          "flex h-full w-52 shrink-0 flex-col gap-2 overflow-hidden",
-          !drawerOpen && "invisible pointer-events-none"
-        )}
-      >
-        <div
-          data-testid="desktop-navigation-drawer"
-          className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel border"
-          style={{ background: surface, borderColor: border }}
-        >
-          {selectedSection?.title || selectedSection?.actions ? (
-            <div
-              data-testid="desktop-navigation-drawer-header"
-              className="flex h-11 shrink-0 items-center justify-between gap-2 border-b px-3 py-1"
-              style={{ borderColor: border }}
-            >
-              <h2 className="truncate text-sm font-medium text-foreground">{selectedSection.title}</h2>
-              {selectedSection.actions}
-            </div>
-          ) : null}
-          <nav className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-1.5" aria-label={selectedSection?.title || t("shell.menu")}>
-            <NavigationProvider activePath={activePath} mobile={false} onNavigate={onNavigate}>
-              <NavigationItems items={selectedSection?.items ?? []} />
-            </NavigationProvider>
-          </nav>
+          {footer}
         </div>
-
-        {!selectedSectionIsDirect ? (
-          <div data-testid="desktop-navigation-account" className="shrink-0">
-            {account(false)}
-          </div>
-        ) : null}
       </div>
     </aside>
   );

@@ -95,7 +95,7 @@ export function ColorPicker({
             disabled={disabled}
             aria-label={t("form.chooseColor")}
             title={t("form.chooseColor")}
-            className="grid size-10 shrink-0 place-items-center rounded-field border border-input bg-muted transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+            className="grid size-9 shrink-0 place-items-center rounded-field border border-input bg-muted transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <span
               aria-hidden="true"

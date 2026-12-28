@@ -3,6 +3,7 @@ import {cleanup,fireEvent,render,screen} from "@testing-library/react";
 import {afterEach,expect,it,vi} from "vitest";
 import {ExtensionSlot} from "../src/lib/ui-extensions";
 import {AppConfigProvider} from "../src/lib/app-config";
+import {Section} from "../src/components/ui/blocks";
 import type {ExtensionContext,UiExtension} from "../src/lib/extension-types";
 afterEach(()=>{cleanup();vi.restoreAllMocks();});
 const context:ExtensionContext={surface:"crm-chat",recordId:"one",permissions:{canWrite:true}};
@@ -25,4 +26,11 @@ it("supplies live context and resets per record",()=>{
  const view=render(slot(extensions));fireEvent.click(screen.getByRole("button"));expect(screen.getByText("one:1")).toBeTruthy();
  view.rerender(slot(extensions,{...context,recordId:"two"}));expect(screen.getByText("two:0")).toBeTruthy();expect(disposed).toHaveBeenCalledTimes(1);
  view.rerender(slot(extensions,{...context,permissions:{canWrite:false}}));expect(screen.queryByRole("button")).toBeNull();
+});
+it("lays contributions out per outlet and makes sections in a stack plain",()=>{
+ const at=(name:string,layout?:"toolbar"|"stack")=>render(<AppConfigProvider app={{extensions:[{id:"s",slot:name,component:()=> <Section title="Delivery">Thursday</Section>}]}}><ExtensionSlot name={name} context={context} layout={layout}/></AppConfigProvider>).container.firstElementChild!;
+ const aside=at("entity.form.aside");expect(aside).toHaveClass("flex-col");expect(aside.querySelector("section")).not.toHaveClass("bg-card");
+ expect(at("entity.form.actions")).toHaveClass("items-center");
+ const custom=at("acme.panel");expect(custom).not.toHaveAttribute("class");expect(custom.querySelector("section")).toHaveClass("bg-card");
+ expect(at("acme.other","stack")).toHaveClass("flex-col");
 });

@@ -41,7 +41,7 @@ export function SelectField<T extends string = string>({
   const t = useMessages();
   return (
     <Select value={value === "" ? "" : value} disabled={disabled} onValueChange={(next) => onChange(next === CLEAR ? "" : (next as T))}>
-      <SelectTrigger {...rest} className={cn("h-10 min-w-0 shadow-none", value === "" && "text-muted-foreground", className)}>
+      <SelectTrigger {...rest} className={cn("min-w-0", value === "" && "text-muted-foreground", className)}>
         <SelectValue placeholder={placeholder ?? clearLabel ?? t("select.option")} />
       </SelectTrigger>
       <SelectContent>

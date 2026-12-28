@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import type { AgentMode, AgentModel } from "../../lib/api";
 import { cn } from "../../lib/utils";
 import { useMessages } from "../../providers/messages-provider";
+import { CheckMark } from "../ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 
 const MODES = ["guided", "plan", "builder"] as const;
@@ -50,7 +51,7 @@ export function AgentComposerOptions({ modes, mode, onMode, models, selected, on
             <span className="block font-medium">{t(`agent.mode.${value}`)}</span>
             <span className="block text-xs text-muted-foreground">{t(`agent.mode.${value}.description`)}</span>
           </span>
-          {value === mode && <Check aria-hidden className="size-4 shrink-0" />}
+          <CheckMark checked={value === mode} />
         </button>)}
       </PopoverContent>
     </Popover>}
@@ -68,7 +69,7 @@ export function AgentComposerOptions({ modes, mode, onMode, models, selected, on
           {models.map(option => <button key={option.id} type="button" className={item}
             aria-pressed={option.id === selected?.id} onClick={() => { onModel(option.id); setModelOpen(false); }}>
             <span className="min-w-0 flex-1 truncate">{option.label}</span>
-            {option.id === selected?.id && <Check aria-hidden className="size-4 shrink-0" />}
+            <CheckMark checked={option.id === selected?.id} />
           </button>)}
           {!models.length && <p className="px-2 py-1.5 text-sm text-muted-foreground">
             {t(modelsUnavailable ? "agent.error.models" : "agent.error.model")}
@@ -79,7 +80,7 @@ export function AgentComposerOptions({ modes, mode, onMode, models, selected, on
           {levels.map(value => <button key={value} type="button" className={item}
             aria-pressed={value === displayEffort} onClick={() => { onEffort(value); setModelOpen(false); }}>
             <span className="flex-1">{effortLabel(value)}</span>
-            {value === displayEffort && <Check aria-hidden className="size-4 shrink-0" />}
+            <CheckMark checked={value === displayEffort} />
           </button>)}
         </div>}
       </PopoverContent>

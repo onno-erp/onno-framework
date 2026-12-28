@@ -99,8 +99,8 @@ a render does not reload the list; no changing React `key` or manual refresh is 
 
 `RecordPageProps<E>` injects the live form: `values`, typed `set(field, value)`, `save(post?)`,
 `isNew`, `readOnly`, `saving`, `errors`, `feedback`, and `defaultLayout`. Custom editors can display
-`form.errors.note` and the field-scoped `form.feedback` messages. `RecordPage` retains the header, actions,
-validation feedback, save/post footer, dirty guard, and live refresh. `RecordFields` renders header
+`form.errors.note` and the field-scoped `form.feedback` messages. `RecordPage` retains the sticky header with
+its actions (Write, Post, commands), validation feedback, dirty guard, and live refresh. `RecordFields` renders header
 fields (`fields` picks and orders them, default the entity's `form.fields`); `RecordLines` renders
 one section; both take page-only `overrides`. Picker
 cascades apply across both. Render `{form.defaultLayout}` to extend the default arrangement, or
@@ -151,7 +151,7 @@ Everything an app can import is in [`src/index.ts`](src/index.ts); the types are
 | Navigation UI | `Navigation`, `NavigationSection`, `NavigationGroup`, `NavigationLink`, `DefaultNavigation`; section `actions`, nested `items`, optional `navigationComponent`. |
 | Navigation | `openRecord(entity, id?, prefill?)`, `openRoute(link \| path, { newWorkspaceTab?, newTab? })` (an open replaces the active tab's screen and its Back returns; `newWorkspaceTab` opens a new workspace tab, `newTab` a browser tab), `RouteLink` (an anchor that opens in the workspace), `links.record` / `newRecord` / `list` / `page` (typed `onno://` links). A command result's `navigateTo` is applied after its feedback and refresh. |
 | Model | `useModel()`, `useHasRole(...roles)`, `useHasPermission(permission)`. |
-| Page blocks | `Page`, `Row`, `RecordPage`, `RecordFields`, `RecordLines`, `PageHeader`, `useTabTitle` (a page's own tab name; `PageHeader` and records set it themselves), `DefaultView`, `DefaultHome`, `EntityList` (an entity's full list; controllable: `where`, `defaultGroupBy`/`groupBy`, `sort`, `view`, `search`, `selection` with `on…Change`; `calendar`/`timeline` views). `RecordPage` takes `history` (default: when the entity records history). |
+| Page blocks | `Page`, `Row`, `RecordPage`, `RecordFields`, `RecordLines`, `PageHeader`, `useTabTitle` (a page's own tab name; `PageHeader` and records set it themselves), `DefaultView`, `DefaultHome`, `EntityList` (an entity's full list; controllable: `where`, `defaultGroupBy`/`groupBy`, `sort`, `view`, `search`, `selection` with `on…Change`; `calendar`/`timeline` views). `RecordPage` takes `className` (on the body under the sticky header) and `history` (default: when the entity records history). |
 | Widgets | `Stat`, `Sparkline`, `Gauge`, `Chart`, `TimeRange`, `RecentRecords`, `Kanban`, `Calendar`, `EntityMap`, `Setting`, `TaskInbox`, `UserAccounts`, `ChangePassword`, `PeriodClose` (period-close administration), `RecordHistory` (one record's change history). Typed per entity; they read data themselves and follow the page's time range. `Chart`, `Stat` and `Sparkline` also plot data the page already has: `<Chart data={rows} x="day" value="reach" />`, `<Stat value={n} previous={m} points={[…]} />`, `<Sparkline points={[…]} />`; a dated `data` chart follows and zooms the page's time range too, and `useTimeRange()` with `rangeDays(range)` gives a page the window to load. |
 | Controls | `Button`, `Badge`, `Input`, `Label`, `Textarea`, `Checkbox`, `Switch`, `Segmented`, `Tabs`, `Card…`, `Popover…`, `Select…`, `ContextMenu…`, `DialogShell`, `ResponsiveActionPanel`, `WorkspaceToolbar`, `DatePicker`, `DateTimePicker`, `TimePicker`, `InstantPicker`, `ColorPicker`, `RefSelect`, `EntityTags`, `EntityTagMenu`, `CommentComposer`, `CommentBody`, `EntityListView`, `OptionsFacet`, `toast`, `HintIcon`. |
 | Data | `useRecords(entity, { where, sort, limit })`, `useRecord`, `useAggregate(measure, by)`, `useBalance`, `useTurnover`, `useMovements` (every window of the register feed), `useInformationRegister`, `useConstant`, `useSetConstants`, `useCreateRecord`, `useUpdateRecord`, `useDeleteRecord`, `usePostDocument`, `useUnpostDocument`, `useCommand(entity, key)`, `useCommandPresentations(kind, name)` (the entity's `commands` customization, merged, for a surface that lists commands itself); `api` (register reads `getMovements`/`getBalance`/`getTurnover` return one `{ rows, nextCursor, hasMore }` window; `allRegisterRows` follows the cursor), `queryClient` and TanStack Query's `useQuery`/`useMutation`. |
@@ -250,9 +250,11 @@ The optional `TimeAxis` interface covers calendar bounds, server query timestamp
 duplicate labels and the exclusive end of a drag selection. Use stable ISO instants for bucket keys
 when the display zone can repeat a local hour. Omit the option for the default date handling.
 
-The desktop navigation exposes `shell.navigation.actions` through `defineApp({ extensions })`;
-register an ordinary React button component there to add a navigation action. Entity and CRM
-outlets remain available for actions, side panels, context menus, and chat controls.
+The desktop sidebar exposes `shell.navigation.actions` (buttons) and `shell.navigation.footer`
+(a block, such as a sync status) through `defineApp({ extensions })`. An outlet lays its contributions
+out, so they need no styling: controls sit in a row, blocks stack, and a `Section` in a stack drops its
+card. `<ExtensionSlot name context layout="toolbar" | "stack" />` does the same for your own outlet.
+Entity and CRM outlets remain available for actions, side panels, context menus, and chat controls.
 
 **Roles, permissions and pages.** `RoleName` is typed from the app's Java `RoleKey` enums and
 `PermissionName` from its `Permission` constants (both generated into `model.gen.ts`); add a
@@ -512,8 +514,9 @@ export function AppNavigation({ navigation, header, footer }: NavigationProps) {
 `NavigationLink` resolves entity/page gates and uses the shell's normal dispatcher and dirty-form
 guard. Custom group/link components share active-route expansion. `DefaultNavigation` renders an
 already resolved tree. Put any React components between these blocks; no component registry or
-`defineNavigation` wrapper is needed. The existing `shell.navigation.actions` outlet remains
-available on the default desktop rail. See `example/src/main/ui/components/AppNavigation.tsx`.
+`defineNavigation` wrapper is needed. `NavigationSection collapsible` folds under its title and remembers the choice. The default
+desktop sidebar has two outlets above the account: `shell.navigation.footer` (a stacked block, such as a
+status or a usage meter) and `shell.navigation.actions` (a row of buttons). See `example/src/main/ui/components/AppNavigation.tsx`.
 
 
 ## Dev proxy and consumer applications

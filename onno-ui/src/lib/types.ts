@@ -16,8 +16,8 @@ export interface EnumValue {
    */
   label?: string;
   /**
-   * Optional badge colour (CSS hex, from @EnumLabel(color = …)). When present the value renders as a
-   * colored status pill — in the form dropdown and detail view — instead of plain text.
+   * Optional badge colour (CSS hex, from @EnumLabel(color = …)). When present list cells draw it as a
+   * dot before the label and record headers and tags as a pill; the form dropdown shows the label alone.
    */
   color?: string;
   id: string;

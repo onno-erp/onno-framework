@@ -149,9 +149,9 @@ export function RecordActions({ items, beforeMenu }: { items: RecordAction[]; be
             disabled={busy || a.disabled}
             onClick={() => run(a)}
             className={cn(
-              "inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-control px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+              "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-control px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60",
               a.tone === "accent"
-                  ? "bg-primary text-primary-foreground hover:bg-primary/90"
+                  ? "bg-primary/10 text-foreground hover:bg-primary/15 [&>svg]:text-primary"
                   : a.tone === "danger"
                     ? "bg-secondary text-destructive hover:bg-accent"
                     : "bg-secondary text-foreground hover:bg-accent"
@@ -175,7 +175,7 @@ export function RecordActions({ items, beforeMenu }: { items: RecordAction[]; be
             <button
               type="button"
               aria-label={t("action.moreActions")}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control border border-border bg-secondary text-foreground transition-colors hover:bg-accent"
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
               <Ellipsis className="size-4" aria-hidden="true" />
             </button>
@@ -192,7 +192,7 @@ export function RecordActions({ items, beforeMenu }: { items: RecordAction[]; be
             {menuGroups.map(({ group, items: groupItems }) => (
               <div key={group ?? ""} className={cn(group && "mt-1 border-t border-border pt-1")}>
                 {group ? (
-                  <div className="px-2.5 pb-0.5 pt-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                  <div className="px-2.5 pb-0.5 pt-1 text-xs font-medium text-muted-foreground">
                     {group}
                   </div>
                 ) : null}

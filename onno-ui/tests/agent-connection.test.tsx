@@ -35,7 +35,7 @@ const paste = (text: string) => fireEvent.paste(field(), { clipboardData: { getD
 
 async function openSignIn() {
   render(<MemoryRouter><AgentConnection /></MemoryRouter>);
-  fireEvent.click(await screen.findByRole("button", { name: "New chat" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Agent" }));
   return screen.findByRole("dialog", { name: "Connect Acme AI" });
 }
 
@@ -132,7 +132,7 @@ it("drops the sign-in when the dialog closes", async () => {
   started({ authorizeUrl });
   await waitFor(() => expect(tab.close).toHaveBeenCalled());
   // Reopening starts from the beginning, not in the middle of the abandoned sign-in.
-  fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+  fireEvent.click(screen.getByRole("button", { name: "Agent" }));
   expect(within(dialog()).getByRole("button", { name: "Continue in browser" })).toBeTruthy();
   expect(screen.queryByText("Waiting for you in the browser…")).toBeNull();
 
@@ -148,13 +148,13 @@ it("stays out of the way on a phone, where the bottom navigation owns the bottom
   render(<MemoryRouter><AgentConnection /></MemoryRouter>);
   await waitFor(() => expect(api.getAgentStatus).toHaveBeenCalled());
   await new Promise(resolve => setTimeout(resolve, 20));
-  expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Agent" })).toBeNull();
 });
 
 it("opens the composer straight away when the server's key answers", async () => {
   vi.mocked(api.getAgentStatus).mockResolvedValue({ authentication: "api-key", ready: true });
   render(<MemoryRouter><AgentConnection /></MemoryRouter>);
-  fireEvent.click(await screen.findByRole("button", { name: "New chat" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Agent" }));
   expect(screen.getByRole("textbox", { name: "Write a message" })).toBeTruthy();
   // No account of one's own, so nothing to disconnect.
   expect(screen.queryByRole("button", { name: "Chat settings" })).toBeNull();
@@ -163,24 +163,60 @@ it("opens the composer straight away when the server's key answers", async () =>
 
 it("asks to sign in again when the server lost the session", async () => {
   vi.mocked(api.getAgentStatus).mockResolvedValue({ ready: true, ...provider });
-  vi.spyOn(api, "sendAgentMessage").mockRejectedValue(problem("agent.error.reconnect", 409));
+  let lapse!: (reason: unknown) => void;
+  vi.spyOn(api, "sendAgentMessage").mockReturnValue(new Promise((_, reject) => { lapse = reject; }));
   render(<MemoryRouter><AgentConnection /></MemoryRouter>);
-  fireEvent.click(await screen.findByRole("button", { name: "New chat" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Agent" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Chat history" })).toHaveProperty("disabled", false));
   fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "Hello" } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  // Attached at the last moment: still being read when the session turns out to be over.
+  fireEvent.change(document.querySelector("input[type=file]")!, { target: { files: [new File(["x"], "note.txt")] } });
+  lapse(problem("agent.error.reconnect", 409));
   await waitFor(() => expect(within(dialog()).getByRole("alert").textContent).toBe("Connect Acme AI again to send a message."));
-  // After signing in again the message is still there to send.
+  // After signing in again the message is still there to send, once and with its file.
   vi.spyOn(api, "finishAgentConnection").mockResolvedValue({ ready: true, ...provider });
   fireEvent.click(screen.getByRole("button", { name: "Continue in browser" }));
   await screen.findByText("Waiting for you in the browser…");
   paste(address);
   expect(await screen.findByRole("textbox", { name: "Write a message" }, { timeout: 3000 })).toHaveProperty("value", "Hello");
+  expect(screen.getAllByText("note.txt")).toHaveLength(1);
+});
+
+it("keeps what every chat was waiting to send, and what was typed before the models loaded", async () => {
+  vi.mocked(api.getAgentStatus).mockResolvedValue({ ready: true, ...provider });
+  let modelsFail!: (reason: unknown) => void;
+  vi.mocked(api.listAgentModels).mockReturnValue(new Promise((_, reject) => { modelsFail = reject; }));
+  const lapse: ((reason: unknown) => void)[] = [];
+  vi.spyOn(api, "sendAgentMessage").mockImplementation(() => new Promise((_, reject) => { lapse.push(reject); }));
+  render(<MemoryRouter><AgentConnection /></MemoryRouter>);
+  const agent = await screen.findByRole("button", { name: "Agent" });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Chat history" })).toHaveProperty("disabled", false));
+  const type = (value: string) => {
+    fireEvent.click(agent);
+    fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value } });
+  };
+  for (const text of ["One", "Two"]) {
+    type(text);
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  }
+  // In the chat that is still waiting for "Two", so both failures know of it.
+  fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "Three" } });
+  modelsFail(problem("agent.error.reconnect", 409));
+  await waitFor(() => expect(dialog()).toBeTruthy());
+  lapse.forEach(reject => reject(problem("agent.error.reconnect", 409)));
+
+  vi.mocked(api.listAgentModels).mockResolvedValue({ rows: [], nextCursor: null, hasMore: false });
+  vi.spyOn(api, "finishAgentConnection").mockResolvedValue({ ready: true, ...provider });
+  fireEvent.click(screen.getByRole("button", { name: "Continue in browser" }));
+  await screen.findByText("Waiting for you in the browser…");
+  paste(address);
+  expect(await screen.findByRole("textbox", { name: "Write a message" }, { timeout: 3000 })).toHaveProperty("value", "Three\n\nOne\n\nTwo");
 });
 
 async function disconnect() {
   render(<MemoryRouter><AgentConnection /></MemoryRouter>);
-  fireEvent.click(await screen.findByRole("button", { name: "New chat" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Agent" }));
   // Opening the chat focuses the composer a frame later, which would close a menu opened before that.
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Write a message" })));
   fireEvent.click(screen.getByRole("button", { name: "Chat settings" }));

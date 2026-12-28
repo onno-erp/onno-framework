@@ -5,6 +5,7 @@ import {
   useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
   type MouseEvent,
   type ReactNode,
@@ -144,8 +145,8 @@ export function Navigation({
     <nav
       aria-label={label}
       className={cn(
-        "flex min-h-0 flex-col gap-3 overflow-y-auto bg-card p-3",
-        mobile ? "w-full" : "h-screen w-64 shrink-0 border-r border-border",
+        "flex min-h-0 flex-col gap-4 overflow-y-auto",
+        mobile ? "w-full" : "h-full w-60 shrink-0 bg-sidebar p-2",
         className,
       )}
     >
@@ -154,28 +155,87 @@ export function Navigation({
   );
 }
 
+const SECTION_STORAGE_PREFIX = "onno.navigation.section:";
+
+/** Whether a titled section is folded, remembered per browser. */
+function useFoldedSection(key: string | null): [boolean, (folded: boolean) => void] {
+  const [folded, setFolded] = useState(() => {
+    if (!key) return false;
+    try {
+      return window.localStorage.getItem(SECTION_STORAGE_PREFIX + key) === "folded";
+    } catch {
+      return false;
+    }
+  });
+  const change = useCallback((next: boolean) => {
+    setFolded(next);
+    if (!key) return;
+    try {
+      if (next) window.localStorage.setItem(SECTION_STORAGE_PREFIX + key, "folded");
+      else window.localStorage.removeItem(SECTION_STORAGE_PREFIX + key);
+    } catch {
+      // Storage can be unavailable in privacy modes; the in-memory state still works.
+    }
+  }, [key]);
+  return [folded, change];
+}
+
+/**
+ * A titled block of the sidebar. With `collapsible` its title folds the block, the choice is
+ * remembered in this browser, and navigating to one of its links unfolds it again.
+ */
 export function NavigationSection({
   title,
   actions,
   children,
   className,
+  collapsible = false,
 }: {
   title?: string | null;
   actions?: ReactNode;
   children: ReactNode;
   className?: string;
+  collapsible?: boolean;
 }) {
   const id = useId();
+  const { mobile } = useContext(NavigationContext);
+  const folds = collapsible && !!title;
+  const [folded, setFolded] = useFoldedSection(folds ? title : null);
+  const revealParent = useContext(RevealGroup);
+  // Links report the active page as they mount, before this effect: a reload keeps the remembered fold.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const reveal = useCallback(() => {
+    if (mounted.current) setFolded(false);
+    revealParent?.();
+  }, [setFolded, revealParent]);
   return (
     <section
       aria-labelledby={title ? id : undefined}
-      className={cn("space-y-1", className)}
+      className={cn("space-y-px", className)}
     >
       {title || actions ? (
-        <div className="flex min-h-9 items-center justify-between gap-2 px-2">
+        <div className={cn("flex items-center justify-between gap-1 pl-2 text-muted-foreground", mobile ? "min-h-11" : "h-7")}>
           {title ? (
-            <h2 id={id} className="truncate text-sm font-medium">
-              {title}
+            <h2 id={id} className="min-w-0 text-xs font-medium">
+              {folds ? (
+                <button
+                  type="button"
+                  aria-expanded={!folded}
+                  aria-controls={`${id}-items`}
+                  onClick={() => setFolded(!folded)}
+                  className={cn("flex max-w-full items-center gap-1 rounded-md outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring", mobile ? "h-11" : "h-6")}
+                >
+                  <span className="truncate">{title}</span>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className={cn("size-3 shrink-0 opacity-70 transition-transform motion-reduce:transition-none", !folded && "rotate-90")}
+                  />
+                </button>
+              ) : <span className="block truncate">{title}</span>}
             </h2>
           ) : (
             <span />
@@ -183,7 +243,9 @@ export function NavigationSection({
           {actions}
         </div>
       ) : null}
-      {children}
+      <div id={`${id}-items`} hidden={folds && folded} className="space-y-px">
+        <RevealGroup.Provider value={folds ? reveal : revealParent}>{children}</RevealGroup.Provider>
+      </div>
     </section>
   );
 }
@@ -204,7 +266,7 @@ export function NavigationGroup({
   defaultOpen?: boolean;
   active?: boolean;
 }) {
-  const { activePath } = useContext(NavigationContext);
+  const { mobile } = useContext(NavigationContext);
   const parentReveal = useContext(RevealGroup);
   const [expanded, setExpanded] = useState(defaultOpen || active);
   const id = useId();
@@ -214,7 +276,7 @@ export function NavigationGroup({
   }, [parentReveal]);
   useEffect(() => {
     if (active) reveal();
-  }, [active, activePath, reveal]);
+  }, [active, reveal]);
   return (
     <div>
       <div className="flex items-center gap-1">
@@ -223,23 +285,27 @@ export function NavigationGroup({
           aria-expanded={expanded}
           aria-controls={id}
           onClick={() => setExpanded((value) => !value)}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-field px-2 py-2 text-left text-sm hover:bg-muted"
+          className={cn(
+            "flex min-w-0 flex-1 items-center gap-2 rounded-field px-2 text-left text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+            mobile ? "min-h-11" : "h-7",
+          )}
         >
+          {icon ? <Icon name={icon} size={16} /> : null}
+          <span className="truncate">{title}</span>
           <ChevronRight
+            aria-hidden="true"
             className={cn(
-              "size-3.5 shrink-0 transition-transform",
+              "size-3 shrink-0 opacity-70 transition-transform motion-reduce:transition-none",
               expanded && "rotate-90",
             )}
           />
-          {icon ? <Icon name={icon} size={15} /> : null}
-          <span className="truncate">{title}</span>
         </button>
         {actions}
       </div>
       <div
         id={id}
         hidden={!expanded}
-        className="ml-3 border-l border-border pl-2"
+        className={cn("space-y-px", mobile ? "pl-4" : "pl-3")}
       >
         <RevealGroup.Provider value={reveal}>{children}</RevealGroup.Provider>
       </div>
@@ -259,7 +325,7 @@ function Destination({
   const active = navigationActive([item], activePath);
   useEffect(() => {
     if (active) reveal?.();
-  }, [active, activePath, reveal]);
+  }, [active, reveal]);
   return (
     <button
       type="button"
@@ -267,14 +333,14 @@ function Destination({
       aria-current={active ? "page" : undefined}
       {...navigationClickHandlers(item.path, onNavigate)}
       className={cn(
-        "flex w-full items-center gap-2 rounded-field px-2 text-left text-sm transition-colors hover:bg-muted",
-        mobile ? "py-3" : "py-1.5",
-        active && "bg-accent text-primary",
+        "flex w-full items-center gap-2 rounded-field px-2 text-left text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+        mobile ? "min-h-11" : "h-7",
+        active ? "bg-foreground/[0.07] text-foreground" : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground",
         className,
       )}
     >
-      <span className={cn("shrink-0", !active && "text-muted-foreground")}>
-        <Icon name={item.icon || "circle"} size={15} />
+      <span className="shrink-0">
+        <Icon name={item.icon || "circle"} size={16} />
       </span>
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
       {!mobile ? (
@@ -353,6 +419,7 @@ export function DefaultNavigation({
           key={`${section.title}:${index}`}
           title={section.title}
           actions={section.actions}
+          collapsible
         >
           <NavigationItems items={section.items} />
         </NavigationSection>

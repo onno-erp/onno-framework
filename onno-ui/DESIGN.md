@@ -38,17 +38,24 @@ The exports in `src/index.ts` remain the stable entry point for applications.
 ## Tokens (`index.css`, exposed via Tailwind)
 
 - **Radius, three tiers** — `rounded-pill` (9999px: compact actions, chips, badges, segmented
-  triggers), `rounded-field` (0.75rem: inputs, selects, rows, compact event blocks), and
-  `rounded-panel` (1rem: cards, toolbar islands, popovers, menus, dialogs). Compatibility aliases
+  triggers), `rounded-field` (0.5rem: inputs, selects, rows, compact event blocks), and
+  `rounded-panel` (0.75rem: cards, the content panel, popovers, menus, dialogs). Compatibility aliases
   `rounded-control` = `rounded-pill` and `rounded-card` = `rounded-panel` remain, but prefer the
   self-explanatory names in new code. Never use the pill tier for a panel, table/grid viewport,
   calendar lane/event rectangle, generic row, error/empty-state box, or skeleton bar.
 - **Typography** — SF Pro Text/Display (system fallback), regular 400 and medium 500 only, with
   `-0.15px` tracking. Use only the 12px, 13px, 14px and 24px scale steps, plus
   `text-display` (32px) for the one figure, time or date a page or card is about.
-- **Text hierarchy** — primary `#292929`, secondary `#5D5D5D`, tertiary `#9E9E9E` in light mode;
-  dark mode reverses the luminance order while keeping the same semantic levels.
-- **Icons** — 14px in navigation and 20px as the standard card/dialog icon.
+- **Text hierarchy** — `foreground`, `muted-foreground` and `text-tertiary`, all readable (4.5:1 or
+  better) on the canvas and on a card in both themes. Hierarchy comes from these and from weight
+  400/500, not from a second typeface or size.
+- **Surfaces** — `canvas` is what the shell stands on (sidebar, tab strip, login); `background` and
+  `card` are the content panel and what lies on it; `popover` is the raised level of every
+  transient overlay. The neutrals share one cool, barely saturated hue (230) in both themes. In
+  dark mode a higher surface is lighter; in light mode the content is white on a grey canvas.
+- **Brand colour is rare** — `primary` is for the one filled action, links, focus, selection and
+  drag targets. Navigation, tabs, filters and hover are neutral (`foreground/5`).
+- **Icons** — 16px in navigation and 20px as the standard card/dialog icon.
 - **Colors** — semantic vars (light + dark) plus `--chart-1..8`. Overridable at runtime through
   `onno.ui.theme.*` → `/api/theme` → CSS vars (`providers/theme-provider.tsx`). Never hardcode a
   hex; widgets use `hsl(var(--primary))` etc. Status colours are tokens too: `success`,
@@ -71,16 +78,35 @@ The exports in `src/index.ts` remain the stable entry point for applications.
   available width (padding, columns, dialog widths), never to switching between phone and tablet
   behaviour.
 
-## Islands
+## Surfaces
 
-Surfaces are **islands**: `rounded-panel` + `border` + `bg-card`, **no shadows**. Shadows belong
-only to transient overlays (popover, tooltip) and the Segmented active pill. Each island contains
-its own failures (`lib/error-boundary.tsx`) and — for route surfaces — owns its scroll: the
-island scrolls internally (virtualized), the page body does not scroll horizontally or double-scroll.
+The shell is a canvas with one hairline-bordered content panel per workspace pane
+(`data-workspace-panel`: `rounded-panel border bg-background`). The sidebar and the tab strips lie
+directly on the canvas, without their own borders or fills. A phone has no panel: its page is
+`background` from edge to edge.
+
+Inside the panel, content is flat. A default list or record fills it edge to edge and separates its
+parts with hairlines; it does not draw a card in the panel. A page made of blocks uses cards
+(`Section`, `Card`: `rounded-panel border bg-card`, **no shadow**), one level deep. Transient
+overlays (popover, menu, select, tooltip, dialog, drawer, window) use `bg-popover shadow-raised`; nothing else has
+a shadow except the Segmented active pill.
+
+Each surface contains its own failures (`lib/error-boundary.tsx`) and a route surface owns its
+scroll: it scrolls internally (virtualized), the page body does not scroll horizontally or
+double-scroll.
+
+### Extension outlets
+
+An outlet decides how contributions sit, so an extension looks native without styling itself:
+`ExtensionSlot layout="toolbar"` is a wrapping row of controls beside the host's own, `"stack"` is
+one contribution under another. A stacked outlet hands its `Section`s the `plain` variant (title over a
+hairline, no card) through `SectionVariantContext`. The defaults per outlet are in
+`lib/ui-extensions.tsx`; a new framework outlet adds its layout there and a row to the table in
+`docs/EXTENDING.md`.
 
 ## Lists
 
-`components/lists/entity-list.tsx` is *the* list island: framework-owned toolbar (search, filters,
+`components/lists/entity-list.tsx` is *the* list: framework-owned toolbar (search, filters,
 sort, group-by), keyset infinite scroll, virtual
 windowing, context menu, batch actions. Server search spans every non-secret column — scalars as
 text, `Ref<>` by target display value, enums by label (`Searching.java`). Custom bodies are a list's
@@ -113,16 +139,22 @@ should not rely on them.
 
 Selections larger than the server's 500-id per-request safety cap are split sequentially by the
 shared API client and folded into one batch summary; screens must not implement their own chunking.
-The island owns padding only on standalone entity routes. When embedded in a page with `EntityList`,
-it has no outer spacing; the surrounding page region owns sibling gaps and content insets.
+On its own route a list is full-bleed: the toolbar, the header and the rows run to the panel's edges.
+Embedded in a page with `EntityList` it is one card, toolbar included, with no outer spacing; the
+surrounding page region owns sibling gaps and content insets. Rows have no zebra; hover is a neutral
+overlay above the row's own background, so a `rowStyle` tone survives it. When the toolbar is tight,
+secondary commands show only their icon, with the label in the tooltip.
 
 Avatars: DiceBear 10 `glass` is the default (`presence-avatars.tsx#glassAvatar`);
-avatars in lists and face-piles carry a thin `border border-border`.
+avatars in lists have no border; face-piles keep one to separate the overlap.
 
-Colored pills: a cell renders as a pill whenever the logical row carries `FieldColor`
-(`enumPillStyle`, `utils.ts`) — emitted for `@EnumLabel(color)` enums AND catalog refs whose target has a `color`
-attribute (column-name convention, like `avatar_url`). The ref picker (`ref-select.tsx#RefRow`)
-shows the same color as a `size-2.5` dot before the option label (avatar wins when both exist).
+Status colours: a cell whose logical row carries `FieldColor` renders a small dot in that colour and
+the label as ordinary text (`enumDotStyle`, `utils.ts`) — emitted for `@EnumLabel(color)` enums AND
+catalog refs whose target has a `color` attribute (column-name convention, like `avatar_url`). Group
+headings use the same dot. Many filled pills in a column would outshout the data; `Badge` stays the
+one status of a page or record header and of entity tags. The ref picker
+(`ref-select.tsx#RefRow`) shows the same colour as a `size-2.5` dot before the option label (avatar
+wins when both exist).
 
 Cell menus: a column whose field customization names a `commandGroup` opens ONLY that
 command group, flat, on cell right-click (`rowMenu.only` in `entity-list.tsx`); the rest
@@ -154,6 +186,15 @@ a failing dashboard shows each failure in place instead of a stack of toasts, an
 background refresh keeps the last good data on screen. `useAggregateBuckets` returns `null` while
 loading and buckets marked `failed` (with `retry`) on failure; `useEntityRows` carries `status`.
 
+## Performance
+
+- A scroll event must not re-render the list. The virtual window moves in steps (`WINDOW_STEP` in
+  `entity-list.tsx`) and `ListCell` is memoized, so between steps nothing renders and at a step only
+  the entering cells do. Keep row and column objects stable; `tests/entity-list-window.test.tsx` guards it.
+- Hover, active and reveal states are CSS, never React state. Animate `transform` and `opacity`; the
+  sidebar's width is the one layout animation of the shell, kept short.
+- The default shell has a size budget (`npm run test:bundle`); heavy widgets load on first render.
+
 ## Canonical component inventory
 
 | Component | Path | Use for |
@@ -170,16 +211,17 @@ loading and buckets marked `failed` (with `retry`) on failure; `useEntityRows` c
 | `ColorPicker` | `components/fields/color-picker.tsx` | Hex color fields: canonical text input plus `react-colorful` popover, or a compact swatch (`compact`) with `onCommit` for dense rows; exported to applications. |
 | `Select` | `components/ui/select.tsx` | Single-choice dropdown with a radio indicator, text labels for enum values, and an accent highlight on focus. Bottom sheet on phones, centred list over a backdrop on tablets, anchored popover on desktop. |
 | `RefSelect` | `components/fields/ref-select.tsx` | Searchable ref picker: server typeahead, avatars, cascading `filterBy`, quick-create, and an accessible clear choice for nullable fields. A server-flagged `_recent` head of the options sits under a muted "Recent" label, ruled off from the rest. Entity forms add inline icon buttons (`size-6`, muted, `hover:bg-accent`) left of the chevron: open the selected record (`ExternalLink`, `onno://` hand-off) and clear (`X`); they sit beside the trigger, never inside it (#409). Exported from `@onno/ui` with `allowCreate`, `disabled`, `placeholder`, `valueLabel`, `id`/`aria-*` and a trigger `className`. |
-| `Card` | `components/ui/card.tsx` | Island surface (no shadow). |
+| `Card` | `components/ui/card.tsx` | Card surface (no shadow). |
 | `Avatar` / `PresenceAvatars` | `components/ui/avatar.tsx`, `components/collaboration/presence-avatars.tsx` | Avatar primitive; face-pile + dicebear default. |
 | `Calendar`/`RangeCalendar`, `DateInput`, `DatePicker`, `DateTimePicker`, `DateRangeFacet`/`TimeRangeFacet` | `components/ui/calendar.tsx`, `components/ui/date-input.tsx`, `components/fields/date-picker.tsx`, `components/fields/date-time-picker.tsx`, `components/lists/date-range-facet.tsx` | The single date/time-picking system, from form field to filter chip. |
+| `AgentBar` / `AgentTabs` | `components/shell/agent-bar.tsx` | The agent strip on the canvas under the content panels: open chats, `Agent`, history. Its chips are the workspace tabs' twins (28px, same fills and close button); the sidebar runs past it to the bottom edge. |
 | `ContextMenu` | `components/ui/context-menu.tsx` | Right-click menus (list rows). |
 | `Attachment` | `components/ui/attachment.tsx` | File chips. |
-| `EntityListView` | `components/lists/entity-list.tsx` | The list island (see above). |
+| `EntityListView` | `components/lists/entity-list.tsx` | The list (see above). |
 | `Chart` (+`TimeRange`), `Stat`, `Sparkline`, `Gauge` | `components/widgets/chart.tsx`, `components/widgets/stat.tsx`, `components/widgets/sparkline.tsx`, `components/widgets/gauge.tsx` | All chart kinds, KPI/trend/gauge tiles. |
 | `Kanban`, `Calendar`, `RecentRecords`, `EntityMap` | `components/widgets/kanban.tsx`, `components/widgets/calendar.tsx`, `components/widgets/recent-records.tsx`, `components/maps/entity-map.tsx` | Board / calendar / compact list / map surfaces. |
 | `DialogShell` | `components/ui/dialog-shell.tsx` | Canonical focus-managed shell for action forms, confirmations, and typed action feedback. Selects and popovers inside it portal into the dialog; while one is open, a press outside it closes only that popup, the next one closes the dialog (`useOutsidePressGuard`, also used by the ref picker's "Show all…" dialog). |
-| `FloatingWindow` / `windows` | `components/ui/window-manager.tsx` | Non-modal application windows: docked (bottom-right row), floating (drag + 8-edge resize), minimized (title bar, content stays mounted), maximized; full screen on phones. With `anchorRef` it is pinned above an element (the agent chat above its bar), and `fillHeight` makes it a panel the page leaves room for. One shell layer (`WindowLayer`, `z-[45]`: above the page, below popovers `z-50` and modals `z-[70]`). Use it for work beside the page (compose, previews, tools); use `DialogShell` for blocking decisions. |
+| `FloatingWindow` / `windows` | `components/ui/window-manager.tsx` | Non-modal application windows: docked (bottom-right row), floating (drag + 8-edge resize), minimized (title bar, content stays mounted), maximized; full screen on phones. With `anchorRef` it is pinned above an element (the agent chat above its strip), and `fillHeight` stands it beside the content panels, with their top, bottom, fill and header line. One shell layer (`WindowLayer`, `z-[45]`: above the page, below popovers `z-50` and modals `z-[70]`). Use it for work beside the page (compose, previews, tools); use `DialogShell` for blocking decisions. |
 | `CommandFormDialog` | `components/actions/command-form-dialog.tsx` | Server-declared command input forms inside `DialogShell`; retains input and renders rejection errors. |
 | `Section`, `StatRow`, `Field`/`FieldGrid`, `Notice`, `Meter`, `Facts`, `ItemList`/`Item` | `components/ui/blocks.tsx` | The parts of a page body, with spacing, type and phone layout decided. |
 | `EmptyState`, `LoadingState`, `ErrorState`, `QueryState` | `components/ui/blocks.tsx` | The states of a read; `QueryState` picks one from a query. |
@@ -204,6 +246,8 @@ and subtle dark fill while unchecked, and primary fill for checked or mixed stat
 `Checkbox` for forms and list selection; do not add accent borders to unchecked instances. The box
 eases between its colours, the mark draws itself in and fades out, and a press dips the box
 (`index.css`, off under `prefers-reduced-motion`); do not add a second animation on top.
+Menu rows and option lists that show a tick use `CheckMark` (same file), so it moves the same way;
+do not render a bare `Check` icon for a selected state.
 
 **Every `Button` says what it does.** Pass `tooltip` with the effect, not the label again
 ("Post the order and write its stock movements", not "Post"). It opens on hover and keyboard focus
@@ -243,10 +287,10 @@ exceptions. Keep component tests for every custom picker trigger.
 - Workspace tab reordering keeps native cross-pane drag semantics, but supplies a lifted custom drag
   image, leaves the source as a real-width placeholder, and shifts neighboring tabs with FLIP using
   `--duration-fast` / `--ease-smooth-out`. Preserve its reduced-motion treatment.
-- Workspace tabs distinguish visibility from command focus: the active tab in the focused island
-  uses the brand accent; an active tab in another island uses the neutral `muted` surface; and a
-  merely open, inactive tab stays unfilled until hover. Exactly one tab is the command target for
-  global actions such as Escape. The fixed tab strip scrolls horizontally when needed and must
+- Workspace tabs distinguish visibility from command focus: the active tab in the focused pane is
+  raised above the canvas with a hairline; an active tab in another pane has a quiet neutral fill;
+  and a merely open, inactive tab stays unfilled until hover. Exactly one tab is the command target
+  for global actions such as Escape. The fixed tab strip scrolls horizontally when needed and must
   always hide vertical overflow.
 - Workspace navigation behaves like a browser window: an ordinary open (a menu item, a link, a
   record) replaces what the focused island's active tab shows, and that tab keeps its own Back /
@@ -271,21 +315,13 @@ exceptions. Keep component tests for every custom picker trigger.
   edits is never replaced, not even by the browser's own Back / Forward; the route opens beside it.
   An island keeps at most 15 tabs: past that it quietly closes its least recently used tab that is
   neither active nor dirty. A tab's context menu offers "Close other tabs".
-- Desktop rail highlighting follows the focused tab's navigation section. When the focused
-  pane is empty or its route is outside authored navigation, the selected drawer section becomes
-  the single highlighted fallback only while its submenu is visible; never paint both the routed
-  and selected sections as active. Collapsing a submenu preserves the focused page’s rail highlight.
-  Direct links highlight only for a focused page, and become inactive when its last tab closes.
-  An untitled section with one item is a direct rail destination: clicking it navigates immediately
-  and leaves the nested drawer closed because there is no submenu to reveal.
-  While that direct destination is selected, its rail footer shows the signed-in user's avatar in
-  place of the unavailable collapse arrow; it opens the identity, Appearance, profile, and Sign out
-  menu. Sections with submenus retain the collapse arrow and the full account dock below the drawer.
-  Opening a rail section transfers command focus to navigation without closing pane tabs: their
-  active tabs remain visible with the muted pane-active treatment, and global commands such as
-  Escape do not target a tab until a drawer destination or pane is focused again. Pointer/touch
-  interaction anywhere in a pane, or keyboard focus entering one of its controls, restores that
-  pane as the command target.
+- The desktop sidebar (`shell/desktop-navigation.tsx`) is one 240px column: the app's mark and name
+  (opens home), every authored section, then `shell.navigation.footer`, `shell.navigation.actions`
+  and the account with notifications. Section titles are small, muted and fold their block; the
+  choice is remembered per browser. The active row follows the focused tab and is neutral, never
+  brand-coloured. The toggle hides the whole sidebar; while hidden, the toggle and notifications sit
+  at the start of the first tab strip. An app's own `navigationComponent` replaces the sidebar and
+  gets no toggle.
 - `Segmented` uses one measured sliding pill with the same motion tokens; first paint and geometry
   changes snap, value changes tween. KPI value cards and `Stat` use `AnimatedNumber`; both
   primitives must retain their reduced-motion guards.
@@ -341,8 +377,8 @@ selection fills do not muddy their appearance. Pointer events stay on the checkb
 
 Components can anchor a shared `PopoverContent` to an existing field using `PopoverAnchor` with `asChild`. Use this for input-driven suggestion popovers without adding a separate trigger button; preserve input focus via the popover autofocus callbacks. CRM controls use the `@onno/ui` buttons, labels, inputs, selects, and popovers.
 
-List rows (`[data-onno-row]`) share one tint family in `index.css`: hover and selection are a
-low-alpha `--primary` wash, and the "Open in list" focused row (`data-onno-focused`, #410) is a
+List rows (`[data-onno-row]`) share one tint family in `index.css`: hover is a neutral overlay,
+selection a low-alpha `--primary` wash, and the "Open in list" focused row (`data-onno-focused`, #410) is a
 slightly stronger wash plus an inset 3px `--primary` leading bar, with a single outline pulse
 on arrival (`--ease-smooth-out`; none under reduced motion). Do not add other row highlight
 colours; reuse these attributes.
@@ -350,10 +386,19 @@ colours; reuse these attributes.
 Use `DatePicker` for date-only values and `DateTimePicker` for local date plus 24-hour time.
 Both share `DateInput` and the calendar; the legacy `DatePicker includeTime` prop remains supported.
 
+The record header (`data-record-header` in `record-form.tsx`) is one sticky bar at the top: title,
+Posted badge, then `entity.form.actions`, history and record actions, Cancel, Post and Write. Write
+is the only filled button. There is no footer bar; a failed save scrolls to the first problem (a field, a line's cell or the form message) and focuses it. ⌘S / Ctrl+S writes from any field. On phones the actions are a second row and Back replaces
+Cancel where the shell shows one. Field groups are titled blocks on the panel, not cards, on the same left
+gutter as the title; `recordPanels` and the comments follow under them. `entity.form.aside` sits
+beside them and wraps under them when the pane is narrow.
+
 Document tabular sections use `TabularSectionEditor` in `record-form.tsx`: a semantic
 table with one shared column sizing model, sticky headers, centered row numbers and an internally
 scrolling viewport. Keep the Add row / Undo remove footer outside the horizontal scroll.
-Cells reuse `AttrControl`; preserve native picker, textarea and IME key handling. Row keys
+Cells reuse `AttrControl`; preserve native picker, textarea and IME key handling. A cell's control has
+no frame until its cell is hovered, focused, invalid or missing a required value (`.onno-lines` and
+`.onno-field` in `index.css`); on touch screens its icons always show. Numeric columns align right. Row keys
 must survive insertion/removal so neighboring picker state and focus stay attached to the
 same row. Keep a single muted Remove action per row. Localize row actions through `UiMessages`.
 

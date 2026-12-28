@@ -13,7 +13,7 @@ It is deliberately **small and end-to-end** — one coherent domain, the core st
 | Area | Concept |
 | --- | --- |
 | **Orders** | `Order` document — a customer, lines (`OrderLine`: book × qty × price), a status, and an assignee. Posting draws stock and records the sale. |
-| Order lifecycle | `OrderStatus` enum: `NEW → CONFIRMED → SHIPPED → COMPLETED`, plus `CANCELLED`. Rendered as **colored status pills** (`@EnumLabel(color = …)`); row actions advance or cancel an order. |
+| Order lifecycle | `OrderStatus` enum: `NEW → CONFIRMED → SHIPPED → COMPLETED`, plus `CANCELLED`. Shown with a **coloured status dot** (`@EnumLabel(color = …)`); row actions advance or cancel an order. |
 | Catalog (master data) | `Book` (title, author, ISBN, category, supplier, price, cover image), `BookCategory`. |
 | Inventory | `StockReceipt` document → `BookStock` (BALANCE register). Receiving raises stock; an order lowers it. Because the register is `BALANCE`, the engine **refuses to post an oversold order**. |
 | Reports | `BookSales` (TURNOVER register) — units and revenue by book and seller, written when an order is posted. |

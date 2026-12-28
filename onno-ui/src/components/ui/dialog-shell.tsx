@@ -1,3 +1,4 @@
+import { SectionVariantContext } from "../../lib/section-variant";
 import { useId, useState, type ReactNode } from "react";
 import { CheckCircle2, CircleX, Info, TriangleAlert, X } from "lucide-react";
 import {
@@ -97,11 +98,13 @@ export function DialogShell({
         }
       >
         <DialogPortalContext.Provider value={portalContainer}>
+          {/* A dialog is its own surface: a section in it does not inherit the outlet it was opened from. */}
+          <SectionVariantContext.Provider value="card">
           <Dialog
             role={role}
             aria-labelledby={titleId}
             aria-describedby={description ? descriptionId : undefined}
-            className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-card border border-border bg-card shadow-2xl outline-none"
+            className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-card border border-border bg-popover shadow-raised outline-none"
           >
             {({ close }) => (
               <>
@@ -134,10 +137,11 @@ export function DialogShell({
                 ) : null}
               </header>
               {children ? <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div> : null}
-              {footer ? <footer className="sticky bottom-0 flex shrink-0 justify-end gap-2 border-t border-border bg-card px-5 py-4">{footer}</footer> : null}
+              {footer ? <footer className="sticky bottom-0 flex shrink-0 justify-end gap-2 border-t border-border bg-popover px-5 py-4">{footer}</footer> : null}
               </>
             )}
           </Dialog>
+          </SectionVariantContext.Provider>
           <div ref={setPortalContainer} className="contents" />
         </DialogPortalContext.Provider>
       </Modal>

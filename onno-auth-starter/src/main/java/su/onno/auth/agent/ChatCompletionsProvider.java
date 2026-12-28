@@ -47,7 +47,7 @@ final class ChatCompletionsProvider implements AgentProvider {
     }
 
     @Override
-    public Exchange open(HttpSession session, String owner, List<AgentController.Message> context,
+    public Exchange open(HttpSession session, String owner, List<Turn> context,
                          AgentController.Send input, String instructions, List<AgentTool> tools) {
         var model = AgentProvider.chooseModel(models, input.model());
         if (StringUtils.hasText(input.effort())) {
@@ -56,7 +56,7 @@ final class ChatCompletionsProvider implements AgentProvider {
         var messages = new ArrayList<Map<String, Object>>();
         messages.add(Map.of("role", "system", "content", instructions));
         for (var message : context) {
-            messages.add(Map.of("role", message.role(), "content", message.text()));
+            messages.add(Map.of("role", message.role(), "content", content(message)));
         }
         var functions = tools.stream().map(tool -> Map.of("type", "function", "function",
                 Map.of("name", tool.name(), "description", tool.description(), "parameters", tool.parameters()))).toList();
@@ -69,7 +69,7 @@ final class ChatCompletionsProvider implements AgentProvider {
                     payload.put("tools", functions);
                     if (!toolsAllowed) payload.put("tool_choice", "none");
                 }
-                var turn = send(payload, text);
+                var turn = send(payload, text, context);
                 if (!turn.calls().isEmpty()) messages.add(turn.message());
                 return turn.calls();
             }
@@ -81,14 +81,32 @@ final class ChatCompletionsProvider implements AgentProvider {
         };
     }
 
-    private Turn send(Map<String, Object> payload, Consumer<String> text) {
+    /** Plain text stays a string: not every gateway knows content parts. */
+    private static Object content(Turn turn) {
+        if (turn.files().isEmpty()) return turn.text();
+        var parts = new ArrayList<Map<String, Object>>();
+        if (!turn.text().isEmpty()) parts.add(Map.of("type", "text", "text", turn.text()));
+        for (var file : turn.files()) {
+            parts.add(file.image()
+                    ? Map.of("type", "image_url", "image_url", Map.of("url", file.dataUrl()))
+                    : Map.of("type", "file", "file", Map.of("filename", file.name(), "file_data", file.dataUrl())));
+        }
+        return parts;
+    }
+
+    private Answer send(Map<String, Object> payload, Consumer<String> text, List<Turn> context) {
         try {
             return client.post().uri(endpoint)
                     .headers(headers -> headers.setBearerAuth(apiKey))
                     .accept(MediaType.TEXT_EVENT_STREAM).contentType(MediaType.APPLICATION_JSON)
                     .body(payload)
                     .exchange((request, response) -> {
-                        if (!response.getStatusCode().is2xxSuccessful()) throw rejected(response.getStatusCode());
+                        if (!response.getStatusCode().is2xxSuccessful()) {
+                            if (AgentProvider.refusesFiles(response.getStatusCode(), context)) {
+                                throw failure(HttpStatus.BAD_GATEWAY, "agent.error.fileRejected");
+                            }
+                            throw rejected(response.getStatusCode());
+                        }
                         return read(response.getBody(), text);
                     });
         } catch (ResourceAccessException e) {
@@ -106,7 +124,7 @@ final class ChatCompletionsProvider implements AgentProvider {
         };
     }
 
-    private static Turn read(InputStream stream, Consumer<String> text) throws IOException {
+    private static Answer read(InputStream stream, Consumer<String> text) throws IOException {
         var said = new StringBuilder();
         // A call arrives in pieces: its id and name once, its arguments as fragments, keyed by index.
         var parts = new TreeMap<Integer, CallParts>();
@@ -127,7 +145,7 @@ final class ChatCompletionsProvider implements AgentProvider {
         if ("length".equals(finish[0])) throw failure(HttpStatus.BAD_GATEWAY, "agent.error.outputLimit");
         // A stream that breaks off, or is cut off by a filter, is not a finished answer.
         if (finish[0] == null || "content_filter".equals(finish[0])) throw failure(HttpStatus.BAD_GATEWAY, "agent.error.incomplete");
-        return new Turn(said.toString(), parts.values().stream().map(CallParts::call).toList());
+        return new Answer(said.toString(), parts.values().stream().map(CallParts::call).toList());
     }
 
     /** Which call a fragment belongs to. Some gateways leave the index out; a new id then starts a new call. */
@@ -155,7 +173,7 @@ final class ChatCompletionsProvider implements AgentProvider {
         }
     }
 
-    private record Turn(String said, List<ToolCall> calls) {
+    private record Answer(String said, List<ToolCall> calls) {
         Map<String, Object> message() {
             return Map.of("role", "assistant", "content", said, "tool_calls", calls.stream()
                     .map(call -> Map.of("id", call.id(), "type", "function",

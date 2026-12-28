@@ -9,6 +9,8 @@ import {
   useWindow,
   windows,
 } from "../src/components/ui/window-manager";
+import { Section } from "../src/components/ui/blocks";
+import { SectionVariantContext } from "../src/lib/section-variant";
 import { stubScreenWidth } from "./viewport-fixtures";
 
 beforeAll(() => {
@@ -134,22 +136,22 @@ it("anchors a window above its bar and resizes upward without moving its bottom 
     anchorRef={anchorRef} persist="agent-height">x</FloatingWindow>;
   const { unmount } = render(window);
   const agent = frame("Agent");
-  expect(box(agent)).toEqual({ left: 832, top: 352, width: 440, height: 400 });
+  expect(box(agent)).toEqual({ left: 832, top: 354, width: 440, height: 400 });
   drag(within(agent).getByRole("heading", { name: "Agent" }), [900, 372], [600, 160]);
-  expect(box(agent)).toEqual({ left: 832, top: 352, width: 440, height: 400 });
+  expect(box(agent)).toEqual({ left: 832, top: 354, width: 440, height: 400 });
 
   const handles = agent.querySelectorAll("[data-window-resize]");
   expect(handles).toHaveLength(1);
   expect(handles[0]).toHaveAttribute("data-window-resize", "n");
   drag(handles[0], [900, 352], [900, 252]);
-  expect(box(agent)).toEqual({ left: 832, top: 252, width: 440, height: 500 });
+  expect(box(agent)).toEqual({ left: 832, top: 254, width: 440, height: 500 });
   drag(handles[0], [900, 252], [900, 702]);
-  expect(box(agent)).toEqual({ left: 832, top: 522, width: 440, height: 230 });
+  expect(box(agent)).toEqual({ left: 832, top: 524, width: 440, height: 230 });
 
   fireEvent.click(within(agent).getByRole("button", { name: "Maximize" }));
   unmount();
   render(window);
-  expect(box(frame("Agent"))).toEqual({ left: 832, top: 522, width: 440, height: 230 });
+  expect(box(frame("Agent"))).toEqual({ left: 832, top: 524, width: 440, height: 230 });
 });
 
 it("lifts a docked window out of the corner when its title bar is dragged", () => {
@@ -295,4 +297,12 @@ it("names the minimise and close buttons after what they do for the owner", () =
   expect(onMinimize).toHaveBeenCalledOnce();
   fireEvent.click(within(chat).getByRole("button", { name: "Close chat" }));
   expect(onOpenChange).toHaveBeenCalledWith(false);
+});
+
+it("draws sections as cards even when a stacked outlet opened it", () => {
+  render(<SectionVariantContext.Provider value="plain">
+    <FloatingWindow title="Notes"><Section title="Inherited">x</Section><Section title="Card" variant="card">x</Section></FloatingWindow>
+  </SectionVariantContext.Provider>);
+  const [inherited, card] = ["Inherited", "Card"].map((title) => screen.getByText(title).closest("section"));
+  expect(inherited!.className).toBe(card!.className);
 });

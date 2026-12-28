@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   act,
@@ -10,8 +11,10 @@ import {
   Navigation,
   NavigationGroup,
   NavigationLink,
+  NavigationSection,
   NavigationProvider,
   NavigationHost,
+  NavigationItems,
   DefaultNavigation,
 } from "@/components/shell/navigation";
 import { AppConfigProvider, buildNavigation } from "@/lib/app-config";
@@ -67,6 +70,17 @@ afterEach(() => {
 });
 
 describe("navigation trees", () => {
+  it("opens the groups around a section that holds the active link", () => {
+    act(() => setModel(model));
+    render(
+      <NavigationProvider activePath="/documents/orders" mobile={false} onNavigate={() => {}}>
+        <NavigationGroup title="Work"><NavigationSection title="Sales"><NavigationLink entity="Orders" /></NavigationSection></NavigationGroup>
+      </NavigationProvider>,
+    );
+    expect(screen.getByRole("button", { name: "Work" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Orders" })).toBeVisible();
+  });
+
   it("prunes denied nested groups and preserves actions on visible sections", () => {
     const actions = <button>New order</button>;
     const app = {
@@ -153,6 +167,34 @@ describe("navigation trees", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reports" }));
     fireEvent.click(screen.getByRole("button", { name: "Revenue" }));
     expect(navigate).toHaveBeenCalledWith("/revenue");
+  });
+
+  it("keeps a group folded when only the active page's query changes", () => {
+    const at = (activePath: string) => (
+      <NavigationProvider activePath={activePath} mobile={false} onNavigate={vi.fn()}>
+        <DefaultNavigation sections={tree} />
+      </NavigationProvider>
+    );
+    const { rerender } = render(at("/revenue"));
+    fireEvent.click(screen.getByRole("button", { name: "Reports" }));
+    rerender(at("/revenue?q=a"));
+    expect(screen.getByRole("button", { name: "Reports" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("remembers a folded section over a reload, and unfolds it when one of its links becomes active", () => {
+    const at = (activePath: string) => (
+      <NavigationProvider activePath={activePath} mobile={false} onNavigate={vi.fn()}>
+        <NavigationSection title="Money" collapsible><NavigationItems items={[{ path: "/revenue", label: "Revenue" } as never]} /></NavigationSection>
+      </NavigationProvider>
+    );
+    window.localStorage.setItem("onno.navigation.section:Money", "folded");
+    // StrictMode, as apps run in development: effects run twice there.
+    const { rerender } = render(at("/revenue"), { wrapper: StrictMode });
+    expect(screen.getByRole("button", { name: "Money" })).toHaveAttribute("aria-expanded", "false");
+    rerender(at("/orders"));
+    rerender(at("/revenue"));
+    expect(screen.getByRole("button", { name: "Money" })).toHaveAttribute("aria-expanded", "true");
+    window.localStorage.clear();
   });
 
   it("composes hand-authored links with page gates and active ancestor expansion", () => {

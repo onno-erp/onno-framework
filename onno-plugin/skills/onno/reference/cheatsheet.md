@@ -114,7 +114,7 @@ Persisted as a reference table; each value gets a stable UUID. Annotate a consta
 `@EnumLabel("…")` to give it a human/localized display label (surfaced in `FieldDisplay`, the
 `enumValues[].label` metadata, and the dropdown) without renaming the constant; unlabelled constants
 display as their name. `@EnumLabel(value="…", color="#RRGGBB")` additionally paints the value as a
-colored status pill in list cells and read-only displays. The form dropdown shows labels with a radio
+colored dot in list cells and a pill in read-only displays. The form dropdown shows labels with a radio
 indicator. The colour rides the read API as `FieldColor` and `enumValues[].color`. Reads also
 emit `FieldName` with the Java constant name (e.g. `"NEW"`). Storage compatibility reads retain
 `{col}_display`, `{col}_name`, and `{col}_color`. Declaring another attribute or tabular section
@@ -420,7 +420,8 @@ because they are not Java field references.
     the component as `RouteProps` (`path`, `params`, `query`, `view`, `renderDefault()`).
   - `navigation: [{ title, icon, items: [entityName | pagePath | { entity|path, label, icon,
     roles }] }]` or `(model, defaults) => sections`; omitted → pages + one section per `context`.
-  - `extensions: [{ id, slot, order, visible(ctx), component }]` — slots `entity.list.context-menu`,
+  - `extensions: [{ id, slot, order, visible(ctx), component }]` — slots
+    `shell.navigation.actions|footer`, `entity.list.context-menu`,
     `entity.list.actions`, `entity.list.selection`, `entity.form.actions`, `entity.form.aside`,
     `crm.chat.*`, `crm.contact.actions|profile`, `crm.inbox.toolbar`.
 - Typed model (`model.gen.ts`): `EntityName`, `CatalogName`/`DocumentName`/`RegisterName`,

@@ -16,8 +16,9 @@ import type {
   RangeCalendarProps as AriaRangeCalendarProps,
   DateValue,
 } from "react-aria-components";
-import { Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "../../lib/utils";
+import { CheckMark } from "./checkbox";
 import { useAppLocale, useMessages } from "../../providers/messages-provider";
 
 const navBtnCls =
@@ -132,7 +133,7 @@ function HeaderDropdown({
           ref={listRef}
           role="listbox"
           aria-label={ariaLabel}
-          className="absolute left-1/2 top-full z-10 mt-1 max-h-64 w-max min-w-32 -translate-x-1/2 overflow-y-auto rounded-card border bg-popover p-1 shadow-md"
+          className="absolute left-1/2 top-full z-10 mt-1 max-h-64 w-max min-w-32 -translate-x-1/2 overflow-y-auto rounded-card border bg-popover p-1 shadow-raised"
         >
           {options.map((o) => {
             const on = o.value === Number(value);
@@ -153,7 +154,7 @@ function HeaderDropdown({
                 )}
               >
                 {o.label}
-                {on ? <Check className="h-3.5 w-3.5 text-primary" /> : null}
+                <CheckMark checked={on} className="size-3.5 text-primary" />
               </button>
             );
           })}

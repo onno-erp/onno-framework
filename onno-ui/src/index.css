@@ -54,26 +54,29 @@
   :root {
     --page-slide-dur: 300ms;
     --page-slide-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+    /* Surface ladder: canvas (the window and sidebar) < background/card (the content panel)
+       < popover (anything raised above it). Hover and selection are neutral `accent` steps. */
+    --canvas: 230 14% 96.5%;
     --background: 0 0% 100%;
-    --foreground: 0 0% 16.1%;
+    --foreground: 230 10% 12%;
     --card: 0 0% 100%;
-    --card-foreground: 0 0% 16.1%;
+    --card-foreground: 230 10% 12%;
     --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 16.1%;
-    --primary: 0 0% 9%;
-    --primary-foreground: 0 0% 98%;
-    --secondary: 0 0% 96%;
-    --secondary-foreground: 0 0% 9%;
-    --muted: 0 0% 96%;
-    --muted-foreground: 0 0% 36.5%;
-    --tertiary-foreground: 0 0% 62%;
-    --accent: 0 0% 96%;
-    --accent-foreground: 0 0% 9%;
+    --popover-foreground: 230 10% 12%;
+    --primary: 230 10% 12%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 230 9% 95%;
+    --secondary-foreground: 230 10% 12%;
+    --muted: 230 10% 97%;
+    --muted-foreground: 230 6% 38%;
+    --tertiary-foreground: 230 5% 43%;
+    --accent: 230 9% 94%;
+    --accent-foreground: 230 10% 12%;
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 92%;
-    --input: 0 0% 92%;
-    --ring: 0 0% 9%;
+    --border: 230 10% 91%;
+    --input: 230 9% 86%;
+    --ring: 230 6% 45%;
     --radius: 0.5rem;
     /* Shape tokens — the single source of truth for corner rounding, so the whole UI reshapes from
        config. Override via onno.ui.theme (e.g. onno.ui.theme.radius-field: 0.75rem). Three tiers, by
@@ -84,10 +87,11 @@
          --radius-card    : cards, panels, toolbar island, popovers, menus, dialogs
                             (`rounded-panel` preferred for bounded panels).
        Avatars and status pills stay fully round independently. */
+    /* The lift of a raised surface (popover, menu, floating window). */
+    --shadow-raised: 0 0 0 1px hsl(230 10% 12% / 0.04), 0 8px 28px hsl(230 10% 12% / 0.12), 0 2px 6px hsl(230 10% 12% / 0.06);
     --radius-control: 9999px;
-    --radius-field: 0.75rem;
-    --radius-card: 1rem;
-    --icon-navigation: 14px;
+    --radius-field: 0.5rem;
+    --radius-card: 0.75rem;
     --icon-card: 20px;
     --success: 142 71% 45%;
     --success-foreground: 0 0% 100%;
@@ -144,14 +148,15 @@
     --chart-6: 190 80% 42%;
     --chart-7: 24 90% 55%;
     --chart-8: 322 75% 58%;
-    --sidebar-background: 0 0% 98%;
-    --sidebar-foreground: 0 0% 36.5%;
-    --sidebar-primary: 0 0% 9%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 0 0% 96%;
-    --sidebar-accent-foreground: 0 0% 9%;
-    --sidebar-border: 0 0% 92%;
-    --sidebar-ring: 0 0% 9%;
+    /* The sidebar is painted on the canvas; override these to set it apart. */
+    --sidebar-background: var(--canvas);
+    --sidebar-foreground: var(--muted-foreground);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: var(--accent);
+    --sidebar-accent-foreground: var(--foreground);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--ring);
   }
 
   .t-resize {
@@ -166,26 +171,28 @@
   }
 
   .dark {
-    --background: 0 0% 5%;
-    --foreground: 0 0% 93%;
-    --card: 0 0% 7%;
-    --card-foreground: 0 0% 93%;
-    --popover: 0 0% 7%;
-    --popover-foreground: 0 0% 93%;
-    --primary: 0 0% 98%;
-    --primary-foreground: 0 0% 4%;
-    --secondary: 0 0% 12%;
-    --secondary-foreground: 0 0% 93%;
-    --muted: 0 0% 12%;
-    --muted-foreground: 0 0% 62%;
-    --tertiary-foreground: 0 0% 36.5%;
-    --accent: 0 0% 12%;
-    --accent-foreground: 0 0% 93%;
+    --shadow-raised: 0 12px 36px hsl(240 20% 3% / 0.5), 0 2px 8px hsl(240 20% 3% / 0.35);
+    --canvas: 230 8% 6.5%;
+    --background: 230 7% 9.5%;
+    --foreground: 228 10% 93%;
+    --card: 230 7% 9.5%;
+    --card-foreground: 228 10% 93%;
+    --popover: 230 6% 13.5%;
+    --popover-foreground: 228 10% 93%;
+    --primary: 240 6% 92%;
+    --primary-foreground: 240 11% 9%;
+    --secondary: 230 6% 14%;
+    --secondary-foreground: 228 10% 93%;
+    --muted: 230 6% 12%;
+    --muted-foreground: 228 7% 67%;
+    --tertiary-foreground: 228 5% 58%;
+    --accent: 230 6% 18%;
+    --accent-foreground: 228 10% 93%;
     --destructive: 0 63% 50%;
     --destructive-foreground: 0 0% 100%;
-    --border: 0 0% 14%;
-    --input: 0 0% 14%;
-    --ring: 0 0% 80%;
+    --border: 230 6% 16%;
+    --input: 230 5% 21%;
+    --ring: 240 5% 65%;
     --radius: 0.5rem;
     --success: 142 71% 45%;
     --success-foreground: 0 0% 100%;
@@ -207,14 +214,6 @@
     --chart-6: 190 75% 52%;
     --chart-7: 24 90% 62%;
     --chart-8: 322 78% 66%;
-    --sidebar-background: 0 0% 5%;
-    --sidebar-foreground: 0 0% 62%;
-    --sidebar-primary: 0 0% 98%;
-    --sidebar-primary-foreground: 0 0% 4%;
-    --sidebar-accent: 0 0% 10%;
-    --sidebar-accent-foreground: 0 0% 93%;
-    --sidebar-border: 0 0% 14%;
-    --sidebar-ring: 0 0% 80%;
   }
 }
 
@@ -767,7 +766,7 @@
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-canvas text-foreground antialiased;
     position: relative;
     font-family: "SF Pro Text", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
     font-size: 14px;
@@ -865,25 +864,29 @@
   user-select: text;
 }
 
-/* List rows stamp [data-onno-row]. Highlight the line on hover so it reads as clickable. The tint is a low-alpha wash of the brand
-   primary, so a branded app hovers in its accent and an unbranded one keeps the neutral
-   near-black/white (--primary defaults to a near-black/near-white per mode). */
+/* Moving focus backwards must not leave a field under the sticky record header (two rows on a phone). */
+[data-record-header] ~ * :is(input, textarea, button, [tabindex]) {
+  scroll-margin-block: 7rem 1rem;
+}
+
+/* A list embedded in the picker dialog is painted on the dialog, not as a card inside it. */
+[data-onno-picker] { --card: var(--popover); }
+
+/* List rows stamp [data-onno-row]. Hover is a neutral step, so authored row tones and status colours
+   stay the only colour in a list; selection adds a faint wash of the brand primary. */
 [data-onno-row] {
   cursor: pointer;
-  transition: background-color 0.12s ease;
+  transition: background-color 0.1s ease;
 }
-[data-onno-row]:hover {
+[data-onno-row]:hover,
+[data-onno-pick-row]:hover {
+  /* A layer over the row's own colour, so an authored `rowStyle` tone survives the hover. */
+  background-image: linear-gradient(hsl(var(--foreground) / 0.045), hsl(var(--foreground) / 0.045));
+}
+[data-onno-row][data-onno-selected="true"] {
   background-color: hsl(var(--primary) / 0.1) !important;
 }
-.dark [data-onno-row]:hover {
-  background-color: hsl(var(--primary) / 0.18) !important;
-}
-[data-onno-row][data-onno-selected="true"],
-[data-onno-row][data-onno-selected="true"]:hover {
-  background-color: hsl(var(--primary) / 0.1) !important;
-}
-.dark [data-onno-row][data-onno-selected="true"],
-.dark [data-onno-row][data-onno-selected="true"]:hover {
+.dark [data-onno-row][data-onno-selected="true"] {
   background-color: hsl(var(--primary) / 0.18) !important;
 }
 /* Reference picker dialog (#411): its rows are not record links (no [data-onno-row], so the shell's
@@ -891,16 +894,10 @@
 [data-onno-pick-row] {
   transition: background-color 0.12s ease;
 }
-[data-onno-pick-row]:hover {
-  background-color: hsl(var(--primary) / 0.08) !important;
-}
 [data-onno-pick-row][data-onno-selected="true"],
 [data-onno-pick-row][data-onno-selected="true"]:hover {
   background-color: hsl(var(--primary) / 0.16) !important;
   box-shadow: inset 3px 0 0 hsl(var(--primary));
-}
-.dark [data-onno-pick-row]:hover {
-  background-color: hsl(var(--primary) / 0.14) !important;
 }
 .dark [data-onno-pick-row][data-onno-selected="true"],
 .dark [data-onno-pick-row][data-onno-selected="true"]:hover {
@@ -963,6 +960,29 @@
   line-height: 1.4;
 }
 .maplibregl-ctrl.maplibregl-ctrl-attrib a { color: inherit; }
+
+/* Line cells: the grid is the frame, so a control shows its own only under the pointer, in focus, when
+   invalid or when a required value is missing. Touch has no hover, so it always shows there. */
+@media (hover: hover) {
+  .onno-lines .onno-field:not([aria-expanded="true"]):not(:focus):not(:focus-within):not([aria-invalid="true"]):not([data-invalid="true"]) {
+    background-color: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+  .onno-lines td:hover .onno-field:not(:disabled):not(:focus):not(:focus-within):not([aria-invalid="true"]):not([data-invalid="true"]),
+  .onno-lines td[data-missing] .onno-field:not(:focus):not(:focus-within):not([aria-invalid="true"]):not([data-invalid="true"]) {
+    border-color: hsl(var(--input));
+  }
+  .onno-lines tr:not(:hover):not(:focus-within) .onno-field:not([aria-expanded="true"]) > svg,
+  .onno-lines tr:not(:hover):not(:focus-within) .onno-field:not([aria-expanded="true"]) + span,
+  .onno-lines tr:not(:hover):not(:focus-within) [data-remove-row] {
+    opacity: 0;
+  }
+}
+.onno-lines td[data-numeric] input {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 
 /* Compact workspace controls share one visible scale, regardless of their primitive. */
 .onno-compact-controls .onno-facet-trigger,
@@ -1049,7 +1069,7 @@
 /* A fitted WorkspaceToolbar that ran out of room keeps each control's icon and drops its optional label. */
 [data-toolbar-condensed] [data-toolbar-label] { display: none; }
 
-/* Checkbox: the box eases between its colours, the mark draws itself in (a stroke reveal, like a
+/* Checkbox, and CheckMark in menus and option lists: the box eases between its colours, the mark draws itself in (a stroke reveal, like a
    pen) and fades out, and a press dips the box slightly. Radix keeps the indicator mounted until
    the exit animation ends. */
 [data-slot="checkbox"] {
@@ -1061,9 +1081,11 @@
 [data-slot="checkbox-indicator"][data-state="indeterminate"] svg * {
   animation: onno-check-draw 180ms cubic-bezier(0.65, 0, 0.35, 1) 40ms backwards;
 }
-[data-slot="checkbox-indicator"][data-state="unchecked"] { animation: onno-check-out 90ms ease-in forwards; }
+/* A CheckMark already set when its menu opens is simply there. */
+[data-slot="checkbox-indicator"][data-initial] svg * { animation: none; }
+[data-slot="checkbox-indicator"][data-state="unchecked"] { opacity: 0; animation: onno-check-out 90ms ease-in forwards; }
 @keyframes onno-check-draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
-@keyframes onno-check-out { to { opacity: 0; transform: scale(0.8); } }
+@keyframes onno-check-out { from { opacity: 1; } to { opacity: 0; transform: scale(0.8); } }
 @media (prefers-reduced-motion: reduce) {
   [data-slot="checkbox"] { transition: none; }
   [data-slot="checkbox"]:active:not(:disabled) { transform: none; }

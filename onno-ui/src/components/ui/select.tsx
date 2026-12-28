@@ -64,7 +64,7 @@ const SelectValue = SelectPrimitive.Value;
 
 /** Shared closed-trigger geometry for enum selects and searchable reference pickers. */
 export const selectTriggerClassName =
-  "flex h-9 w-full items-center justify-between whitespace-nowrap rounded-field border border-input bg-muted px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-destructive aria-[invalid=true]:focus:ring-destructive/40";
+  "onno-field flex h-9 w-full items-center justify-between whitespace-nowrap rounded-field border border-input bg-muted px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-destructive aria-[invalid=true]:focus:ring-destructive/40";
 
 const SelectTrigger = React.forwardRef<
   React.ComponentRef<typeof SelectPrimitive.Trigger>,
@@ -132,7 +132,7 @@ const SelectContent = React.forwardRef<
             <SelectPrimitive.Content
               ref={ref}
               className={cn(
-                "fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] w-full min-w-0 overflow-hidden rounded-b-none rounded-t-2xl border border-x-0 border-b-0 bg-popover pb-[max(env(safe-area-inset-bottom),0.75rem)] text-popover-foreground shadow-md outline-none",
+                "fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] w-full min-w-0 overflow-hidden rounded-b-none rounded-t-2xl border border-x-0 border-b-0 bg-popover pb-[max(env(safe-area-inset-bottom),0.75rem)] text-popover-foreground shadow-raised outline-none",
                 className
               )}
               position="item-aligned"
@@ -170,7 +170,7 @@ const SelectContent = React.forwardRef<
           <SelectPrimitive.Content
             ref={ref}
             className={cn(
-              "fixed left-1/2 top-1/2 z-50 max-h-[82dvh] w-[min(28rem,calc(100vw-3rem))] min-w-0 -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-card border bg-popover text-popover-foreground shadow-md outline-none",
+              "fixed left-1/2 top-1/2 z-50 max-h-[82dvh] w-[min(28rem,calc(100vw-3rem))] min-w-0 -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-card border bg-popover text-popover-foreground shadow-raised outline-none",
               className
             )}
             position="item-aligned"
@@ -191,7 +191,7 @@ const SelectContent = React.forwardRef<
       <SelectPrimitive.Content
         ref={ref}
         className={cn(
-          "relative z-50 max-h-96 min-w-[8rem] overflow-hidden rounded-card border bg-popover text-popover-foreground shadow-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
+          "relative z-50 max-h-96 min-w-[8rem] overflow-hidden rounded-card border bg-popover text-popover-foreground shadow-raised data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
           position === "popper" &&
             "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
           className

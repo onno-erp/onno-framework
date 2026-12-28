@@ -9,7 +9,7 @@ import { nearestScrollAncestor, trailingPaddingTo } from "../../lib/fill-height"
 import { ExtensionSlot } from "../../lib/ui-extensions";
 import { Button, buttonVariants } from "../ui/button";
 import { ListSelectionCheckbox, selectLoaded } from "./list-selection-checkbox";
-import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { PageGutterContext } from "../../lib/page-gutter";
 import { ArrowDown, ArrowLeftRight, ArrowUp, CalendarDays, Check, ChevronsUpDown, Copy, ExternalLink, FileSpreadsheet, FileText, GanttChart, LayoutGrid, Link2, ListFilter, Loader2, Map as MapIcon, PanelLeftClose, PanelLeftOpen, Plus, Rows3, Search, SquarePlus, Table2, Trash2, X } from "lucide-react";
 import { CalendarDate, getLocalTimeZone, parseDate, startOfMonth, startOfYear, today } from "@internationalized/date";
@@ -32,6 +32,7 @@ import { initialFilterState, normalizeNumberBound, numberRangeLabel, type Filter
 import { listColumnPixelWidth } from "./list-column-width";
 import { PresenceAvatars } from "../collaboration/presence-avatars";
 import { useViewersById } from "../../lib/presence-store";
+import { CheckMark } from "../ui/checkbox";
 import { Input } from "../ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { FacetSheet, SheetClearButton, SheetDoneButton, useTouchLayout } from "../ui/facet-sheet";
@@ -56,7 +57,7 @@ import { useCommandFeedback } from "../../lib/command-feedback";
 import { errorMessage } from "../../lib/notify-error";
 import { isInteractiveLayerOpen, matchesKey, shortcutLabel } from "../../lib/keybindings";
 import { withBasePath } from "../../lib/base-path";
-import { cn, copyToClipboard, enumPillStyle, rowStyleClass } from "../../lib/utils";
+import { cn, copyToClipboard, enumDotStyle, enumPillStyle, rowStyleClass } from "../../lib/utils";
 import type { RowTone } from "../../lib/entity-customizations";
 import type { WhereClause } from "../../lib/measure";
 import { useQueries } from "@tanstack/react-query";
@@ -460,8 +461,26 @@ export function ListLoadError({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-/** One list cell: an image thumbnail for image/avatar columns, otherwise formatted text. */
-export function ListCell({ row, col }: { row: EntityRecord; col: ListColumn }) {
+/** A column's "?": with a pointer it waits for its header to be hovered or focused. */
+function ColumnHint({ text }: { text?: string }) {
+  return text ? <span className="flex transition-opacity focus-within:opacity-100 group-focus-within/col:opacity-100 group-hover/col:opacity-100 [@media(hover:hover)]:opacity-0"><HintIcon text={text} size={13} /></span> : null;
+}
+
+/** An enum value with an authored colour: the colour as a dot, the label in the row's own ink. */
+export function StatusLabel({ dot, children, className }: { dot: { backgroundColor: string }; children: ReactNode; className?: string }) {
+  return (
+    <span className={cn("flex min-w-0 items-center gap-2 text-foreground", className)}>
+      <span aria-hidden="true" data-status-dot="" className="size-2 shrink-0 rounded-full ring-1 ring-inset ring-foreground/20" style={dot} />
+      <span className="truncate">{children}</span>
+    </span>
+  );
+}
+
+/**
+ * One list cell: an image thumbnail for image/avatar columns, otherwise formatted text. Memoized: rows
+ * and columns keep their identity, so moving the window or the selection draws only the cells that are new.
+ */
+export const ListCell = memo(function ListCell({ row, col }: { row: EntityRecord; col: ListColumn }) {
   const t = useMessages();
   // A ref to a record the viewer may not read: the server withheld its id and label.
   if (isRestrictedRef(row, responseKey(col)) || isRestrictedRef(row, col.columnName)) {
@@ -522,33 +541,22 @@ export function ListCell({ row, col }: { row: EntityRecord; col: ListColumn }) {
           src={refAvatar}
           alt=""
           loading="lazy"
-          className="size-6 shrink-0 rounded-full border border-border object-cover"
+          className="size-5 shrink-0 rounded-full object-cover"
         />
         <span className="truncate text-foreground">{displayCellValue(raw, col)}</span>
       </span>
     );
   }
   // A status-coloured enum value: the @EnumLabel(color = …) hex rides as FieldColor,
-  // so paint the label as a pill the colour of the spreadsheet cell it replaces.
-  const pill = enumPillStyle((row[`${key}Color`] ?? row[`${col.columnName}_color`]) as string | undefined);
-  if (pill && raw) {
-    return (
-      <span className="flex min-w-0">
-        <span
-          className="truncate rounded-control px-2 py-0.5 text-xs font-medium"
-          style={pill}
-        >
-          {displayCellValue(raw, col)}
-        </span>
-      </span>
-    );
-  }
+  // shown as a dot beside the label: a column of filled pills would outshout the rows.
+  const dot = enumDotStyle((row[`${key}Color`] ?? row[`${col.columnName}_color`]) as string | undefined);
+  if (dot && raw) return <StatusLabel dot={dot}>{displayCellValue(raw, col)}</StatusLabel>;
   // Plain text — auto-linkify bare http(s) URLs into clickable links (same treatment comment bodies
   // get), so a value like a chat/file URL is reachable straight from the cell. linkify's anchors
   // stopPropagation, so opening a link doesn't also trigger the row's navigate-to-detail click.
   const display = displayCellValue(raw, col);
   return <span className="truncate text-foreground">{linkify(display)}</span>;
-}
+});
 
 /** The body a list opens on: the first alternate view declared as its default, else the grid. */
 function defaultViewOf(list: { custom?: ListCustomConfig; map?: ListMapConfig; calendar?: ListCalendarConfig; timeline?: ListTimelineConfig }): ListView {
@@ -570,7 +578,7 @@ const facetTriggerCls = (active: boolean) =>
     "onno-facet-trigger",
     buttonVariants({ variant: "subtle", size: "toolbar" }),
     active
-      ? "border-solid border-primary/40 bg-primary/5 text-foreground hover:bg-primary/10"
+      ? "border-solid border-input bg-accent text-foreground"
       : ""
   );
 
@@ -635,6 +643,7 @@ function FacetOptionRow({
     <button
       key={option.value}
       type="button"
+      aria-pressed={selected}
       onClick={onSelect}
       className={cn(
         "flex w-full cursor-pointer items-center text-left transition-colors",
@@ -651,7 +660,7 @@ function FacetOptionRow({
           selected ? "border-primary bg-primary text-primary-foreground" : "border-input"
         )}
       >
-        {selected ? <Check className={touch ? "size-3.5" : "size-3"} /> : null}
+        <CheckMark checked={selected} className={touch ? "size-3.5" : "size-3"} />
       </span>
       {option.avatarUrl ? (
         <Avatar className={cn("shrink-0", touch ? "size-7" : "size-6")}>
@@ -721,8 +730,8 @@ export function OptionsFacet({
     <legend className="text-xs font-medium text-muted-foreground">{label}</legend>
     {searchable && <Input aria-label={`${t("list.searchLabel")} ${label}`} value={query} onChange={event => setQuery(event.target.value)} placeholder={t("list.searchLabel")} />}
     <div className="flex max-h-64 flex-col gap-1 overflow-y-auto">
-      <Button size="sm" className="min-h-10 w-full justify-between rounded-field px-3 text-left" variant={!active ? "secondary" : "ghost"} aria-pressed={!active} tooltip={false} onClick={() => onChange([])}>{t("list.all")}{!active && <Check className="size-4 shrink-0" />}</Button>
-      {visible.map(option => <Button key={option.value} size="sm" className="min-h-10 w-full justify-between gap-3 whitespace-normal rounded-field px-3 text-left" variant={selected.includes(option.value) ? "secondary" : "ghost"} aria-pressed={selected.includes(option.value)} tooltip={false} onClick={() => toggle(option.value)}><span className="flex min-w-0 items-center gap-2">{option.color && <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{backgroundColor:option.color}} />}{option.label}</span>{selected.includes(option.value) && <Check className="size-4 shrink-0" />}</Button>)}
+      <Button size="sm" className="min-h-10 w-full justify-between rounded-field px-3 text-left" variant={!active ? "secondary" : "ghost"} aria-pressed={!active} tooltip={false} onClick={() => onChange([])}>{t("list.all")}<CheckMark checked={!active} /></Button>
+      {visible.map(option => <Button key={option.value} size="sm" className="min-h-10 w-full justify-between gap-3 whitespace-normal rounded-field px-3 text-left" variant={selected.includes(option.value) ? "secondary" : "ghost"} aria-pressed={selected.includes(option.value)} tooltip={false} onClick={() => toggle(option.value)}><span className="flex min-w-0 items-center gap-2">{option.color && <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{backgroundColor:option.color}} />}{option.label}</span><CheckMark checked={selected.includes(option.value)} /></Button>)}
       {searchable && !visible.length && <p className="text-sm text-muted-foreground">{t("empty.noMatches")}</p>}
     </div>
   </fieldset>;
@@ -1022,7 +1031,7 @@ function SearchChip({
         open
           ? "border-solid border-input bg-transparent"
           : active
-            ? "border-solid border-primary/40 bg-primary/5 text-foreground hover:bg-primary/10"
+            ? "border-solid border-input bg-accent text-foreground"
             : "border-dashed border-input bg-transparent text-muted-foreground hover:border-solid hover:bg-accent hover:text-foreground"
       )}
       style={{ width: open ? openWidth : chipW ?? undefined }}
@@ -1473,6 +1482,7 @@ function GroupByFacet({
                 <button
                   key={g.columnName || "__none"}
                   type="button"
+                  aria-pressed={on}
                   onClick={() => choose(g.columnName)}
                   className="flex min-h-11 w-full items-center gap-3 rounded-field px-3 py-2 text-left text-[15px] transition-colors active:bg-accent"
                 >
@@ -1482,7 +1492,7 @@ function GroupByFacet({
                       on ? "border-primary bg-primary text-primary-foreground" : "border-input"
                     )}
                   >
-                    {on ? <Check className="size-3.5" /> : null}
+                    <CheckMark checked={on} className="size-3.5" />
                   </span>
                   <span className="truncate">{g.label}</span>
                 </button>
@@ -1526,6 +1536,7 @@ function GroupByFacet({
               <button
                 key={g.columnName || "__none"}
                 type="button"
+                aria-pressed={on}
                 onClick={() => choose(g.columnName)}
                 className="flex w-full cursor-pointer items-center gap-2 rounded-field px-2 py-1.5 text-left text-sm hover:bg-accent"
               >
@@ -1535,7 +1546,7 @@ function GroupByFacet({
                     on ? "border-primary bg-primary text-primary-foreground" : "border-input"
                   )}
                 >
-                  {on ? <Check className="size-3" /> : null}
+                  <CheckMark checked={on} className="size-3" />
                 </span>
                 <span className="truncate">{g.label}</span>
               </button>
@@ -1573,6 +1584,10 @@ function GroupByFacet({
 const MAX_WINDOW = 500;
 // Extra rows rendered above/below the viewport in infinite mode, so a fast scroll never flashes blank.
 const OVERSCAN = 8;
+// The window moves in steps of this many rows: scroll events inside one step render nothing at all,
+// where following every pixel would re-render the whole list on each frame.
+const WINDOW_STEP = 4;
+const windowTop = (scrollTop: number) => Math.floor(scrollTop / (ROW_H * WINDOW_STEP)) * ROW_H * WINDOW_STEP;
 
 const NO_FILTERS: ListFilterControl[] = [];
 
@@ -2096,6 +2111,8 @@ export function EntityListView({
     (list.newUrl ? 90 : 0);
   const constrainedActions = toolbarWidth != null && toolbarWidth < controlsWidthEstimate + 170;
   const compact = toolbarWidth != null && toolbarWidth < 560;
+  // Secondary commands drop their labels before they crowd the filters out of the rail.
+  const iconCommands = compact || constrainedActions || (filters.length > 2 && toolbarWidth != null && toolbarWidth < 1280);
 
   // Column grid template: an authored px width, else a flexible track. A trailing fixed column
   // holds the per-row command buttons when any are placed on rows. The floor is 0 here because the
@@ -2340,7 +2357,7 @@ export function EntityListView({
     el.scrollTop = plan.mode === "center"
       ? Math.max(0, idx * ROW_H - Math.max(0, el.clientHeight - ROW_H) / 2)
       : idx * ROW_H + plan.offset;
-    setScrollTop(el.scrollTop);
+    setScrollTop(windowTop(el.scrollTop));
   }, [pageRows]);
 
   // Prepend the window above the first loaded row (a focused window's prevCursor), keeping the
@@ -2367,7 +2384,7 @@ export function EntityListView({
         const el = scrollRef.current;
         if (el) {
           el.scrollTop += above.length * ROW_H;
-          setScrollTop(el.scrollTop);
+          setScrollTop(windowTop(el.scrollTop));
         }
         setHeadOffset((offset) => offset + above.length);
         setPageRows([...above, ...current]);
@@ -2492,6 +2509,8 @@ export function EntityListView({
     // so this doesn't loop.
     const ro = new ResizeObserver(measure);
     ro.observe(document.body);
+    const scroller = nearestScrollAncestor(el);
+    if (scroller) ro.observe(scroller); // it shrinks when something settles in under it, like the agent strip
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", measure);
@@ -2538,7 +2557,7 @@ export function EntityListView({
     apply();
     // The remounted body starts unscrolled — resync the window offset (the state may still hold
     // the pre-swap scroll position, which would blank the first rows).
-    setScrollTop(el.scrollTop);
+    setScrollTop(windowTop(el.scrollTop));
     const ro = new ResizeObserver(apply);
     ro.observe(el);
     return () => ro.disconnect();
@@ -2548,7 +2567,7 @@ export function EntityListView({
   const onScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
-    setScrollTop(el.scrollTop);
+    setScrollTop(windowTop(el.scrollTop));
     if (
       hasMore &&
       !loadingMoreRef.current &&
@@ -2954,7 +2973,7 @@ export function EntityListView({
   const virtual = pageRows != null;
   const startIdx = virtual ? Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN) : 0;
   const endIdx = virtual
-    ? Math.min(loadedRows.length, Math.ceil((scrollTop + viewportH) / ROW_H) + OVERSCAN)
+    ? Math.min(loadedRows.length, Math.ceil((scrollTop + viewportH) / ROW_H) + WINDOW_STEP + OVERSCAN)
     : loadedRows.length;
   const visibleRows = pageRows == null ? [] : loadedRows.slice(startIdx, endIdx);
   const padTop = startIdx * ROW_H;
@@ -2989,16 +3008,16 @@ export function EntityListView({
     const criterion = criteria[priority];
     if (c.sortable === false) {
       return (
-        <div key={c.columnName} className="flex min-w-0 items-center gap-1">
+        <div key={c.columnName} className="group/col flex min-w-0 items-center gap-1">
           <span className="truncate text-xs font-medium text-muted-foreground">{c.label}</span>
-          <HintIcon text={c.hint} size={13} />
+          <ColumnHint text={c.hint} />
         </div>
       );
     }
     // The help "?" sits beside (not inside) the sort button — nesting buttons is
     // invalid HTML and would make the hint trigger a sort.
     return (
-      <div key={c.columnName} className="flex min-w-0 items-center gap-1">
+      <div key={c.columnName} className="group/col flex min-w-0 items-center gap-1">
         <button
           type="button"
           onMouseDown={(event) => {
@@ -3009,8 +3028,8 @@ export function EntityListView({
           }}
           onClick={(event) => toggleSort(c.columnName, event.shiftKey)}
           className={cn(
-            "flex min-w-0 select-none items-center gap-1 truncate text-left text-xs font-medium",
-            active ? "text-primary" : "text-muted-foreground hover:text-foreground"
+            "group/sort flex min-w-0 select-none items-center gap-1 truncate text-left text-xs font-medium",
+            active ? "text-foreground" : "text-muted-foreground hover:text-foreground"
           )}
           aria-label={c.label}
           aria-description={active ? t("list.sortPriority", { priority: String(priority + 1) }) : undefined}
@@ -3018,13 +3037,13 @@ export function EntityListView({
         >
           <span className="truncate">{c.label}</span>
           {active ? (
-            criterion.descending ? <ArrowDown className="size-3 shrink-0 text-primary" /> : <ArrowUp className="size-3 shrink-0 text-primary" />
+            criterion.descending ? <ArrowDown className="size-3 shrink-0" /> : <ArrowUp className="size-3 shrink-0" />
           ) : (
-            <ChevronsUpDown className="size-3 shrink-0 opacity-30" />
+            <ChevronsUpDown className="size-3 shrink-0 opacity-60 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/sort:opacity-60 [@media(hover:hover)]:group-focus-visible/sort:opacity-60" />
           )}
           {active && criteria.length > 1 ? <span className="tabular-nums" aria-label={t("list.sortPriority", { priority: String(priority + 1) })}>{priority + 1}</span> : null}
         </button>
-        <HintIcon text={c.hint} size={13} />
+        <ColumnHint text={c.hint} />
       </div>
     );
   };
@@ -3379,18 +3398,24 @@ export function EntityListView({
       })()
     : null;
 
+  // A route's own list runs to the panel's edges; one embedded in a page is a single card holding
+  // its toolbar and table. A map, calendar or custom body draws its own surface, so it keeps a gutter.
+  const tableBody = !mapMode && !scheduleMode && !(customMode && CustomRenderer);
+  const fullBleed = surfaceMode && ownsSurfacePadding;
+  const oneCard = !fullBleed && tableBody;
+  const bodyGutter = fullBleed ? "p-4" : undefined;
   const relocateToolbar = toolbarPlacement === "renderer" && customMode && !!CustomRenderer;
   const dockFilters = !!toolbarOptions?.filterSidebar && relocateToolbar && !touchToolbar && workspaceWidth >= 1100;
   const listToolbar = (
-      <div data-list-toolbar="" className={relocateToolbar ? "shrink-0 min-w-0 border-b border-border/50 bg-card" : "mb-3 shrink-0 overflow-hidden rounded-card border border-border/70 bg-card"}>
-      <div className="flex min-w-0 items-center gap-2 px-2.5 py-2">
+      <div data-list-toolbar="" className={relocateToolbar ? "shrink-0 min-w-0 border-b border-border/50 bg-card" : cn("shrink-0 overflow-hidden", !mobileControls && "border-b border-border bg-card", !mobileControls && !oneCard && !fullBleed && "mb-3 rounded-card border")}>
+      <div className={cn("flex min-h-12 min-w-0 items-center gap-2 py-2", fullBleed ? "px-4" : "px-3")}>
         {/* title + host control + row count. The host-provided control (e.g. the register's
             Balance/Movements toggle) sits between the fixed title and the count, so a changing
             count (or the "…" while it loads) never shifts the control the user is clicking. */}
         <div className="mr-1 flex min-h-8 min-w-0 items-center gap-2">
-          {showControl("title") && toolbarOptions?.title !== false && <h1 className="max-w-40 shrink-0 truncate whitespace-nowrap text-base font-medium text-foreground">{list.title}</h1>}
+          {showControl("title") && toolbarOptions?.title !== false && <h1 className="max-w-40 shrink-0 truncate whitespace-nowrap text-base font-medium text-foreground" title={list.title}>{list.title}</h1>}
           {headerExtra}
-          {selected.size > 0 && <ExtensionSlot name="entity.list.selection" className="flex items-center gap-2" context={{execute:async(key,input)=>{const c=allCommands.find(c=>c.key===key&&c.target!=="collection");if(!c)throw new Error("Unknown selection command");await runBatchCommand(c,[...selected],input as CommandFormValues,true);},surface:"entity-list",kind,name,selectedIds:[...selected],permissions:{canWrite},refresh:reload,openRecord:(kind,name,id)=>openRoute(`onno://${kind}/${name}/${id}`)}} />}
+          {selected.size > 0 && <ExtensionSlot name="entity.list.selection" className="flex-nowrap" context={{execute:async(key,input)=>{const c=allCommands.find(c=>c.key===key&&c.target!=="collection");if(!c)throw new Error("Unknown selection command");await runBatchCommand(c,[...selected],input as CommandFormValues,true);},surface:"entity-list",kind,name,selectedIds:[...selected],permissions:{canWrite},refresh:reload,openRecord:(kind,name,id)=>openRoute(`onno://${kind}/${name}/${id}`)}} />}
           {showControl("count") && toolbarOptions?.count !== false && <span className="min-w-0 truncate text-xs tabular-nums text-muted-foreground">
             {countValue == null ? "…" : t("list.count", { count: countValue })}
           </span>}
@@ -3581,10 +3606,12 @@ export function EntityListView({
               ].filter(option => allowedViews.includes(option.value as ListView))}
             />
           ) : null}
-          {showControl("extensions") && <ExtensionSlot name="entity.list.actions" className="flex items-center gap-2" context={{execute:async(key,input)=>{const c=allCommands.find(c=>c.key===key&&c.target==="collection");if(!c)throw new Error("Unknown list command");await runCommand(c,undefined,input as CommandFormValues,true);},surface:"entity-list",kind,name,selectedIds:[...selected],permissions:{canWrite},refresh:reload,openRecord:(kind,name,id)=>openRoute(`onno://${kind}/${name}/${id}`)}} />}
+          {showControl("extensions") && <ExtensionSlot name="entity.list.actions" className="flex-nowrap" context={{execute:async(key,input)=>{const c=allCommands.find(c=>c.key===key&&c.target==="collection");if(!c)throw new Error("Unknown list command");await runCommand(c,undefined,input as CommandFormValues,true);},surface:"entity-list",kind,name,selectedIds:[...selected],permissions:{canWrite},refresh:reload,openRecord:(kind,name,id)=>openRoute(`onno://${kind}/${name}/${id}`)}} />}
           {collectionCommands.filter(c => showControl("actions") && (!toolbarOptions?.actionKeys || toolbarOptions.actionKeys.includes(c.key))).map((c) => {
             const busy = pending.has(c.key);
             const primary = c.placement === "primary";
+            // Without its own icon a command would show the shared fallback dot, so it keeps its label.
+            const iconOnly = compact || (!primary && iconCommands && !!c.icon);
             return (
               <button
                 key={c.key}
@@ -3593,10 +3620,10 @@ export function EntityListView({
                 disabled={busy}
                 className={cn(
                   "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-control text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60",
-                  primary ? "bg-primary text-primary-foreground hover:bg-primary/90" : "bg-secondary text-foreground hover:bg-accent",
-                  compact ? "w-8 justify-center px-0" : "px-3"
+                  primary ? "bg-primary/10 text-foreground hover:bg-primary/15 [&>svg]:text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                  iconOnly ? "w-8 justify-center px-0" : "px-3"
                 )}
-                title={c.description || c.title}
+                title={iconOnly && c.description ? `${c.title}: ${c.description}` : c.description || c.title}
                 aria-label={c.title}
               >
                 {busy ? (
@@ -3604,7 +3631,7 @@ export function EntityListView({
                 ) : (
                   <Icon name={commandIcon(c)} size={16} />
                 )}
-                {compact ? null : c.title}
+                {iconOnly ? null : c.title}
               </button>
             );
           })}
@@ -3626,10 +3653,9 @@ export function EntityListView({
           {canExport && !picking && !mapMode && !scheduleMode ? (
             <Popover open={exportOpen} onOpenChange={setExportOpen}>
               <PopoverTrigger asChild>
-                <Button type="button" size="toolbar" variant="subtle" disabled={exportBusy}
+                <Button type="button" size="toolbar" variant="ghost" className="px-2 text-muted-foreground" disabled={exportBusy}
                   tooltip={t("tooltip.list.export")} aria-label={t("list.export")} aria-haspopup="menu">
                   {exportBusy ? <Loader2 className="animate-spin" /> : <Icon name="download" size={16} />}
-                  {!compact && t("list.export")}
                 </Button>
               </PopoverTrigger>
               <PopoverContent align="end" role="menu" aria-label={t("list.export")} className="min-w-40 p-1">
@@ -3671,7 +3697,7 @@ export function EntityListView({
       </ResponsiveActionPanel>}
     </div>
   </div> : listToolbar;
-  const presentedToolbar = <div ref={setToolbarElement} data-toolbar-container="" className="min-w-0 w-full">{toolbarPresentation}</div>;
+  const presentedToolbar = <div ref={setToolbarElement} data-toolbar-container="" className={cn("min-w-0 w-full", mobileControls && !relocateToolbar && (fullBleed ? "px-4 pb-2 pt-3" : oneCard ? "border-b border-border p-3" : "mb-3"))}>{toolbarPresentation}</div>;
 
   return (
     // pointer-events:auto: a host wrapper may set pointer-events:none, which would disable hover,
@@ -3686,7 +3712,7 @@ export function EntityListView({
       className={cn(
         "pointer-events-auto flex min-h-0 flex-col",
         surfaceMode && "overflow-hidden",
-        surfaceMode && ownsSurfacePadding && "p-4 sm:p-6"
+        oneCard && "overflow-hidden rounded-card border border-border bg-card"
       )}
       style={surfaceMode && surfaceH != null ? { height: surfaceH } : undefined}
     >
@@ -3695,14 +3721,14 @@ export function EntityListView({
       {mapMode ? (
         // Only catalog/document lists ever declare a map config, so mapMode is never true for a
         // register — narrow the kind for the map view, which pages from /api/list/{kind}/{name}.
-        <div className={cn(surfaceMode && "min-h-0 flex-1")}>
+        <div className={cn(surfaceMode && "min-h-0 flex-1", bodyGutter)}>
           <ListMapView kind={kind as "catalogs" | "documents"} name={name} config={list.map!} fill={surfaceMode} />
         </div>
       ) : scheduleMode ? (
         // Calendar / timeline (ListSpec.calendar / .timeline): the same feed and query as the grid
         // — search and filters apply — narrowed to the visible period. Only catalog/document
         // lists offer them (see `schedulable`).
-        <div className={cn(surfaceMode && "min-h-0 flex-1")}>
+        <div className={cn(surfaceMode && "min-h-0 flex-1", bodyGutter)}>
           {calendarMode ? (
             <ListCalendarView kind={kind as "catalogs" | "documents"} name={name} feedBase={feedBase} query={scheduleQuery}
               config={list.calendar!} canWrite={canWrite} fill={surfaceMode} />
@@ -3715,7 +3741,7 @@ export function EntityListView({
         // Custom body (the app's `list.custom`): its component draws the rows; the list keeps
         // ownership of toolbar state and the keyset feed; placement may be delegated. The renderer owns
         // its own look.
-        <div className={cn("relative flex min-w-0", surfaceMode && "min-h-0 flex-1")}>
+        <div className={cn("relative flex min-w-0", surfaceMode && "min-h-0 flex-1", bodyGutter)}>
           {dockFilters && <div id={sidebarId} data-sidebar-collapsed={sidebarCollapsed} className="onno-filter-sidebar-resize" inert={sidebarCollapsed} aria-hidden={sidebarCollapsed}>
           <nav aria-label={list.title} data-filter-sidebar="" className="flex h-full w-52 shrink-0 flex-col overflow-hidden rounded-panel border border-border/60 bg-card">
             <div className="flex shrink-0 items-center border-b border-border/50 p-3">
@@ -3805,7 +3831,7 @@ export function EntityListView({
          that same element does not clip it, so carrying both on one element squares off the corners
          the bar runs past. Overlay scrollbars (macOS default) hide the difference. */
       <div className={cn(
-        "flex flex-col overflow-hidden rounded-card border border-border bg-card",
+        "flex flex-col overflow-hidden bg-card",
         surfaceMode && "min-h-0"
       )}>
         {/* the body scroller — the only thing that scrolls. Header sticks to its top; the inner
@@ -3822,7 +3848,7 @@ export function EntityListView({
           <div className="w-full" style={{ minWidth: minTableWidth }}>
             {/* sticky header */}
             <div
-              className={cn("sticky top-0 z-10 grid items-center gap-3 rounded-t-card border-b border-border bg-card py-2.5", leftPad)}
+              className={cn("sticky top-0 z-10 grid items-center gap-3 border-b border-border bg-card py-2", leftPad)}
               style={{ gridTemplateColumns: template }}
             >
               {showSelectionCheckboxes ? <ListSelectionCheckbox
@@ -3852,7 +3878,7 @@ export function EntityListView({
                 >
                   {showSelectionCheckboxes ? <span aria-hidden="true" /> : null}
                   {columns.map((c) => (
-                    <span key={c.columnName} className="h-3.5 w-2/3 rounded bg-muted/60" />
+                    <span key={c.columnName} className="h-3.5 w-2/3 rounded bg-accent" />
                   ))}
                   {rowButtonCommands.length ? <span aria-hidden="true" /> : null}
                 </div>
@@ -3891,7 +3917,6 @@ export function EntityListView({
                           "relative grid cursor-pointer select-none items-center gap-3 border-b border-border/50 text-sm",
                           leftPad,
                           !highlighted && tinted,
-                          absIdx % 2 === 1 && !highlighted && !tinted && "bg-muted/20",
                           pick?.disabled && "cursor-not-allowed opacity-55"
                         )}
                         style={{ minHeight: ROW_H, gridTemplateColumns: template }}
@@ -3979,14 +4004,12 @@ export function EntityListView({
                       className={cn(
                         // Hover highlight is owned by the [data-onno-row]:hover rule in index.css.
                         // Register rows aren't clickable (no detail route), so no pointer cursor.
-                        "relative grid items-center gap-3 border-b border-border/50 text-sm",
+                        "relative grid items-center gap-3 border-b border-border/50 text-sm tabular-nums",
                         url && "cursor-pointer",
                         leftPad,
-                        // Conditional formatting (`style`, `_style` for register compatibility)
-                        // replaces the
-                        // zebra stripe on tinted rows; selection still wins over both.
+                        // Conditional formatting (`style`, `_style` for register compatibility);
+                        // selection wins over it.
                         !isSelected && rowStyleClass(entityRowTone(row, list.rowStyle)),
-                        absIdx % 2 === 1 && !isSelected && !rowStyleClass(entityRowTone(row, list.rowStyle)) && "bg-muted/20",
                         isSelected && "bg-primary/10"
                       )}
                       style={{ minHeight: ROW_H, gridTemplateColumns: template }}

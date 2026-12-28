@@ -5,17 +5,16 @@ package su.onno.web;
  * nullable: a {@code null} keeps the client's default for that slot, so an app can
  * override just {@code primary} and inherit the rest of the neutral scale.
  *
- * <p>The slots mirror the ones the issue calls out as the brandable minimum plus the
- * two that visibly carry the brand accent — {@code primary} (active/selected) and
- * {@code primarySoft} (its tint behind the active item).</p>
+ * <p>{@code primary} is the brand accent. The client derives its tints from it, so
+ * {@code primarySoft} is accepted for older configurations and has no effect.</p>
  *
- * @param page        the app background behind the islands
+ * @param page        the canvas behind the sidebar, the tabs and the content panel (a phone's page is {@code surface})
  * @param surface     card / panel fill
  * @param border      hairline strokes and separators
- * @param text        primary foreground
- * @param muted       secondary / caption foreground
- * @param primary     brand accent (active nav, links, primary buttons)
- * @param primarySoft the tint painted behind the active/selected accent
+ * @param text        accepted, no effect; text follows the theme
+ * @param muted       accepted, no effect; secondary text follows the theme
+ * @param primary     brand accent (primary buttons, links, focus, selection)
+ * @param primarySoft accepted, no effect; tints derive from {@code primary}
  */
 public record BrandPalette(
         String page, String surface, String border, String text, String muted,

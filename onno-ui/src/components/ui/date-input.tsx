@@ -20,7 +20,7 @@ import { Calendar, RangeCalendar } from "./calendar";
 import { useMessages } from "../../providers/messages-provider";
 
 const inputCls =
-  "flex h-10 w-full items-center gap-1 rounded-field border border-input bg-muted px-3 py-1 text-sm shadow-sm transition-all hover:border-ring/40 data-[focus-within=true]:border-ring data-[focus-within=true]:ring-2 data-[focus-within=true]:ring-ring/40 data-[disabled=true]:opacity-50 data-[invalid=true]:border-destructive data-[invalid=true]:data-[focus-within=true]:ring-destructive/40";
+  "onno-field flex h-9 w-full items-center gap-1 rounded-field border border-input bg-muted px-3 py-1 text-sm transition-all hover:border-ring/40 data-[focus-within=true]:border-ring data-[focus-within=true]:ring-2 data-[focus-within=true]:ring-ring/40 data-[disabled=true]:opacity-50 data-[invalid=true]:border-destructive data-[invalid=true]:data-[focus-within=true]:ring-destructive/40";
 const segmentCls =
   "shrink-0 whitespace-nowrap rounded-field px-0.5 py-0 tabular-nums caret-transparent outline-none data-[focused=true]:bg-accent data-[focused=true]:text-accent-foreground data-[type=literal]:px-0 data-[placeholder=true]:text-muted-foreground data-[disabled=true]:opacity-50";
 const calendarBtnCls =
@@ -30,7 +30,7 @@ export const dateInputCls = inputCls;
 export const dateSegmentCls = segmentCls;
 
 const popoverCls =
-  "z-50 rounded-card border bg-popover p-0 text-popover-foreground shadow-lg outline-none data-[entering]:animate-in data-[exiting]:animate-out data-[entering]:fade-in-0 data-[exiting]:fade-out-0 data-[entering]:zoom-in-95 data-[exiting]:zoom-out-95";
+  "z-50 rounded-card border bg-popover p-0 text-popover-foreground shadow-raised outline-none data-[entering]:animate-in data-[exiting]:animate-out data-[entering]:fade-in-0 data-[exiting]:fade-out-0 data-[entering]:zoom-in-95 data-[exiting]:zoom-out-95";
 
 interface DateInputProps<T extends DateValue>
   extends Omit<AriaDatePickerProps<T>, "children"> {

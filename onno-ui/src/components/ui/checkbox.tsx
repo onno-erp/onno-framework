@@ -23,4 +23,28 @@ const Checkbox = React.forwardRef<
 ));
 Checkbox.displayName = CheckboxPrimitive.Root.displayName;
 
-export { Checkbox };
+/**
+ * The Checkbox's mark on its own, for menu rows and option lists that draw their own box or none:
+ * it draws itself in when set and fades out when cleared, exactly like the Checkbox; one already set
+ * when its menu opens is simply there. Decorative; the row carries the state (`aria-checked`, `aria-pressed`, `aria-selected`).
+ */
+function CheckMark({ checked, className }: { checked: boolean; className?: string }) {
+  // Stay mounted once drawn, so clearing can animate; a row never checked renders nothing.
+  const [initial] = React.useState(checked);
+  const [changed, setChanged] = React.useState(false);
+  if (checked !== initial && !changed) setChanged(true);
+  if (!checked && !initial && !changed) return null;
+  return (
+    <span
+      aria-hidden="true"
+      data-slot="checkbox-indicator"
+      data-state={checked ? "checked" : "unchecked"}
+      data-initial={changed ? undefined : ""}
+      className={cn("grid size-4 shrink-0 place-content-center", className)}
+    >
+      <Check className="size-full" />
+    </span>
+  );
+}
+
+export { Checkbox, CheckMark };

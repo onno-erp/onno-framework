@@ -34,9 +34,6 @@ describe("DesktopAccountDock", () => {
       <DesktopAccountDock
         account={{ displayName: "Mara Ellis" }}
         theme="dark"
-        compact
-        surface="#121212"
-        border="#242424"
         onThemeChange={onThemeToggle}
         onSignOut={onSignOut}
         t={t}
@@ -44,14 +41,12 @@ describe("DesktopAccountDock", () => {
     );
 
     const trigger = screen.getByRole("button", { name: "Account menu" });
-    expect(trigger).toHaveTextContent("ME");
-    expect(screen.queryByText("Mara Ellis")).not.toBeInTheDocument();
+    expect(trigger).toHaveTextContent("MEMara Ellis");
     fireEvent.click(trigger);
     expect(screen.getByTestId("desktop-account-menu")).not.toHaveClass("is-open");
     act(() => enterFrame?.(16));
     expect(screen.getByTestId("desktop-account-menu")).toHaveClass("is-open");
-    expect(screen.getByText("Mara Ellis")).toBeInTheDocument();
-    expect(screen.getByTestId("desktop-account-menu")).toHaveAttribute("data-side", "right");
+    expect(screen.getByTestId("desktop-account-menu")).toHaveAttribute("data-side", "top");
     expect(screen.getByTestId("desktop-account-menu")).toHaveAttribute("data-origin", "bottom-left");
     expect(screen.getByRole("menuitemradio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
     const lightTheme = screen.getByRole("menuitemradio", { name: "Light" });

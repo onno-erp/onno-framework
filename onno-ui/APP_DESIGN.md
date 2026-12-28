@@ -27,7 +27,7 @@ An entity's own records are `<EntityList entity="Orders" />`; its form is the de
 | page frame, columns | `Page` (`status` = the record's badge, `tabs` = its views), `Row widths={[2, 1]}` |
 | views of one record | `Tabs`, in `Page tabs`; `Segmented` only switches something inside a toolbar |
 | a record's key figures, its stage | `Figures`, `Steps`, together in one `Section` at the top |
-| a block with a title | `Section` (`flush` around a table or list) |
+| a block with a title | `Section` (`flush` around a table or list; `variant="plain"` without the card, the default in an extension outlet beside a record) |
 | headline figures | `StatRow` of `Stat` (all with a trend, or all without) |
 | a table | `EntityList` for records, `DataTable` for computed rows |
 | search and filters | built into `EntityList`; `FilterBar` beside a `DataTable` |

@@ -151,13 +151,13 @@ public class UiProperties {
         private Integer logoHeight;
         /** Favicon URL. */
         private String faviconUrl;
-        /** Compact square mark for the collapsed navigation rail (light theme). */
+        /** Compact square mark shown beside the app name in the sidebar (light theme). */
         private String markUrl;
         /** Compact mark for the dark theme; blank reuses the light mark. */
         private String markUrlDark;
         /** Whether the compact mark sits in a framed tile. */
         private boolean markFramed = true;
-        /** Light-theme color overrides (page, surface, border, text, muted, primary, primary-soft), as hex. */
+        /** Light-theme color overrides (page, surface, border, primary), as hex. */
         private Map<String, String> light = new LinkedHashMap<>();
         /** Dark-theme color overrides, same keys as {@code light}. */
         private Map<String, String> dark = new LinkedHashMap<>();

@@ -607,11 +607,20 @@ export interface AgentConversationSummary {
   updatedAt?: string;
 }
 
+/** A file attached to a message; its content stays on the server. */
+export interface AgentFile {
+  name: string;
+  /** What the content is: an image type, `application/pdf` or `text/plain`. */
+  type: string;
+  size: number;
+}
+
 export interface AgentConversation extends AgentConversationSummary {
   /** `error`: the reply breaks off, and this message key says why. */
-  messages: { role: "user" | "assistant"; text: string; error?: string }[];
-  /** The message being answered right now; neither it nor its reply is among the messages yet. */
+  messages: { role: "user" | "assistant"; text: string; error?: string; files?: AgentFile[] }[];
+  /** The message being answered right now, empty if it is only files; neither it nor its reply is among the messages yet. */
   replying?: string;
+  replyingFiles?: AgentFile[];
 }
 
 export interface AgentStatus {
@@ -633,6 +642,8 @@ export interface AgentMessageInput {
   mode?: AgentMode;
   effort?: string;
   screen?: AgentScreen;
+  /** `data` is the content in Base64. */
+  files?: { name: string; data: string }[];
 }
 
 /** What happens while a reply is being written. */
@@ -643,8 +654,12 @@ export type AgentReplyEvent =
   | { type: "open"; link: string };
 
 /** The message key of a failed agent call: the server names it in the problem's `code`. */
-export const agentErrorKey = (reason: unknown) =>
-  reason instanceof ApiError && reason.code?.startsWith("agent.error.") ? reason.code : "agent.error.generic";
+export const agentErrorKey = (reason: unknown) => {
+  if (!(reason instanceof ApiError)) return "agent.error.generic";
+  if (reason.code?.startsWith("agent.error.")) return reason.code;
+  // A proxy in front of the application has its own limit.
+  return reason.status === 413 ? "agent.error.fileSize" : "agent.error.generic";
+};
 
 const agentChats = {
   listAgentModels: () =>

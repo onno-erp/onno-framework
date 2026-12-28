@@ -37,19 +37,19 @@ export function AuthenticatedWorkspace() {
   );
 }
 
-/** The workspace, its bottom bar, and the room it gives up while a chat is open beside it. */
+/** The workspace, its agent strip, and the room it gives up while a chat is open beside it. */
 function WorkspaceWithChat() {
   const [chatWidth, setChatWidth] = useState(0);
   const [columns, setColumns] = useState(1);
-  const sidePanel = useMemo(() => ({ width: chatWidth, onColumns: setColumns }), [chatWidth]);
+  const sidePanel = useMemo(() => ({
+    width: chatWidth, onColumns: setColumns,
+    strip: <AgentConnection onReserve={setChatWidth} columns={columns} />,
+  }), [chatWidth, columns]);
   return (
-    <div className="flex h-dvh flex-col overflow-hidden">
-      <div className="min-h-0 flex-1" style={chatWidth ? { paddingRight: chatWidth } : undefined}>
-        <SidePanel value={sidePanel}>
-          <AppShell />
-        </SidePanel>
-      </div>
-      <AgentConnection onReserve={setChatWidth} columns={columns} />
+    <div className="h-dvh overflow-hidden">
+      <SidePanel value={sidePanel}>
+        <AppShell />
+      </SidePanel>
     </div>
   );
 }

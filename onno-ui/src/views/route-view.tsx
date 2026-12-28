@@ -52,14 +52,7 @@ export function RouteView({ view, route }: RouteViewProps) {
 function RecordView({ form, comments }: { form: FormDescriptor; comments: boolean }) {
   const customizations = useEntityCustomizations(form.kind, form.name);
   const showComments = comments && !!form.id && !form.duplicate && customizations.some((c) => c.comments);
-  return (
-    <>
-      <ViewNodeView node={{ type: "form", form: form as unknown as Record<string, unknown> }} />
-      {showComments ? (
-        <ViewNodeView node={{ type: "comments", target: { kind: form.kind, name: form.name, id: form.id! } }} />
-      ) : null}
-    </>
-  );
+  return <CustomizedForm form={form} comments={showComments} />;
 }
 
 /** A default list with the app's customizations for its entity applied. */
@@ -69,10 +62,15 @@ function CustomizedList({ list }: { list: ListDescriptor }) {
 }
 
 /** A default record form with the app's customizations for its entity applied. */
-function CustomizedForm({ form }: { form: FormDescriptor }) {
+function CustomizedForm({ form, comments }: { form: FormDescriptor; comments?: boolean }) {
   const customized = useCustomizedForm(form);
   const t = useMessages();
-  return <Boundary label={formTitle(customized, t)}><RecordForm form={customized} /></Boundary>;
+  return <Boundary label={formTitle(customized, t)}><RecordForm form={customized} comments={comments} /></Boundary>;
+}
+
+function CommentsNode({ target }: { target: unknown }) {
+  const t = useMessages();
+  return <Boundary label={t("comments.title")}><CommentThread target={target as never} /></Boundary>;
 }
 
 /** One component node. Unknown node types render nothing (forward compatible). */
@@ -89,7 +87,7 @@ export function ViewNodeView({ node }: { node: ViewNode }): ReactNode {
         </Boundary>
       );
     case "comments":
-      return <Boundary label="Comments"><CommentThread target={node.target as never} /></Boundary>;
+      return <CommentsNode target={node.target} />;
     default:
       return null;
   }

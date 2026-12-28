@@ -1,12 +1,16 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
-import { LoaderCircle, MessageCirclePlus, X } from "lucide-react";
+import { LoaderCircle, MessageCircle, X } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { useMessages } from "../../providers/messages-provider";
 import { Button } from "../ui/button";
 
-/** The bottom bar: open chats on the left of a divider, the new-chat and history controls on the right. */
+/**
+ * The agent strip: open chats, the agent button and the history, on the canvas under the content
+ * panels. It mirrors the tab strip above them, so both edges of the workspace read alike. The chat
+ * window stands on `barRef`.
+ */
 export function AgentBar({ tabs, history, newChatActive, onNewChat, barRef, newChatRef }: {
-  barRef: RefObject<HTMLElement | null>;
+  barRef: RefObject<HTMLDivElement | null>;
   newChatRef?: RefObject<HTMLButtonElement | null>;
   tabs?: ReactNode;
   history?: ReactNode;
@@ -16,22 +20,23 @@ export function AgentBar({ tabs, history, newChatActive, onNewChat, barRef, newC
 }) {
   const t = useMessages();
 
-  return <footer ref={barRef}
-    className="mx-2 mb-[max(0.5rem,env(safe-area-inset-bottom))] flex h-8 shrink-0 items-center justify-end gap-1 rounded-panel border border-border bg-card px-[3px]">
-    {tabs}
-    {tabs ? <span aria-hidden className="h-4 w-px shrink-0 bg-border" /> : null}
-    <Button ref={newChatRef} type="button" variant="ghost" size="toolbar" tooltip={t("agent.newChat.tooltip")}
-      aria-pressed={newChatActive}
-      className={cn(barItem, "gap-1.5 px-2 font-normal text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground")}
-      onClick={onNewChat}>
-      <MessageCirclePlus aria-hidden />{t("agent.newChat")}
-    </Button>
-    {history}
+  return <footer aria-label={t("agent.strip")}
+    className="shrink-0 px-2 pb-[max(0.375rem,env(safe-area-inset-bottom))] pt-1.5">
+    <div ref={barRef} className="flex h-7 items-center justify-end gap-1">
+      {tabs}
+      <Button ref={newChatRef} type="button" variant="ghost" size="toolbar" tooltip={t("agent.newChat.tooltip")}
+        aria-pressed={newChatActive}
+        className={cn(barItem, "gap-1.5 px-2 text-sm font-medium aria-pressed:border-border aria-pressed:bg-card aria-pressed:text-foreground dark:aria-pressed:bg-secondary [&_svg]:size-3.5")}
+        onClick={onNewChat}>
+        <MessageCircle aria-hidden />{t("agent.launch")}
+      </Button>
+      {history}
+    </div>
   </footer>;
 }
 
-/** Every control in the bar: one height, one icon size, so they sit on one line with equal insets. */
-export const barItem = "h-6 [&_svg]:size-3.5";
+/** Every control in the strip has the workspace tabs' height, radius and hover. */
+export const barItem = "h-7 shrink-0 rounded-field border border-transparent text-muted-foreground shadow-none hover:bg-foreground/5 hover:text-foreground";
 
 export interface AgentTab {
   id: string;
@@ -80,7 +85,8 @@ export function AgentTabs({ tabs, activeId, selectedId, idPrefix, panelId, onSel
   }, [tabs.length]);
 
   useLayoutEffect(() => {
-    if (selectedId) document.getElementById(chatTabId(idPrefix, selectedId))?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    // The whole chip, close button included; its scroll margin keeps it clear of the faded edge.
+    if (selectedId) document.getElementById(chatTabId(idPrefix, selectedId))?.parentElement?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [idPrefix, selectedId, tabs.length]);
 
   const stopId = tabs.some(tab => tab.id === activeId) ? activeId : tabs[0]?.id;
@@ -114,10 +120,9 @@ export function AgentTabs({ tabs, activeId, selectedId, idPrefix, panelId, onSel
     className="flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]">
     {tabs.map((tab, index) => {
       const selected = tab.id === selectedId;
-      // The close button lies over the end of the label, so a tab is exactly as wide as its content.
       return <div key={tab.id} data-active={selected || undefined}
-        className={cn(barItem, "group relative flex min-w-0 max-w-44 shrink-0 items-center rounded-control text-muted-foreground",
-          "hover:bg-accent hover:text-foreground data-[active=true]:bg-accent data-[active=true]:text-foreground")}
+        className={cn(barItem, "group flex min-w-0 max-w-64 scroll-mx-6 items-center pl-0.5 text-sm font-medium",
+          selected && "border-border bg-card text-foreground hover:bg-card dark:bg-secondary dark:hover:bg-secondary")}
         onMouseDown={event => { if (event.button === 1) event.preventDefault(); }}
         onAuxClick={event => {
           if (event.button !== 1) return;
@@ -128,8 +133,8 @@ export function AgentTabs({ tabs, activeId, selectedId, idPrefix, panelId, onSel
           aria-selected={selected} aria-controls={selected ? panelId : undefined} aria-busy={tab.loading || undefined}
           aria-description={tab.unread ? t("agent.unreadReply") : undefined}
           tabIndex={tab.id === stopId ? 0 : -1} tooltip={tab.label}
-          className={cn("h-full min-w-0 flex-1 justify-start gap-1.5 rounded-[inherit] px-2 font-normal text-inherit hover:bg-transparent hover:text-inherit [&_svg]:size-3.5",
-            selected && "pr-7 font-medium")}
+          className={cn("h-full min-w-0 flex-1 justify-start gap-1.5 rounded-field px-2 text-sm font-medium text-inherit hover:bg-transparent hover:text-inherit focus-visible:ring-inset [&_svg]:size-3.5",
+            tab.unread && "text-foreground")}
           onKeyDown={event => onKeyDown(event, index)}
           onClick={() => onToggle(tab.id)}>
           {(tab.loading || tab.unread) && <span aria-hidden className="grid size-3.5 shrink-0 place-items-center">
@@ -140,9 +145,8 @@ export function AgentTabs({ tabs, activeId, selectedId, idPrefix, panelId, onSel
         </Button>
         <Button type="button" size="toolbar" variant="ghost" aria-label={t("agent.closeTab", { title: tab.label })}
           tooltip={false} tabIndex={selected ? 0 : -1}
-          className={cn("absolute inset-y-0.5 right-0.5 aspect-square h-auto bg-accent px-0 text-muted-foreground shadow-[-6px_0_6px_hsl(var(--accent))] hover:bg-accent hover:text-foreground [&_svg]:size-3",
-            "hidden group-data-[active=true]:inline-flex [@media(hover:hover)]:group-hover:inline-flex [@media(hover:hover)]:group-focus-within:inline-flex",
-            selected && "shadow-none")}
+          className={cn("mr-1 size-5 shrink-0 rounded-[5px] px-0 text-inherit opacity-60 hover:bg-foreground/10 hover:text-inherit hover:!opacity-100 focus-visible:!opacity-100 [&_svg]:size-3.5",
+            !selected && "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-60")}
           onClick={() => onClose(tab.id)}>
           <X aria-hidden />
         </Button>

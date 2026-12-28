@@ -42,7 +42,7 @@ describe("list sorting by header click order", () => {
     await click("price", "status,price");
     expect(screen.getByRole("button", { name: /^status/ })).toHaveTextContent("1");
     expect(screen.getByRole("button", { name: /^price/ })).toHaveTextContent("2");
-    expect(screen.getByRole("button", { name: /^status/ })).toHaveClass("text-primary");
+    expect(screen.getByRole("button", { name: /^status/ })).toHaveClass("text-foreground");
     expect(screen.queryByRole("group", { name: "Sorting:" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^status/ })).toHaveAttribute("aria-description", "Sort priority 1");
     expect(screen.getByRole("button", { name: /^price/ })).toHaveAttribute("aria-description", "Sort priority 2");

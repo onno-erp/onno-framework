@@ -47,6 +47,22 @@ function storedTheme(value: string | null): Theme {
   return value === "light" || value === "dark" || value === "system" ? value : "light";
 }
 
+/**
+ * `onno.ui.theme.*` as a stylesheet rule over the defaults of both modes. The brand palette is set inline
+ * on the root, so it wins whichever response arrives first and uncovers these values when it is removed.
+ */
+function applyThemeVariables(vars: Record<string, string>) {
+  document.querySelector("style[data-onno-theme]")?.remove();
+  const style = document.createElement("style");
+  style.dataset.onnoTheme = "";
+  document.head.appendChild(style);
+  const sheet = style.sheet;
+  if (!sheet) return;
+  sheet.insertRule(":root:root {}", 0);
+  const rule = sheet.cssRules[0] as CSSStyleRule;
+  Object.entries(vars).forEach(([key, value]) => rule.style.setProperty(`--${key}`, value));
+}
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<Theme>(() => storedTheme(localStorage.getItem("onno-ui-theme")));
   const system = useSyncExternalStore(subscribeSystemTheme, systemTheme, serverSystemTheme);
@@ -55,10 +71,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // Apply backend theme CSS variables on mount
   useEffect(() => {
     shellBackend().theme().then((vars) => {
-      const root = document.documentElement;
-      Object.entries(vars).forEach(([key, value]) => {
-        root.style.setProperty(`--${key}`, value);
-      });
+      applyThemeVariables(vars);
     }).catch(() => {
       // Backend theme not configured — use CSS defaults
     });

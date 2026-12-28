@@ -83,7 +83,7 @@ function NotificationItem({ item, onOpen }: { item: NotificationView; onOpen: (n
     <button
       type="button"
       onClick={() => onOpen(item)}
-      className="group relative flex w-full items-start gap-3 rounded-field px-3 py-3 text-left transition-colors hover:bg-muted/40"
+      className="group relative flex w-full items-start gap-3 rounded-field px-3 py-3 text-left transition-colors hover:bg-accent/60"
     >
       {item.actorName ? (
         <Avatar className="h-9 w-9 shrink-0 border border-border">
@@ -158,7 +158,7 @@ function TypePills({ value, types }: { value: TypeFilter; types: string[] }) {
             "rounded-control px-2.5 py-1 text-xs font-medium transition-colors",
             value === key
               ? "bg-primary text-primary-foreground"
-              : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              : "text-muted-foreground hover:bg-accent hover:text-foreground"
           )}
         >
           {label}
@@ -169,10 +169,8 @@ function TypePills({ value, types }: { value: TypeFilter; types: string[] }) {
 }
 
 /**
- * The sidebar trigger — a row shaped like the account island below it (same surface, border, and
- * radius, passed in by the host so consumer branding wins) that opens the panel. Text and icon
- * sizes mirror the nav rows (14 regular label, muted 16 glyph) so the whole rail reads as
- * one column of chrome.
+ * The bell that opens the panel. `compact` is the quiet icon button the shell uses, beside the
+ * account in the sidebar or in the tab strip while the sidebar is hidden; otherwise a labelled row. Unread items show as a count on it.
  */
 export function NotificationTrigger({
   style,
@@ -195,7 +193,7 @@ export function NotificationTrigger({
       // the border along with the background, which made the border vanish on hover.
       className={cn(
         compact
-          ? "relative flex h-8 w-8 shrink-0 items-center justify-center rounded-field text-foreground after:rounded-field"
+          ? "relative flex size-7 shrink-0 items-center justify-center rounded-field text-foreground after:rounded-field"
           : "relative flex w-full shrink-0 items-center gap-2.5 overflow-hidden rounded-card border px-3 py-2.5 text-sm text-foreground after:rounded-card",
         "after:pointer-events-none after:absolute after:inset-0 after:bg-foreground/[0.04] after:opacity-0 after:transition-opacity",
         panelOpen ? "after:opacity-100" : "hover:after:opacity-100"
@@ -266,7 +264,7 @@ export function NotificationCenter() {
               <button
                 type="button"
                 onClick={() => void markAllRead()}
-                className="flex items-center gap-1.5 rounded-control px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="flex items-center gap-1.5 rounded-control px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >
                 <CheckCheck className="h-3.5 w-3.5" />
                 {t("notifications.markAllRead")}
@@ -274,7 +272,7 @@ export function NotificationCenter() {
             ) : null}
             <DrawerClose
               aria-label={t("action.cancel")}
-              className="flex h-7 w-7 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              className="flex h-7 w-7 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
               <X className="h-4 w-4" />
             </DrawerClose>

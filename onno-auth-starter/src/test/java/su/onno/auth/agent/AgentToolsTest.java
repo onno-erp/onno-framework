@@ -284,7 +284,7 @@ class AgentToolsTest {
         var session = new MockHttpSession();
         var provider = new StuckProvider("Half", new CountDownLatch(1)) {
             @Override
-            public Exchange open(jakarta.servlet.http.HttpSession s, String owner, List<AgentController.Message> context,
+            public Exchange open(jakarta.servlet.http.HttpSession s, String owner, List<Turn> context,
                                  AgentController.Send input, String instructions, List<AgentTool> tools) {
                 s.invalidate();
                 throw AgentHttp.failure(org.springframework.http.HttpStatus.CONFLICT, "agent.error.reconnect");
@@ -344,7 +344,7 @@ class AgentToolsTest {
         public List<Model> models(jakarta.servlet.http.HttpSession session, String owner) { return List.of(); }
 
         @Override
-        public Exchange open(jakarta.servlet.http.HttpSession session, String owner, List<AgentController.Message> context,
+        public Exchange open(jakarta.servlet.http.HttpSession session, String owner, List<Turn> context,
                              AgentController.Send input, String instructions, List<AgentTool> tools) {
             return new Exchange() {
                 @Override

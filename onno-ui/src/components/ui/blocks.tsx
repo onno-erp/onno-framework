@@ -1,6 +1,7 @@
-import { cloneElement, isValidElement, useId, type ComponentType, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
+import { cloneElement, isValidElement, useContext, useId, type ComponentType, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 import { ChevronRight, CircleAlert, CircleCheck, Info, Inbox, RotateCw, TriangleAlert } from "lucide-react";
 import { useMessages } from "../../providers/messages-provider";
+import { SectionVariantContext, type SectionVariant } from "../../lib/section-variant";
 import { StatRowContext } from "../../lib/stat-row";
 import { cn } from "../../lib/utils";
 import { RouteLink } from "../pages/route-link";
@@ -40,27 +41,31 @@ export interface SectionProps {
   actions?: ReactNode;
   /** Content runs to the edges: for `DataTable`, `ItemList` and charts that own their padding. */
   flush?: boolean;
+  /** `card` (default) draws a bordered card; `plain` is a title over a hairline, for a stacked outlet such as a record's aside (the default there). */
+  variant?: SectionVariant;
   children?: ReactNode;
   className?: string;
 }
 
-/** A titled island: the one surface for a block of a page. Do not nest sections. */
-export function Section({ title, description, actions, flush, children, className }: SectionProps) {
+/** A titled block of a page: an island, or a plain one inside a surface. Do not nest sections. */
+export function Section({ title, description, actions, flush, variant, children, className }: SectionProps) {
   const id = useId();
+  const inherited = useContext(SectionVariantContext);
+  const plain = (variant ?? inherited) === "plain";
   const header = title != null || actions != null;
   return (
     <section aria-labelledby={title != null ? id : undefined}
-      className={cn("min-w-0 overflow-hidden rounded-panel border border-border bg-card text-card-foreground", className)}>
+      className={cn("min-w-0", !plain && "overflow-hidden rounded-panel border border-border bg-card text-card-foreground", className)}>
       {header ? (
-        <header className={cn("flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 pt-3.5", flush ? "pb-3" : "pb-0")}>
+        <header className={cn("flex flex-wrap items-center justify-between gap-x-3 gap-y-2", plain ? "min-h-8 border-b border-border pb-1.5" : cn("px-4 pt-3.5", flush ? "pb-3" : "pb-0"))}>
           <div className="min-w-0">
-            {title != null ? <h2 id={id} className="text-base font-medium text-foreground">{title}</h2> : null}
+            {title != null ? <h2 id={id} className={cn("font-medium", plain ? "text-xs text-muted-foreground" : "text-base text-foreground")}>{title}</h2> : null}
             {description ? <p className="mt-0.5 text-xs text-muted-foreground">{description}</p> : null}
           </div>
           {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
         </header>
       ) : null}
-      <div className={flush ? (header ? undefined : "-mt-px") : "p-4"}>{children}</div>
+      <div className={plain ? (header && !flush ? "pt-3" : undefined) : flush ? (header ? undefined : "-mt-px") : "p-4"}>{children}</div>
     </section>
   );
 }

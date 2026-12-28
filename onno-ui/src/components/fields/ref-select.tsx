@@ -423,7 +423,7 @@ function RefSelectOptions({
         <button
           type="button"
           onClick={onAddNew}
-          className="flex w-full items-center gap-2 border-b px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+          className="flex w-full items-center gap-2 border-b px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
         >
           <Plus className="size-4 text-muted-foreground" aria-hidden="true" />
           {t("ref.new", { name: targetName })}
@@ -433,7 +433,7 @@ function RefSelectOptions({
         <button
           type="button"
           onClick={onClear}
-          className="flex w-full items-center gap-2 border-b px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          className="flex w-full items-center gap-2 border-b px-4 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           <X className="size-4" aria-hidden="true" />
           {t("form.clearSelection")}
@@ -464,7 +464,7 @@ function RefSelectOptions({
             return (
               <div key={id} className={cn(firstAfterRecent && "mt-1 border-t pt-1")}>
               {firstRecent ? (
-                <div className="px-3 pb-1 pt-1.5 text-xs font-medium text-muted-foreground">
+                <div className="px-4 pb-1 pt-1.5 text-xs font-medium text-muted-foreground">
                   {t("ref.recent")}
                 </div>
               ) : null}
@@ -475,7 +475,7 @@ function RefSelectOptions({
                 title={disabled && reason ? reason : undefined}
                 onClick={() => onPick(item)}
                 className={cn(
-                  "flex w-full items-center px-3 py-1.5 text-left text-sm transition-colors hover:bg-accent",
+                  "flex w-full items-center px-4 py-1.5 text-left text-sm transition-colors hover:bg-accent",
                   id === value && "bg-accent/60",
                   disabled && "cursor-not-allowed opacity-55 hover:bg-transparent"
                 )}
@@ -500,7 +500,7 @@ function RefSelectOptions({
           type="button"
           onClick={onShowAll}
           data-onno-ref-show-all=""
-          className="flex w-full items-center gap-2 border-t px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          className="flex w-full items-center gap-2 border-t px-4 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           <List className="size-4" aria-hidden="true" />
           {t("ref.showAll")}
@@ -550,7 +550,7 @@ function SearchBox({ value, onChange }: { value: string; onChange: (v: string) =
     return () => cancelAnimationFrame(id);
   }, []);
   return (
-    <div className="flex items-center gap-2 border-b px-3">
+    <div className="flex items-center gap-2 border-b px-4">
       <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <input
         ref={ref}

@@ -50,6 +50,7 @@ export default {
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
+        canvas: "hsl(var(--canvas))",
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
         tertiary: "hsl(var(--tertiary-foreground))",
@@ -107,6 +108,10 @@ export default {
           border: "hsl(var(--sidebar-border))",
           ring: "hsl(var(--sidebar-ring))",
         },
+      },
+      boxShadow: {
+        // Only for surfaces above the page: popovers, menus, floating windows.
+        raised: "var(--shadow-raised)",
       },
       borderRadius: {
         lg: "var(--radius)",

@@ -120,7 +120,7 @@ In brief:
   one current row per dimension tuple.
 - **`@Enumeration`** (on a Java `enum`; `title` for the type's display name, `@EnumLabel` on a
   constant for its localized value label — both fall back to the name — plus an optional
-  `@EnumLabel(color="#…")` that renders the value as a colored status pill), **`@Constant`** (singleton
+  `@EnumLabel(color="#…")` that renders the value with a colored status dot in lists), **`@Constant`** (singleton
   setting), **`@ScheduledJob`**
   (`cron`) / `@Scheduled` background jobs, **`@DomainEvent`** (outbox), **`RoleGrants`** + **`RoleKey`** + **`Permission`**
   (`su.onno.access`: one bean declaring each role's entity rights and capabilities), **`@Attribute`** (`required`, `length`, `precision`/`scale`, `secret`,
@@ -701,7 +701,8 @@ context. Its full API is [onno-ui/README.md](../onno-ui/README.md); the code is 
   `RecordFields` and `RecordLines` take page-only `overrides`. The same record page handles saved,
   new and duplicate records. `roles` and `when` gate pages and navigation; backend authorization
   still applies.
-  `shell.navigation.actions` is the desktop rail outlet for custom React controls.
+  `shell.navigation.actions` and `shell.navigation.footer` are the desktop sidebar's outlets for
+  custom React controls and blocks.
 
 Navigation sections and nested groups accept React `actions` and recursive `items`; `roles`
 filters branches and empty groups disappear. Desktop active routes reveal ancestor groups; the
@@ -1506,7 +1507,7 @@ for legacy files, custom storage and the `MediaOwnerPolicy` extension.
 ### Agent chat (experimental)
 
 `onno-auth-starter` serves a text chat with an AI model under `/api/agent`; the `@onno/ui` shell shows
-it from a bar under the desktop workspace: docked beside the page from 1200px
+it from the agent strip under the desktop content panels: docked beside the page from 1200px
 (wider for a workspace with two columns), floating over it below that. `AgentConfiguration` picks one `AgentProvider`, first match wins:
 
 1. `onno.agent.base-url`: any Chat Completions-compatible service (`ChatCompletionsProvider`);
@@ -1522,6 +1523,11 @@ The first two spend the server's key, so they also need `onno.agent.enabled=true
 to 100 messages, of which the latest 24 accompany a new one. A reply that
 breaks off keeps what was written, marked with its error; one that fails before its first word changes no
 history. A new conversation is saved with its first reply.
+
+`AgentFiles` checks the files attached to a message by their content and keeps them in the instance's memory
+(bounded, for an hour after the last use), never in the session, which only holds their name, type and size. Text files are written
+into the message; images and PDFs go to the provider as content parts, again with every later message while they
+are kept and fit into one request. For a file that is gone the model is told to ask again.
 
 The model works with the application through `AgentWorkspace` (`su.onno.agent.spi`, core): per message it
 returns instructions and a list of `AgentTool`s for the signed-in user and the screen they are on.

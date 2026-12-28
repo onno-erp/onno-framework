@@ -304,8 +304,8 @@ editor in a side column. Those blocks take page-only `overrides`. `form.values` 
 the standard validation, save/post, dirty guard and refresh pipeline. Field names, values, sections,
 and columns are checked against the generated model. See [the package examples](../onno-ui/README.md),
 [entities/Orders.ts](../example/src/main/ui/entities/Orders.ts) and
-[StockReceiptPage.tsx](../example/src/main/ui/pages/StockReceiptPage.tsx). The desktop rail has a
-`shell.navigation.actions` extension outlet for custom buttons.
+[StockReceiptPage.tsx](../example/src/main/ui/pages/StockReceiptPage.tsx). The desktop sidebar has the
+`shell.navigation.footer` and `shell.navigation.actions` extension outlets for a custom block and buttons.
 
 List selection: the header checkbox and ⌘A/Ctrl+A select every record matching the current search, filters and workspace constraints, including unloaded rows and collapsed groups. Selection loads through the scoped feed without changing the visible window. A failed request preserves the previous selection; changing the query or clearing the selection cancels a pending select-all. Shift-range selection follows loaded rows.
 
