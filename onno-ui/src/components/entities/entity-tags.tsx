@@ -119,7 +119,7 @@ export function EntityTagMenu({ kind, name, id, readOnly: locked = false }: Enti
     {!loading && !library.length && !error && <p className="px-3 py-2 text-xs text-muted-foreground">{t("tags.catalogEmpty")}</p>}
     {library.map(tag => {
       const checked = assigned.some(selected => selected.id === tag.id);
-      return <ContextMenuCheckboxItem key={tag.id} role="menuitemcheckbox" aria-checked={checked}
+      return <ContextMenuCheckboxItem key={tag.id}
         checked={checked} disabled={readOnly || busy} onSelect={() => {
           setBusy(true); setError("");
           void request(`${base}/${id}/${tag.id}`, checked ? "DELETE" : "POST")

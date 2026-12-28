@@ -419,7 +419,7 @@ export function DefaultNavigation({
           key={`${section.title}:${index}`}
           title={section.title}
           actions={section.actions}
-          collapsible
+          collapsible={section.collapsible !== false}
         >
           <NavigationItems items={section.items} />
         </NavigationSection>

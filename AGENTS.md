@@ -1386,7 +1386,14 @@ orders nothing. Logical entity names are checked against the generated model.
   `Navigation`, `NavigationSection`, `NavigationGroup`, `NavigationLink`, and `DefaultNavigation`.
   `NavigationProps` provides the resolved tree, active path, mobile flag and desktop header/footer.
   Custom links share model/page gates and the shell dispatcher. The default desktop sidebar
-  also exposes the `shell.navigation.footer` and `shell.navigation.actions` outlets. See [onno-ui/README.md](onno-ui/README.md) for examples.
+  also exposes the `shell.navigation.footer` and `shell.navigation.actions` outlets. Use `useSidebar()`
+  for a custom toggle, `collapsible: false` for a fixed section caption and `pinned: "bottom"` for a
+  section below the account. `ExpandSurface` keeps a panel mounted and inert while closed.
+  See [onno-ui/README.md](onno-ui/README.md) for examples.
+- **Menus and filters.** Use `ContextMenu` for right-click actions and `DropdownMenu` for buttons.
+  Both take the same `ContextMenuItem`, `ContextMenuCheckboxItem` and `ContextMenuSub` rows.
+  `defineApp({ listFilters: "menu" })` opts entity lists into `FilterMenu` and `FilterChips`.
+  The CRM inbox opts in with `toolbar.filterMenu`. Preserve the server's column key for computed facets.
 - **Login page**: `defineApp({ login: MyLogin })` replaces `/login` (the seeded `pages/LoginPage.tsx`
   starts as `<DefaultLogin {...props} />`) (a one-time code form, a lone
   "Sign in with Keycloak" button, …). It gets `LoginPageProps` and signs in with `useSignIn()`

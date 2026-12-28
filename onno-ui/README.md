@@ -146,7 +146,7 @@ Everything an app can import is in [`src/index.ts`](src/index.ts); the types are
 
 | Area | Exports |
 | --- | --- |
-| The app | `defineApp(app)` — `entities` (one `EntityCustomization<E>` per entity name), `pages` (`path` or `list` or `record`, `component`, `label`, `icon`, `roles`, `when`, `view`), `navigation` (sections of entity names and page paths, or a function of the model), `extensions` (components for named `ExtensionSlot` outlets), `login` (the app's own login page), `backend` (an `AppBackend` for a server that is not onno's; see [Another server](#another-server)). |
+| The app | `defineApp(app)` — `entities` (one `EntityCustomization<E>` per entity name), `pages` (`path` or `list` or `record`, `component`, `label`, `icon`, `roles`, `when`, `view`), `navigation` (sections of entity names and page paths, or a function of the model), `extensions` (components for named `ExtensionSlot` outlets), `listFilters` (`"menu"`: every list offers its filters in one menu with chips under the toolbar; default a chip each), `login` (the app's own login page), `backend` (an `AppBackend` for a server that is not onno's; see [Another server](#another-server)). |
 | Login | `useSignIn()` (`password`, `method(id, credentials)`, `challenge(id, input)`, `redirect(provider)`), `useLoginMethods()`, `LoginLayout`, `SignInMethods`, `PasswordLogin`, `SsoButtons`, `LoginButton`, `DefaultLogin`, `SignInError`; types `LoginPageProps`, `LoginMethods`, `SsoOption`. |
 | Navigation UI | `Navigation`, `NavigationSection`, `NavigationGroup`, `NavigationLink`, `DefaultNavigation`; section `actions`, nested `items`, optional `navigationComponent`. |
 | Navigation | `openRecord(entity, id?, prefill?)`, `openRoute(link \| path, { newWorkspaceTab?, newTab? })` (an open replaces the active tab's screen and its Back returns; `newWorkspaceTab` opens a new workspace tab, `newTab` a browser tab), `RouteLink` (an anchor that opens in the workspace), `links.record` / `newRecord` / `list` / `page` (typed `onno://` links). A command result's `navigateTo` is applied after its feedback and refresh. |
@@ -478,6 +478,11 @@ defineApp({
   }],
 });
 ```
+
+A section folds under its title; `collapsible: false` makes the title a plain caption, and
+`pinned: "bottom"` keeps the section under the account while the rest of the menu scrolls.
+`useSidebar()` returns `{ expanded, setExpanded, toggle }` for a page or extension that shows or hides
+the desktop sidebar itself.
 
 Active links reveal their ancestor groups. Groups use keyboard-accessible disclosure buttons;
 section actions are separate controls and do not toggle the group. The mobile More menu renders

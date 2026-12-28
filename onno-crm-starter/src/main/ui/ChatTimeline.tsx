@@ -1,6 +1,8 @@
-import { Button, CommentBody, ExtensionSlot, text as t, type ExtensionContext } from "@onno/ui";
-import { Activity, Paperclip } from "@onno/ui/icons";
-import { Fragment, type ReactNode } from "react";
+import {
+  Button, CommentBody, ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger, copyToClipboard, ExtensionSlot, text as t, toast, type ExtensionContext,
+} from "@onno/ui";
+import { Activity, Copy, Paperclip, RotateCcw } from "@onno/ui/icons";
+import { Fragment, useState, type MouseEvent, type ReactNode } from "react";
 import { CallActivityCard, callActivity } from "./CallActivityCard";
 import { ChannelLogo } from "./ChannelLogo";
 import { ContactAvatarImage } from "./ContactAvatarImage";
@@ -35,7 +37,7 @@ export function CrmAvatar({ name, url, channel, className = "size-8" }: {
 }
 
 export function ChannelIcon({ channel, comment = false, avatarBadge = false }: { channel: string; comment?: boolean; avatarBadge?: boolean }) {
-  return <span title={comment ? "Internal note" : channel} className={avatarBadge
+  return <span title={comment ? t("crm.chat.internal") : channel} className={avatarBadge
     ? "absolute -bottom-0.5 -right-0.5 z-10 flex size-[18px] items-center justify-center rounded-full bg-card ring-2 ring-card"
     : "flex size-6 shrink-0 items-center justify-center"}>
     <ChannelLogo channel={comment ? "internal" : channel} className={avatarBadge ? "size-3.5" : "size-4"} />
@@ -87,6 +89,32 @@ export function MessageRecipients({ message, outbound }: { message: Pick<CrmMess
     className={`mt-0.5 truncate text-[11px] ${outbound ? "text-primary-foreground/75" : "text-muted-foreground"}`}>{line}</p>;
 }
 
+/** The browser's own menu is the useful one on selected text, a link or a picture. */
+const nativeMenu = (event: MouseEvent<HTMLElement>) => !window.getSelection()?.isCollapsed
+  || !!(event.target as HTMLElement).closest("a, img, video, audio, input, textarea");
+
+/**
+ * A message's right-click menu: copy its text, retry a failed reply, and the `crm.chat.message.context-menu` outlet
+ * (rows for onno's `ContextMenu`, with the message as `record`).
+ */
+export function MessageMenu({ message, retry, context, children }: {
+  message: CrmMessage; retry?: { label: string; disabled: boolean; run: () => void } | null; context?: MessageActionsContext; children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const text = message.body?.trim();
+  if (!text && !retry && !context) return <>{children}</>;
+  return <ContextMenu open={open} onOpenChange={setOpen}>
+    <ContextMenuTrigger native={nativeMenu}>{children}</ContextMenuTrigger>
+    {open && <ContextMenuContent aria-label={t("crm.chat.messageMenu")}>
+      {text && <ContextMenuItem onSelect={() => void copyToClipboard(text).then(copied => { if (copied) toast.success(t("crm.chat.messageCopied")); })}>
+        <Copy aria-hidden="true" />{t("crm.chat.copyMessage")}</ContextMenuItem>}
+      {retry && <ContextMenuItem disabled={retry.disabled} onSelect={retry.run}><RotateCcw aria-hidden="true" />{retry.label}</ContextMenuItem>}
+      {context && <ExtensionSlot name="crm.chat.message.context-menu"
+        context={{ ...context, recordId: message.id, record: message as unknown as Record<string, unknown>, closeMenu: () => setOpen(false) }} />}
+    </ContextMenuContent>}
+  </ContextMenu>;
+}
+
 /** The `crm.chat.message.actions` outlet's context for one message: the conversation's, plus the message. */
 export type MessageActionsContext = Omit<ExtensionContext, "record" | "recordId">;
 
@@ -106,7 +134,9 @@ export function TimelineMessage({ message, avatarUrl, retry, busy, config, chann
   const others = files.filter(file => !file.image);
   const recipients = splitAddresses(message.copyTo).length > 0 || splitAddresses(message.sentTo).length > 1
     ? <MessageRecipients message={message} outbound={outbound} /> : null;
+  const retryAction = outbound && message.deliveryStatus === "FAILED" ? action(config, "retry") : undefined;
   return (
+    <MessageMenu message={message} context={messageContext} retry={retryAction ? { label: retryAction.label, disabled: busy, run: retry } : null}>
     <div data-chat-message={message.id} className={outbound ? "group/message flex flex-row-reverse items-end gap-2" : "group/message flex items-end gap-2"}>
       {config?.showAvatar !== false && <CrmAvatar name={message.authorName} url={avatarUrl} channel={channel || message.channel} />}
       <div className={(outbound
@@ -134,9 +164,9 @@ export function TimelineMessage({ message, avatarUrl, retry, busy, config, chann
         >
           {config?.showTimestamps !== false && <time>{fullTime(message.sentAt)}</time>}
           {outbound && config?.showDeliveryStatus !== false ? <span>{["SENT", "DELIVERED"].includes(message.deliveryStatus) ? "✓ " : ""}{message.deliveryStatus.toLowerCase()}</span> : null}
-          {outbound && message.deliveryStatus === "FAILED" && action(config, "retry") ? (
+          {retryAction ? (
             <Button variant="ghost" type="button" disabled={busy} onClick={retry} className="h-auto p-0 text-inherit underline disabled:opacity-50"
-              title={t("crm.chat.retryWarning")}>{action(config, "retry")?.label}</Button>
+              title={t("crm.chat.retryWarning")}>{retryAction.label}</Button>
           ) : null}
         </div>
       </div>
@@ -144,6 +174,7 @@ export function TimelineMessage({ message, avatarUrl, retry, busy, config, chann
         className="flex shrink-0 items-center gap-1 self-center opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100"
         context={{ ...messageContext, recordId: message.id, record: message as unknown as Record<string, unknown> }} />}
     </div>
+    </MessageMenu>
   );
 }
 
