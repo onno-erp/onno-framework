@@ -13,11 +13,13 @@ h2 = "2.2.224"
 slf4j = "2.0.16"
 jdbi = "3.45.4"
 micrometer = "1.15.12"
-jackson = "2.21.4"
+jackson = "2.21.7"
 jackson-annotations = "2.21"
+# Ahead of the version Spring Boot manages, for security fixes. See docs/CONSUMING.md.
+tomcat = "10.1.62"
 testcontainers = "1.20.4"
 jqwik = "1.9.3"
-postgresql = "42.7.11"
+postgresql = "42.7.12"
 jobrunr = "7.3.2"
 commons-csv = "1.12.0"
 poi = "5.4.1"
@@ -63,6 +65,9 @@ h2 = { module = "com.h2database:h2", version.ref = "h2" }
 postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" }
 
 # JSON
+tomcat-embed-core = { module = "org.apache.tomcat.embed:tomcat-embed-core", version.ref = "tomcat" }
+tomcat-embed-el = { module = "org.apache.tomcat.embed:tomcat-embed-el", version.ref = "tomcat" }
+tomcat-embed-websocket = { module = "org.apache.tomcat.embed:tomcat-embed-websocket", version.ref = "tomcat" }
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
 jackson-annotations = { module = "com.fasterxml.jackson.core:jackson-annotations", version.ref = "jackson-annotations" }
 jackson-datatype-jsr310 = { module = "com.fasterxml.jackson.datatype:jackson-datatype-jsr310", version.ref = "jackson" }

@@ -133,6 +133,10 @@ repositories {
 
 val onnoVersion = "2.0.0"
 
+// Security patches newer than the versions Spring Boot manages (docs/CONSUMING.md).
+extra["tomcat.version"] = "10.1.62"
+extra["jackson-bom.version"] = "2.21.7"
+
 dependencies {
     implementation("su.onno:onno-framework-starter:$onnoVersion")
     implementation("su.onno:onno-web-starter:$onnoVersion")

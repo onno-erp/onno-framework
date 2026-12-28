@@ -6,6 +6,10 @@ plugins {
     id("su.onno.ui")
 }
 
+// Security patches newer than the versions Spring Boot manages. See docs/CONSUMING.md.
+extra["tomcat.version"] = libs.versions.tomcat.get()
+extra["jackson-bom.version"] = libs.versions.jackson.asProvider().get()
+
 dependencies {
     // Core features run by default; the crm Spring profile binds the optional messaging module.
     implementation(project(":onno-framework-starter"))

@@ -55,6 +55,23 @@ dependencies {
 }
 ```
 
+### Security patches ahead of Spring Boot
+
+onno's modules ask for Tomcat and Jackson versions that are newer than the ones Spring Boot 3.5.16
+manages, because the managed versions have known vulnerabilities. The
+`io.spring.dependency-management` plugin overrides what a library asks for, so an app that applies it
+must set the versions itself, in its `build.gradle.kts`:
+
+```kotlin
+extra["tomcat.version"] = "10.1.62"
+extra["jackson-bom.version"] = "2.21.7"
+```
+
+A Maven app that inherits from `spring-boot-starter-parent` sets the same two names under
+`<properties>`. Check the result with
+`./gradlew dependencyInsight --configuration runtimeClasspath --dependency tomcat-embed-core`.
+Remove the overrides once your Spring Boot version manages these versions or newer.
+
 Resolve-time errors mean licensing, not networking: **403** = key valid but not entitled to that
 module; **401** = unknown or suspended key.
 
