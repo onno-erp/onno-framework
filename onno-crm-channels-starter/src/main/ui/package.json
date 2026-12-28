@@ -8,8 +8,8 @@
     ".": "./index.ts"
   },
   "peerDependencies": {
+    "@onno/crm": "*",
     "@onno/ui": "*",
-    "react": "^19.2.7",
-    "@onno/crm": "*"
+    "react": "^19.3.1"
   }
 }
