@@ -143,6 +143,7 @@ shadows, raw radii, fixed colours and off-scale text, and names the replacement.
 | `ActionDialog` | Confirm an action, with inputs if it needs them. |
 | `DefaultView` | The server's default screen for a path: `<DefaultView path="/documents/orders" />`. |
 | `DefaultHome`, `PageHeader` | The default home; the page header alone. |
+| `useTabTitle(title)` | Names the page's workspace tab. A `Page`/`PageHeader` title and an open record do it on their own. |
 
 ```tsx
 export function SuppliersPage() {

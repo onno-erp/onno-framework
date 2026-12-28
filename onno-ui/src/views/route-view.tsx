@@ -10,6 +10,7 @@ import type { ViewModel, ViewNode } from "../lib/view-types";
 import { cn } from "../lib/utils";
 import { Boundary } from "../components/pages/boundary";
 import { useModel } from "../lib/model-store";
+import { useTabTitle } from "../lib/tab-titles";
 import { useMessages } from "../providers/messages-provider";
 
 /**
@@ -75,8 +76,9 @@ function CustomizedForm({ form }: { form: FormDescriptor }) {
   return <Boundary label={formTitle(customized, t)}><RecordForm form={customized} /></Boundary>;
 }
 
-/** The page header card: title, optional subtitle, optional controls on the right (`actions`). */
+/** The page header card (its title also names the page's workspace tab): title, optional subtitle, optional controls on the right (`actions`). */
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
+  useTabTitle(title);
   return (
     <header
       data-onno-page-header=""

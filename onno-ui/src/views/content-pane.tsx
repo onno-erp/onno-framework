@@ -3,6 +3,7 @@ import { Lock, LogIn, SearchX, TriangleAlert } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { useMessages } from "../providers/messages-provider";
 import { RouteView } from "./route-view";
+import { SurfacePathContext } from "../lib/tab-titles";
 import { usePageRoute } from "../lib/app-config";
 import type { ViewModel } from "../lib/view-types";
 import { isEntitySurface } from "../lib/app-model";
@@ -246,8 +247,10 @@ export function ContentPane({
   }
 
   return (
-    <div className="onno-surface min-h-full">
-      {body}
-    </div>
+    <SurfacePathContext.Provider value={path}>
+      <div className="onno-surface min-h-full">
+        {body}
+      </div>
+    </SurfacePathContext.Provider>
   );
 }
