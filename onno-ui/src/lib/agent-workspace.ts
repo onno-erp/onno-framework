@@ -96,7 +96,7 @@ export function useAgentWorkspace(): AgentWorkspaceView {
         // A page opens by its path; `onno://` links the shell follows from a click are entity screens only.
         if (found.entity) {
           const { title } = found.entity;
-          return { link, title: found.path.endsWith("/new") ? t("tab.new", { entity: customizationsFor(app.entities, found.entity).find((c) => c.singular)?.singular ?? title }) : title, icon: entityIcon(app, found.entity) };
+          return { link, title: found.path.endsWith("/new") ? t("tab.new", { entity: customizationsFor(app.entities, found.entity).reduce((name, c) => c.singular || name, title) }) : title, icon: entityIcon(app, found.entity) };
         }
         const page = pages.find(({ path }) => path === found.path);
         return { link: found.path, title: page?.title, icon: page?.icon };

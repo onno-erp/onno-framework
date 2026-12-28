@@ -406,8 +406,9 @@ function revealFirstError(root: HTMLElement | null) {
   const target = control ?? group?.querySelector<HTMLElement>("[data-form-error]") ?? problem;
   if (!control) target.tabIndex = -1;
   // The answer can come after the user went on to another pane or a dialog: leave them there.
+  // A menu that is closing (Post was chosen in it) still holds the focus, but no longer the user.
   const active = document.activeElement;
-  if (active && active !== document.body && !root.contains(active)) return;
+  if (active && active !== document.body && !root.contains(active) && !active.closest('[data-state="closed"]')) return;
   problem.scrollIntoView?.({ block: "center" });
   target.focus({ preventScroll: true });
 }
