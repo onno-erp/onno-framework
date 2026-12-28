@@ -33,3 +33,6 @@ export function useOutsidePressGuard(open: boolean, container: HTMLElement | nul
   }, [open, container]);
   return useCallback(() => !popupOpenAtPress.current, []);
 }
+
+/** The dimmed page behind every modal, drawer and sheet. */
+export const dialogBackdropClass = "bg-black/40 dark:bg-black/60";

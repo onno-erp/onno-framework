@@ -1,0 +1,36 @@
+/*
+ * The looping pictures of the sign-in steps. The markup draws each scene's last frame, so a scene
+ * that is not playing (and every scene under reduced motion) shows its result; the animations only
+ * lead up to it. All parts of a scene share one clock: `agent-scene` ends when the next may start.
+ */
+[data-agent-scene] { --scene: 3.8s; }
+[data-agent-scene] .part { transform-box: fill-box; transform-origin: center; }
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-agent-scene][data-playing] { animation: agent-scene var(--scene) linear both; }
+  [data-playing] .part { animation-duration: var(--scene); animation-fill-mode: both; animation-timing-function: cubic-bezier(0.3, 0.7, 0.2, 1); }
+  [data-playing] .part-window { animation-name: agent-window; }
+  [data-playing] .part-cursor-allow { animation-name: agent-cursor-allow; }
+  [data-playing] .part-cursor-address { animation-name: agent-cursor-address; }
+  [data-playing] .part-press { animation-name: agent-press; }
+  [data-playing] .part-result { animation-name: agent-result; }
+  [data-playing] .part-before { animation-name: agent-before; }
+  [data-playing] .part-select { animation-name: agent-select; }
+  [data-playing] .part-keys { animation-name: agent-keys; }
+  [data-playing] .part-paste { animation-name: agent-paste; }
+  [data-playing] .part-hint { animation-name: agent-before; }
+}
+
+.part-before, .part-hint { opacity: 0; }
+.part-select { transform-origin: left center !important; }
+
+@keyframes agent-scene { from { visibility: visible; } to { visibility: visible; } }
+@keyframes agent-window { 0% { transform: translateY(14px); opacity: 0; } 12%, 100% { transform: none; opacity: 1; } }
+@keyframes agent-cursor-allow { 0%, 18% { transform: translate(52px, 44px); opacity: 0; } 24% { opacity: 1; } 46%, 100% { transform: none; opacity: 1; } }
+@keyframes agent-cursor-address { 0%, 14% { transform: translate(64px, 78px); opacity: 0; } 20% { opacity: 1; } 38%, 100% { transform: none; opacity: 1; } }
+@keyframes agent-press { 0%, 48% { transform: none; } 52% { transform: scale(0.92); } 58%, 100% { transform: none; } }
+@keyframes agent-before { 0%, 54% { opacity: 1; } 58%, 100% { opacity: 0; } }
+@keyframes agent-result { 0%, 54% { opacity: 0; transform: scale(0.5); } 64%, 100% { opacity: 1; transform: none; } }
+@keyframes agent-select { 0%, 40% { transform: scaleX(0); } 54%, 100% { transform: none; } }
+@keyframes agent-keys { 0%, 26% { opacity: 0; transform: translateY(8px); } 34%, 42% { opacity: 1; transform: none; } 47% { transform: translateY(2px); } 52%, 100% { opacity: 1; transform: none; } }
+@keyframes agent-paste { 0%, 46% { opacity: 0; } 50%, 100% { opacity: 1; } }

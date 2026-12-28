@@ -79,6 +79,20 @@ describe("ActionDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Book seat" }));
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
+
+  it("submits its inputs from the footer button and on form submit", async () => {
+    const onConfirm = vi.fn();
+    render(<ActionDialog open onOpenChange={vi.fn()} title="Move" confirmLabel="Move it" onConfirm={onConfirm}><Input aria-label="Reason" /></ActionDialog>);
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: "Move it" });
+    const form = screen.getByLabelText("Reason").closest("form");
+    expect(form).toBeTruthy();
+    expect(button.form).toBe(form);
+    fireEvent.click(button);
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.submit(form!);
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(2));
+  });
 });
 
 describe("QueryState", () => {

@@ -1,5 +1,5 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type FormEvent } from "react";
-import { ArrowUp, Ellipsis, LoaderCircle, MessageCircle, Paperclip, Square } from "lucide-react";
+import { ArrowUp, Ellipsis, LoaderCircle, MessageCircle, Paperclip, Square, Trash2 } from "lucide-react";
 import { agentErrorKey, api, type AgentConversation, type AgentConversationSummary, type AgentFile, type AgentModel, type AgentMode, type AgentReplyEvent } from "../../lib/api";
 import { ApiError } from "../../lib/api-error";
 import { describeActivity, useAgentWorkspace, type AgentWorkspaceView } from "../../lib/agent-workspace";
@@ -713,11 +713,11 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
         </form>
       </div>
     </FloatingWindow>
-    {toDelete && <DialogShell role="alertdialog" size="sm" tone="error"
+    {toDelete && <DialogShell role="alertdialog" size="sm" tone="error" icon={<Trash2 aria-hidden="true" />}
       title={t("agent.deleteChat")} description={t("agent.deleteConfirm", { title: toDelete.title || t("agent.newChat") })}
       dismissable={!deleting} onOpenChange={value => { if (!value && !deleting) setToDelete(null); }}
       footer={<>
-        <Button type="button" variant="outline" tooltip={false} autoFocus disabled={deleting}
+        <Button type="button" variant="ghost" tooltip={false} autoFocus disabled={deleting}
           onClick={() => setToDelete(null)}>{t("action.cancel")}</Button>
         <Button type="button" variant="destructive" tooltip={false} disabled={deleting}
           onClick={() => void remove()}>{t("action.delete")}</Button>
