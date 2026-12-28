@@ -334,7 +334,7 @@ const appSurface = {
     messages: {
       shadow: "`{{cls}}`: surfaces are flat islands with a border; only overlays cast shadows. Use `Section` from \"@onno/ui\", or drop the class.",
       radius: "`{{cls}}` bypasses the theme's shape. Use `rounded-panel` (cards), `rounded-field` (rows, wells, controls) or `rounded-pill` (chips, dots, bars).",
-      size: "`{{cls}}` is off the type scale. Use `text-xs` (12), `text-sm` (13), `text-base` (14) or `text-2xl` (24).",
+      size: "`{{cls}}` is off the type scale. Use `text-xs` (12), `text-sm` (13), `text-base` (14), `text-2xl` (24) or `text-display` (32).",
       gradient: "`{{cls}}`: surfaces are flat. Use `bg-card`, `bg-muted` or a semantic tint such as `bg-success/10`.",
       hex: "`{{cls}}` is a fixed colour: it ignores the theme and dark mode. Use a semantic token (`text-success-text`, `bg-warning/15`) or a component's `tone`.",
       caps: "`{{cls}}`: labels are sentence case. Drop it; `text-xs text-muted-foreground` already reads as a label.",

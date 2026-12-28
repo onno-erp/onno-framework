@@ -1,4 +1,4 @@
-import { cloneElement, isValidElement, useId, type ComponentType, type ReactElement, type ReactNode } from "react";
+import { cloneElement, isValidElement, useId, type ComponentType, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 import { ChevronRight, CircleAlert, CircleCheck, Info, Inbox, RotateCw, TriangleAlert } from "lucide-react";
 import { useMessages } from "../../providers/messages-provider";
 import { StatRowContext } from "../../lib/stat-row";
@@ -203,7 +203,99 @@ export function Notice({ tone = "info", title, children, action, className }: {
   );
 }
 
-export interface MeterSegment { value: number; label: string; tone?: Tone }
+export interface MeterSegment {
+  value: number;
+  label: string;
+  /** What the part means (done, late). */
+  tone?: Tone;
+  /** Which category it is, when parts are kinds rather than states (a department, a product). */
+  series?: number;
+}
+
+/**
+ * The colour of a category: the same number gives the same colour in a `Meter`, a `Chart` and the
+ * page's own drawings. Numbers past the palette repeat it.
+ */
+export function seriesColor(series: number, alpha?: number): string {
+  const slot = ((Math.max(1, Math.trunc(series)) - 1) % 8) + 1;
+  return alpha === undefined ? `hsl(var(--chart-${slot}))` : `hsl(var(--chart-${slot}) / ${alpha})`;
+}
+
+export interface Figure { label: string; value: ReactNode; note?: ReactNode; tone?: Tone }
+
+const FIGURE_TONE: Record<Tone, string> = {
+  neutral: "text-foreground", info: "text-info-text", success: "text-success-text", warning: "text-warning-text", danger: "text-destructive-text",
+};
+
+/** Key figures of one thing in a strip, without a box each. A page's own headline is `StatRow`. */
+export function Figures({ items, className }: { items: readonly Figure[]; className?: string }) {
+  return (
+    <dl className={cn("grid grid-cols-2 gap-x-6 gap-y-4 md:auto-cols-fr md:grid-flow-col md:grid-cols-none", className)}>
+      {items.map((item) => (
+        <div key={item.label} className="min-w-0">
+          <dt className="truncate text-xs text-muted-foreground">{item.label}</dt>
+          <dd>
+            <span className={cn("mt-1 block text-2xl font-medium tabular-nums md:truncate", FIGURE_TONE[item.tone ?? "neutral"])}>{item.value}</span>
+            {item.note ? <span className="mt-0.5 block text-xs text-muted-foreground">{item.note}</span> : null}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Where a record is in its life: the steps passed, the current one and what is left. */
+export function Steps({ steps, current, label, className }: {
+  steps: readonly { value: string; label: string }[];
+  /** The current step's `value`. */
+  current: string;
+  /** Accessible name of the whole line. */
+  label?: string;
+  className?: string;
+}) {
+  const at = steps.findIndex((s) => s.value === current);
+  return (
+    <ol aria-label={label} className={cn("flex w-full min-w-0 gap-1.5", className)}>
+      {steps.map((step, i) => (
+        <li key={step.value} aria-current={i === at ? "step" : undefined} className={cn("min-w-0 flex-1", i === at && "max-md:flex-[3]")}>
+          <span aria-hidden="true" className={cn("block h-1 rounded-pill", i <= at ? "bg-primary" : "bg-muted")} />
+          <span title={step.label} className={cn("mt-1.5 block truncate text-xs", i === at ? "font-medium text-foreground" : "text-muted-foreground max-md:sr-only")}>{step.label}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export interface TabItem<T extends string> { value: T; label: string; count?: number }
+
+/** Views of one page, under its header (`Page tabs`). A switch inside a toolbar is `Segmented`. */
+export function Tabs<T extends string>({ value, onChange, items, className }: {
+  value: T; onChange: (value: T) => void; items: readonly TabItem<T>[]; className?: string;
+}) {
+  const move = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const next = (items.findIndex((i) => i.value === value) + step + items.length) % items.length;
+    onChange(items[next].value);
+    event.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")[next]?.focus();
+  };
+  return (
+    <div role="tablist" onKeyDown={move} className={cn("flex w-full gap-5 overflow-x-auto border-b border-border [scrollbar-width:none]", className)}>
+      {items.map((item) => {
+        const on = item.value === value;
+        return (
+          <button key={item.value} type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1} onClick={() => onChange(item.value)}
+            className={cn("-mb-px flex shrink-0 items-center gap-1.5 rounded-t-field border-b-2 pb-2.5 pt-1 text-base font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              on ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
+            {item.label}
+            {item.count !== undefined ? <span className="text-xs tabular-nums text-muted-foreground">{item.count}</span> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 /** Parts of a capacity (seats taken, budget spent): a stacked bar, with an optional legend. */
 export function Meter({ segments, total, legend, format = String, label, className }: {
@@ -224,14 +316,15 @@ export function Meter({ segments, total, legend, format = String, label, classNa
       <div role="img" aria-label={label ?? `${segments.map((s) => `${s.label}: ${format(s.value)}`).join(", ")} / ${format(total)}`}
         className="flex h-1.5 w-full gap-px overflow-hidden rounded-pill bg-muted">
         {segments.map((s) => s.value > 0 ? (
-          <div key={s.label} className={cn("h-full transition-[width] duration-300 motion-reduce:transition-none", SOLID[s.tone ?? "info"])} style={{ width: `${(s.value / whole) * 100}%` }} />
+          <div key={s.label} className={cn("h-full transition-[width] duration-300 motion-reduce:transition-none", s.series === undefined && SOLID[s.tone ?? "info"])}
+            style={{ width: `${(s.value / whole) * 100}%`, ...(s.series === undefined ? {} : { background: seriesColor(s.series) }) }} />
         ) : null)}
       </div>
       {legend ? (
         <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
           {segments.map((s) => (
             <li key={s.label} className="flex items-center gap-1.5">
-              <span aria-hidden="true" className={cn("size-2 rounded-pill", SOLID[s.tone ?? "info"])} />
+              <span aria-hidden="true" className={cn("size-2 rounded-pill", s.series === undefined && SOLID[s.tone ?? "info"])} style={s.series === undefined ? undefined : { background: seriesColor(s.series) }} />
               {s.label}<span className="font-medium tabular-nums text-foreground">{format(s.value)}</span>
             </li>
           ))}

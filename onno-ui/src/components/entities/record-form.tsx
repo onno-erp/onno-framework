@@ -944,9 +944,10 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       )
     : [];
 
-  // A field spans the full row unless customized `width: "half"`, letting short fields (dates,
-  // amounts, refs) sit side by side on wide screens.
-  const isHalf = (f: Field) => f.kind === "attr" && f.attr.width === "half";
+  // Fields with short values (dates, amounts, choices, references) pair up on wide screens; text
+  // keeps the full row. The app's `width` overrides either.
+  const isHalf = (f: Field) => f.kind === "system" ? f.key === "date"
+    : f.attr.width ? f.attr.width === "half" : !f.attr.input && hasShortValue(f.attr);
 
   // The form's entity, naming the reference fields' owner so the server applies their PickerOptions.
   const owner: PickerOwner = { ownerKind: kind === "documents" ? "document" : "catalog", ownerName: meta.name, ownerId: isEdit ? id ?? undefined : undefined };
@@ -1442,6 +1443,13 @@ export function TabularSectionEditor({
       </div>}
     </div>
   );
+}
+
+const SHORT_TYPES = /^(?:LocalDate|LocalDateTime|LocalTime|Instant|BigDecimal|Integer|int|Long|long|Double|double)$/;
+
+/** Whether a field's control needs only half a row: a reference, a choice, a date or a number. */
+function hasShortValue(attr: AttributeMeta): boolean {
+  return attr.isRef || attr.isEnum || SHORT_TYPES.test(attr.javaType.split(".").pop() ?? "");
 }
 
 function FormFieldRow({

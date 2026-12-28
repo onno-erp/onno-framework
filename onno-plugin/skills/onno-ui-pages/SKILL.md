@@ -119,7 +119,14 @@ the nearest into `pages/` and replace its constants with queries:
 | --- | --- |
 | seeing what needs action and how things stand (home, dashboard) | `OverviewPage.tsx` |
 | finding rows the page computes or joins, and opening one | `WorklistPage.tsx` |
+| picking one of a few upcoming things (deliveries, visits, trips), by day | `AgendaPage.tsx` |
 | working on one record: state, next action, parts, history | `WorkspacePage.tsx` |
+| a thing people picture: a floor, a rack, a vehicle, a route | `VisualPage.tsx` |
+
+Every app has one or two screens it is remembered by. Decide which before writing pages, give them a
+drawing or large type of their own (`APP_DESIGN.md`, "The signature screens"), and leave the rest
+standard. After building a page, open it, take a screenshot and fix what the guide's last section
+lists; a page nobody has looked at is not finished.
 
 An entity's own records need no recipe: `<EntityList entity="Orders" />` already has search,
 filters, sorting, paging and bulk actions. Read `node_modules/@onno/ui/APP_DESIGN.md` once before the
@@ -130,7 +137,9 @@ shadows, raw radii, fixed colours and off-scale text, and names the replacement.
 
 | Component | Use |
 | --- | --- |
-| `Page` | `title`, `subtitle`, `actions` (header right edge), children. |
+| `Page` | `title`, `status` (a `Badge` beside it), `subtitle`, `actions` (header right edge), `tabs`, children. |
+| `Tabs` | Views of one page under its header; `Segmented` is a switch inside a toolbar. |
+| `Figures`, `Steps` | Key figures in a strip without boxes; where a record is in its life. |
 | `Row` | Columns side by side on desktop, stacked on phones: `widths={[2, 1]}` (flex weights) or `{ px: 320 }`. Wrap several blocks of one column in a fragment. |
 | `EntityList` | The full interactive list of an entity (see below). |
 | `Section` | A titled island: `title`, `description`, `actions`; `flush` when the content is a table or list. |

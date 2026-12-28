@@ -45,17 +45,21 @@ export function useDefaultView(path: string | null): { view: ViewModel | null; e
 }
 
 /** A page: the standard content gutter and an optional header. */
-export function Page({ title, subtitle, actions, children, className }: {
+export function Page({ title, subtitle, status, actions, tabs, children, className }: {
   title?: string;
-  subtitle?: string;
+  subtitle?: ReactNode;
+  /** The record's state, beside the title: a `Badge`. */
+  status?: ReactNode;
   /** Rendered on the header's right edge (buttons, a time-range picker, …). */
   actions?: ReactNode;
+  /** Views of the same record or list: `Tabs`. */
+  tabs?: ReactNode;
   children?: ReactNode;
   className?: string;
 }) {
   return (
-    <div className={cn("flex w-full flex-col gap-2 p-4", className)}>
-      {title ? <PageHeader title={title} subtitle={subtitle} actions={actions} /> : null}
+    <div className={cn("flex w-full flex-col gap-3 p-4 md:px-6 md:pt-5", className)}>
+      {title ? <PageHeader title={title} subtitle={subtitle} status={status} actions={actions} tabs={tabs} /> : null}
       <PageGutterContext.Provider value={true}>{children}</PageGutterContext.Provider>
     </div>
   );
@@ -76,7 +80,7 @@ export function Row({ children, widths, className }: { children: ReactNode; widt
     .map((child: ReactNode, i: number) => ({ child, i }))
     .filter(({ child }) => child != null && typeof child !== "boolean");
   if (vp === "mobile") {
-    return <div className={cn("flex w-full flex-col gap-2", className)}>{items.map(({ child, i }) => <Fragment key={i}>{child}</Fragment>)}</div>;
+    return <div className={cn("flex w-full flex-col gap-3", className)}>{items.map(({ child, i }) => <Fragment key={i}>{child}</Fragment>)}</div>;
   }
   return (
     <div className={cn("flex w-full gap-3", className)}>
@@ -84,7 +88,7 @@ export function Row({ children, widths, className }: { children: ReactNode; widt
         const w = widths?.[i] ?? 1;
         const style = typeof w === "number" ? { flex: `${w} 1 0` } : { width: w.px, flexShrink: 0 };
         return (
-          <div key={i} className="flex min-w-0 flex-col gap-2" style={style}>
+          <div key={i} className="flex min-w-0 flex-col gap-3" style={style}>
             {child}
           </div>
         );

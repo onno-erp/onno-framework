@@ -124,7 +124,7 @@ export function DataTable<T>({ columns, rows: source, rowKey, rowTo, onRowClick,
     <div className={cn("w-full overflow-x-auto", className)}>
       <table className="w-full border-collapse text-sm">
         <thead>
-          <tr className="border-y border-border bg-muted/50">
+          <tr className="border-b border-border">
             {columns.map((c) => (
               <th key={c.key} scope="col" style={c.width ? { width: c.width } : undefined}
                 className={cn("whitespace-nowrap px-3 py-2 text-xs font-medium text-muted-foreground first:pl-4 last:pr-4", c.align === "end" ? "text-right" : "text-left")}>{c.header}</th>
@@ -134,7 +134,7 @@ export function DataTable<T>({ columns, rows: source, rowKey, rowTo, onRowClick,
         {groups.map((group, g) => (
           <tbody key={g}>
             {group.name != null ? (
-              <tr className="border-b border-border"><th scope="rowgroup" colSpan={columns.length} className="px-4 pb-2 pt-4 text-left text-sm font-medium text-foreground">{group.name}</th></tr>
+              <tr className={cn("border-b border-border bg-muted/40", g > 0 && "border-t")}><th scope="rowgroup" colSpan={columns.length} className="px-4 py-1.5 text-left text-xs font-medium text-foreground">{group.name}</th></tr>
             ) : null}
             {group.rows.map((row) => (
               <tr key={rowKey(row)} tabIndex={clickable ? 0 : undefined} onClick={clickable ? onRow(row) : undefined} onKeyDown={clickable ? onKey(row) : undefined}

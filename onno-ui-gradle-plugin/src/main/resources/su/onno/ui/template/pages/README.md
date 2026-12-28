@@ -1,5 +1,5 @@
 Start a page from the nearest finished one in node_modules/@onno/ui/recipes/ (OverviewPage,
-WorklistPage, WorkspacePage), and see node_modules/@onno/ui/APP_DESIGN.md for which component does
+WorklistPage, AgendaPage, WorkspacePage, VisualPage), and see node_modules/@onno/ui/APP_DESIGN.md for which component does
 what. `npm run check` rejects native controls, fixed colours and off-scale styling.
 
 Register React pages in main.tsx with defineApp({ pages: [...] }).
