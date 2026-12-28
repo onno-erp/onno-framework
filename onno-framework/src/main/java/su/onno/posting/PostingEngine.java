@@ -97,7 +97,7 @@ public class PostingEngine {
         UNPOST
     }
 
-    /** Rolls a plain unpost back so that it runs again as a chronological restoration. */
+    /** Rolls a plain unpost or repost back so that it runs again as a chronological restoration. */
     private static final class ChronologicalMovementsFound extends RuntimeException {
         private final transient Set<Class<?>> registers;
 
@@ -119,6 +119,7 @@ public class PostingEngine {
     private final OutboxWriter outboxWriter;
     private final PostEventPublisher eventPublisher;
     private final PostedDocumentLoader documentLoader;
+    private PostingTransactions transactions;
     private PostingRetryPolicy retryPolicy = PostingRetryPolicy.ofAttempts(PostingRetryPolicy.DEFAULT_MAX_ATTEMPTS);
     private PeriodCloseService periodClose;
     private su.onno.history.RecordHistory history = su.onno.history.RecordHistory.disabled();
@@ -162,6 +163,11 @@ public class PostingEngine {
         this.periodClose = periodClose;
     }
 
+    /** Enables {@link #repost(DocumentObject, Runnable)}, which saves the document as well. */
+    public void setTransactions(PostingTransactions transactions) {
+        this.transactions = transactions;
+    }
+
     /** How deadlocks and serialization failures are repeated; {@link PostingRetryPolicy} has the default. */
     public void setRetryPolicy(PostingRetryPolicy retryPolicy) {
         this.retryPolicy = retryPolicy;
@@ -203,6 +209,29 @@ public class PostingEngine {
         }
     }
 
+    /**
+     * Saves changed content of a posted document and replaces its movements, both or neither, in one
+     * transaction: when the new content cannot be posted, the stored document keeps its old content,
+     * version and movements. {@code save} writes {@code document}, for example
+     * {@code () -> orders.save(order)}.
+     *
+     * <p>The save, {@code beforePost}, the business rules and {@code handlePosting} all run inside the
+     * transaction, and all of them again when it is repeated after a deadlock or a serialization
+     * failure. {@code afterPost} and events run once, after the commit. After a failure the instance is
+     * back as it was passed in, so it can be corrected and passed again. A transaction the caller
+     * opened is refused.</p>
+     */
+    public void repost(DocumentObject document, Runnable save) {
+        try {
+            OnnoPerformance.record("onno.document.save-and-repost", 1, () -> doRepost(document, save));
+            log.debug("Saved and re-posted {} {}", document.getClass().getSimpleName(), document.getId());
+        } catch (RuntimeException e) {
+            log.warn("Saving and re-posting failed for {} {}: {}",
+                    document.getClass().getSimpleName(), document.getId(), e.getMessage());
+            throw e;
+        }
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     private void doPost(DocumentObject document) {
         DocumentState state = beforePosting(document);
@@ -229,27 +258,66 @@ public class PostingEngine {
         DocumentState state = beforePosting(document);
         withRetry(document, () -> {
             state.restore();
-            PostingContext context = buildPostingContext(document);
-            Set<Class<?>> chronologicalRegisters = new LinkedHashSet<>(
-                    chronologicalRegistersForDocument(document.getId()));
-            chronologicalRegisters.addAll(chronologicalRegisters(context.touchedRepositories()));
-            if (!chronologicalRegisters.isEmpty()) {
-                restoreChronologically(document, state, context, chronologicalRegisters, PostingMutation.REPOST);
-                return;
-            }
-            DocumentDescriptor descriptor = registry.getDocumentDescriptor(document.getClass());
-            OnnoPerformance.record("onno.document.repost.transaction", 1, () -> jdbi.useTransaction(handle -> {
-                claimPostedDocument(handle, descriptor, document, false);
-                requirePeriodOpen(handle, document, context, PeriodOperation.REPOST);
-                // One pass over old and new totals together: reversing first and adding second would
-                // visit the rows twice, in an order of its own.
-                TotalsChanges changes = new TotalsChanges();
-                deactivateMovements(handle, List.of(document.getId()), changes);
-                persistPosting(handle, document, context, changes);
-                publishDomainEvents(handle, document, EventTiming.AFTER_POST);
-            }));
+            repostOnce(document, state, true);
         });
         afterSuccessfulPost(document);
+    }
+
+    private void doRepost(DocumentObject document, Runnable save) {
+        if (transactions == null) {
+            throw new FrameworkException(
+                    "Saving and reposting together needs PostingTransactions, and none is configured");
+        }
+        DocumentState changed = DocumentState.capture(document);
+        // The new content decides which registers are involved, and it is known only after the save.
+        boolean[] serializable = {!chronologicalRegistersForDocument(document.getId()).isEmpty()};
+        Runnable attempt = () -> {
+            changed.restore();
+            transactions.run(serializable[0], () -> {
+                save.run();
+                repostOnce(document, beforePosting(document), serializable[0]);
+            });
+        };
+        try {
+            withRetry(document, () -> {
+                try {
+                    attempt.run();
+                } catch (ChronologicalMovementsFound found) {
+                    serializable[0] = true;
+                    attempt.run();
+                }
+            });
+        } catch (RuntimeException | Error e) {
+            changed.restore(); // the version and ids the rolled-back save assigned are not stored
+            throw e;
+        }
+        afterSuccessfulPost(document);
+    }
+
+    /** @param mayRestore whether a chronological restoration can run here, or needs another transaction */
+    private void repostOnce(DocumentObject document, DocumentState state, boolean mayRestore) {
+        PostingContext context = buildPostingContext(document);
+        Set<Class<?>> chronologicalRegisters = new LinkedHashSet<>(
+                chronologicalRegistersForDocument(document.getId()));
+        chronologicalRegisters.addAll(chronologicalRegisters(context.touchedRepositories()));
+        if (!chronologicalRegisters.isEmpty()) {
+            if (!mayRestore) throw new ChronologicalMovementsFound(chronologicalRegisters);
+            restoreChronologically(document, state, context, chronologicalRegisters, PostingMutation.REPOST);
+            return;
+        }
+        DocumentDescriptor descriptor = registry.getDocumentDescriptor(document.getClass());
+        OnnoPerformance.record("onno.document.repost.transaction", 1, () -> jdbi.useTransaction(handle -> {
+            claimPostedDocument(handle, descriptor, document, false);
+            requirePeriodOpen(handle, document, context, PeriodOperation.REPOST);
+            // One pass over old and new totals together: reversing first and adding second would
+            // visit the rows twice, in an order of its own.
+            TotalsChanges changes = new TotalsChanges();
+            deactivateMovements(handle, List.of(document.getId()), changes);
+            persistPosting(handle, document, context, changes);
+            // The new movements need not touch the rows the old ones leave short.
+            requireNonNegative(handle, changes.loweredRows());
+            publishDomainEvents(handle, document, EventTiming.AFTER_POST);
+        }));
     }
 
     /**
@@ -527,13 +595,10 @@ public class PostingEngine {
                 persistPosting(handle, next, context, new TotalsChanges());
                 next.setPosted(true);
             }
-            if (scope != null) {
-                // Documents left alone may share totals rows with the ones posted again, and are
-                // not there to notice when the change leaves them short.
-                takenBack.forEach((register, keys) -> register.findNegative(handle, keys).ifPresent(failure -> {
-                    throw failure;
-                }));
-            }
+            // The requested document may not touch a row again that it moved before, and documents left
+            // alone may share rows with the ones posted again: they are not there to notice when the
+            // change leaves a row short.
+            requireNonNegative(handle, takenBack);
         }
 
         /** The later documents the change reaches, or null when that cannot be told from sequence keys. */
@@ -654,6 +719,12 @@ public class PostingEngine {
             repo.getPersistence().requireNonNegative(handle, document.getId());
             repo.clearPending();
         }
+    }
+
+    private static void requireNonNegative(Handle handle, Map<RegisterPersistence<?>, Set<StoredKey>> rows) {
+        rows.forEach((register, keys) -> register.findNegative(handle, keys).ifPresent(failure -> {
+            throw failure;
+        }));
     }
 
     /**

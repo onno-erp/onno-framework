@@ -17,6 +17,8 @@ import su.onno.model.AccumulationType;
 import su.onno.model.DocumentObject;
 import su.onno.model.PostingOrder;
 import su.onno.model.TabularSectionRow;
+import su.onno.error.DocumentStateException;
+import su.onno.error.InsufficientBalanceException;
 import su.onno.repository.OptimisticLockException;
 import su.onno.repository.RegisterRepositoryImpl;
 import su.onno.schema.SchemaGenerator;
@@ -25,6 +27,7 @@ import su.onno.service.DocumentCommandService;
 import su.onno.service.DocumentQueryService;
 import su.onno.service.TestEntityStore;
 import su.onno.service.WebProperties;
+import su.onno.spring.SpringPostingTransactions;
 
 import org.jdbi.v3.core.Jdbi;
 import org.junit.jupiter.api.AfterAll;
@@ -33,6 +36,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -72,6 +76,7 @@ class PostingConcurrencyPostgresIT {
     @AccumulationRegister(name = "RaceStock", type = AccumulationType.BALANCE)
     public static class Stock extends AccumulationRecord {
         @Dimension private UUID product;
+        @Dimension private UUID warehouse;
         @Resource(precision = 15, scale = 3) private BigDecimal quantity;
     }
 
@@ -90,6 +95,7 @@ class PostingConcurrencyPostgresIT {
 
     @Document(name = "Race Deliveries")
     public static class Delivery extends DocumentObject implements Postable {
+        @Attribute private UUID warehouse;
         @TabularSection(name = "lines") private List<DeliveryLine> lines = new ArrayList<>();
 
         @Override
@@ -97,6 +103,7 @@ class PostingConcurrencyPostgresIT {
             for (DeliveryLine line : lines) {
                 context.movements(Stock.class).addReceipt(r -> {
                     r.product = line.product;
+                    r.warehouse = warehouse;
                     r.quantity = line.quantity;
                 });
             }
@@ -108,9 +115,11 @@ class PostingConcurrencyPostgresIT {
         @Attribute private UUID product;
         @Attribute(precision = 15, scale = 3) private BigDecimal quantity;
         @Attribute(precision = 15, scale = 2) private BigDecimal amount;
+        @Attribute private boolean skipped;
 
         @Override
         public void handlePosting(PostingContext context) {
+            if (skipped) return;
             pauseInsidePostingTransaction(getId());
             context.movements(Cost.class).addReceipt(r -> {
                 r.product = product;
@@ -183,6 +192,7 @@ class PostingConcurrencyPostgresIT {
         CONNECTION_HOOK.set(hook);
     }
 
+    private static final List<Object> PUBLISHED = java.util.Collections.synchronizedList(new ArrayList<>());
     private static MetadataRegistry registry;
     private static TestEntityStore.Stack stack;
     private static PostingService posting;
@@ -192,6 +202,7 @@ class PostingConcurrencyPostgresIT {
 
     private final AccessSubject admin = AccessSubject.user("admin", java.util.Set.of("ADMIN"));
     private final UUID product = UUID.randomUUID();
+    private final UUID warehouse = UUID.randomUUID();
 
     @BeforeAll
     static void setUp() {
@@ -223,7 +234,7 @@ class PostingConcurrencyPostgresIT {
         Map<Class<?>, RegisterRepositoryImpl<?>> repositories = new HashMap<>();
         repositories.put(Stock.class, new RegisterRepositoryImpl<>(stock, Stock.class));
         repositories.put(Cost.class, new RegisterRepositoryImpl<>(cost, Cost.class));
-        posting = new PostingService(new PostingEngine(jdbi, registry, repositories, null, null,
+        PostingEngine engine = new PostingEngine(jdbi, registry, repositories, null, PUBLISHED::add,
                 ids -> ids.stream()
                         .<DocumentObject>mapMulti((id, found) -> {
                             for (DocumentDescriptor type : registry.allDocuments()) {
@@ -231,7 +242,9 @@ class PostingConcurrencyPostgresIT {
                                 if (document != null) found.accept((DocumentObject) document);
                             }
                         })
-                        .toList()));
+                        .toList());
+        engine.setTransactions(new SpringPostingTransactions(new DataSourceTransactionManager(dataSource)));
+        posting = new PostingService(engine);
         commands = new DocumentCommandService(registry, jdbi, new WebProperties(), posting,
                 new DocumentQueryService(registry, jdbi), new AccessService(registry), stack.store());
     }
@@ -437,6 +450,155 @@ class PostingConcurrencyPostgresIT {
         assertThat(cost.verifyTotals()).isTrue();
     }
 
+    // --- saving and reposting together
+
+    @Test
+    void aRefusedRepostKeepsTheStoredContentVersionAndMovements() {
+        UUID id = posted(delivery("10")).getId();
+        posted(delivery("-4"));
+        Delivery changed = load(Delivery.class, id);
+        Integer version = changed.getVersion();
+        changed.warehouse = UUID.randomUUID();
+        changed.lines.getFirst().quantity = new BigDecimal("12");
+        PUBLISHED.clear();
+
+        assertThatThrownBy(() -> posting.repost(changed, () -> save(changed)))
+                .isInstanceOf(InsufficientBalanceException.class);
+
+        Delivery stored = load(Delivery.class, id);
+        assertThat(stored.warehouse).isEqualTo(warehouse);
+        assertThat(stored.lines).singleElement()
+                .satisfies(line -> assertThat(line.quantity).isEqualByComparingTo("10"));
+        assertThat(stored.getVersion()).isEqualTo(version);
+        assertThat(stored.isPosted()).isTrue();
+        assertThat(activeStock(id)).singleElement().satisfies(m -> {
+            assertThat(m.warehouse).isEqualTo(warehouse);
+            assertThat(m.quantity).isEqualByComparingTo("10");
+        });
+        assertThat(PUBLISHED).isEmpty();
+
+        // The same instance can be corrected and passed again.
+        changed.warehouse = warehouse;
+        posting.repost(changed, () -> save(changed));
+        assertThat(load(Delivery.class, id).lines).singleElement()
+                .satisfies(line -> assertThat(line.quantity).isEqualByComparingTo("12"));
+        assertThat(activeStock(id)).singleElement()
+                .satisfies(m -> assertThat(m.quantity).isEqualByComparingTo("12"));
+        assertThat(PUBLISHED).filteredOn(DocumentPostedEvent.class::isInstance).hasSize(1);
+        assertThat(stock.verifyTotals()).isTrue();
+    }
+
+    @Test
+    void aRefusedChronologicalRepostKeepsTheStoredContentAndTheLaterCosts() {
+        UUID id = posted(costReceipt(1, "10", "100")).getId();
+        UUID issue = posted(costIssue(2, "6")).getId();
+        posted(costReceipt(3, "50", "500"));
+        CostReceipt changed = load(CostReceipt.class, id);
+        changed.quantity = new BigDecimal("4");
+        changed.amount = new BigDecimal("80");
+
+        assertThatThrownBy(() -> posting.repost(changed, () -> save(changed)))
+                .isInstanceOf(InsufficientBalanceException.class);
+
+        assertThat(load(CostReceipt.class, id).quantity).isEqualByComparingTo("10");
+        assertThat(issuedAmount(issue)).isEqualByComparingTo("60");
+
+        changed.quantity = new BigDecimal("8");
+        posting.repost(changed, () -> save(changed));
+        assertThat(load(CostReceipt.class, id).quantity).isEqualByComparingTo("8");
+        assertThat(issuedAmount(issue)).as("6 of 8 at 80").isEqualByComparingTo("60");
+        assertThat(cost.verifyTotals()).isTrue();
+    }
+
+    /** Its old movements are in no chronological register, so the need for a restoration shows only later. */
+    @Test
+    void aRepostThatStartsToMoveAChronologicalRegisterRestoresIt() {
+        posted(costReceipt(1, "10", "100"));
+        UUID issue = posted(costIssue(3, "4")).getId();
+        CostReceipt empty = costReceipt(2, "10", "300");
+        empty.skipped = true;
+        UUID id = posted(empty).getId();
+        assertThat(issuedAmount(issue)).isEqualByComparingTo("40");
+
+        CostReceipt changed = load(CostReceipt.class, id);
+        changed.skipped = false;
+        posting.repost(changed, () -> save(changed));
+
+        assertThat(load(CostReceipt.class, id).skipped).isFalse();
+        assertThat(issuedAmount(issue)).isEqualByComparingTo("80");
+    }
+
+    @Test
+    void savingAndRepostingRepeatsBothAfterASerializationFailure() {
+        UUID id = posted(costReceipt(1, "10", "100")).getId();
+        CostReceipt changed = load(CostReceipt.class, id);
+        changed.amount = new BigDecimal("200");
+        int[] saves = {0};
+
+        posting.repost(changed, () -> {
+            save(changed);
+            // The snapshot is taken: a change of the same totals row by another caller now aborts this attempt.
+            if (++saves[0] == 1) CompletableFuture.runAsync(() -> posted(costReceipt(2, "10", "300"))).join();
+        });
+
+        assertThat(saves[0]).isEqualTo(2);
+        CostReceipt stored = load(CostReceipt.class, id);
+        assertThat(stored.amount).isEqualByComparingTo("200");
+        assertThat(stored.getVersion()).as("one save").isEqualTo(changed.getVersion());
+        assertThat(issuedAmount(id)).isEqualByComparingTo("200");
+        assertThat(cost.verifyTotals()).isTrue();
+    }
+
+    @Test
+    void savingAndRepostingAStaleInstanceOrADraftOrInsideATransactionIsRefused() {
+        UUID id = posted(delivery("10")).getId();
+        Delivery stale = load(Delivery.class, id);
+        edit(id, "5");
+        assertThatThrownBy(() -> posting.repost(stale, () -> save(stale)))
+                .isInstanceOf(OptimisticLockingFailureException.class);
+
+        Delivery draft = save(delivery("3"));
+        draft.lines.getFirst().quantity = new BigDecimal("4");
+        assertThatThrownBy(() -> posting.repost(draft, () -> save(draft)))
+                .isInstanceOf(DocumentStateException.class);
+        assertThat(load(Delivery.class, draft.getId()).lines.getFirst().quantity).isEqualByComparingTo("3");
+
+        Delivery current = load(Delivery.class, id);
+        stack.store().inTransaction(() -> {
+            assertThatThrownBy(() -> posting.repost(current, () -> save(current)))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("inside another transaction");
+        });
+        assertThat(activeStock(id)).singleElement()
+                .satisfies(m -> assertThat(m.quantity).isEqualByComparingTo("10"));
+    }
+
+    @Test
+    void theCommandServiceSavesAndRepostsTogether() {
+        DocumentDescriptor type = registry.getDocumentDescriptor(Delivery.class);
+        UUID id = posted(delivery("10")).getId();
+        posted(delivery("-4"));
+
+        assertThatThrownBy(() -> commands.updateAndRepost(type, id,
+                Map.of("number", "D-9", "warehouse", UUID.randomUUID().toString()), admin))
+                .isInstanceOf(InsufficientBalanceException.class);
+        assertThat(load(Delivery.class, id).getNumber()).isNotEqualTo("D-9");
+        assertThat(load(Delivery.class, id).warehouse).isEqualTo(warehouse);
+
+        // What the caller stores along with it belongs to the same transaction.
+        assertThatThrownBy(() -> commands.updateAndRepost(type, id, Map.of("number", "D-9"), admin, write -> () -> {
+            write.get();
+            throw new IllegalArgumentException("relation refused");
+        })).hasMessage("relation refused");
+        assertThat(load(Delivery.class, id).getNumber()).isNotEqualTo("D-9");
+
+        assertThat(commands.updateAndRepost(type, id, Map.of("number", "D-9"), admin)).containsEntry("_number", "D-9");
+        assertThat(load(Delivery.class, id).getNumber()).isEqualTo("D-9");
+
+        UUID draft = save(delivery("1")).getId();
+        assertThatThrownBy(() -> commands.updateAndRepost(type, draft, Map.of("number", "D-10"), admin))
+                .isInstanceOf(DocumentStateException.class);
+    }
+
     // --- helpers
 
     private <T extends DocumentObject> T save(T document) {
@@ -466,6 +628,7 @@ class PostingConcurrencyPostgresIT {
         line.product = product;
         line.quantity = new BigDecimal(quantity);
         document.lines.add(line);
+        document.warehouse = warehouse;
         return document;
     }
 

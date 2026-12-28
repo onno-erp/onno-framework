@@ -30,11 +30,11 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 
 /**
  * Properties of a BALANCE accumulation register without {@code allowNegative}, checked against a
- * simple in-memory model over arbitrary interleavings of receipts, issues and unposts on random
+ * simple in-memory model over arbitrary interleavings of receipts, issues, reposts and unposts on random
  * dimension tuples (product x warehouse):
  *
  * <ul>
- *   <li>a post/unpost is accepted iff the model says no touched tuple goes negative;</li>
+ *   <li>a post/repost/unpost is accepted iff the model says no touched tuple goes negative;</li>
  *   <li>a rejected operation leaves totals, movements and the {@code _posted} flag unchanged;</li>
  *   <li>after every step the stored totals equal the model AND the sum of active movements,
  *       and no tuple is negative;</li>
@@ -51,8 +51,11 @@ class BalanceRegisterProperties {
     /** One document line: indexes into the try's product/warehouse pools and a positive quantity. */
     record Line(int product, int warehouse, int quantity) {}
 
-    /** {@code unpost >= 0}: unpost the n-th (mod count) currently posted document; otherwise post a new one. */
-    record Step(boolean issue, List<Line> lines, int unpost) {}
+    /**
+     * {@code pick >= 0}: change the n-th (mod count) currently posted document, giving it these lines, or
+     * unposting it when there are none; otherwise post a new one.
+     */
+    record Step(boolean issue, List<Line> lines, int pick) {}
 
     @Property(tries = 120)
     @Label("BALANCE register: totals stay non-negative, match the model and the movements; rejects change nothing")
@@ -65,9 +68,29 @@ class BalanceRegisterProperties {
         int number = 0;
 
         for (Step step : steps) {
-            if (step.unpost() >= 0 && posted.isEmpty()) continue;
-            if (step.unpost() >= 0) {
-                DocumentObject document = posted.get(step.unpost() % posted.size());
+            if (step.pick() >= 0 && posted.isEmpty()) continue;
+            if (step.pick() >= 0 && !step.lines().isEmpty()) {
+                DocumentObject document = posted.get(step.pick() % posted.size());
+                Map<List<Object>, BigDecimal> old = deltas.get(document.getId());
+                UUID warehouse = warehouses.get(step.lines().getFirst().warehouse());
+                Map<List<Object>, BigDecimal> replacement = delta(document instanceof TestStockIssue,
+                        warehouse, step.lines(), products);
+                Map<List<Object>, BigDecimal> delta = negate(old);
+                replacement.forEach((k, v) -> delta.merge(k, v, BigDecimal::add));
+                boolean allowed = staysNonNegative(model, delta);
+                Map<List<Object>, List<BigDecimal>> before = totals(products);
+                setContent(document, warehouse, step.lines(), products);
+                Throwable failure = catchThrowable(() -> HARNESS.engine.repost(document));
+                if (allowed) {
+                    assertThat(failure).as("repost of %s should be accepted", document.getNumber()).isNull();
+                    apply(model, delta);
+                    deltas.put(document.getId(), replacement);
+                } else {
+                    assertRejectedUnchanged(failure, before, products);
+                }
+                assertThat(HARNESS.isPosted(document)).isTrue();
+            } else if (step.pick() >= 0) {
+                DocumentObject document = posted.get(step.pick() % posted.size());
                 Map<List<Object>, BigDecimal> delta = negate(deltas.get(document.getId()));
                 boolean allowed = staysNonNegative(model, delta);
                 Map<List<Object>, List<BigDecimal>> before = totals(products);
@@ -85,12 +108,8 @@ class BalanceRegisterProperties {
                 DocumentObject document = step.issue()
                         ? issue(++number, warehouses.get(step.lines().getFirst().warehouse()), step.lines(), products)
                         : receipt(++number, warehouses.get(step.lines().getFirst().warehouse()), step.lines(), products);
-                Map<List<Object>, BigDecimal> delta = new HashMap<>();
-                UUID warehouse = warehouses.get(step.lines().getFirst().warehouse());
-                for (Line line : step.lines()) {
-                    BigDecimal signed = BigDecimal.valueOf(step.issue() ? -line.quantity() : line.quantity());
-                    delta.merge(List.of(products.get(line.product()), warehouse), signed, BigDecimal::add);
-                }
+                Map<List<Object>, BigDecimal> delta = delta(step.issue(),
+                        warehouses.get(step.lines().getFirst().warehouse()), step.lines(), products);
                 boolean allowed = staysNonNegative(model, delta);
                 Map<List<Object>, List<BigDecimal>> before = totals(products);
                 Throwable failure = catchThrowable(() -> HARNESS.engine.post(document));
@@ -143,6 +162,16 @@ class BalanceRegisterProperties {
 
     // ------------------------------------------------------------------ model helpers
 
+    private static Map<List<Object>, BigDecimal> delta(boolean issue, UUID warehouse, List<Line> lines,
+                                                       List<UUID> products) {
+        Map<List<Object>, BigDecimal> delta = new HashMap<>();
+        for (Line line : lines) {
+            BigDecimal signed = BigDecimal.valueOf(issue ? -line.quantity() : line.quantity());
+            delta.merge(List.of(products.get(line.product()), warehouse), signed, BigDecimal::add);
+        }
+        return delta;
+    }
+
     private static boolean staysNonNegative(Map<List<Object>, BigDecimal> model, Map<List<Object>, BigDecimal> delta) {
         return delta.entrySet().stream().allMatch(e ->
                 model.getOrDefault(e.getKey(), BigDecimal.ZERO).add(e.getValue()).signum() >= 0);
@@ -180,13 +209,7 @@ class BalanceRegisterProperties {
     private static TestReceipt receipt(int number, UUID warehouse, List<Line> lines, List<UUID> products) {
         TestReceipt receipt = new TestReceipt();
         prepare(receipt, "R-" + number);
-        receipt.setWarehouse(warehouse);
-        for (Line line : lines) {
-            TestReceiptLine row = new TestReceiptLine();
-            row.setProduct(products.get(line.product()));
-            row.setQuantity(BigDecimal.valueOf(line.quantity()));
-            receipt.getItems().add(row);
-        }
+        setContent(receipt, warehouse, lines, products);
         HARNESS.insert(receipt, Map.of("warehouse", warehouse));
         return receipt;
     }
@@ -194,15 +217,31 @@ class BalanceRegisterProperties {
     private static TestStockIssue issue(int number, UUID warehouse, List<Line> lines, List<UUID> products) {
         TestStockIssue issue = new TestStockIssue();
         prepare(issue, "I-" + number);
-        issue.setWarehouse(warehouse);
-        for (Line line : lines) {
-            TestStockIssueLine row = new TestStockIssueLine();
-            row.setProduct(products.get(line.product()));
-            row.setQuantity(BigDecimal.valueOf(line.quantity()));
-            issue.getItems().add(row);
-        }
+        setContent(issue, warehouse, lines, products);
         HARNESS.insert(issue, Map.of("warehouse", warehouse));
         return issue;
+    }
+
+    private static void setContent(DocumentObject document, UUID warehouse, List<Line> lines, List<UUID> products) {
+        if (document instanceof TestReceipt receipt) {
+            receipt.setWarehouse(warehouse);
+            receipt.getItems().clear();
+            for (Line line : lines) {
+                TestReceiptLine row = new TestReceiptLine();
+                row.setProduct(products.get(line.product()));
+                row.setQuantity(BigDecimal.valueOf(line.quantity()));
+                receipt.getItems().add(row);
+            }
+        } else if (document instanceof TestStockIssue issue) {
+            issue.setWarehouse(warehouse);
+            issue.getItems().clear();
+            for (Line line : lines) {
+                TestStockIssueLine row = new TestStockIssueLine();
+                row.setProduct(products.get(line.product()));
+                row.setQuantity(BigDecimal.valueOf(line.quantity()));
+                issue.getItems().add(row);
+            }
+        }
     }
 
     private static void prepare(DocumentObject document, String number) {
@@ -223,8 +262,11 @@ class BalanceRegisterProperties {
         Arbitrary<Step> post = Combinators.combine(Arbitraries.of(true, false), lines)
                 .as((issue, l) -> new Step(issue, l, -1));
         Arbitrary<Step> unpost = Arbitraries.integers().between(0, 50).map(i -> new Step(false, List.of(), i));
+        Arbitrary<Step> repost = Combinators.combine(Arbitraries.integers().between(0, 50), lines)
+                .as((pick, l) -> new Step(false, l, pick));
         return Arbitraries.frequencyOf(
                         net.jqwik.api.Tuple.of(4, post),
+                        net.jqwik.api.Tuple.of(3, repost),
                         net.jqwik.api.Tuple.of(1, unpost))
                 .list().ofMinSize(1).ofMaxSize(25);
     }

@@ -915,6 +915,9 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
     setServerFormErrors([]);
     setSaving(true);
     const sentRevisions = { ...rowRevisions.current };
+    // A posted document is saved and reposted in one request: when it cannot be reposted, nothing is
+    // saved, and the edits stay in the form to be corrected.
+    const reposting = thenPost && isEdit && wasPosted;
     try {
       const payload = buildPayload();
       const related = relationState.payload();
@@ -924,7 +927,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       let saved: EntityRecord;
       if (kind === "documents") {
         saved = isEdit
-          ? await api.updateDocument(name, id!, payload, { silent: true })
+          ? await (reposting ? api.updateAndRepostDocument : api.updateDocument)(name, id!, payload, { silent: true })
           : await api.createDocument(name, payload, { silent: true });
       } else {
         saved = isEdit
@@ -934,11 +937,10 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       const savedId = String(isEdit ? id : saved.id);
       // Confirm the save before posting, so a posting failure reported below is the toast in front.
       if (isEdit) toast.success(t("toast.saved"));
-      // Post after a successful save when requested. The document is already persisted, so
+      // Post a draft after a successful save when requested. The document is already persisted, so
       // a posting failure (e.g. a validation/balance error) surfaces a toast but the saved
-      // record still opens — the user can fix it and re-post. api.postDocument re-posts a
-      // document that was already posted (the backend reverses old movements first).
-      if (thenPost && kind === "documents") {
+      // record still opens — the user can fix it and post again.
+      if (thenPost && !reposting && kind === "documents") {
         try {
           await api.postDocument(name, savedId);
         } catch (error) {

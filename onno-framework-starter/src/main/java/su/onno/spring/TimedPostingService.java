@@ -27,6 +27,11 @@ public class TimedPostingService extends PostingService {
     }
 
     @Override
+    public void repost(DocumentObject document, Runnable save) {
+        metrics.time("onno.posting-service.save-and-repost", 1, () -> engine.repost(document, save));
+    }
+
+    @Override
     public PostingPreview preview(DocumentObject document) {
         return metrics.time("onno.posting-service.preview", 1, () -> engine.preview(document));
     }

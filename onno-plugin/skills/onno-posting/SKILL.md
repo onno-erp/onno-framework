@@ -23,6 +23,10 @@ Posting is typed Java. There is no string-mapped posting rule or validation expr
   receive the same instance and hooks may replay.
 - Posting atomically claims an existing live, unposted document. A repeated core `post(...)` is
   rejected before movements are persisted; use atomic `repost(...)` for an intentional recalculation.
+- To change a posted document, use `posting.repost(doc, () -> repository.save(doc))`, outside any
+  transaction. It saves and reposts in one transaction, so a refusal (for example, goods of a moved
+  receipt were already issued) keeps the old content and movements. `save(...)` followed by
+  `repost(doc)` keeps the new content when the repost is refused.
 - Post the version you loaded: `post`/`repost` throw `OptimisticLockException` if another save
   committed since, and saving an instance loaded before a post/unpost throws
   `OptimisticLockingFailureException`. Reload and retry; never set `posted` on a stored document.

@@ -963,6 +963,12 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(data),
     }, opts),
+  /** Saves and reposts a posted document as one operation: when it cannot be reposted, nothing is saved. */
+  updateAndRepostDocument: (name: string, id: string, data: EntityRecord, opts?: FetchOptions) =>
+    fetchJson<EntityRecord>(`${BASE}/documents/${name}/${id}?repost=true`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }, opts),
   deleteDocument: (name: string, id: string) =>
     fetchJson<void>(`${BASE}/documents/${name}/${id}`, { method: "DELETE" }),
   /** Server-side copy of a document (attributes + line items, unposted, dated now). Backs ⌘V paste. */

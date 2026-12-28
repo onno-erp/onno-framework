@@ -5,7 +5,9 @@ import su.onno.model.AccumulationRecord;
 import org.jdbi.v3.core.Handle;
 
 import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -58,6 +60,19 @@ final class TotalsChanges {
     Map<RegisterPersistence<?>, Set<StoredKey>> rows() {
         Map<RegisterPersistence<?>, Set<StoredKey>> rows = new LinkedHashMap<>();
         changes.forEach((table, keys) -> rows.put(registers.get(table), Set.copyOf(keys.keySet())));
+        return rows;
+    }
+
+    /** The totals rows of which the changes lower a resource, by register. */
+    Map<RegisterPersistence<?>, Set<StoredKey>> loweredRows() {
+        Map<RegisterPersistence<?>, Set<StoredKey>> rows = new LinkedHashMap<>();
+        changes.forEach((table, amounts) -> {
+            Set<StoredKey> lowered = new LinkedHashSet<>();
+            amounts.forEach((key, change) -> {
+                if (Arrays.stream(change).anyMatch(amount -> amount.signum() < 0)) lowered.add(key);
+            });
+            if (!lowered.isEmpty()) rows.put(registers.get(table), lowered);
+        });
         return rows;
     }
 

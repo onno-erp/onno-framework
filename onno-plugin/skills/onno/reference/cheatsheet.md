@@ -258,7 +258,7 @@ validation exception/payload.
 
 ## Posting (package `su.onno.posting`)
 
-- `PostingService` — `post(DocumentObject)`, atomic `repost(DocumentObject)`, `unpost(DocumentObject)`, `preview(DocumentObject)`.
+- `PostingService` — `post(DocumentObject)`, atomic `repost(DocumentObject)`, `repost(DocumentObject, Runnable save)` (save and repost in one transaction), `unpost(DocumentObject)`, `preview(DocumentObject)`.
 - `PostingContext` — `movements(Class<T extends AccumulationRecord>)` returns a `RegisterRepository<T>`;
   call `addReceipt(Consumer<T>)` / `addExpense(Consumer<T>)` to stage movements.
 - Events: `DocumentPostedEvent(document)`, `DocumentUnpostedEvent(document)` (Spring events, after commit).

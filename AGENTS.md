@@ -448,7 +448,11 @@ Nothing is repeated inside a transaction the caller opened, and refusals are nev
 
 Posting atomically claims an existing live, unposted document before writing movements. Core
 `post(...)` rejects an already-posted document; use the atomic `repost(...)` operation when an
-intentional recalculation is required. Posting does not raise the document's version. Instead, a
+intentional recalculation is required. A repost is refused when a balance the old movements supported
+would become negative, also where the new movements do not reach. To change a posted document, call
+`posting.repost(document, () -> repository.save(document))` outside any transaction: content and
+movements change together or not at all. Its save hooks, `beforePost` and rules run again when the
+attempt is repeated. Posting does not raise the document's version. Instead, a
 save of a document that was posted or unposted after it was loaded is refused as stale
 (`OptimisticLockingFailureException`, HTTP 409), and `post`/`repost` refuse an instance whose content
 was changed by a later save (`OptimisticLockException`, HTTP 409): load the document again and retry.

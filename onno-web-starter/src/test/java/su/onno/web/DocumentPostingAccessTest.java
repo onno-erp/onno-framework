@@ -99,8 +99,11 @@ class DocumentPostingAccessTest {
         new SchemaGenerator(registry).execute(jdbi);
 
         access = new AccessService(registry, GRANTS);
-        PostingService posting = new PostingService(new PostingEngine(jdbi, registry, Map.of()));
         TestEntityStore.Stack stack = TestEntityStore.builder(ds, registry).numbers(new WriteLifecycleCommandServiceTest.SequentialNumbers()).cipher(new SecretCipher(null)).events(event -> { }).build();
+        PostingEngine engine = new PostingEngine(stack.jdbi(), registry, Map.of());
+        engine.setTransactions(new su.onno.spring.SpringPostingTransactions(
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager(ds)));
+        PostingService posting = new PostingService(engine);
         commands = new DocumentCommandService(registry, stack.jdbi(), new WebProperties(), posting, new DocumentQueryService(registry, jdbi), access, stack.store());
     }
 
@@ -132,6 +135,16 @@ class DocumentPostingAccessTest {
         assertThat(posted(gated, id)).isTrue();
 
         assertForbidden(() -> commands.unpost(gated, id, POSTER), "unpost");
+        assertThat(posted(gated, id)).isTrue();
+    }
+
+    @Test
+    void savingAndRepostingNeedsThePostRight() {
+        UUID id = create(gated, CLERK);
+        commands.post(gated, id, POSTER);
+
+        assertForbidden(() -> commands.updateAndRepost(gated, id, Map.of("title", "edited"), CLERK), "post");
+        commands.updateAndRepost(gated, id, Map.of("title", "edited"), POSTER);
         assertThat(posted(gated, id)).isTrue();
     }
 
