@@ -45,7 +45,7 @@ export type FieldCustomization = {
   hideInList?: boolean;
   hideInForm?: boolean;
   group?: string;
-  /** The field's share of the form row (default `"full"`); two `"half"` fields pair up. */
+  /** The field's share of the form row (default: `"half"` for references, choices, dates and numbers, else `"full"`); two `"half"` fields pair up. */
   width?: FieldWidth;
   /** The control the field edits with (and, for media/colors, how its list cell shows). */
   input?: FieldInput;

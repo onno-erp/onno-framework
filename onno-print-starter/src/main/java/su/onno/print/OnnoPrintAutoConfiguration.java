@@ -1,5 +1,8 @@
 package su.onno.print;
 
+import su.onno.types.InfrastructureTime;
+import java.time.Clock;
+
 import su.onno.metadata.MetadataRegistry;
 import su.onno.types.RefResolver;
 import su.onno.service.CatalogQueryService;
@@ -37,8 +40,8 @@ public class OnnoPrintAutoConfiguration {
     @ConditionalOnMissingBean
     @ConditionalOnBean(Jdbi.class)
     @ConditionalOnProperty(prefix = "onno.print.templates", name = "enabled", havingValue = "true", matchIfMissing = true)
-    public PrintTemplateStore printTemplateStore(Jdbi jdbi) {
-        return new PrintTemplateStore(jdbi);
+    public PrintTemplateStore printTemplateStore(Jdbi jdbi, ObjectProvider<Clock> clocks) {
+        return new PrintTemplateStore(jdbi, clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
     }
 
     @Bean

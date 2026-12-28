@@ -148,6 +148,23 @@ class ProcessControllerTest {
     }
 
     @Test
+    void missingWorkItemReturns404AndCandidateDenialReturns403OverHttp() throws Exception {
+        var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new su.onno.error.http.OnnoExceptionHandler()).build();
+        var missing = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/api/tasks/" + java.util.UUID.randomUUID() + "/claim").principal(manager))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isNotFound())
+                .andReturn().getResponse();
+        assertThat(json.readTree(missing.getContentAsString()).get("code").asText()).isEqualTo("not_found");
+        controller.start("approval", Map.of("number", "O-46"), manager);
+        var task = controller.inbox(manager).getFirst();
+        var outsider = new UsernamePasswordAuthenticationToken("outsider", "n/a", List.of());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/api/tasks/" + task.id() + "/claim").principal(outsider))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isForbidden());
+    }
+
+    @Test
     void startsTypedPayloadAndCompletesAuthenticatedInboxTask() throws Exception {
         var started = controller.start(
                 "approval", Map.of("number", "O-42"), manager);
@@ -175,9 +192,7 @@ class ProcessControllerTest {
 
         assertThatThrownBy(() ->
                 controller.start("approval", Map.of("number", "O-43"), outsider))
-                .isInstanceOf(ResponseStatusException.class)
-                .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode().value())
-                        .isEqualTo(403));
+                .isInstanceOf(su.onno.error.AccessDeniedException.class);
 
         var started = controller.start("approval", Map.of("number", "O-44"), manager);
         assertThatThrownBy(() -> controller.get(started.id(), outsider))
@@ -237,6 +252,40 @@ class ProcessControllerTest {
                 .extracting(su.onno.process.ProcessTransitionSnapshot::type)
                 .contains(su.onno.process.ProcessTransitionType.CANCELLATION);
         assertThat(controller.inbox(manager)).isEmpty();
+    }
+
+    @Test
+    void delegationDirectoryErrorsMapToTypedStatusesOverHttp() throws Exception {
+        var access = new AccessService(registry);
+        var catalogs = new su.onno.service.CatalogQueryService(registry, jdbi);
+        var subjects = new AccessSubjectResolver(access, null, List::of);
+        var unlinked = new TaskAssigneeDirectory(registry, catalogs, access, new IdentityBinding(null), null, subjects);
+        var linked = new TaskAssigneeDirectory(
+                registry, catalogs, access, new IdentityBinding(IdentityLink.of(Employee.class, "email")), null, subjects);
+        controller.start("approval", Map.of("number", "O-50"), manager);
+        var task = controller.inbox(manager).getFirst();
+
+        var unlinkedMvc = MockMvcBuilders.standaloneSetup(
+                        new ProcessController(engine, definitions, json, unlinked, null, subjects))
+                .setControllerAdvice(new su.onno.error.http.OnnoExceptionHandler()).build();
+        var conflict = unlinkedMvc.perform(post("/api/tasks/{id}/delegate", task.id()).principal(manager)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetActorId\":\"" + UUID.randomUUID() + "\",\"reason\":\"Covering\"}"))
+                .andExpect(status().isConflict())
+                .andReturn().getResponse();
+        assertThat(json.readTree(conflict.getContentAsString()).path("code").asText()).isEqualTo("conflict");
+        assertThat(json.readTree(conflict.getContentAsString()).path("detail").asText())
+                .contains("IdentityLink");
+
+        var linkedMvc = MockMvcBuilders.standaloneSetup(
+                        new ProcessController(engine, definitions, json, linked, null, subjects))
+                .setControllerAdvice(new su.onno.error.http.OnnoExceptionHandler()).build();
+        var badId = linkedMvc.perform(post("/api/tasks/{id}/delegate", task.id()).principal(manager)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetActorId\":\"not-a-uuid\",\"reason\":\"Covering\"}"))
+                .andExpect(status().isBadRequest())
+                .andReturn().getResponse();
+        assertThat(json.readTree(badId.getContentAsString()).path("code").asText()).isEqualTo("invalid_request");
     }
 
     record Payload(String number) {

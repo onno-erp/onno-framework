@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
-import { api, type CollectionPage } from "../../lib/api";
+import { api, type CollectionPage, parseApiError } from "../../lib/api";
 import type { ModelEntity } from "../../lib/app-model";
 import type { RelationCustomization } from "../../lib/entity-customizations";
 import { findEntity, useModel } from "../../lib/model-store";
@@ -55,7 +55,7 @@ async function readRelationRows(entity: ModelEntity, spec: RelationCustomization
 
 async function fetchJoinAttributes(route: string): Promise<AttributeMeta[]> {
   const r = await fetch(`/api/ui/view${route}/new`, { credentials: "include" });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  if (!r.ok) throw await parseApiError(r);
   const view = (await r.json()) as JoinForm;
   return view.form?.meta?.attributes ?? [];
 }
@@ -163,7 +163,7 @@ export function useRecordRelations(
   /** Drop the drafts and reload the stored rows (after a save, or a discard). */
   const reset = useCallback(() => {
     setDrafts({});
-    for (const { entity } of entries) if (entity) invalidateEntity(entity.logicalName);
+    for (const { entity } of entries) if (entity) invalidateEntity(entity);
   }, [entries]);
 
   return { relations, setRows, payload, reset };

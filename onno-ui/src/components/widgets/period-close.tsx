@@ -1,7 +1,10 @@
+import { useFormatters } from "../../hooks/use-formatters";
+import { useMessages } from "../../providers/messages-provider";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, History, Lock, LockOpen } from "lucide-react";
 import { api, type PeriodCloseAuditEntry, type PeriodCloseState } from "../../lib/api";
 import { notifyError } from "../../lib/notify-error";
+import { SHORT_DATE } from "../../lib/format";
 import { formatTimestampDefault } from "../../lib/cell-format";
 import { useModel } from "../../lib/model-store";
 import { Boundary } from "../pages/boundary";
@@ -52,6 +55,9 @@ export function PeriodClose(props: PeriodCloseProps) {
 function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
   const id = useId();
   const model = useModel();
+  const t = useMessages();
+  const { date: formatDate } = useFormatters();
+  const showDate = (value: string) => formatDate(value, SHORT_DATE) || value;
   const [state, setState] = useState<PeriodCloseState | null>(null);
   const [audit, setAudit] = useState<PeriodCloseAuditEntry[]>([]);
   const [mode, setMode] = useState<Mode>("close");
@@ -81,10 +87,10 @@ function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
     ? !!previousDate && !!reason.trim() && (!date || date < previousDate || (date === previousDate && currentLock?.state === "hard"))
     : !!date && (!previousDate || date >= previousDate) && (currentLock?.state !== "hard" || hard));
   const impact = !reopening
-    ? `Documents in this scope dated on or before ${date} will be locked${hard ? ", including adjustments and overrides" : ""}.`
+    ? `Documents in this scope dated on or before ${showDate(date)} will be locked${hard ? ", including adjustments and overrides" : ""}.`
     : !date ? "This lock will be removed. Other locks still apply."
       : date === previousDate ? "The date stays the same and this hard close becomes a soft close."
-        : `This lock will move back to ${date} and become a soft close. Other locks still apply.`;
+        : `This lock will move back to ${showDate(date)} and become a soft close. Other locks still apply.`;
 
   const load = useCallback(async () => {
     try {
@@ -121,7 +127,9 @@ function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
       const lock = mode === "close"
         ? await api.closePeriod({ scope: selectedScope, closedThrough: date, hard, reason: reason.trim() || undefined })
         : await api.reopenPeriod({ scope: selectedScope, closedThrough: date || null, reason: reason.trim() });
-      toast.success(lock.closedThrough ? `${lock.label ?? scopeLabel} closed through ${lock.closedThrough}` : `${lock.label ?? scopeLabel} reopened`);
+      toast.success(lock.closedThrough
+        ? t("periodClose.closed", { name: lock.label ?? scopeLabel, date: showDate(lock.closedThrough) })
+        : t("periodClose.reopened", { name: lock.label ?? scopeLabel }));
       resetForm("close");
       await load();
     } catch (e) {
@@ -155,7 +163,7 @@ function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
             {reviewing ? (
               <div className="space-y-2 rounded-card border border-border bg-muted p-4" aria-live="polite">
                 <h3 className="text-sm font-medium">Review {reopening ? "reopening" : "closure"}</h3>
-                <p className="text-sm">{scopeLabel} · {date ? `Through ${date}` : "Remove lock"}{!reopening && ` · ${hard ? "Hard close" : "Soft close"}`}</p>
+                <p className="text-sm">{scopeLabel} · {date ? `Through ${showDate(date)}` : "Remove lock"}{!reopening && ` · ${hard ? "Hard close" : "Soft close"}`}</p>
                 <p className="text-sm text-muted-foreground">{impact}</p>
                 {reason.trim() && <p className="whitespace-pre-wrap break-words text-sm">{reason.trim()}</p>}
               </div>
@@ -192,7 +200,7 @@ function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
                   <DatePicker value={date} onChange={setDate} aria-labelledby={`${id}-date-label`} />
                   {reopening && previousDate && (
                     <p className="text-sm text-muted-foreground">
-                      Currently closed through {previousDate}. Leave the date blank to remove this lock.
+                      Currently closed through {showDate(previousDate)}. Leave the date blank to remove this lock.
                       {currentLock?.state === "hard" && " Keep the same date to convert it to a soft close."}
                     </p>
                   )}
@@ -261,7 +269,7 @@ function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
                 <li key={lock.scope} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
                   <div className="min-w-0 break-words">
                     <p className="font-medium">{lock.label ?? labelScope(lock.scope)}</p>
-                    <p className="text-muted-foreground">Through {lock.closedThrough}{lock.updatedBy && ` · ${lock.updatedBy}`}</p>
+                    <p className="text-muted-foreground">Through {lock.closedThrough && showDate(lock.closedThrough)}{lock.updatedBy && ` · ${lock.updatedBy}`}</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <Badge variant={lock.state === "hard" ? "outline" : "secondary"}>{lock.state === "hard" ? "Hard close" : "Soft close"}</Badge>

@@ -1,10 +1,12 @@
 package su.onno.crm.channels.telegram;
 
+import su.onno.types.InfrastructureTime;
+import java.time.Clock;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.annotation.PreDestroy;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -79,12 +81,25 @@ public class TelegramInboxBridge implements CrmMessageTransport {
      * @param business            business-connection routing, or null for a bot without it
      * @param regularChatsEnabled whether ordinary (non-business) bot chats are accepted at all
      */
+    private final Clock clock;
+
     public TelegramInboxBridge(TelegramClient client, JdbcTemplate jdbc, PlatformTransactionManager transactions,
                                InboxRepository inboxes, ConversationRepository conversations,
                                ConversationMessageRepository messages, CrmContactService contacts,
                                CrmWorkspaceService workspace, CrmConversationStatuses statuses,
                                CrmAttachments attachments, TelegramBusinessAccounts business,
                                boolean regularChatsEnabled) {
+        this(client, jdbc, transactions, inboxes, conversations, messages, contacts, workspace, statuses, attachments, business, regularChatsEnabled,
+                InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    public TelegramInboxBridge(TelegramClient client, JdbcTemplate jdbc, PlatformTransactionManager transactions,
+                               InboxRepository inboxes, ConversationRepository conversations,
+                               ConversationMessageRepository messages, CrmContactService contacts,
+                               CrmWorkspaceService workspace, CrmConversationStatuses statuses,
+                               CrmAttachments attachments, TelegramBusinessAccounts business,
+                               boolean regularChatsEnabled, Clock clock) {
+        this.clock = clock;
         this.client = client;
         this.jdbc = jdbc;
         this.tx = new TransactionTemplate(transactions);
@@ -182,15 +197,16 @@ public class TelegramInboxBridge implements CrmMessageTransport {
                 var identity = contacts.link(conversation.getCustomer(), Channel.TELEGRAM, Long.toString(bot.id()),
                         mapping[0].toString(), "Telegram " + mapping[0], true);
                 var recent = jdbc.query("SELECT checked_at FROM onno_crm_telegram_avatar WHERE identity_id=?",
-                        (rs, n) -> rs.getTimestamp(1).toInstant(), identity.getId());
-                if (!recent.isEmpty() && recent.getFirst().isAfter(Instant.now().minusSeconds(3600))) continue;
+                        (rs, n) -> InfrastructureTime.fromStorage(rs.getObject(1, LocalDateTime.class)), identity.getId());
+                if (!recent.isEmpty() && recent.getFirst().isAfter(clock.instant().minusSeconds(3600))) continue;
                 byte[] image = client.profilePhoto((Long) mapping[0]);
                 String encoded = image == null ? "" : Base64.getEncoder().encodeToString(image);
                 tx.executeWithoutResult(status -> {
                     workspace.lock();
-                    if (jdbc.update("UPDATE onno_crm_telegram_avatar SET content=?,checked_at=CURRENT_TIMESTAMP WHERE identity_id=?",
-                            encoded, identity.getId()) == 0) {
-                        jdbc.update("INSERT INTO onno_crm_telegram_avatar VALUES (?,?,CURRENT_TIMESTAMP)", identity.getId(), encoded);
+                    var now = InfrastructureTime.toStorage(InfrastructureTime.now(clock));
+                    if (jdbc.update("UPDATE onno_crm_telegram_avatar SET content=?,checked_at=? WHERE identity_id=?",
+                            encoded, now, identity.getId()) == 0) {
+                        jdbc.update("INSERT INTO onno_crm_telegram_avatar VALUES (?,?,?)", identity.getId(), encoded, now);
                     }
                     contacts.setIdentityAvatar(identity.getId(), image == null ? null : "/api/crm/telegram/avatars/" + identity.getId());
                 });
@@ -302,11 +318,12 @@ public class TelegramInboxBridge implements CrmMessageTransport {
         long chatId = jdbc.queryForObject("SELECT chat_id FROM onno_crm_telegram_chat WHERE bot_id=? AND conversation_id=?",
                 Long.class, bot.id(), conversation.getId());
         int existing = jdbc.queryForObject("SELECT COUNT(*) FROM onno_crm_telegram_outbox WHERE message_id=?", Integer.class, message.getId());
+        var now = InfrastructureTime.toStorage(InfrastructureTime.now(clock));
         if (existing == 0) {
-            jdbc.update("INSERT INTO onno_crm_telegram_outbox VALUES (?, ?, ?, 'QUEUED', 0, NULL, CURRENT_TIMESTAMP)",
-                    message.getId(), bot.id(), chatId);
-        } else if (jdbc.update("UPDATE onno_crm_telegram_outbox SET state='QUEUED', error=NULL, updated_at=CURRENT_TIMESTAMP WHERE message_id=? AND bot_id=? AND state='FAILED'",
-                message.getId(), bot.id()) != 1) {
+            jdbc.update("INSERT INTO onno_crm_telegram_outbox VALUES (?, ?, ?, 'QUEUED', 0, NULL, ?)",
+                    message.getId(), bot.id(), chatId, now);
+        } else if (jdbc.update("UPDATE onno_crm_telegram_outbox SET state='QUEUED', error=NULL, updated_at=? WHERE message_id=? AND bot_id=? AND state='FAILED'",
+                now, message.getId(), bot.id()) != 1) {
             throw new IllegalArgumentException("Message is already queued or sent");
         }
     }
@@ -321,7 +338,7 @@ public class TelegramInboxBridge implements CrmMessageTransport {
     }
 
     private void pollCurrent() {
-        if (!ready || System.currentTimeMillis() < nextPollAt) return;
+        if (!ready || clock.millis() < nextPollAt) return;
         try {
             long offset = jdbc.queryForObject("SELECT next_update FROM onno_crm_telegram_connection WHERE bot_id=?", Long.class, bot.id());
             if (!process(client.updates(offset))) backOff(5);
@@ -332,7 +349,7 @@ public class TelegramInboxBridge implements CrmMessageTransport {
     }
 
     private void backOff(int seconds) {
-        nextPollAt = System.currentTimeMillis() + Math.max(5, seconds) * 1000L + (long) (Math.random() * 1000);
+        nextPollAt = clock.millis() + Math.max(5, seconds) * 1000L + (long) (Math.random() * 1000);
     }
 
     /** Handle a batch in order; false when an update must be retried later (the checkpoint stays on it). */
@@ -456,7 +473,7 @@ public class TelegramInboxBridge implements CrmMessageTransport {
         message.setAttachments(imported.urls());
         message.setBody(cut(update.text() + (imported.failure().isBlank() ? "" : "\n" + imported.failure()), 8000));
         message.setDescription(cut(update.text(), 100));
-        message.setSentAt(LocalDateTime.ofInstant(Instant.ofEpochSecond(update.date()), ZoneId.systemDefault()));
+        message.setSentAt(InfrastructureTime.toStorage(Instant.ofEpochSecond(update.date())));
         message.setDeliveryStatus(DeliveryStatus.RECEIVED);
         message.setExternalMessageId(bot.id() + ":" + update.chatId() + ":" + update.messageId());
         messages.save(message);
@@ -484,12 +501,12 @@ public class TelegramInboxBridge implements CrmMessageTransport {
                 log.warn("Telegram business delivery deferred ({})", ex.getClass().getSimpleName());
             }
         }
-        if (!ready || System.currentTimeMillis() < nextSendAt || !regularActive()) return;
+        if (!ready || clock.millis() < nextSendAt || !regularActive()) return;
         try {
             List<UUID> queued = jdbc.query("SELECT message_id FROM onno_crm_telegram_outbox WHERE bot_id=? AND state='QUEUED' ORDER BY updated_at LIMIT 10",
                     (rs, row) -> rs.getObject(1, UUID.class), bot.id());
             for (UUID id : queued) {
-                Boolean claimed = tx.execute(status -> jdbc.update("UPDATE onno_crm_telegram_outbox SET state='SENDING', attempts=attempts+1, updated_at=CURRENT_TIMESTAMP WHERE message_id=? AND state='QUEUED'", id) == 1);
+                Boolean claimed = tx.execute(status -> jdbc.update("UPDATE onno_crm_telegram_outbox SET state='SENDING', attempts=attempts+1, updated_at=? WHERE message_id=? AND state='QUEUED'", InfrastructureTime.toStorage(InfrastructureTime.now(clock)), id) == 1);
                 if (!Boolean.TRUE.equals(claimed)) continue;
                 try {
                     ConversationMessage message = messages.findActiveById(id).orElseThrow();
@@ -512,7 +529,7 @@ public class TelegramInboxBridge implements CrmMessageTransport {
                             : "Delivery could not be confirmed; check Telegram before retrying";
                     tx.executeWithoutResult(status -> finish(id, DeliveryStatus.FAILED, null, error));
                     if (ex instanceof TelegramClient.ApiFailure failure && failure.retryAfter() > 0) {
-                        nextSendAt = System.currentTimeMillis() + failure.retryAfter() * 1000L;
+                        nextSendAt = clock.millis() + failure.retryAfter() * 1000L;
                         break;
                     }
                 }
@@ -546,8 +563,8 @@ public class TelegramInboxBridge implements CrmMessageTransport {
     }
 
     private void finish(UUID id, DeliveryStatus result, String externalId, String error) {
-        jdbc.update("UPDATE onno_crm_telegram_outbox SET state=?, error=?, updated_at=CURRENT_TIMESTAMP WHERE message_id=?",
-                result.name(), error, id);
+        jdbc.update("UPDATE onno_crm_telegram_outbox SET state=?, error=?, updated_at=? WHERE message_id=?",
+                result.name(), error, InfrastructureTime.toStorage(InfrastructureTime.now(clock)), id);
         messages.findActiveById(id).ifPresent(message -> {
             message.setDeliveryStatus(result);
             if (externalId != null) message.setExternalMessageId(externalId);

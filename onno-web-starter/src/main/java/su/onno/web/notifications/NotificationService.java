@@ -9,7 +9,9 @@ import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.time.Instant;
+import su.onno.types.InfrastructureTime;
+
+import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -47,9 +49,16 @@ public class NotificationService {
     private final NotificationProperties properties;
 
     private ScheduledExecutorService sweeper;
+    private final Clock clock;
 
     public NotificationService(NotificationStore store, EventPublisher publisher, ClusterEventBus bus,
                                NotificationProperties properties) {
+        this(store, publisher, bus, properties, InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    public NotificationService(NotificationStore store, EventPublisher publisher, ClusterEventBus bus,
+                               NotificationProperties properties, Clock clock) {
+        this.clock = clock;
         this.store = store;
         this.publisher = publisher;
         this.bus = bus;
@@ -112,7 +121,7 @@ public class NotificationService {
         payload.put("link", event.link());
         payload.put("actorName", event.actorName());
         payload.put("unread", true);
-        payload.put("timestamp", Instant.now().toString());
+        payload.put("timestamp", InfrastructureTime.now(clock).toString());
         publisher.publishNotification(event.recipientId(), payload);
     }
 
@@ -160,7 +169,7 @@ public class NotificationService {
     }
 
     /** The SSE wire shape the client's notification store consumes for a locally-raised notification. */
-    static Map<String, Object> payload(Notification n) {
+    private Map<String, Object> payload(Notification n) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("type", "notification");
         payload.put("entityType", "notification");
@@ -174,7 +183,7 @@ public class NotificationService {
         payload.put("actorAvatar", n.actorAvatar());
         payload.put("createdAt", n.createdAt() == null ? null : n.createdAt().toString());
         payload.put("unread", true);
-        payload.put("timestamp", Instant.now().toString());
+        payload.put("timestamp", InfrastructureTime.now(clock).toString());
         return payload;
     }
 
@@ -184,7 +193,7 @@ public class NotificationService {
             return; // retention disabled — keep read history forever
         }
         try {
-            int removed = store.pruneReadBefore(Instant.now().minus(days, ChronoUnit.DAYS));
+            int removed = store.pruneReadBefore(InfrastructureTime.now(clock).minus(days, ChronoUnit.DAYS));
             if (removed > 0) {
                 log.debug("onno-notifications: pruned {} read notifications older than {} days", removed, days);
             }

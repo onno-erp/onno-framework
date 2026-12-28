@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { chartConfig, rowHeadlineValue, rowSeriesData } from "@/components/widgets/chart";
 import { rowBucket, rowsAreDated, seriesFromRows } from "@/lib/row-series";
+import { createFormatters } from "@/lib/format";
+import { DEFAULT_MESSAGES, makeTranslate } from "@/lib/messages";
 import { rangeDays } from "@/lib/time-range";
 import { ISO_KEY, SINGLE_SERIES } from "@/lib/aggregate-data";
 
@@ -44,6 +46,18 @@ describe("rows → series", () => {
     expect(data.rows.map((r) => r[ISO_KEY])).toEqual(["2026-11-01", "2026-11-02", "2026-11-03"]);
     expect(data.rows.map((r) => r[SINGLE_SERIES])).toEqual([100, 0, 150]);
     expect(data.total).toBe(250);
+  });
+
+  it("localizes date labels for a chart backed by authored data rows", () => {
+    const data = seriesFromRows(days, { x: "day", value: "reach" }, {
+      date: createFormatters("fr-FR").date,
+      t: makeTranslate(DEFAULT_MESSAGES),
+    });
+    expect(data.rows.map((r) => [r.label, r[ISO_KEY]])).toEqual([
+      ["1 nov.", "2026-11-01"],
+      ["2 nov.", "2026-11-02"],
+      ["3 nov.", "2026-11-03"],
+    ]);
   });
 
   it("keeps categories in the order given and splits by a key, largest first", () => {

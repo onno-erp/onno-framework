@@ -1,6 +1,8 @@
 package su.onno.importer;
 
 import su.onno.access.AccessSubject;
+import su.onno.error.InvalidRequestException;
+import su.onno.error.OnnoException;
 import su.onno.metadata.AttributeDescriptor;
 import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.TabularSectionDescriptor;
@@ -11,8 +13,6 @@ import su.onno.validation.ValidationErrors;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
 import org.jdbi.v3.core.Jdbi;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -56,7 +56,7 @@ public class DocumentCsvImportService {
                                         boolean dryRun, boolean postAfterImport, String groupBy,
                                         AccessSubject subject) {
         if (mapping == null || mapping.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mapping is required");
+            throw new InvalidRequestException("Mapping is required");
         }
 
         int total = 0;
@@ -72,7 +72,7 @@ public class DocumentCsvImportService {
             CsvImportSupport.validateDocumentMapping(headers, mapping, desc);
             boolean grouping = groupBy != null && !groupBy.isBlank();
             if (grouping && !headers.contains(groupBy)) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                throw new InvalidRequestException(
                         "Group-by column not found: " + groupBy);
             }
 
@@ -143,10 +143,10 @@ public class DocumentCsvImportService {
                     errors.add(CsvImportSupport.rowError(document.firstRow(), e));
                 }
             }
-        } catch (ResponseStatusException e) {
+        } catch (OnnoException e) {
             throw e;
         } catch (Exception e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            throw new InvalidRequestException(
                     "Could not import CSV: " + e.getMessage(), e);
         }
 
@@ -262,7 +262,7 @@ public class DocumentCsvImportService {
         for (CSVRecord record : parser) {
             rawRow++;
             if (rawRow > properties.getMaxRows()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                throw new InvalidRequestException(
                         "CSV has more than " + properties.getMaxRows() + " rows");
             }
             String key;

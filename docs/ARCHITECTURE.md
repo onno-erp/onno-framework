@@ -34,7 +34,8 @@ AGPL-3.0) and `su.onno.enterprise` (commercial connectors). The UI Gradle plugin
 | --- | --- | --- |
 | `onno-framework` | `su.onno` | Core: annotations, metadata scanners + registry, schema diff/migration, JDBI persistence, posting engine, complete typed process graph/runtime/schema, repository contracts, events, outbox, and the behaviour beans the web layer serves: commands (`su.onno.command`), live checks (`su.onno.validation`), picker options (`su.onno.picker`) and the login identity link (`su.onno.identity`). |
 | `onno-framework-starter` | `su.onno` | Spring Boot auto-configuration that wires the core: metadata registry, repositories, schema initializer, posting and process services, timer/subprocess polling, number generation, secret cipher, background jobs, the transport-neutral service layer (`su.onno.service`: generic catalog/document/register query and command services, `CommandService`, `AccessService`, record-policy enforcement — `RecordAccess`, `RecordScopeCompiler`, `RecordWriteGuard` — and `AccessSubjectResolver`; refusals are a `ServiceException` carrying a status), and the cross-node `ClusterEventBus` (Postgres `LISTEN`/`NOTIFY` on a Postgres datasource, no-op on H2) that keeps SSE live UI, task inboxes, presence and notifications in sync across instances. |
-| `onno-web-starter` | `su.onno` (package `su.onno.web`) | The web layer over the service layer: generic REST controllers under `/api/**` (mapping `ServiceException` to HTTP statuses), commands/checks/picker endpoints, media uploads, SSE event stream, comment threads, per-user notifications; serves the bundled default UI and the `/api/ui` model. |
+| `onno-error-starter` | `su.onno` (package `su.onno.error.http`) | The one HTTP error contract: RFC 9457 problem bodies for typed `su.onno.error` exceptions and the framework controllers' remaining failures, and the problem writer API security filters use. The web and auth starters depend on it. See [HTTP errors](HEADLESS_READ_API.md#http-errors-and-domain-exceptions). |
+| `onno-web-starter` | `su.onno` (package `su.onno.web`) | The web layer over the service layer: generic REST controllers under `/api/**`, commands/checks/picker endpoints, media uploads, SSE event stream, comment threads, per-user notifications; serves the bundled default UI and the `/api/ui` model. |
 | `onno-ui` | (npm `@onno/ui`) | The UI: the React shell, default screens, page building blocks and typed data hooks apps import. `onno-web-starter` builds it into the default shell. |
 | `onno-crm-starter` | `su.onno` | Composable messaging: inboxes, conversations/messages, channel identities, and the `@onno/crm` React components. Explicit host customer bindings enable it; customers, employees, sales models and navigation remain host-owned. |
 | `onno-auth-starter` | `su.onno` | Spring Security: database (runtime-managed accounts), in-memory, OIDC/SSO, and resource-server (JWT) modes; JSON login/logout; CSRF; per-request principal. |
@@ -412,7 +413,7 @@ inside the posting transaction (and for every later document a chronological res
 repost, so a backdated change cannot cascade into a closed period), `OnnoBeforeConvertCallback`
 runs it on every catalog/document save — repository and generic UI/REST/import/MCP writes alike —
 and `DocumentCommandService` checks a delete before unposting a posted document.
-Rejections throw `PeriodClosedException` (HTTP 409 `period-closed`, including from
+Rejections throw `PeriodClosedException` (HTTP 409 `period_closed`, including from
 `posting-preview`). Close/reopen (the `periodClose.manage` permission; reopen needs a
 reason) and overrides (an explicit `periodClose.override` grant, or an explicit
 `PeriodCloseService.override(...)` block) are audited in `onno_period_close_audit`. The web starter
@@ -458,6 +459,50 @@ paged reads. Notification startup similarly backfills normalized `_target_kind`,
 `_target_id` and `_target_indexed`, enabling record visibility in SQL before LIMIT. Process mutations
 and posting semantics otherwise retain their existing contracts.
 
+## Business dates and infrastructure time
+
+Business dates, document dates and register periods are calendar values. A `LocalDateTime` field
+stores its wall-clock fields in `TIMESTAMP`. The read API returns offset-free ISO text, including
+for a period that falls inside a daylight-saving gap in the server's zone. An application field
+declared as `Instant` stores an absolute moment in `TIMESTAMP WITH TIME ZONE` and reads as ISO UTC.
+Entity and register queries use the same JDBC and ISO conversion.
+
+Infrastructure code obtains the current instant from the Spring `Clock` bean. The framework
+provides a UTC system clock when the application supplies none. Persistence normalizes instants to
+microseconds. Existing infrastructure columns of type `TIMESTAMP` store UTC calendar fields.
+Their JDBC reads and writes supply explicit time types, so a change of JVM or database session
+zone does not move a deadline. Process timer due dates and CRM reply deadlines are compared as
+instants. Changing an infrastructure clock's zone does not change how those instants are stored.
+CRM message and inbox timestamps and the period-close audit timestamps are returned as ISO UTC
+instants. A document date in the period-close audit still represents business wall time.
+
+### Upgrading non-UTC infrastructure data
+
+Existing infrastructure timestamps written in UTC require no data conversion. Before upgrading
+a deployment that wrote those columns in a non-UTC zone, stop its writers and convert the existing
+values once, using the zone that encoded each row. The schema contains only calendar fields, so
+the application cannot determine that zone or recover which occurrence of an ambiguous local
+time was intended. For a database that has used more than one zone, determine the affected rows
+from deployment history.
+
+For example, in PostgreSQL a process token written in `Europe/Moscow` can be converted with
+`(_due_at AT TIME ZONE 'Europe/Moscow') AT TIME ZONE 'UTC'`. Use that expression in an update to
+the plain timestamp column, inside a transaction with the other affected columns. Copy existing
+values before conversion and verify a known timestamp after conversion.
+
+These infrastructure columns use the UTC convention.
+
+| Area | Plain timestamp columns |
+|---|---|
+| Processes | `onno_process_instances` (`_started_at`, `_updated_at`, `_completed_at`, `_cancelled_at`), `onno_process_tokens` (`_due_at`, `_entered_at`, `_updated_at`), `onno_process_work_items` (`_created_at`, `_claimed_at`, `_completed_at`), `onno_process_transitions` and `onno_process_work_item_events` (`_occurred_at`) |
+| Framework | `onno_outbox` (`_created_at`, `_published_at`), `onno_schema_history._applied_at`, `onno_record_history._at`, `onno_period_close._updated_at`, `onno_period_close_audit._at` |
+| Web, print, auth | `onno_comments` (`_created_at`, `_edited_at`), `onno_comment_reactions._created_at`, `onno_notifications` (`_created_at`, `_read_at`), `onno_ref_recent._used_at`, `onno_print_templates.uploaded_at`, `onno_auth_user` (`created_at`, `password_changed_at`, `last_login_at`) |
+| CRM | Conversation `last_message_at` and message `sent_at`, the WhatsApp and Instagram peer `last_inbound` columns, `onno_crm_tg_business_chats.last_inbound`, `onno_crm_tg_business_auth.expires_at`, `onno_crm_gmail_thread.last_received`, `onno_crm_gmail_failed.retry_at`, `onno_crm_gmail_history_import` (`started_at`, `finished_at`) |
+| Telegram metadata previously written by SQL | `onno_crm_tg_business_connections.updated_at`, `onno_crm_tg_business_outbox.updated_at`, `onno_crm_telegram_outbox.updated_at`, `onno_crm_telegram_avatar.checked_at`. Use the old database session zone for these columns. |
+
+Limit the conversion to infrastructure columns. Business values such as `_date`, register
+`_period` and `onno_period_close_audit._document_date` retain their wall-clock meaning.
+
 ## Generic REST API
 
 Catalog/document reads default to logical camelCase names, matching the partial-write vocabulary;
@@ -497,7 +542,7 @@ cancellation comes from `cancellationAssignment(payload)`; inbox/task authorizat
 | Information registers | `GET /api/information-registers/{name}/records?from=&to=&where=&cursor=&limit=` — stored history as a keyset feed `{rows, nextCursor, hasMore}`, inclusive ISO date-time bounds, a structured `where` over dimensions/resources/attributes/`id`/`period` (unknown parameters and fields are `400`), newest period then ID descending; nonperiodic registers order by ID and reject period bounds. Limit defaults to 100, clamped to 1..500; the cursor is sealed to the caller's record access. Entity/record read policies apply before paging; logical fields include `id`, `period` (periodic only), and reference `*Display` sidecars; secrets are redacted. `GET /api/information-registers/{name}/slice-last?at=&where=` — the slice of last values: per dimension tuple the record in force `at` (default now; non-periodic registers take no `at`), `where` selecting among the slice, at most 5,000 rows. (web-starter) |
 | List feed | `GET /api/list/catalogs/{name}`, `/api/list/documents/{name}` — the only catalog/document collection read: pass `?cursor=&limit=` and read `{rows, nextCursor, hasMore, prevCursor, hasPrevious}` (keyset pagination, constant-time at any depth, no skip/dup on shifting data); `?focus=<id>` returns the window containing that record (echoed as `focus`; a record the query cannot see falls back to the first window) and `?before=<prevCursor>` the window above one; `?count=exact\|estimate` adds a total. `?ids=` returns just those rows (the grid's single-row live patch); `?where=` applies a structured JSON predicate server-side (`{"posted":true,"total":{"gte":100}}`, compiled by `Where`; see [HEADLESS_READ_API](HEADLESS_READ_API.md)) — also accepted by `/groups`, `/aggregate` and the ref-option bodies; the toolbar's facet params (`eq`/`in`/`like`/`prefix`/`ge`/`le`) are validated against the entity's columns. `GET /api/list/registers/{name}/movements`, `/balance` — register data for the register report, same cursor envelope and facet params; movement rows carry a localized `_movement_type_display` + `_movement_type_color` (web-starter) |
 | List grouping | `GET /api/list/{kind}/{name}/groups?groupBy=&granularity=&agg=fn,col&q=&where=` — backend `GROUP BY`: `{groups: [{label, color?, count, values[], expand[]}], capped}`. One header per value (or per `day`/`month`/`year` bucket for a date column), each carrying an `expand` predicate the list replays on the feed to load the group's rows. Same WHERE as the flat list; headers cap at 200 (web-starter) |
-| Aggregate | `GET /api/list/{kind}/{name}/aggregate?metric=&field=&groupBy=&groupByDate=&seriesBy=&where=&dateField=&from=&to=` — server-side `GROUP BY` behind `@onno/ui`'s measures (`Stat`, `Chart`, `Sparkline`, `Gauge`, `useAggregate`): `{buckets: [{key, label?, series?, seriesLabel?, value, value2?}], truncated, span?}`, O(buckets) over the wire instead of the entity's whole table (#199). `groupByDate` (`minute…month`) buckets a timestamp via `DATE_TRUNC`; blank `groupBy` yields one grand-total bucket; enum/Ref bucket values carry a resolved `label`; `span` is the windowed MIN/MAX of `dateField` (granularity auto-sizing). Date-bucketed axes always zero-fill empty periods with `{key, value: 0}` fillers over the window — or between the first/last data when unbounded (#246). Buckets cap at 1000 (`truncated: true`) (web-starter) |
+| Aggregate | `GET /api/list/{kind}/{name}/aggregate?metric=&field=&groupBy=&groupByDate=&seriesBy=&where=&dateField=&from=&to=` — server-side `GROUP BY` behind `@onno/ui`'s measures (`Stat`, `Chart`, `Sparkline`, `Gauge`, `useAggregate`): `{buckets: [{key, label?, series?, seriesLabel?, value, value2?}], truncated, span?}`, O(buckets) over the wire instead of the entity's whole table (#199). `groupByDate` (`minute…month`) buckets a timestamp via `DATE_TRUNC`; blank `groupBy` yields one grand-total bucket; enum/Ref bucket values carry a resolved `label`; `span` is the windowed MIN/MAX of `dateField` (granularity auto-sizing). Date-bucketed axes always zero-fill empty periods with `{key, value: 0}` fillers over the window — or between the first/last data when unbounded (#246). Buckets cap at 1000 (`truncated: true`); `largestFirst=true` orders them by value, so the cap keeps the largest, and skips the zero-fill (web-starter) |
 | Settings | `GET`/`PUT /api/settings` — `@Constant` values as `{name, type, value}`, `settings.edit` (web-starter) |
 | Commands | `GET /api/commands/{kind}/{name}[?id=]` — the entity's `Commands` descriptors (title, description, group, inputs, target) plus per-record state `{visible, enabled, title?}`; `POST …/{key}` with `{id?, inputs}` runs one and answers `{refresh, feedback, navigateTo}` (feedback is meaning only: `severity`, `title`, `message`, `details`; `navigateTo` is an app path or `onno://` link from `CommandResult.open(ref)`/`navigate(route)`, applied after feedback and refresh — command and external URLs are rejected; batch summaries omit per-record destinations); `CommandRejectedException` maps to HTTP 422 with `fieldErrors`/`formErrors`; `GET …/{key}/defaults[?id=]` returns opening input values `{values, rows}`; `POST …/{key}/batch` runs `{ids:[…]}` (≤500, `{ok, failed, total, feedback?}`, each id in its own transaction). `c.dynamic(...)` commands are resolved again on every listing and run. Every call honours entity write access, the command's `roles` (#227), `onno.web.read-only`, record scope and `availableWhen`/`enabledWhen`. `POST /api/{catalogs\|documents}/{name}/batch-delete` is bulk DELETE (web-starter) |
 | Media | `POST /api/media`, `GET /api/media/{key}`, `GET /api/media/limits` — authenticated uploads; served with `nosniff`, safe raster images inline and other types as attachments ([MEDIA_UPLOADS.md](MEDIA_UPLOADS.md)) (web-starter) |
@@ -1445,3 +1490,58 @@ Responses use `Cache-Control: no-store`. The `onno_media_owners` table stores im
 New record forms require saving before uploading. CRM attachments follow conversation workspace
 and personal-account permissions. See [media ownership and migration](MEDIA_UPLOADS.md#record-ownership-and-migration)
 for legacy files, custom storage and the `MediaOwnerPolicy` extension.
+
+### Agent chat (experimental)
+
+`onno-auth-starter` serves a text chat with an AI model under `/api/agent`; the `@onno/ui` shell shows
+it from a bar under the desktop workspace: docked beside the page from 1200px
+(wider for a workspace with two columns), floating over it below that. `AgentConfiguration` picks one `AgentProvider`, first match wins:
+
+1. `onno.agent.base-url`: any Chat Completions-compatible service (`ChatCompletionsProvider`);
+2. an OpenAI API key (`OpenAiApiKeyProvider`, Responses API with `store: false`);
+3. `onno.agent.openai.host-id`: each user connects their own ChatGPT account (`ChatGptPlanProvider`).
+
+The first two spend the server's key, so they also need `onno.agent.enabled=true`, and
+`AgentQuota` can limit them per user. With none configured there are no agent beans or endpoints.
+`GET /api/agent/status` tells the UI which kind it is: `api-key` opens the composer directly,
+`sign-in` offers the provider's sign-in first and names the provider, so the UI names none.
+
+`AgentController` keeps conversations in the HTTP session, separated by username: up to 30, each up
+to 100 messages, of which the latest 24 accompany a new one. A reply that
+breaks off keeps what was written, marked with its error; one that fails before its first word changes no
+history. A new conversation is saved with its first reply.
+
+The model works with the application through `AgentWorkspace` (`su.onno.agent.spi`, core): per message it
+returns instructions and a list of `AgentTool`s for the signed-in user and the screen they are on.
+`onno-web-starter` implements it as `WorkspaceAgent`: a map of the entities, balance registers and
+pages the user may open, and the tools `describe_entity`, `find_records`, `get_record`,
+`summarize_records`, `read_balance` and `open_in_app`. They call the same record-scoped services as the
+lists and forms, so `RoleGrants` and `RecordAccessPolicy` apply, and **none of them writes**: to create a
+record the model opens the New form with fields filled in, and the user saves it. What a tool reads is
+sent to the AI provider; `onno.agent.workspace-access=false` leaves a plain text chat. An application
+replaces the tools with its own `AgentWorkspace` bean; without `onno-web-starter` there are none.
+
+`AgentRun` alternates between model turns and tool calls, at most eight turns, and streams the reply as
+server-sent events. Replies link to the application with `onno://` addresses. Because that scheme also
+carries actions (post, delete, sign out), the shell follows a reply's link only when it is a list, a
+record, a New form or a page the user has (`agentDestination` in `onno-ui/src/lib/agent-workspace.ts`).
+
+For ChatGPT sign-in, `AgentConnectionController` starts an OAuth attempt (PKCE, state, nonce) and
+accepts the address the user pastes back; `OpenAiChatGptOAuth` exchanges the code, verifies the ID
+token, refreshes tokens and revokes them on disconnect. Tokens stay in the server session.
+
+Failures are problem+json with a `code` of the form `agent.error.*`, which is also the UI's message
+key. See the [auth starter guide](../onno-auth-starter/README.md#agent-chat-experimental).
+
+## HTTP errors and domain exceptions
+
+Core and service code report expected failures as typed `su.onno.error.OnnoException` subclasses
+(`NotFoundException`, `AccessDeniedException`, `ConflictException`, `DocumentStateException`,
+`InsufficientBalanceException`, `ValidationException`, …) and never throw HTTP types; the service
+layer's `ServiceException` is one of them. `onno-error-starter` turns them into RFC 9457 problem
+bodies with a stable `code`: `OnnoExceptionHandler` wherever they are thrown,
+`OnnoFrameworkExceptionHandler` for every other failure of the framework's own controllers only, so
+an application controller's Spring Security denials and other exceptions stay with Spring, and
+`OnnoApiRoutingErrors` for a request under `/api/` that no controller takes (404, 405, 415). A 5xx
+never exposes its cause. The mapping table, extensions, client parsing (`parseApiError`) and
+migration notes are in [HEADLESS_READ_API.md](HEADLESS_READ_API.md#http-errors-and-domain-exceptions).

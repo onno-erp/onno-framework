@@ -1,6 +1,7 @@
 package su.onno.mcp;
 
 import su.onno.access.AccessSubject;
+import su.onno.error.OnnoException;
 import su.onno.metadata.AccumulationRegisterDescriptor;
 import su.onno.metadata.AttributeDescriptor;
 import su.onno.metadata.CatalogDescriptor;
@@ -511,10 +512,12 @@ public class MetadataToolFactory implements McpToolProvider {
                         .structuredContent(Map.of("message", invalid.getMessage(),
                                 "fieldErrors", invalid.fieldErrors(), "formErrors", invalid.formErrors()))
                         .build();
-            } catch (su.onno.service.ServiceException refused) {
-                return error(refused.getMessage() == null ? refused.status().name() : refused.getMessage());
             } catch (org.springframework.web.server.ResponseStatusException e) {
                 return error(e.getReason() == null ? e.getMessage() : e.getReason());
+            } catch (OnnoException e) {
+                // ServiceException included: an internal failure never shows its message.
+                return error(e.kind() == OnnoException.Kind.INTERNAL ? "An unexpected server error occurred"
+                        : e.getMessage() == null ? e.code() : e.getMessage());
             } catch (IllegalArgumentException e) {
                 return error(e.getMessage());
             } catch (Exception e) {

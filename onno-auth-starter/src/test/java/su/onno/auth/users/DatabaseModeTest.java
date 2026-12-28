@@ -147,6 +147,9 @@ class DatabaseModeTest {
             MockHttpSession session = sessionFor(context, "nina");
 
             assertThat(call(context, session, "/api/catalogs/Books").getStatus()).isEqualTo(403);
+            for (String path : List.of("/api/agent/status", "/api/agent/conversations/messages", "/api/agent/connection/attempt")) {
+                assertThat(call(context, session, path).getStatus()).as(path).isEqualTo(403);
+            }
             assertThat(call(context, session, "/api/catalogs/Books").getContentAsString())
                     .contains("password_change_required");
             assertThat(call(context, session, "/api/auth/me").getStatus()).isEqualTo(200);

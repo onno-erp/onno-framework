@@ -23,11 +23,12 @@ vi.mock("@/components/actions/command-form-dialog", () => ({
 vi.mock("@/views/route-view", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/views/route-view")>();
   const { useRef } = await import("react");
-  const { useEntityChanges } = await import("@/lib/query");
+  const { useEntityEvents } = await import("@/hooks/use-entity-events");
+  const { routeTarget } = await import("@/lib/entity-events");
   const { Boundary } = await import("@/components/pages/boundary");
   function FakeList({ entity }: { entity: string }) {
     const ref = useRef<HTMLInputElement>(null);
-    useEntityChanges(entity, (ids) => refreshed(entity, ids));
+    useEntityEvents(routeTarget(entity), (ids) => refreshed(entity, ids));
     return <input ref={ref} aria-label="Draft" defaultValue="Unsaved draft" />;
   }
   return {

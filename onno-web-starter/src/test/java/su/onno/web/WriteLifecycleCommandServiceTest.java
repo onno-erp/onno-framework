@@ -191,6 +191,8 @@ class WriteLifecycleCommandServiceTest {
 
     private final MetadataRegistry registry = new MetadataRegistry();
     private Jdbi database;
+    private AccessService access;
+    private TestEntityStore.Stack stack;
 
     private final AccessSubject admin = AccessSubject.user("admin", java.util.Set.of("ADMIN", "MANAGER"));
     private final AccessSubject clerk = AccessSubject.user("clerk", java.util.Set.of("ADMIN"));
@@ -202,7 +204,6 @@ class WriteLifecycleCommandServiceTest {
     private GenericCatalogController catalogController;
     private DocumentQueryService documentQuery;
     private CatalogQueryService catalogQuery;
-    private TestEntityStore.Stack stack;
     private UiViewController views;
 
     @AfterEach
@@ -233,7 +234,7 @@ class WriteLifecycleCommandServiceTest {
         WebProperties props = new WebProperties();
         NumberGenerator numbers = new SequentialNumbers();
         SecretCipher cipher = new SecretCipher("test-key");
-        AccessService access = new AccessService(registry, GRANTS);
+        access = new AccessService(registry, GRANTS);
         var fieldWrites = new FieldWriteAccess(registry, List.of(
                 FieldWritePolicy.of(LifecycleWidget.class, f -> {
                     f.field(LifecycleWidget::getDiscount).editableBy(TestRole.MANAGER);
@@ -269,7 +270,7 @@ class WriteLifecycleCommandServiceTest {
 
         var mvc = MockMvcBuilders.standaloneSetup(catalogController)
                 .setCustomArgumentResolvers(AccessSubjectArgumentResolver.fixed(clerk))
-                .setControllerAdvice(new OnnoValidationExceptionHandler()).build();
+                .setControllerAdvice(new su.onno.error.http.OnnoExceptionHandler()).build();
         var principal = UsernamePasswordAuthenticationToken.authenticated("clerk", "n/a",
                 List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
         var refusal = mvc.perform(put("/api/catalogs/LifecycleWidgets/{id}", id).principal(principal)
@@ -351,7 +352,7 @@ class WriteLifecycleCommandServiceTest {
         UUID id = (UUID) saved.get("_id");
         var mvc = MockMvcBuilders.standaloneSetup(new GenericDocumentController(documentQuery, null, documentCommands, null))
                 .setCustomArgumentResolvers(AccessSubjectArgumentResolver.fixed(clerk))
-                .setControllerAdvice(new OnnoValidationExceptionHandler()).build();
+                .setControllerAdvice(new su.onno.error.http.OnnoExceptionHandler()).build();
         var principal = UsernamePasswordAuthenticationToken.authenticated("clerk", "n/a",
                 List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
 
@@ -718,10 +719,30 @@ class WriteLifecycleCommandServiceTest {
         catalogCommands.update(widgetDesc, id, Map.of("label", "Updated"), admin);
         assertThatThrownBy(() -> catalogCommands.update(widgetDesc, id,
                 Map.of("version", created.get("_version"), "lines", List.of()), admin))
-                .isInstanceOf(su.onno.service.ServiceException.class)
-                .satisfies(error -> assertThat(((su.onno.service.ServiceException) error)
-                        .status().code()).isEqualTo(409));
+                .isInstanceOf(su.onno.repository.OptimisticLockException.class);
         assertThat((List<?>) catalogQuery.get(admin, widgetDesc, id).get("lines")).hasSize(1);
+    }
+
+    @Test
+    void deleteTranslatesOptimisticLockingFailureToOptimisticLockException() {
+        var createdCatalog = catalogCommands.create(widgetDesc, Map.of("label", "ToDelete"), admin);
+        UUID catalogId = UUID.fromString(createdCatalog.get("_id").toString());
+        var createdDoc = documentCommands.create(orderDesc, Map.of("title", "ToDelete", "status", "NEW"), admin);
+        UUID docId = UUID.fromString(createdDoc.get("_id").toString());
+
+        su.onno.service.EntityStore failingStore = new su.onno.service.EntityStore(null, null) {
+            @Override public <T> T find(Class<T> type, UUID id) { return stack.store().find(type, id); }
+            @Override public void delete(Object aggregate) {
+                throw new org.springframework.dao.OptimisticLockingFailureException("stale row");
+            }
+        };
+        var failingCatalogs = new CatalogCommandService(registry, database, new WebProperties(), catalogQuery, access, failingStore);
+        var failingDocs = new DocumentCommandService(registry, database, new WebProperties(), null, documentQuery, access, failingStore);
+
+        assertThatThrownBy(() -> failingCatalogs.delete(widgetDesc, catalogId, admin))
+                .isInstanceOf(su.onno.repository.OptimisticLockException.class);
+        assertThatThrownBy(() -> failingDocs.delete(orderDesc, docId, admin))
+                .isInstanceOf(su.onno.repository.OptimisticLockException.class);
     }
 
     @Test

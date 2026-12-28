@@ -3,6 +3,8 @@ package su.onno.web;
 import su.onno.access.RoleGrants;
 import su.onno.access.RoleKey;
 
+import su.onno.error.http.OnnoExceptionHandler;
+import su.onno.error.http.OnnoFrameworkExceptionHandler;
 import su.onno.service.AccessService;
 import su.onno.service.InformationRegisterQueryService;
 import su.onno.service.RecordScopeCompiler;
@@ -30,6 +32,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -404,9 +407,40 @@ class InformationRegisterControllerTest {
         return json.readValue(body, new TypeReference<>() {});
     }
 
+    @Test
+    void keepsPeriodBoundsInTheJvmDaylightSavingGap() throws Exception {
+        database.useHandle(h -> {
+            h.createUpdate("INSERT INTO " + historyTable + " (_id,_period,customer,region,amount)"
+                            + " VALUES (:id,TIMESTAMP '2026-03-08 02:30:00',:owner,'Gap',10)")
+                    .bind("id", UUID.randomUUID()).bind("owner", owner).execute();
+            h.createUpdate("INSERT INTO " + historyTable + " (_id,_period,customer,region,amount)"
+                            + " VALUES (:id,TIMESTAMP '2026-03-08 03:15:00',:owner,'Gap',20)")
+                    .bind("id", UUID.randomUUID()).bind("owner", owner).execute();
+        });
+        String bound = "2026-03-08T02:30:00";
+        TimeZone previous = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+            assertThat(rows(page(subject, get(URL).param("from", bound).param("to", bound))))
+                    .singleElement().satisfies(row -> assertThat(row).containsEntry("period", "2026-03-08T02:30"));
+            assertThat(rows(page(subject, get(URL).param("where", "{\"period\":\"" + bound + "\"}"))))
+                    .singleElement().satisfies(row -> assertThat(row).containsEntry("period", "2026-03-08T02:30"));
+            assertThat(list(subject, get("/api/information-registers/PriceHistory/slice-last")
+                            .param("at", bound).param("where", "{\"region\":\"Gap\"}")))
+                    .singleElement().satisfies(row -> assertThat(row).containsEntry("period", "2026-03-08T02:30"));
+            var latest = page(subject, get("/api/list/information-registers/price_history")
+                    .param("at", bound).param("eq", "region,Gap").param("count", "exact"));
+            assertThat(latest).containsEntry("total", 1);
+            assertThat(rows(latest)).singleElement()
+                    .satisfies(row -> assertThat(row).containsEntry("period", "2026-03-08T02:30"));
+        } finally {
+            TimeZone.setDefault(previous);
+        }
+    }
+
     private MockMvc mvc(AccessSubject caller) {
         return MockMvcBuilders.standaloneSetup(controller, listController)
-                .setControllerAdvice(new ServiceExceptionHandler())
+                .setControllerAdvice(new OnnoExceptionHandler(), new OnnoFrameworkExceptionHandler(new OnnoExceptionHandler()))
                 .setCustomArgumentResolvers(AccessSubjectArgumentResolver.fixed(caller)).build();
     }
 

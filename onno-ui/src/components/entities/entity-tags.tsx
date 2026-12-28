@@ -5,15 +5,19 @@ import { Plus, X } from "lucide-react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
-import { subscribeUiEvents } from "../../lib/ui-event-bus";
+import { useEntityEvents } from "../../hooks/use-entity-events";
+import { useUiEvents } from "../../hooks/use-ui-events";
+import { entityNameKey } from "../../lib/entity-events";
 import { useMessages } from "../../providers/messages-provider";
+import { parseApiError } from "../../lib/api-error";
 
 export type Tag = { id: string; name: string; color: string };
 export type EntityTagsProps = { kind: "catalogs" | "documents"; name: string; id: string; readOnly?: boolean };
 async function request<T>(url: string, method = "GET", body?: unknown): Promise<T> {
   const token = document.cookie.split(";").map(v => v.trim()).find(v => v.startsWith("XSRF-TOKEN="))?.slice(11);
   const response = await fetch(url, { method, credentials: "same-origin", headers: { "Content-Type": "application/json", ...(token ? { "X-XSRF-TOKEN": decodeURIComponent(token) } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
-  if (!response.ok) { const error = await response.json().catch(() => ({})); throw new Error(error.message || error.detail || ""); }
+  // Only a specific server message: an empty one makes the caller show its own localized text.
+  if (!response.ok) throw new Error((await parseApiError(response)).detail ?? "");
   const text = await response.text(); return text ? JSON.parse(text) : undefined;
 }
 export function EntityTags({ kind, name, id, readOnly = false }: EntityTagsProps) {
@@ -31,16 +35,24 @@ export function EntityTags({ kind, name, id, readOnly = false }: EntityTagsProps
     const [tags, all] = await Promise.all([request<Tag[]>(`${base}/${id}`), request<Tag[]>(base)]);
     setAssigned(tags); setLibrary(all);
   }, [base, id]);
+  const refresh = useRef<() => void>(() => {});
   useEffect(() => {
     let alive = true;
     setAssigned([]); setLibrary([]); setError("");
-    const refresh = () => { if (alive) void load().catch(e => { if (alive) setError(e.message || tRef.current("tags.updateError")); }); };
-    refresh();
-    const local = () => refresh();
+    const local = () => {
+      void load().catch(e => { if (alive) setError(e.message || tRef.current("tags.updateError")); });
+    };
+    refresh.current = local;
+    local();
     window.addEventListener("onno-tags-changed", local);
-    const unsubscribe = subscribeUiEvents(event => { if (event.type === "updated" && (event.id === id || event.entityType === "tag")) refresh(); });
-    return () => { alive = false; unsubscribe(); window.removeEventListener("onno-tags-changed", local); };
-  }, [load, id]);
+    return () => { alive = false; window.removeEventListener("onno-tags-changed", local); };
+  }, [load]);
+  useEntityEvents({ kind, name, id }, ids => { if (ids) refresh.current(); });
+  useUiEvents(event => {
+    // Assignments name the owner, but a shared library edit can name the tag catalog itself.
+    if (event.entityName && entityNameKey(event.entityName) === entityNameKey(name) && event.id && event.id !== id) return;
+    refresh.current();
+  }, { types: ["updated"], entityType: "tag" });
   const mutate = async (work: () => Promise<unknown>) => {
     setBusy(true); setError("");
     try { await work(); await load(); window.dispatchEvent(new Event("onno-tags-changed")); setQuery(""); }

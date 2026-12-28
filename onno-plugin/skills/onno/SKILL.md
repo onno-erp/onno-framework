@@ -156,6 +156,23 @@ export const salesOrders = {
 } satisfies EntityCustomization<"Sales Orders">;
 ```
 
+### Get to a working app quickly
+
+Time goes into code you did not need and into rebuilds, not into typing. In this order of preference:
+
+1. **Default.** Every entity already has a list, form, REST API and access checks. Boot the bare model
+   with seed data first and look at it.
+2. **Customize.** Columns, filters, formats, layout: an `EntityCustomization`. An action: a
+   `Commands<E>` bean, which gives the button, dialog, REST and MCP at once.
+3. **Compose.** A page from a recipe over `useRecords`/`useAggregate`/`EntityList`.
+4. **Write.** A `@RestController` only for an answer the generic API cannot give (a cross-entity
+   report, an availability search). Never one that lists, reads or saves a single entity.
+
+Work in slices: one entity with its rules, seed data and screen, seen running, then the next. Do not
+finish the backend before the first screen. Look attributes up in the cheat sheet once instead of
+running `javap` class by class; batch edits before compiling; keep one backend running and develop the
+UI with `npm run dev`.
+
 Implement in this order: catalogs + enums → documents + tabular sections → registers + posting →
 constants/jobs/integrations → commands (`Commands<E>`) → UI (`src/main/ui`: entity
 customizations, pages, navigation) → tests. Then verify against a running app (see below).
@@ -364,7 +381,8 @@ the JSON read contract (logical `FieldDisplay`/`FieldRef` companions, storage co
 Core (`onno-framework` + `-starter`, which also carries the cross-node live-UI bus for
 horizontal scale-out), plus opt-in starters: `onno-web-starter`, `onno-auth-starter`,
 `onno-mcp-starter`, `onno-import-starter`, `onno-print-starter` (Word/Excel print forms via
-`PrintForm<T>` beans), `onno-ui-gradle-plugin`, and the npm packages `@onno/ui`, `@onno/crm`, `@onno/print`.
+`PrintForm<T>` beans), `onno-ui-gradle-plugin`, `onno-error-starter` (the shared problem+json error
+contract, pulled in by the web and auth starters), and the npm packages `@onno/ui`, `@onno/crm`, `@onno/print`.
 Optional starters use their documented `onno.<module>.enabled` switches where provided. The full
 module map is in
 [docs/ARCHITECTURE.md](https://github.com/onno-erp/onno-framework/blob/main/docs/ARCHITECTURE.md); every `onno.*` property is in

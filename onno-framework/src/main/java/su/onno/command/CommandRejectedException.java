@@ -4,16 +4,17 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import su.onno.error.OperationRejectedException;
 
 /**
  * An expected business-rule rejection from a command handler.
  *
- * <p>The web starter maps this exception to HTTP 422 with its {@link CommandFeedback} as the body
- * (MCP returns it as an error text). Unlike an unexpected exception, it is safe, purposeful feedback
- * for the user; {@code fieldErrors}/{@code formErrors} point at the inputs to fix, so a client that
- * collected them in a form keeps it open.</p>
+ * <p>The shared problem+json boundary answers it with HTTP 422 and its {@link CommandFeedback} in the
+ * {@code feedback} extension (MCP returns it as an error text). Unlike an unexpected exception, it is
+ * safe, purposeful feedback for the user; {@code fieldErrors}/{@code formErrors} point at the inputs
+ * to fix, so a client that collected them in a form keeps it open.</p>
  */
-public final class CommandRejectedException extends RuntimeException {
+public final class CommandRejectedException extends OperationRejectedException {
 
     private final CommandFeedback feedback;
 

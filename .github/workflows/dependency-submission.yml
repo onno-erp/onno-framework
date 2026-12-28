@@ -1,0 +1,49 @@
+name: Dependency submission
+
+# GitHub cannot resolve Gradle dependencies by itself. This submits the resolved graph, which is
+# what Dependabot security alerts for the Java dependencies are based on.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "**/*.gradle.kts"
+      - "gradle/**"
+      - ".github/workflows/dependency-submission.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-submission
+  cancel-in-progress: true
+
+jobs:
+  gradle:
+    name: Submit Gradle dependency graph
+    # A graph submitted from another branch would not describe main.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    permissions:
+      contents: write # required by the dependency submission API
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Submit dependency graph
+        uses: gradle/actions/dependency-submission@v6
+        with:
+          # setup-java already restores the Gradle cache.
+          cache-disabled: true
+          dependency-graph: generate-and-submit

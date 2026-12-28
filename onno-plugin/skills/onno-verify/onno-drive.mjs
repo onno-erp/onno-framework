@@ -228,7 +228,8 @@ export class Client {
 
 function errorMessage(res, body) {
   if (body && typeof body === "object") {
-    const parts = [body.message, body.error, body.detail, body.title].filter((s) => typeof s === "string" && s);
+    // An onno problem body (RFC 9457) says it in `detail`; Boot's /error body in `message`.
+    const parts = [body.detail, body.message, body.error, body.title].filter((s) => typeof s === "string" && s);
     let msg = parts[0] ?? res.statusText ?? "error";
     if (body.fieldErrors && Object.keys(body.fieldErrors).length) msg += ` ${JSON.stringify(body.fieldErrors)}`;
     if (Array.isArray(body.formErrors) && body.formErrors.length) msg += ` ${JSON.stringify(body.formErrors)}`;

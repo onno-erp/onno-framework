@@ -1,5 +1,7 @@
 package su.onno.service;
 
+import su.onno.query.TemporalRowMapper;
+
 import su.onno.access.AccessSubject;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.MetadataRegistry;
@@ -120,14 +122,14 @@ public class CatalogQueryService {
                             " WHERE " + where +
                             " ORDER BY _description LIMIT :limit")
                     .bind("limit", limit);
-            wf.bindings().forEach(q::bind);
+            SqlBind.values(q, wf.bindings());
             if (ids != null) {
                 q.bindList("ids", List.copyOf(ids));
             }
             EntityQuerySupport.bindSearch(q, query);
             search.bind(q);
             scope.bind(q);
-            return q.mapToMap().list();
+            return q.map(TemporalRowMapper.INSTANCE).list();
         });
         if (desc.hierarchical()) EntityQuerySupport.maskParents(jdbi, desc.tableName(), rows, scope);
         EntityQuerySupport.decorateRows(refResolver, desc.attributes(), rows, subject);
@@ -152,8 +154,14 @@ public class CatalogQueryService {
      */
     public Map<String, Object> newDraft(AccessSubject subject, CatalogDescriptor desc, Map<String, String> prefill) {
         Map<String, Object> row = NewEntityDefaults.columnValues(desc.javaClass(), desc.attributes(), registry);
-        NewEntityDefaults.applyPrefill(row, desc.attributes(), EntityQuerySupport.withDefaults(prefill,
-                EntityQuerySupport.policyDefaults(scopes, desc.javaClass(), subject)));
+        Map<String, String> values = EntityQuerySupport.withDefaults(prefill,
+                EntityQuerySupport.policyDefaults(scopes, desc.javaClass(), subject));
+        NewEntityDefaults.applyPrefill(row, desc.attributes(), values);
+        // The record's own name and code are not declared attributes, but they are form fields.
+        for (String system : List.of("description", "code")) {
+            String value = values == null ? null : values.get(system);
+            if (value != null && !value.isBlank()) row.put("_" + system, value.strip());
+        }
         refResolver.resolveAttributes(List.of(row), desc.attributes(), subject);
         return row;
     }
@@ -230,8 +238,8 @@ public class CatalogQueryService {
                     sorting.bind(q);
                     EntityQuerySupport.bindSearch(q, search);
                     searchClause.bind(q);
-                    filter.bindings().forEach(q::bind);
-                    wf.bindings().forEach(q::bind);
+                    SqlBind.values(q, filter.bindings());
+                    SqlBind.values(q, wf.bindings());
                     scope.bind(q);
                 };
         String source = sorting.source(desc.tableName(), desc.tableName());
@@ -301,8 +309,8 @@ public class CatalogQueryService {
             var q = h.createQuery("SELECT COUNT(*) FROM " + desc.tableName() + " WHERE " + where);
             EntityQuerySupport.bindSearch(q, search);
             searchClause.bind(q);
-            filter.bindings().forEach(q::bind);
-            wf.bindings().forEach(q::bind);
+            SqlBind.values(q, filter.bindings());
+            SqlBind.values(q, wf.bindings());
             scope.bind(q);
             return q.mapTo(Long.class).one();
         });
@@ -355,10 +363,10 @@ public class CatalogQueryService {
             var q = h.createQuery(sql).bind("limit", ListGroups.MAX_GROUPS + 1);
             EntityQuerySupport.bindSearch(q, search);
             searchClause.bind(q);
-            filter.bindings().forEach(q::bind);
-            wf.bindings().forEach(q::bind);
+            SqlBind.values(q, filter.bindings());
+            SqlBind.values(q, wf.bindings());
             scope.bind(q);
-            return q.mapToMap().list();
+            return q.map(TemporalRowMapper.INSTANCE).list();
         });
         boolean capped = rows.size() > ListGroups.MAX_GROUPS;
         if (capped) {
@@ -533,7 +541,7 @@ public class CatalogQueryService {
                             "SELECT * FROM " + desc.tableName()
                                     + " WHERE _deletion_mark = false AND _id IN (<ids>)" + scope.and()))
                     .bindList("ids", batch)
-                    .mapToMap().list());
+                    .map(TemporalRowMapper.INSTANCE).list());
             wanted.clear();
             for (Map<String, Object> row : rows) {
                 UUID id = parseUuid(row.get("_id"));
@@ -565,7 +573,7 @@ public class CatalogQueryService {
         Map<String, Object> row = jdbi.withHandle(h ->
                 scope.bind(h.createQuery("SELECT * FROM " + desc.tableName() + " WHERE _id = :id" + scope.and()))
                         .bind("id", id)
-                        .mapToMap()
+                        .map(TemporalRowMapper.INSTANCE)
                         .findOne()
                         .orElseThrow(() -> new ServiceException(ServiceException.Status.NOT_FOUND))
         );
@@ -575,7 +583,7 @@ public class CatalogQueryService {
             List<Map<String, Object>> lines = jdbi.withHandle(h -> h.createQuery(
                             "SELECT * FROM " + section.tableName()
                                     + " WHERE _parent_id = :id ORDER BY _line_number")
-                    .bind("id", id).mapToMap().list());
+                    .bind("id", id).map(TemporalRowMapper.INSTANCE).list());
             EntityQuerySupport.numberLines(lines);
             EntityQuerySupport.decorateRows(refResolver, section.attributes(), lines, subject);
             row.put(section.name(), lines);

@@ -1,4 +1,4 @@
-import { api, streamUiEvents, type NotificationPage, type PresenceSnapshot, type PresenceState } from "./api";
+import { api, parseApiError, streamUiEvents, type AgentStatus, type NotificationPage, type PresenceSnapshot, type PresenceState } from "./api";
 import { normalizeRole, type AppModel } from "./app-model";
 import type { AppConfig, AuthUser, Branding, UiEvent } from "./types";
 import type { LoginMethods } from "../components/auth/sign-in";
@@ -36,8 +36,8 @@ export type ShellConfig = Pick<AppConfig, "locale" | "timeZone" | "messages">;
  * chrome strings and the branding. `defineApp({ backend })` replaces onno's REST endpoints with
  * the app's own, for a UI served by something other than `onno-web-starter`.
  *
- * Only `auth` is required. A shell on a custom backend has no live events, notifications or
- * presence, and renders only the app's own `pages` unless `model` describes entities.
+ * Only `auth` is required. A shell on a custom backend has no live events, notifications,
+ * presence or agent chat, and renders only the app's own `pages` unless `model` describes entities.
  */
 export interface AppBackend {
   auth: AuthBackend;
@@ -79,12 +79,14 @@ export type ShellBackend = {
   events: ((onEvent: (event: UiEvent) => void, signal: AbortSignal) => Promise<void>) | null;
   notifications: NotificationsBackend | null;
   presence: PresenceBackend | null;
+  /** Whether the server offers the agent chat; null when the backend has none. */
+  agentStatus: (() => Promise<AgentStatus>) | null;
 };
 
 async function fetchOnnoJson<T>(url: string): Promise<T> {
   // The shell's own bootstrap reads, kept off the toast-reporting api layer.
   const response = await fetch(url, { credentials: "include" });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!response.ok) throw await parseApiError(response);
   return (await response.json()) as T;
 }
 
@@ -113,6 +115,7 @@ export const onnoBackend: ShellBackend = {
     send: (path, action) => api.presence(path, action),
     leave: (path) => void api.leavePresence(path),
   },
+  agentStatus: () => api.getAgentStatus(),
 };
 
 /** The model of an app with pages only: no entities, and a user who may use every page. */
@@ -154,6 +157,7 @@ export function resolveBackend(backend: AppBackend): ShellBackend {
     events: null,
     notifications: null,
     presence: null,
+    agentStatus: null,
   };
 }
 

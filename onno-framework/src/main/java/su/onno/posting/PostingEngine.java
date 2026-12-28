@@ -1,5 +1,8 @@
 package su.onno.posting;
 
+import su.onno.error.DocumentStateException;
+import su.onno.error.FrameworkException;
+import su.onno.error.InsufficientBalanceException;
 import su.onno.events.EntityChangedEvent;
 import su.onno.lifecycle.AfterPostHandler;
 import su.onno.lifecycle.BeforePostHandler;
@@ -165,8 +168,7 @@ public class PostingEngine {
     @SuppressWarnings({"unchecked", "rawtypes"})
     private void doPost(DocumentObject document) {
         if (!(document instanceof Postable)) {
-            throw new IllegalArgumentException(
-                    document.getClass().getName() + " does not implement Postable");
+            throw new DocumentStateException("Documents of this type cannot be posted");
         }
 
         if (document instanceof BeforePostHandler handler) {
@@ -222,8 +224,7 @@ public class PostingEngine {
 
     private PostingPreview doPreview(DocumentObject document) {
         if (!(document instanceof Postable)) {
-            throw new IllegalArgumentException(
-                    document.getClass().getName() + " does not implement Postable");
+            throw new DocumentStateException("Documents of this type cannot be posted");
         }
         if (document instanceof BeforePostHandler handler) {
             OnnoPerformance.record("onno.document.before-post", 1, handler::beforePost);
@@ -410,8 +411,7 @@ public class PostingEngine {
 
     private PostingContext preparePosting(DocumentObject document) {
         if (!(document instanceof Postable)) {
-            throw new IllegalArgumentException(
-                    document.getClass().getName() + " does not implement Postable");
+            throw new DocumentStateException("Documents of this type cannot be posted");
         }
         if (document instanceof BeforePostHandler handler) {
             OnnoPerformance.record("onno.document.before-post", 1, handler::beforePost);
@@ -444,7 +444,7 @@ public class PostingEngine {
                 .bind("id", documentId)
                 .execute();
         if (updated != 1) {
-            throw new IllegalStateException(
+            throw new DocumentStateException(
                     "Document " + documentId +
                             " does not exist, is deleted, or is already posted");
         }
@@ -462,7 +462,7 @@ public class PostingEngine {
                 .bind("id", documentId)
                 .execute();
         if (updated != 1) {
-            throw new IllegalStateException(
+            throw new DocumentStateException(
                     "Document " + documentId +
                             " does not exist, is deleted, or is not posted");
         }
@@ -597,7 +597,7 @@ public class PostingEngine {
 
         if (documentIds.isEmpty()) return List.of();
         if (documentLoader == null) {
-            throw new IllegalStateException(
+            throw new FrameworkException(
                     "Chronological posting found later documents, but no PostedDocumentLoader is configured");
         }
         List<DocumentObject> loaded = documentLoader.load(documentIds);
@@ -613,7 +613,7 @@ public class PostingEngine {
         Set<UUID> missing = new LinkedHashSet<>(documentIds);
         missing.removeAll(loadedIds);
         if (!missing.isEmpty()) {
-            throw new IllegalStateException(
+            throw new FrameworkException(
                     "Could not load posted documents required for chronological restoration: " + missing);
         }
         return result;
@@ -648,18 +648,24 @@ public class PostingEngine {
         String touchedPredicate = touchedDimensionPredicate(desc);
 
         for (AttributeDescriptor res : desc.resources()) {
-            String sql = "SELECT COUNT(*) FROM " + desc.totalsTableName() +
+            String sql = "SELECT * FROM " + desc.totalsTableName() +
                     " WHERE " + res.columnName() + " < 0" + touchedPredicate;
             var query = handle.createQuery(sql);
             if (!desc.dimensions().isEmpty()) {
                 query.bind("documentId", documentId);
             }
-            int count = query.mapTo(Integer.class).one();
-            if (count > 0) {
-                throw new IllegalStateException(
+            var negative = query.setMaxRows(1).mapToMap().findOne();
+            if (negative.isPresent()) {
+                Map<String, Object> dimensions = new java.util.LinkedHashMap<>();
+                for (AttributeDescriptor dimension : desc.dimensions()) {
+                    dimensions.put(dimension.fieldName(), negative.get().get(dimension.columnName()));
+                }
+                BigDecimal shortfall = new BigDecimal(negative.get().get(res.columnName()).toString()).negate();
+                throw new InsufficientBalanceException(
                         "Insufficient " + res.displayName().toLowerCase() +
                         " in register \"" + desc.logicalName() + "\". " +
-                        "Posting would result in negative balance.");
+                        "Posting would result in negative balance.",
+                        desc.logicalName(), dimensions, res.fieldName(), shortfall);
             }
         }
     }

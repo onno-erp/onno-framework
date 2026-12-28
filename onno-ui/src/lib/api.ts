@@ -1,5 +1,7 @@
 import { whereParam, type WhereClause } from "./measure";
 import { toast } from "../components/ui/toast";
+import { ApiError, parseApiError } from "./api-error";
+export { ApiError, parseApiError } from "./api-error";
 import type {
   AppConfig,
   Branding,
@@ -14,7 +16,6 @@ import type {
   RefOptionSearch,
   RefOptionDecorateRequest,
   RefOptionDecorations,
-  CommandFeedback,
   ProcessSnapshot,
   ProcessWorkItem,
   ProcessWorkItemEvent,
@@ -22,7 +23,9 @@ import type {
 } from "./types";
 
 import { toSnakeCase } from "./utils";
+import { serverSentEvents } from "./server-sent-events";
 // Type-only (erased at build time), so this doesn't create a runtime cycle with aggregate-data.
+import type { AgentScreen } from "./agent-workspace";
 import type { AggregateBuckets } from "./aggregate-data";
 import type { CommandDescriptor, CommandState, RecordActionDescriptor } from "./commands";
 
@@ -102,7 +105,7 @@ export async function streamUiEvents(
     // throw a typed error carrying the status, so the reconnect loop can stop instead of re-opening
     // /api/events every few seconds forever (a 401 flood). Other failures still reconnect.
     if (res.status === 401) onUnauthorized?.();
-    throw new ApiError(`${res.status} ${res.statusText}`, res.status);
+    throw await parseApiError(res);
   }
 
   const reader = res.body.getReader();
@@ -183,6 +186,15 @@ function reportFailure<T>(request: Promise<T>, opts?: FetchOptions): Promise<T> 
 }
 
 async function doFetch<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await request(url, init);
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  if (!text) return undefined as T;
+  return JSON.parse(text);
+}
+
+/** One request with the session's cookies and CSRF token; anything but success is an {@link ApiError}. */
+async function request(url: string, init?: RequestInit): Promise<Response> {
   const method = (init?.method ?? "GET").toUpperCase();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -199,31 +211,14 @@ async function doFetch<T>(url: string, init?: RequestInit): Promise<T> {
     headers,
   });
   if (!res.ok) {
-    let message = `${res.status} ${res.statusText}`;
-    let fieldErrors: Record<string, string[]> | undefined;
-    let feedback: CommandFeedback | undefined;
-    try {
-      const body = await res.json();
-      if (body.message) message = body.message;
-      else if (body.error) message = body.error;
-      if (body.fieldErrors && typeof body.fieldErrors === "object" && Object.keys(body.fieldErrors).length) {
-        fieldErrors = body.fieldErrors as Record<string, string[]>;
-      }
-      if (typeof body.severity === "string" && ["info", "success", "warning", "error"].includes(body.severity)) {
-        feedback = body as CommandFeedback;
-      }
-    } catch { /* ignore parse errors */ }
-    const error = new ApiError(message, res.status, fieldErrors, feedback);
+    const error = await parseApiError(res);
     // Whether to toast is each caller's decision (reportFailure), not the request's.
     // A 401 here is a lapsed session (the login endpoint's bad-credentials 401 is handled by its
     // own caller and never reaches a logged-in tab). Hand off to the registered recovery handler.
     if (res.status === 401 && !url.includes("/auth/login")) onUnauthorized?.();
     throw error;
   }
-  if (res.status === 204) return undefined as T;
-  const text = await res.text();
-  if (!text) return undefined as T;
-  return JSON.parse(text);
+  return res;
 }
 
 /**
@@ -298,14 +293,8 @@ export async function uploadMedia(file: File, owner: MediaOwner): Promise<Stored
     body: form,
   });
   if (!res.ok) {
-    let message = `${res.status} ${res.statusText}`;
-    try {
-      const body = await res.json();
-      if (body.message) message = body.message;
-      else if (body.error) message = body.error;
-    } catch { /* ignore parse errors */ }
     if (res.status === 401) onUnauthorized?.();
-    throw new ApiError(message, res.status);
+    throw await parseApiError(res);
   }
   return (await res.json()) as StoredMedia;
 }
@@ -330,14 +319,9 @@ export async function downloadJson(url: string, body: object, fallbackName: stri
     body: JSON.stringify(body),
   });
   if (!res.ok) {
-    let message = `${res.status} ${res.statusText}`;
-    try {
-      const body = await res.json();
-      if (body.message) message = body.message;
-      else if (body.error) message = body.error;
-    } catch { /* ignore parse errors */ }
+    const error = await parseApiError(res);
     if (res.status === 401) onUnauthorized?.();
-    throw new ApiError(message, res.status);
+    throw error;
   }
   const disposition = res.headers.get("Content-Disposition") ?? "";
   const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
@@ -580,25 +564,6 @@ export interface FormFeedback {
   message: string;
 }
 
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    public status: number,
-    /** Per-field validation messages from a 422, keyed by attribute field name. */
-    public fieldErrors?: Record<string, string[]>,
-    /** Typed expected command rejection (a CommandRejectedException, HTTP 422). */
-    public feedback?: CommandFeedback
-  ) {
-    super(message);
-  }
-
-  /**
-   * True once this failure has been shown to the user — by the api layer's toast or by a caller's
-   * {@code notifyError}. Whoever shows it sets the flag, so nobody shows it a second time (#505).
-   */
-  notified = false;
-}
-
 /**
  * Validates an extension-supplied read path and returns its normalized same-origin form
  * (`/api/...` plus any query string). Rejects `..`/`.` segments (also percent-encoded), absolute or
@@ -626,6 +591,92 @@ export function normalizeExtensionApiPath(path: string): string {
   return url.pathname + url.search;
 }
 
+export type AgentMode = "guided" | "plan" | "builder";
+
+export interface AgentModel {
+  id: string;
+  label: string;
+  efforts: string[];
+  defaultEffort?: string | null;
+  preferred?: boolean;
+}
+
+export interface AgentConversationSummary {
+  id: string;
+  title: string;
+  updatedAt?: string;
+}
+
+export interface AgentConversation extends AgentConversationSummary {
+  /** `error`: the reply breaks off, and this message key says why. */
+  messages: { role: "user" | "assistant"; text: string; error?: string }[];
+  /** The message being answered right now; neither it nor its reply is among the messages yet. */
+  replying?: string;
+}
+
+export interface AgentStatus {
+  /** `api-key`: the server pays, everyone may chat. `sign-in`: each user connects an account first. */
+  authentication: "api-key" | "sign-in";
+  ready: boolean;
+  /** Sign-in only: the name users know the service by. */
+  provider?: string;
+  /** Sign-in only: where the provider sends the browser afterwards. */
+  redirectUri?: string;
+  email?: string;
+  /** The assistant can look things up in the application and open screens. */
+  workspace?: boolean;
+}
+
+export interface AgentMessageInput {
+  text: string;
+  model?: string;
+  mode?: AgentMode;
+  effort?: string;
+  screen?: AgentScreen;
+}
+
+/** What happens while a reply is being written. */
+export type AgentReplyEvent =
+  | { type: "started"; id: string }
+  | { type: "text"; text: string }
+  | { type: "activity"; tool: string; subject?: string }
+  | { type: "open"; link: string };
+
+/** The message key of a failed agent call: the server names it in the problem's `code`. */
+export const agentErrorKey = (reason: unknown) =>
+  reason instanceof ApiError && reason.code?.startsWith("agent.error.") ? reason.code : "agent.error.generic";
+
+const agentChats = {
+  listAgentModels: () =>
+    fetchJson<CollectionPage<AgentModel>>(`${BASE}/agent/models`, undefined, { silent: true }),
+  listAgentConversations: () =>
+    fetchJson<CollectionPage<AgentConversationSummary>>(`${BASE}/agent/conversations`, undefined, { silent: true }),
+  deleteAgentConversation: (id: string) =>
+    fetchJson<void>(`${BASE}/agent/conversations/${encodeURIComponent(id)}`, { method: "DELETE" }, { silent: true }),
+  getAgentConversation: (id: string) =>
+    fetchJson<AgentConversation>(`${BASE}/agent/conversations/${encodeURIComponent(id)}`, undefined, { silent: true }),
+  /** Sends a message and follows the reply; resolves with the saved conversation. */
+  sendAgentMessage: async (id: string, message: AgentMessageInput, onEvent?: (event: AgentReplyEvent) => void) => {
+    const response = await request(`${BASE}/agent/conversations${id ? `/${encodeURIComponent(id)}` : ""}/messages`, {
+      method: "POST", headers: { Accept: "text/event-stream, application/json" }, body: JSON.stringify(message),
+    });
+    if (!response.headers.get("Content-Type")?.startsWith("text/event-stream") || !response.body) {
+      return await response.json() as AgentConversation;
+    }
+    for await (const { event, data } of serverSentEvents(response.body)) {
+      if (event === "done") return data as AgentConversation;
+      if (event === "error") {
+        const { code } = data as { code: string };
+        throw new ApiError(code, 502, undefined, undefined, [], code, undefined);
+      }
+      onEvent?.({ type: event, ...(data as object) } as AgentReplyEvent);
+    }
+    throw new ApiError("agent.error.connection", 0, undefined, undefined, [], "agent.error.connection", undefined);
+  },
+  stopAgentReply: (id: string) =>
+    fetchJson<void>(`${BASE}/agent/conversations/${encodeURIComponent(id)}/stop`, { method: "POST" }, { silent: true }),
+};
+
 // Config & theme
 export const api = {
   /**
@@ -642,6 +693,15 @@ export const api = {
     return fetchJson<T>(normalized, undefined, {silent:true});
   },
   getCurrentUser: () => fetchJson<AuthUser>(`${BASE}/auth/me`),
+  getAgentStatus: () => fetchJson<AgentStatus>(`${BASE}/agent/status`, undefined, { silent: true }),
+  startAgentConnection: () =>
+    fetchJson<{ authorizeUrl: string }>(`${BASE}/agent/connection/attempt`, { method: "POST" }, { silent: true }),
+  finishAgentConnection: (url: string) =>
+    fetchJson<AgentStatus>(`${BASE}/agent/connection/callback`, {
+      method: "POST", body: JSON.stringify({ url }),
+    }, { silent: true }),
+  disconnectAgent: () =>
+    fetchJson<void>(`${BASE}/agent/connection`, { method: "DELETE" }, { silent: true }),
   login: (username: string, password: string, remember?: boolean) =>
     fetchJson<AuthUser>(`${BASE}/auth/login`, {
       method: "POST",
@@ -689,6 +749,8 @@ export const api = {
     fetchJson<UserAccountView>(`${BASE}/auth/users/${encodeURIComponent(id)}/sign-out`, {
       method: "POST",
     }, { silent: true }),
+
+  ...agentChats,
 
   getConfig: () => fetchJson<AppConfig>(`${BASE}/config`),
   getTheme: () => fetchJson<Record<string, string>>(`${BASE}/theme`),

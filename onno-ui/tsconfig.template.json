@@ -7,5 +7,5 @@
     "types": ["vite/client"],
     "paths": {}
   },
-  "include": ["../onno-ui-gradle-plugin/src/main/resources/su/onno/ui/template"]
+  "include": ["recipes", "../onno-ui-gradle-plugin/src/main/resources/su/onno/ui/template"]
 }

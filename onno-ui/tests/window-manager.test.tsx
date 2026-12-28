@@ -119,6 +119,39 @@ it("drags a floating window by its title bar and resizes it from an edge, never 
   expect(box(panel).height).toBe(500);
 });
 
+it("shifts an anchored window right when its tab is near the left edge", () => {
+  const tab = document.createElement("div");
+  vi.spyOn(tab, "getBoundingClientRect").mockReturnValue(new DOMRect(15, 700, 130, 32));
+  render(<FloatingWindow title="Agent" width={480} minWidth={330} anchorRef={{ current: tab }}>x</FloatingWindow>);
+  expect(box(frame("Agent"))).toMatchObject({ left: 12, width: 480 });
+});
+
+it("anchors a window above its bar and resizes upward without moving its bottom edge", () => {
+  const bar = document.createElement("footer");
+  vi.spyOn(bar, "getBoundingClientRect").mockReturnValue(new DOMRect(8, 760, 1264, 32));
+  const anchorRef = { current: bar };
+  const window = <FloatingWindow title="Agent" width={440} height={400} minHeight={230}
+    anchorRef={anchorRef} persist="agent-height">x</FloatingWindow>;
+  const { unmount } = render(window);
+  const agent = frame("Agent");
+  expect(box(agent)).toEqual({ left: 832, top: 352, width: 440, height: 400 });
+  drag(within(agent).getByRole("heading", { name: "Agent" }), [900, 372], [600, 160]);
+  expect(box(agent)).toEqual({ left: 832, top: 352, width: 440, height: 400 });
+
+  const handles = agent.querySelectorAll("[data-window-resize]");
+  expect(handles).toHaveLength(1);
+  expect(handles[0]).toHaveAttribute("data-window-resize", "n");
+  drag(handles[0], [900, 352], [900, 252]);
+  expect(box(agent)).toEqual({ left: 832, top: 252, width: 440, height: 500 });
+  drag(handles[0], [900, 252], [900, 702]);
+  expect(box(agent)).toEqual({ left: 832, top: 522, width: 440, height: 230 });
+
+  fireEvent.click(within(agent).getByRole("button", { name: "Maximize" }));
+  unmount();
+  render(window);
+  expect(box(frame("Agent"))).toEqual({ left: 832, top: 522, width: 440, height: 230 });
+});
+
 it("lifts a docked window out of the corner when its title bar is dragged", () => {
   render(<FloatingWindow title="Compose" initialState="docked">x</FloatingWindow>);
   const compose = frame("Compose");
@@ -249,4 +282,17 @@ it("removes its resize listener once the last window unmounts, whichever unmount
   first.unmount();
   second.unmount();
   expect(added.size).toBe(0);
+});
+
+it("names the minimise and close buttons after what they do for the owner", () => {
+  const onMinimize = vi.fn();
+  const onOpenChange = vi.fn();
+  render(<FloatingWindow title="Chat" minimizeLabel="Hide" closeLabel="Close chat"
+    onMinimize={onMinimize} onOpenChange={onOpenChange}>x</FloatingWindow>);
+  const chat = frame("Chat");
+  expect(within(chat).queryByRole("button", { name: "Minimize" })).toBeNull();
+  fireEvent.click(within(chat).getByRole("button", { name: "Hide" }));
+  expect(onMinimize).toHaveBeenCalledOnce();
+  fireEvent.click(within(chat).getByRole("button", { name: "Close chat" }));
+  expect(onOpenChange).toHaveBeenCalledWith(false);
 });

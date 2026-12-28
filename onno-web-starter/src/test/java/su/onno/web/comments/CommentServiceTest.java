@@ -9,6 +9,7 @@ import su.onno.access.AccessSubject;
 import su.onno.events.EntityChangedEvent;
 import su.onno.service.CurrentUserResolver.CurrentUser;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -160,6 +161,11 @@ class CommentServiceTest {
 
     @Test
     void togglesAndGroupsReactionsPerViewer() {
+        Clock clock = mock(Clock.class);
+        Instant start = Instant.parse("2026-03-08T02:30:00Z");
+        when(clock.instant()).thenReturn(start, start.plusSeconds(1), start.plusSeconds(2), start.plusSeconds(3));
+        service = new CommentService(jdbi, publishedEvents::add, properties, null, clock);
+
         Comment comment = service.add("catalogs", "Properties", property, alice, "Alice", "First");
         String bob = "principal:bob";
 

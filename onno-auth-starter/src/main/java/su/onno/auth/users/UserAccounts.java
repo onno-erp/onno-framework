@@ -7,6 +7,8 @@ import su.onno.access.RoleGrants;
 import su.onno.auth.AuthPermissions;
 
 import java.security.SecureRandom;
+import su.onno.types.InfrastructureTime;
+
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
@@ -53,10 +55,10 @@ public class UserAccounts {
     }
 
     public UserAccounts(UserStore store, PasswordEncoder encoder, PasswordPolicy policy, RoleGrants grants) {
-        this(store, encoder, policy, grants, Clock.systemUTC());
+        this(store, encoder, policy, grants, InfrastructureTime.SYSTEM_CLOCK);
     }
 
-    UserAccounts(UserStore store, PasswordEncoder encoder, PasswordPolicy policy, RoleGrants grants, Clock clock) {
+    public UserAccounts(UserStore store, PasswordEncoder encoder, PasswordPolicy policy, RoleGrants grants, Clock clock) {
         this.store = store;
         this.encoder = encoder;
         this.policy = policy;
@@ -139,7 +141,7 @@ public class UserAccounts {
         if (checkPolicy) {
             policy.check(name, password);
         }
-        Instant now = clock.instant();
+        Instant now = InfrastructureTime.now(clock);
         UserAccount account = new UserAccount(UUID.randomUUID(), name, validRoles(roles), true,
                 changeRequired, now, now, null, 1);
         try {
@@ -182,7 +184,7 @@ public class UserAccounts {
     public String resetPassword(UUID id) {
         UserAccount account = require(id);
         String temporary = temporaryPassword();
-        store.updatePassword(id, encoder.encode(temporary), true, clock.instant(), account.securityStamp() + 1);
+        store.updatePassword(id, encoder.encode(temporary), true, InfrastructureTime.now(clock), account.securityStamp() + 1);
         return temporary;
     }
 
@@ -208,7 +210,7 @@ public class UserAccounts {
         if (newPassword.equals(currentPassword)) {
             throw new PasswordPolicy.InvalidPasswordException("Choose a password different from the current one.");
         }
-        Instant now = clock.instant();
+        Instant now = InfrastructureTime.now(clock);
         long stamp = account.securityStamp() + 1;
         store.updatePassword(account.id(), encoder.encode(newPassword), false, now, stamp);
         return new UserAccount(account.id(), account.username(), account.roles(), account.enabled(), false,
@@ -217,7 +219,7 @@ public class UserAccounts {
 
     /** Records a successful interactive sign-in. */
     public void recordLogin(String username) {
-        store.findByUsername(username).ifPresent(a -> store.recordLogin(a.id(), clock.instant()));
+        store.findByUsername(username).ifPresent(a -> store.recordLogin(a.id(), InfrastructureTime.now(clock)));
     }
 
     private UserAccount modify(UUID id, UnaryOperator<UserAccount> change) {

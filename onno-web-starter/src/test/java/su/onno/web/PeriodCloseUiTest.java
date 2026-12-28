@@ -26,7 +26,6 @@ import su.onno.schema.SchemaGenerator;
 import su.onno.security.SecretCipher;
 import su.onno.web.period.PeriodCloseAccess;
 import su.onno.web.period.PeriodCloseController;
-import su.onno.web.period.PeriodClosedExceptionHandler;
 
 import org.h2.jdbcx.JdbcDataSource;
 import org.jdbi.v3.core.Jdbi;
@@ -40,7 +39,10 @@ import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -98,7 +100,8 @@ class PeriodCloseUiTest {
         registry.registerDocument(events);
         new SchemaGenerator(registry).execute(jdbi);
 
-        periods = new PeriodCloseService(jdbi, registry);
+        periods = new PeriodCloseService(jdbi, registry,
+                Clock.fixed(Instant.parse("2026-12-14T12:00:00Z"), ZoneOffset.UTC));
         periods.ensureSchema();
         access = new AccessService(registry, GRANTS);
         TestEntityStore.Stack stack = TestEntityStore.builder(ds, registry).numbers(new WriteLifecycleCommandServiceTest.SequentialNumbers()).cipher(new SecretCipher(null)).events(event -> { }).periodClose(periods).build();
@@ -192,7 +195,8 @@ class PeriodCloseUiTest {
                 .containsEntry("scope", "context:Finance")
                 .containsEntry("closedThrough", "2026-01-31")
                 .containsEntry("state", "soft")
-                .containsEntry("updatedBy", "vera");
+                .containsEntry("updatedBy", "vera")
+                .containsEntry("updatedAt", "2026-12-14T12:00:00Z");
         assertThat(controller.state(ann)).containsEntry("canManage", false);
         assertThat((List<?>) controller.state(ann).get("locks")).hasSize(1);
         assertThat(controller.state(root)).containsEntry("canManage", true);
@@ -206,6 +210,7 @@ class PeriodCloseUiTest {
                         e -> assertThat(e.getStatusCode().value()).isEqualTo(400));
         assertThat(controller.reopen(Map.of("scope", "context:Finance", "reason", "late invoice"), root))
                 .containsEntry("closedThrough", null);
+        assertThat(controller.audit(10, vera)).allSatisfy(row -> assertThat(row).containsEntry("at", "2026-12-14T12:00:00Z"));
         assertThat(controller.audit(10, vera)).extracting(row -> row.get("action"))
                 .containsExactlyInAnyOrder("CLOSE", "REOPEN");
     }
@@ -244,15 +249,15 @@ class PeriodCloseUiTest {
         PeriodClosedException rejection = (PeriodClosedException) catching(() -> commands.create(invoices,
                 Map.of("title", "Late", "date", "2026-01-15T10:00:00"), accountant));
 
-        var response = new PeriodClosedExceptionHandler().handle(rejection);
+        var problem = new su.onno.error.http.OnnoExceptionHandler().domain(rejection);
 
-        assertThat(response.getStatusCode().value()).isEqualTo(409);
-        assertThat(response.getBody())
-                .containsEntry("error", "period-closed")
+        assertThat(problem.getStatus()).isEqualTo(409);
+        assertThat(problem.getProperties())
+                .containsEntry("code", "period_closed")
                 .containsEntry("scope", "global")
                 .containsEntry("closedThrough", "2026-01-31")
                 .containsEntry("operation", "CREATE");
-        assertThat((String) response.getBody().get("message")).contains("reopen the period");
+        assertThat(problem.getDetail()).contains("reopen the period");
     }
 
     private static UUID id(Map<String, Object> row) {

@@ -21,6 +21,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.TimeZone;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -135,6 +136,37 @@ class RegisterQueryServiceSignedTotalsTest {
                 service.movements(AccessSubject.system(), descriptor, null, null, null));
         assertThat(rows.getFirst()).containsKeys("id", "period", "recorder", "movementType", "property", "amount")
                 .doesNotContainKeys("_period", "_document_ref", "_movement_type");
+    }
+
+    @Test
+    void movementPeriodsAndCursorPreserveWallTimeAcrossJvmZones() {
+        var subject = AccessSubject.system();
+        String from = "2026-03-08T00:00:00";
+        String firstPeriod = "2026-03-08T02:30:00.123456";
+        String nextPeriod = "2026-03-08T02:30:00.123457";
+        TimeZone previous = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+            for (String period : List.of(firstPeriod, nextPeriod)) {
+                jdbi.useHandle(h -> h.createUpdate("INSERT INTO " + descriptor.tableName()
+                                + " (_id,_period,_active,_document_ref,_movement_type,property,amount)"
+                                + " VALUES (:id,CAST(:period AS TIMESTAMP),TRUE,:recorder,'RECEIPT',:property,1)")
+                        .bind("id", UUID.randomUUID()).bind("period", period)
+                        .bind("recorder", UUID.randomUUID()).bind("property", property).execute());
+            }
+            assertThat(service.movements(subject, descriptor, from, null, null))
+                    .extracting(row -> row.get("_period")).containsExactly(nextPeriod, firstPeriod);
+            var first = service.movementsPage(subject, descriptor, from, null, null, null, false, null, 1);
+            assertThat(first.hasMore()).isTrue();
+            assertThat(first.rows().getFirst()).containsEntry("_period", firstPeriod);
+
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"));
+            var second = service.movementsPage(subject, descriptor, from, null, null, null, false, first.nextCursor(), 1);
+            assertThat(second.hasMore()).isFalse();
+            assertThat(second.rows().getFirst()).containsEntry("_period", nextPeriod);
+        } finally {
+            TimeZone.setDefault(previous);
+        }
     }
 
     @Test

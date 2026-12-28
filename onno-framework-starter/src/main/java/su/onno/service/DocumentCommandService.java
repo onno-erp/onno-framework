@@ -13,6 +13,7 @@ import su.onno.period.PeriodCloseService;
 import su.onno.period.PeriodOperation;
 import su.onno.posting.PostingPreview;
 import su.onno.posting.PostingService;
+import su.onno.repository.OptimisticLockException;
 import su.onno.spring.PostedDocumentDeletionException;
 import su.onno.validation.AttributeValidator;
 import su.onno.validation.ValidationErrors;
@@ -20,7 +21,11 @@ import su.onno.validation.ValidationErrors;
 import org.jdbi.v3.core.Jdbi;
 import org.springframework.dao.OptimisticLockingFailureException;
 
+import su.onno.types.InfrastructureTime;
+
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -56,6 +61,7 @@ public class DocumentCommandService {
     private final AttributeValidator attributeValidator = new AttributeValidator();
     private final EntityBodyMapper mapper;
     private final RecordWriteGuard guard;
+    private final Clock clock;
     private final FieldWriteAccess fieldWrites;
     private PeriodCloseService periodClose;
 
@@ -69,6 +75,14 @@ public class DocumentCommandService {
     public DocumentCommandService(MetadataRegistry registry, Jdbi jdbi, WebProperties properties,
                                   PostingService postingService, DocumentQueryService query,
                                   AccessService access, EntityStore store, FieldWriteAccess fieldWrites) {
+        this(registry, jdbi, properties, postingService, query, access, store, fieldWrites,
+                InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    DocumentCommandService(MetadataRegistry registry, Jdbi jdbi, WebProperties properties,
+                           PostingService postingService, DocumentQueryService query,
+                           AccessService access, EntityStore store, FieldWriteAccess fieldWrites, Clock clock) {
+        this.clock = clock;
         this.jdbi = jdbi;
         this.properties = properties;
         this.postingService = postingService;
@@ -123,7 +137,7 @@ public class DocumentCommandService {
 
         ValidationErrors errors = new ValidationErrors();
         Object date = body.get("date");
-        LocalDateTime parsedDate = date == null ? LocalDateTime.now() : parseWriteDate(date, errors);
+        LocalDateTime parsedDate = date == null ? LocalDateTime.ofInstant(clock.instant(), ZoneId.systemDefault()) : parseWriteDate(date, errors);
         attributeValidator.validate(body, EntityBodyMapper.writable(desc.attributes(), "", locked), errors);
         DocumentObject doc = (DocumentObject) EntityBodyMapper.instantiate(desc.javaClass());
         doc.setId(UUID.randomUUID());
@@ -157,15 +171,14 @@ public class DocumentCommandService {
         if (parsedDate != null) doc.setDate(parsedDate);
         Object expectedVersion = body.containsKey("version") ? body.get("version") : body.get("_version");
         if (expectedVersion != null && !Objects.equals(doc.getVersion(), parseInt(expectedVersion))) {
-            throw new ServiceException(ServiceException.Status.CONFLICT, "Document was changed by another transaction: " + id);
+            throw new OptimisticLockException("Document was changed by another transaction: " + id);
         }
         mapBody(desc, doc, body, false, errors, locked);
 
         try {
             save(desc, doc, subject);
         } catch (OptimisticLockingFailureException stale) {
-            throw new ServiceException(ServiceException.Status.CONFLICT,
-                    "Document was changed by another transaction: " + id);
+            throw new OptimisticLockException("Document was changed by another transaction: " + id, stale);
         }
         return query.get(subject, desc, id);
     }
@@ -224,7 +237,7 @@ public class DocumentCommandService {
             doc.setId(UUID.randomUUID());
             doc.setNumber(strict ? EntityWriteSupport.initialIdentifier(body.get("number"), desc.autoNumber())
                     : asString(body.getOrDefault("number", "")));
-            if (doc.getDate() == null) doc.setDate(LocalDateTime.now());
+            if (doc.getDate() == null) doc.setDate(LocalDateTime.ofInstant(clock.instant(), ZoneId.systemDefault()));
         } else if (body.containsKey("number")) {
             doc.setNumber(asString(body.get("number")));
         }
@@ -298,6 +311,8 @@ public class DocumentCommandService {
             store.delete(stored);
         } catch (PostedDocumentDeletionException posted) {
             throw new ServiceException(ServiceException.Status.CONFLICT, "Unpost the document before deleting it");
+        } catch (OptimisticLockingFailureException stale) {
+            throw new OptimisticLockException("Document was changed by another transaction: " + id, stale);
         }
     }
 

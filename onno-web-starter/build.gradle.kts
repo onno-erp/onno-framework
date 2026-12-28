@@ -120,6 +120,8 @@ dependencies {
     // The service layer (su.onno.service) is part of this starter's API: controllers here and every
     // module built on it (import, print, CRM) call those beans.
     api(project(":onno-framework-starter"))
+    // The one RFC 9457 error boundary (problem+json) for every framework controller.
+    api(project(":onno-error-starter"))
 
     implementation(libs.spring.boot.autoconfigure)
     implementation(libs.spring.boot.starter.web)

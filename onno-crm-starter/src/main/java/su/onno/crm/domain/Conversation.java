@@ -1,5 +1,7 @@
 package su.onno.crm.domain;
 
+import su.onno.types.InfrastructureTime;
+
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.Getter;
@@ -39,7 +41,7 @@ public class Conversation extends CatalogObject implements HasBusinessRules {
     private String subject;
 
     @Attribute(displayName = "Last message at", required = true)
-    private LocalDateTime lastMessageAt = LocalDateTime.now();
+    private LocalDateTime lastMessageAt = InfrastructureTime.toStorage(InfrastructureTime.now(InfrastructureTime.SYSTEM_CLOCK));
 
     @Attribute(displayName = "Last message", length = 500)
     private String lastMessagePreview;

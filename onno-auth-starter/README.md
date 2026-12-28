@@ -108,7 +108,7 @@ which always stays public.
   saves the `SecurityContext` into the HTTP session and returns the standard `JSESSIONID` cookie.
   Send that cookie on subsequent requests.
 - **Session creation policy is `IF_REQUIRED`** — a session is created on successful login.
-- **Unauthorized `/api/**` requests get `401` with JSON** `{"error":"unauthenticated"}` (no redirect
+- **Unauthorized `/api/**` requests get `401` with an RFC 9457 problem** (`code: "unauthenticated"`, no redirect
   to a login page).
 
 ### Public demo auto-login and iframe embedding
@@ -226,9 +226,9 @@ Contributors affect the default onno chains, not an application-owned `SecurityF
 
 | Method | Path | Auth | Body | Response |
 |--------|------|------|------|----------|
-| `POST` | `/api/auth/login` | public, CSRF-exempt | `{"username":"...","password":"...","remember":true}` | `200` `{"authenticated":true,"username":"...","roles":["ROLE_ADMIN",...]}`; `401` on bad credentials; `400` if username/password missing. `remember` is optional (default `true`) and, when remember-me is enabled, controls whether the persistent cookie is issued |
-| `POST` | `/api/auth/login/{method}/challenge` | public, CSRF-protected | the method's own JSON | The first step of an application [`LoginMethod`](#application-login-methods) (e.g. send a code): `200` with its non-secret result; `401` `{"message":…}` when it refuses; `404` for an unknown method; `409` in `oidc`/`resource-server` mode |
-| `POST` | `/api/auth/login/{method}` | public, CSRF-protected | the method's own JSON (+ optional `remember`) | Signs in the account the `LoginMethod` names: `200` `AuthUser`; `401` (with the method's `message` when it refuses) for wrong credentials and for an unknown, disabled or locked account; `404` for an unknown method; `409` in `oidc`/`resource-server` mode |
+| `POST` | `/api/auth/login` | public, CSRF-exempt | `{"username":"...","password":"...","remember":true}` | `200` `{"authenticated":true,"username":"...","roles":["ROLE_ADMIN",...]}`; `401` problem without a detail of its own on bad credentials (the login page shows its own localized text); `400` if username/password missing. `remember` is optional (default `true`) and, when remember-me is enabled, controls whether the persistent cookie is issued |
+| `POST` | `/api/auth/login/{method}/challenge` | public, CSRF-protected | the method's own JSON | The first step of an application [`LoginMethod`](#application-login-methods) (e.g. send a code): `200` with its non-secret result; `401` with the method's message as `detail` when it refuses; `404` for an unknown method; `409` in `oidc`/`resource-server` mode |
+| `POST` | `/api/auth/login/{method}` | public, CSRF-protected | the method's own JSON (+ optional `remember`) | Signs in the account the `LoginMethod` names: `200` `AuthUser`; `401` (with the method's message as `detail` when it refuses) for wrong credentials and for an unknown, disabled or locked account; `404` for an unknown method; `409` in `oidc`/`resource-server` mode |
 | `GET` | `/api/auth/me` | public | — | Current user, or `{"authenticated":false,"username":"","roles":[]}` when anonymous |
 | `GET` | `/api/auth/csrf` | public | — | This session's CSRF token: `{"token":"...","headerName":"X-XSRF-TOKEN","parameterName":"_csrf"}`. For clients that can't read the `XSRF-TOKEN` cookie; `token` is `null` in `resource-server` mode (CSRF off) |
 | `POST` | `/api/auth/logout` | authenticated (needs CSRF header) | — | `204 No Content`; cancels the remember-me cookie, clears the security context, and invalidates the session |
@@ -286,7 +286,7 @@ onno:
 - **Immediate effect.** Each change bumps the account's security stamp. A guard filter re-reads the
   account on every request and signs out sessions issued under an older stamp (`401
   session_revoked`); remember-me cookies are bound to the stamp too.
-- **Forced change.** While a one-time password is pending, every API call other than `/api/auth/**`
+- **Forced change.** While a one-time password is pending, every API call including the agent chat, other than non-chat `/api/auth/**`
   and the public paths answers `403 password_change_required`, and the SPA shows a change-password
   screen.
 - **Policy.** Minimum length (`onno.auth.database.password-min-length`), at most 72 bytes (bcrypt),
@@ -300,7 +300,7 @@ onno:
 | Method | Path | Auth | Body | Response |
 |--------|------|------|------|----------|
 | `GET` | `/api/auth/password-policy` | authenticated | — | `{"minLength":8}` |
-| `POST` | `/api/auth/password` | authenticated | `{"currentPassword":"…","newPassword":"…"}` | `204`; the session and remember-me cookie are re-issued under the new stamp. `400` with `message` on a wrong current password or a policy breach |
+| `POST` | `/api/auth/password` | authenticated | `{"currentPassword":"…","newPassword":"…"}` | `204`; the session and remember-me cookie are re-issued under the new stamp. `400` with `detail` on a wrong current password or a policy breach |
 | `GET` | `/api/auth/users` | `users.manage` | — | Accounts (`id`, `username`, `roles`, `enabled`, `passwordChangeRequired`, `createdAt`, `passwordChangedAt`, `lastLoginAt`) |
 | `POST` | `/api/auth/users` | `users.manage` | `{"username":"…","roles":["…"],"password":null}` | `201` `{account, temporaryPassword}` — the generated one-time password is returned only here. `409` on a duplicate username |
 | `PATCH` | `/api/auth/users/{id}` | `users.manage` | `{"roles":[…]?,"enabled":bool?}` | The account. `409` when it would remove the last enabled holder of `users.manage` |
@@ -618,3 +618,86 @@ normalized the same way (`ROLE_manager` → `MANAGER`; the configured `roles.pre
 normalized name) and matched to the declared roles, or to other names through `fromIdp(...)`.
 Every `EntityAccessPolicy` constrains every role — that is how privacy boundaries hold for everyone
 (for example, CRM personal-account records must use owner-scoped APIs).
+
+## Agent chat (experimental)
+
+A chat with an AI model for signed-in users, shown under the desktop workspace. With `onno-web-starter`
+the assistant answers questions about the application's records, links to them, and opens lists,
+records and prefilled New forms. It changes nothing itself.
+
+**What it looks up is sent to the AI provider.** It reads what the signed-in user may read (roles and
+record policies apply), never `secret` attributes. If records must not leave your installation, set
+`ONNO_AGENT_WORKSPACE_ACCESS=false`: the chat then sees only what the user types.
+
+Configure one of three providers; the first match wins. Every
+`onno.agent.*` property is in [CONFIGURATION.md](../docs/CONFIGURATION.md), and each can be set as an
+environment variable, as below. Keep keys out of Git and browser configuration.
+
+**Any Chat Completions-compatible provider.** Use the base URL and model id from its documentation;
+onno appends `/chat/completions`.
+
+```dotenv
+ONNO_AGENT_ENABLED=true
+ONNO_AGENT_BASE_URL=https://provider.example/v1
+ONNO_AGENT_API_KEY=your-provider-api-key
+ONNO_AGENT_MODEL=your-model-id
+```
+
+**An OpenAI API key.** `OPENAI_MODEL` is optional and must support the Responses API.
+
+```dotenv
+ONNO_AGENT_ENABLED=true
+OPENAI_API_KEY=your-openai-api-key
+```
+
+Both spend your key for every signed-in user, which is why they need `ONNO_AGENT_ENABLED=true`.
+There is no limit by default: set `ONNO_AGENT_REQUESTS_PER_MINUTE` or `ONNO_AGENT_REQUESTS_PER_DAY`
+to cap each user's messages. Counters are per application instance and reset on restart.
+
+**Each user's own ChatGPT account.** Generate a UUID once with `uuidgen` and keep it stable for the
+installation.
+
+```dotenv
+ONNO_AGENT_OPENAI_HOST_ID=your-generated-uuid
+```
+
+**New chat** then opens a sign-in dialog. The user approves access in a new browser tab, lands on a
+`http://127.0.0.1:1455/auth/callback?…` page that does not load, and pastes its address into the
+dialog. The connection lasts for the onno session. See the
+[Sign in with ChatGPT developer guide](https://developers.openai.com/siwc/token-sharing-open-source)
+for access to ChatGPT plans in remotely hosted apps.
+
+To run the bookstore example with a root `.env` (ignored by Git), start `npm run dev` in one terminal
+and the backend in another:
+
+```bash
+( set -a; . ./.env; npm run dev:backend )
+```
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/agent/status` | Whether the chat is ready, and how a user gets it ready. |
+| POST | `/api/agent/connection/attempt` | Sign-in only: start an attempt and return its `authorizeUrl`. |
+| POST | `/api/agent/connection/callback` | Sign-in only: finish the attempt with `{"url": "…"}`; answers the new status. |
+| DELETE | `/api/agent/connection` | Sign-in only: disconnect and revoke. 502 `agent.error.revocation` means disconnected here, but the provider did not confirm. |
+| GET | `/api/agent/models` | Available models and their reasoning levels. |
+| GET / POST | `/api/agent/conversations` | List or create conversations. |
+| GET / DELETE | `/api/agent/conversations/{id}` | Read or delete one. |
+| POST | `/api/agent/conversations/messages` | Send the first message; the conversation is saved with the reply. |
+| POST | `/api/agent/conversations/{id}/messages` | Send `text` with optional `model`, `effort` and `mode` (`guided`, `plan`, `builder`). |
+| POST | `/api/agent/conversations/{id}/stop` | End the reply being written and keep what was said. |
+
+Both send commands stream the reply to a client that accepts `text/event-stream`; see
+[the API reference](../docs/HEADLESS_READ_API.md#agent-chat). One reply may take several requests to the
+provider and counts as one message toward the limits above. The model must support tool calls. To give
+the assistant other tools, declare your own `su.onno.agent.spi.AgentWorkspace` bean.
+
+Conversations live in the onno session and end with it.
+
+## Error contract
+
+Errors, from the controllers and from the security filters alike, are RFC 9457
+`application/problem+json` through `onno-error-starter`: human-readable `detail`, stable `code`
+(`unauthenticated`, `access_denied`, `password_policy`, `conflict`, …). No `server.error.*` opt-in is
+needed. See the
+[HTTP error contract](../docs/HEADLESS_READ_API.md#http-errors-and-domain-exceptions).

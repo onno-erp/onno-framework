@@ -1,5 +1,7 @@
 package su.onno.service;
 
+import su.onno.query.TemporalRowMapper;
+
 import su.onno.access.AccessMode;
 import su.onno.access.AccessSubject;
 import su.onno.metadata.AttributeDescriptor;
@@ -87,18 +89,17 @@ final class EntityQuerySupport {
         }
     }
 
-    private static Object canonicalTemporal(Object value) {
+    static Object canonicalTemporal(Object value) {
         if (value instanceof LocalDate || value instanceof java.sql.Date) {
             return TemporalValues.toLocalDate(value).toString();
         }
         if (value instanceof java.time.LocalTime || value instanceof java.sql.Time) {
             return TemporalValues.toLocalTime(value).toString();
         }
-        if (value instanceof java.time.Instant instant) {
-            return instant.toString();
+        if (value instanceof java.time.Instant || value instanceof OffsetDateTime || value instanceof ZonedDateTime) {
+            return TemporalValues.toInstant(value).toString();
         }
-        if (value instanceof LocalDateTime || value instanceof java.sql.Timestamp
-                || value instanceof OffsetDateTime || value instanceof ZonedDateTime) {
+        if (value instanceof LocalDateTime || value instanceof java.sql.Timestamp) {
             return TemporalValues.toLocalDateTime(value).toString();
         }
         return value;
@@ -139,7 +140,7 @@ final class EntityQuerySupport {
                 scope.bind(h.createQuery("SELECT * FROM " + surface.tableName() +
                                 " WHERE _deletion_mark = false AND _id IN (<ids>)" + scope.and()))
                         .bindList("ids", ids)
-                        .mapToMap()
+                        .map(TemporalRowMapper.INSTANCE)
                         .list());
         decorateRows(refResolver, surface.attributes(), rows, subject);
         return rows;
@@ -164,7 +165,7 @@ final class EntityQuerySupport {
                 request.metric2(), surface.storageColumn(request.field2()),
                 surface.storageColumn(request.groupBy()), request.groupByDate(),
                 surface.storageColumn(request.seriesBy()), request.where(),
-                surface.storageColumn(request.dateField()), request.from(), request.to());
+                surface.storageColumn(request.dateField()), request.from(), request.to(), request.largestFirst());
         return AggregateBuckets.run(jdbi, refResolver, surface.attributes(), surface.tableName(), allowed,
                 surface.uuidColumns(), storageRequest, scope, subject, surface::storageColumn,
                 Where.compile(request.where(), schema));

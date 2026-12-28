@@ -1,13 +1,12 @@
 package su.onno.importer;
 
+import su.onno.error.InvalidRequestException;
 import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.TabularSectionDescriptor;
 
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStreamReader;
@@ -43,8 +42,7 @@ final class CsvImportSupport {
                 continue;
             }
             if (!headers.contains(header)) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Mapped CSV column not found: " + header);
+                throw new InvalidRequestException("Mapped CSV column not found: " + header);
             }
         }
     }
@@ -140,13 +138,11 @@ final class CsvImportSupport {
             TabularSectionDescriptor ts = desc.tabularSections().stream()
                     .filter(t -> t.name().equals(section.getKey()))
                     .findFirst()
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                            "Unknown tabular section: " + section.getKey()));
+                    .orElseThrow(() -> new InvalidRequestException("Unknown tabular section: " + section.getKey()));
             for (String field : section.getValue().keySet()) {
                 boolean known = "id".equals(field) || ts.attributes().stream().anyMatch(a -> a.fieldName().equals(field));
                 if (!known) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                            "Unknown field '" + field + "' in tabular section '" + section.getKey() + "'");
+                    throw new InvalidRequestException("Unknown field '" + field + "' in tabular section '" + section.getKey() + "'");
                 }
             }
         }
@@ -182,10 +178,7 @@ final class CsvImportSupport {
         return new ImportRowError(row, message(e));
     }
 
-    private static String message(Exception e) {
-        if (e instanceof ResponseStatusException rse && rse.getReason() != null) {
-            return rse.getReason();
-        }
+    static String message(Exception e) {
         return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
     }
 }

@@ -96,6 +96,7 @@ public class CrmInboxWorkspaceController {
                     if(value!=null)row.put(attribute.fieldName()+Character.toUpperCase(suffix.charAt(0))+suffix.substring(1),value);
                 }
             }
+            row.put("lastMessageAt", conversation.getLastMessageAt());
             if(conversation.getStatus()!=null) states.conversationStatuses().stream()
                 .filter(s->s.choice().id().equals(conversation.getStatus())).findFirst().ifPresent(s->{
                     row.put("statusDisplay",s.choice().label());row.put("statusColor",s.choice().color());
@@ -189,6 +190,8 @@ public class CrmInboxWorkspaceController {
             facetValues.put(facet.key(),facet.resolver().resolve(onPage,principal));
         var page=onPage.stream().map(conversation->{
             var row=decorate.apply(conversation);
+            var lastMessageAt = su.onno.types.InfrastructureTime.fromStorage(conversation.getLastMessageAt());
+            row.put("lastMessageAt", lastMessageAt == null ? null : lastMessageAt.toString());
             facetValues.forEach((field,values)->row.put(field,values.getOrDefault((UUID)row.get("id"),List.of())));
             return rowBadges.apply(row);
         }).toList();

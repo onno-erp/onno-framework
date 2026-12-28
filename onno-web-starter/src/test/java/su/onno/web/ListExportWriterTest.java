@@ -6,8 +6,7 @@ import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
+import su.onno.error.OperationRejectedException;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -30,8 +29,7 @@ class ListExportWriterTest {
         String text = "Д".repeat(32_768);
         assertThatThrownBy(() -> ListExportWriter.writeXlsx(new ExportOutput(), List.of("Text"),
                 List.of(List.of(text))))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY));
+                .isInstanceOf(OperationRejectedException.class);
         var csv = new ExportOutput();
         ListExportWriter.writeCsv(csv, List.of("Text"), List.of(List.of(text)));
         try (var parsed = CSVFormat.RFC4180.parse(new java.io.StringReader(csv.toString(StandardCharsets.UTF_8)))) {

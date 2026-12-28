@@ -1,5 +1,9 @@
 package su.onno.crm.channels.gmail;
 
+import su.onno.types.InfrastructureTime;
+import java.time.Clock;
+import java.util.Optional;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -16,8 +20,9 @@ import su.onno.crm.channels.CrmChannelsProperties;
 public class GmailConfiguration {
     @Bean
     @ConditionalOnMissingBean
-    GmailClient gmailClient(CrmChannelsProperties properties, ObjectMapper json) {
+    GmailClient gmailClient(CrmChannelsProperties properties, ObjectMapper json, Optional<Clock> clock) {
         var gmail = properties.getGmail();
-        return new GmailClient(json, gmail.getClientFile(), gmail.getTokensFile(), gmail.getRedirectUri());
+        return new GmailClient(json, gmail.getClientFile(), gmail.getTokensFile(), gmail.getRedirectUri(),
+                clock.orElse(InfrastructureTime.SYSTEM_CLOCK));
     }
 }

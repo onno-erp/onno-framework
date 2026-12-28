@@ -1,5 +1,7 @@
 package su.onno.crm.domain;
 
+import su.onno.types.InfrastructureTime;
+
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.Getter;
@@ -88,7 +90,7 @@ public class ConversationMessage extends CatalogObject implements HasBusinessRul
     private String bodyHtml;
 
     @Attribute(displayName = "Sent at", required = true)
-    private LocalDateTime sentAt = LocalDateTime.now();
+    private LocalDateTime sentAt = InfrastructureTime.toStorage(InfrastructureTime.now(InfrastructureTime.SYSTEM_CLOCK));
 
     @Attribute(displayName = "Delivery status", required = true)
     private DeliveryStatus deliveryStatus = DeliveryStatus.NOT_APPLICABLE;

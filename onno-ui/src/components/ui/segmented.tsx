@@ -83,7 +83,7 @@ export function Segmented<T extends string>({
   return (
     <div
       className={cn(
-        "t-tabs relative inline-flex shrink-0 items-center rounded-field border border-input bg-muted p-0.5",
+        "t-tabs relative inline-flex shrink-0 items-center self-start rounded-field border border-input bg-muted p-0.5",
         size === "md" && "h-8",
         className
       )}
