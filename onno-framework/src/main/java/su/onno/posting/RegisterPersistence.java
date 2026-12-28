@@ -210,6 +210,25 @@ public class RegisterPersistence<T extends AccumulationRecord> {
         });
     }
 
+    /** The refusal for one of the given totals rows that is negative and must not be. */
+    Optional<InsufficientBalanceException> findNegative(Handle handle, Collection<StoredKey> keys) {
+        List<StoredKey> rows = List.copyOf(keys);
+        for (int from = 0; from < rows.size(); from += 500) {
+            List<StoredKey> chunk = rows.subList(from, Math.min(rows.size(), from + 500));
+            String tuples = java.util.stream.IntStream.range(0, chunk.size())
+                    .mapToObj(row -> "(" + String.join(", ", binds("k" + row + "_", descriptor.dimensions().size())) + ")")
+                    .collect(Collectors.joining(", "));
+            var negative = findNegative(handle, " AND " + rowKey() + " IN (" + tuples + ")", query -> {
+                for (int row = 0; row < chunk.size(); row++) {
+                    List<Object> values = chunk.get(row).values();
+                    for (int i = 0; i < values.size(); i++) query.bind("k" + row + "_" + i, values.get(i));
+                }
+            });
+            if (negative.isPresent()) return negative;
+        }
+        return Optional.empty();
+    }
+
     private String rowKey() {
         String columns = String.join(", ", dimensionColumns());
         return descriptor.dimensions().size() == 1 ? columns : "(" + columns + ")";
@@ -255,12 +274,14 @@ public class RegisterPersistence<T extends AccumulationRecord> {
 
     public List<Map<String, Object>> getBalance(Map<String, Object> filters) {
         Map<String, Object> resolvedFilters = resolveFieldFilters(filters);
+        recordRead(resolvedFilters, Map.of(), List.of());
         String sql = balanceSql(resolvedFilters);
         return queryMap(sql, bindFilters(resolvedFilters));
     }
 
     public List<T> getBalanceTyped(Map<String, Object> filters) {
         Map<String, Object> resolvedFilters = resolveFieldFilters(filters);
+        recordRead(resolvedFilters, Map.of(), List.of());
         String sql = balanceSql(resolvedFilters);
         return queryRecords(sql, bindFilters(resolvedFilters));
     }
@@ -268,6 +289,7 @@ public class RegisterPersistence<T extends AccumulationRecord> {
     public List<Map<String, Object>> getTurnover(LocalDateTime from, LocalDateTime to,
                                                    Map<String, Object> filters) {
         Map<String, Object> resolvedFilters = resolveFieldFilters(filters);
+        recordRead(resolvedFilters, Map.of(), List.of());
         String sql = turnoverSql(resolvedFilters);
         return queryMap(sql, bindTurnover(from, to, resolvedFilters));
     }
@@ -275,6 +297,7 @@ public class RegisterPersistence<T extends AccumulationRecord> {
     public List<T> getTurnoverTyped(LocalDateTime from, LocalDateTime to,
                                      Map<String, Object> filters) {
         Map<String, Object> resolvedFilters = resolveFieldFilters(filters);
+        recordRead(resolvedFilters, Map.of(), List.of());
         String sql = turnoverSql(resolvedFilters);
         return queryRecords(sql, bindTurnover(from, to, resolvedFilters));
     }
@@ -304,7 +327,7 @@ public class RegisterPersistence<T extends AccumulationRecord> {
     @SuppressWarnings("unchecked")
     public List<T> getRecordsByDocument(UUID documentRef) {
         String sql = "SELECT * FROM " + descriptor.tableName() + " WHERE _document_ref = :ref";
-        return withHandle(handle ->
+        List<T> found = withHandle(handle ->
                 handle.createQuery(sql)
                         .bind("ref", documentRef)
                         .map((rs, ctx) -> {
@@ -324,6 +347,61 @@ public class RegisterPersistence<T extends AccumulationRecord> {
                         })
                         .list()
         );
+        RegisterReads reads = RegisterReads.current();
+        if (reads != null) {
+            // No movements means the document is not posted (yet): which sequences that depends on is unknown.
+            reads.add(descriptor, found.isEmpty() ? null
+                    : found.stream().map(this::sequenceKey).collect(Collectors.toSet()));
+        }
+        return found;
+    }
+
+    /** The movement's values of the sequence key; an empty key when the register declares none. */
+    StoredKey sequenceKey(T record) {
+        List<Object> values = new ArrayList<>();
+        for (AttributeDescriptor dim : descriptor.sequenceKey()) values.add(toStoredValue(fieldValue(record, dim)));
+        return new StoredKey(descriptor.sequenceKey(), values);
+    }
+
+    /** Tells the running {@code handlePosting} which sequences the (column-named) filters let it see. */
+    private void recordRead(Map<String, Object> filters, Map<String, Collection<?>> inFilters,
+                            List<su.onno.repository.RegisterQueryBuilder.TupleInFilter> tuples) {
+        RegisterReads reads = RegisterReads.current();
+        if (reads != null) reads.add(descriptor, readKeys(filters, inFilters, tuples));
+    }
+
+    private Set<StoredKey> readKeys(Map<String, Object> filters, Map<String, Collection<?>> inFilters,
+                                    List<su.onno.repository.RegisterQueryBuilder.TupleInFilter> tuples) {
+        List<AttributeDescriptor> key = descriptor.sequenceKey();
+        List<String> columns = dimensionColumns(key);
+        for (var tuple : tuples) {
+            List<String> tupleColumns = tuple.fieldNames().stream().map(this::fieldToColumn).toList();
+            if (key.isEmpty() || !tupleColumns.containsAll(columns)) continue;
+            return tuple.tuples().stream().map(row -> new StoredKey(key, columns.stream()
+                    .map(column -> toStoredValue(row.get(tupleColumns.indexOf(column)))).toList()))
+                    .collect(Collectors.toSet());
+        }
+        List<List<Object>> keys = List.of(List.of());
+        for (String column : columns) {
+            Collection<?> values;
+            if (filters != null && filters.containsKey(column)) {
+                Object value = filters.get(column);
+                values = value instanceof Collection<?> several ? several : Collections.singletonList(value);
+            } else {
+                values = inFilters.get(column);
+            }
+            if (values == null) return null;
+            List<List<Object>> longer = new ArrayList<>();
+            for (List<Object> prefix : keys) {
+                for (Object value : values) {
+                    List<Object> next = new ArrayList<>(prefix);
+                    next.add(toStoredValue(value));
+                    longer.add(next);
+                }
+            }
+            keys = longer;
+        }
+        return keys.stream().map(values -> new StoredKey(key, values)).collect(Collectors.toSet());
     }
 
     Handle bindHandle(Handle handle) {
@@ -407,6 +485,9 @@ public class RegisterPersistence<T extends AccumulationRecord> {
 
         // Resolve field names to column names
         Map<String, Object> resolvedFilters = resolveFieldFilters(filters);
+        Map<String, Collection<?>> readIn = new LinkedHashMap<>();
+        builder.getInFilters().forEach((field, values) -> readIn.put(fieldToColumn(field), values));
+        recordRead(resolvedFilters, readIn, builder.getTupleFilters());
 
         // Determine which dimensions to group by
         List<AttributeDescriptor> groupDims;

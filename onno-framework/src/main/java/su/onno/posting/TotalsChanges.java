@@ -5,8 +5,10 @@ import su.onno.model.AccumulationRecord;
 import org.jdbi.v3.core.Handle;
 
 import java.math.BigDecimal;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -50,6 +52,13 @@ final class TotalsChanges {
      */
     void write(Handle handle, boolean insertMissing) {
         changes.forEach((table, rows) -> registers.get(table).changeTotals(handle, rows, insertMissing));
+    }
+
+    /** The totals rows changed so far, by register. */
+    Map<RegisterPersistence<?>, Set<StoredKey>> rows() {
+        Map<RegisterPersistence<?>, Set<StoredKey>> rows = new LinkedHashMap<>();
+        changes.forEach((table, keys) -> rows.put(registers.get(table), Set.copyOf(keys.keySet())));
+        return rows;
     }
 
     private static BigDecimal[] sum(BigDecimal[] left, BigDecimal[] right) {

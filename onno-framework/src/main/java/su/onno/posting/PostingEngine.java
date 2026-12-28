@@ -33,6 +33,7 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Field;
 import java.sql.SQLException;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -41,9 +42,11 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.locks.LockSupport;
 import java.util.stream.Stream;
@@ -443,45 +446,149 @@ public class PostingEngine {
                                 case REPOST -> PeriodOperation.REPOST;
                                 case UNPOST -> PeriodOperation.UNPOST;
                             });
-                            List<DocumentObject> laterDocuments =
-                                    loadLaterDocuments(handle, requested, chronologicalRegisters);
-                            if (periodClose != null && !laterDocuments.isEmpty()
-                                    && periodClose.hasCloses(handle)) {
-                                for (DocumentObject later : laterDocuments) {
-                                    requirePeriodOpen(handle, later, null, PeriodOperation.RESTORE);
-                                }
-                            }
-                            List<UUID> reversed = new ArrayList<>(
-                                    laterDocuments.stream().map(DocumentObject::getId).toList());
-                            if (mutation != PostingMutation.POST) reversed.add(requested.getId());
-                            TotalsChanges changes = new TotalsChanges();
-                            deactivateMovements(handle, reversed, changes);
-                            if (requestedContext != null) lockStagedTotals(requestedContext, changes);
-                            changes.write(handle, false);
-
-                            if (mutation != PostingMutation.UNPOST) {
-                                // The caller staged these movements before this transaction, from
-                                // balances that still included every later-dated document. With
-                                // those reversed the register now stands exactly as of the
-                                // requested date, so recompute: a backdated post must see what a
-                                // date-ordered post would have seen.
-                                clearPending(requestedContext);
-                                requestedState.restore();
-                                PostingContext asOfDate = buildPostingContext(requested);
-                                persistPosting(handle, requested, asOfDate, new TotalsChanges());
-                            }
-
-                            for (DocumentObject later : laterDocuments) {
-                                beforePosting(later);
-                                PostingContext context = buildPostingContext(later);
-                                persistPosting(handle, later, context, new TotalsChanges());
-                                later.setPosted(true);
-                            }
+                            new Restoration(handle, requested, requestedState).run(
+                                    requestedContext, chronologicalRegisters, mutation);
                             if (mutation != PostingMutation.UNPOST) {
                                 publishDomainEvents(
                                         handle, requested, EventTiming.AFTER_POST);
                             }
                         })));
+    }
+
+    /**
+     * One backdated change: takes back the later documents, applies the change, and posts them
+     * again in date order. It covers every later document of the registers involved, or, when all of
+     * those declare a sequence key, only the documents the change can reach (see {@link SequenceScope}).
+     */
+    private final class Restoration {
+
+        private final Handle handle;
+        private final DocumentObject requested;
+        private final DocumentState requestedState;
+        /** Taken back and still to be posted again. */
+        private final TreeSet<DocumentObject> pending = new TreeSet<>(documentOrder());
+        /** Null when every later document is replayed. */
+        private SequenceScope scope;
+        private final Map<RegisterPersistence<?>, Set<StoredKey>> takenBack = new LinkedHashMap<>();
+
+        Restoration(Handle handle, DocumentObject requested, DocumentState requestedState) {
+            this.handle = handle;
+            this.requested = requested;
+            this.requestedState = requestedState;
+        }
+
+        void run(PostingContext staged, Set<Class<?>> chronologicalRegisters, PostingMutation mutation) {
+            List<DocumentObject> later = affectedDocuments(staged);
+            if (later == null) {
+                scope = null;
+                later = loadLaterDocuments(handle, requested, chronologicalRegisters);
+            }
+            takeBack(later, mutation != PostingMutation.POST, staged);
+
+            if (mutation != PostingMutation.UNPOST) {
+                // The caller staged these movements before this transaction, from
+                // balances that still included every later-dated document. With
+                // those reversed the register now stands exactly as of the
+                // requested date, so recompute: a backdated post must see what a
+                // date-ordered post would have seen.
+                clearPending(staged);
+                PostingContext asOfDate = compute(requested, requestedState,
+                        new SequenceScope.Position(requested.getDate(), null));
+                persistPosting(handle, requested, asOfDate, new TotalsChanges());
+            }
+            for (DocumentObject next = pending.pollFirst(); next != null; next = pending.pollFirst()) {
+                PostingContext context = compute(next, beforePosting(next),
+                        new SequenceScope.Position(next.getDate(), next.getId()));
+                persistPosting(handle, next, context, new TotalsChanges());
+                next.setPosted(true);
+            }
+            if (scope != null) {
+                // Documents left alone may share totals rows with the ones posted again, and are
+                // not there to notice when the change leaves them short.
+                takenBack.forEach((register, keys) -> register.findNegative(handle, keys).ifPresent(failure -> {
+                    throw failure;
+                }));
+            }
+        }
+
+        /** The later documents the change reaches, or null when that cannot be told from sequence keys. */
+        private List<DocumentObject> affectedDocuments(PostingContext staged) {
+            if (registry.allRegisters().stream().allMatch(register -> register.sequenceKey().isEmpty())) return null;
+            scope = new SequenceScope(handle, registry, requested.getId());
+            Set<RegisterReads.Sequence> changed = new LinkedHashSet<>(
+                    scope.sequencesOf(List.of(requested.getId())).getOrDefault(requested.getId(), List.of()));
+            if (staged != null) changed.addAll(writtenSequences(staged));
+            Map<UUID, LocalDateTime> dates = scope.affect(changed,
+                    new SequenceScope.Position(requested.getDate(), null));
+            if (scope.reachesUnkeyedRegister()) return null;
+            List<DocumentObject> documents = loadPosted(handle, requested, dates.keySet());
+            // A document whose saved date moved before it was reposted is not where its movements are.
+            boolean moved = documents.stream().anyMatch(document -> !document.getDate().equals(dates.get(document.getId())));
+            return moved ? null : documents;
+        }
+
+        private void takeBack(List<DocumentObject> documents, boolean withRequested, PostingContext staged) {
+            if (periodClose != null && !documents.isEmpty() && periodClose.hasCloses(handle)) {
+                for (DocumentObject document : documents) {
+                    requirePeriodOpen(handle, document, null, PeriodOperation.RESTORE);
+                }
+            }
+            List<UUID> ids = new ArrayList<>(documents.stream().map(DocumentObject::getId).toList());
+            if (withRequested) ids.add(requested.getId());
+            TotalsChanges changes = new TotalsChanges();
+            deactivateMovements(handle, ids, changes);
+            changes.rows().forEach((register, keys) ->
+                    takenBack.computeIfAbsent(register, ignored -> new HashSet<>()).addAll(keys));
+            if (staged != null) lockStagedTotals(staged, changes);
+            changes.write(handle, false);
+            pending.addAll(documents);
+        }
+
+        /**
+         * Computes a document's movements from balances as of its place in the order. A document may
+         * reach a sequence it did not move before; then the documents after it there are taken back
+         * as well and it is computed again, because it has seen their balances.
+         */
+        private PostingContext compute(DocumentObject document, DocumentState state, SequenceScope.Position position) {
+            while (true) {
+                state.restore();
+                PostingContext context = new PostingContext(repositoryMap);
+                RegisterReads reads = new RegisterReads();
+                RuntimeException failure = null;
+                try {
+                    runHandlePosting(document, context, reads);
+                } catch (RuntimeException e) {
+                    if (scope == null || sqlFailures(e).findAny().isPresent()) throw e;
+                    failure = e;
+                }
+                if (scope != null) {
+                    Set<RegisterReads.Sequence> touched = new LinkedHashSet<>(reads.sequences());
+                    touched.addAll(writtenSequences(context));
+                    Map<UUID, LocalDateTime> added = scope.affect(touched, position);
+                    if (!added.isEmpty()) {
+                        takeBack(loadPosted(handle, requested, added.keySet()), false, null);
+                        continue;
+                    }
+                }
+                if (failure != null) throw failure;
+                return context;
+            }
+        }
+    }
+
+    /** The chronological sequences the staged movements belong to. */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static Set<RegisterReads.Sequence> writtenSequences(PostingContext context) {
+        Set<RegisterReads.Sequence> sequences = new LinkedHashSet<>();
+        for (RegisterRepositoryImpl<?> repo : context.touchedRepositories()) {
+            RegisterPersistence persistence = repo.getPersistence();
+            if (!RegisterReads.isChronological(persistence.getDescriptor())) continue;
+            for (AccumulationRecord movement : repo.getPendingMovements()) {
+                sequences.add(new RegisterReads.Sequence(persistence.getDescriptor().javaClass(),
+                        persistence.sequenceKey(movement)));
+            }
+        }
+        return sequences;
     }
 
     /**
@@ -716,6 +823,10 @@ public class PostingEngine {
             }
         } while (changed);
 
+        return loadPosted(handle, requested, documentIds);
+    }
+
+    private List<DocumentObject> loadPosted(Handle handle, DocumentObject requested, Set<UUID> documentIds) {
         if (documentIds.isEmpty()) return List.of();
         if (documentLoader == null) {
             throw new FrameworkException(
@@ -762,14 +873,23 @@ public class PostingEngine {
 
     private PostingContext buildPostingContext(DocumentObject document) {
         PostingContext context = new PostingContext(repositoryMap);
-        if (document instanceof Postable postable) {
-            OnnoPerformance.record("onno.document.handle-posting", 1, () -> postable.handlePosting(context));
-        }
+        runHandlePosting(document, context, new RegisterReads());
         return context;
     }
 
+    private void runHandlePosting(DocumentObject document, PostingContext context, RegisterReads reads) {
+        if (!(document instanceof Postable postable)) return;
+        OnnoPerformance.record("onno.document.handle-posting", 1,
+                () -> reads.during(() -> postable.handlePosting(context)));
+        Set<Class<?>> keyed = new HashSet<>();
+        for (AccumulationRegisterDescriptor register : registry.allRegisters()) {
+            if (!register.sequenceKey().isEmpty()) keyed.add(register.javaClass());
+        }
+        if (!keyed.isEmpty()) reads.verify(document, writtenSequences(context), keyed);
+    }
+
     private Map<String, Object> movementMap(AccumulationRegisterDescriptor desc, AccumulationRecord record) {
-        java.util.LinkedHashMap<String, Object> map = new java.util.LinkedHashMap<>();
+        Map<String, Object> map = new LinkedHashMap<>();
         map.put("movementType", record.getMovementType().name());
         for (AttributeDescriptor dim : desc.dimensions()) {
             map.put(dim.fieldName(), convertForDb(getFieldValue(record, dim.fieldName())));

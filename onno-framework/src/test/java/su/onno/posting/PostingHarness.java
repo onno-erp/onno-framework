@@ -23,6 +23,8 @@ import org.h2.jdbcx.JdbcDataSource;
 import org.jdbi.v3.core.Jdbi;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,6 +32,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.UnaryOperator;
 
 /**
  * The same H2 + generated-schema + {@link PostingEngine} wiring {@code PostingTest} builds, packaged
@@ -45,6 +48,8 @@ final class PostingHarness {
     final RegisterPersistence<TestCostRegister> cost;
     /** Stands in for the repository-backed {@link PostedDocumentLoader}: every inserted document. */
     final Map<UUID, DocumentObject> documents = new ConcurrentHashMap<>();
+    /** The documents restorations asked for: the ones they replay. */
+    final List<UUID> loaded = Collections.synchronizedList(new ArrayList<>());
 
     PostingHarness() {
         this(h2(), List.of(TestReceipt.class, TestStockIssue.class, TestWithdrawal.class,
@@ -54,13 +59,19 @@ final class PostingHarness {
     }
 
     /** The same wiring over another database, model and event publisher. */
-    @SuppressWarnings({"unchecked", "rawtypes"})
     PostingHarness(Jdbi jdbi, List<Class<?>> documentTypes, List<Class<?>> registerTypes,
                    boolean outbox, PostEventPublisher events) {
+        this(jdbi, documentTypes, registerTypes, outbox, events, UnaryOperator.identity());
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    PostingHarness(Jdbi jdbi, List<Class<?>> documentTypes, List<Class<?>> registerTypes,
+                   boolean outbox, PostEventPublisher events,
+                   UnaryOperator<AccumulationRegisterDescriptor> adjust) {
         this.jdbi = jdbi;
         MetadataScanner scanner = new MetadataScanner(new DefaultNamingStrategy());
         documentTypes.forEach(type -> registry.registerDocument(scanner.scanDocument(type)));
-        registerTypes.forEach(type -> registry.registerAccumulation(scanner.scanRegister(type)));
+        registerTypes.forEach(type -> registry.registerAccumulation(adjust.apply(scanner.scanRegister(type))));
         new SchemaGenerator(registry).execute(jdbi);
 
         Map<Class<?>, RegisterRepositoryImpl<?>> repositories = new HashMap<>();
@@ -71,10 +82,13 @@ final class PostingHarness {
         stock = persistence(repositories, TestStockRegister.class);
         cost = persistence(repositories, TestCostRegister.class);
         engine = new PostingEngine(jdbi, registry, repositories, outbox ? new OutboxWriter(jdbi) : null, events,
-                ids -> ids.stream().map(documents::get).filter(Objects::nonNull).toList());
+                ids -> {
+                    loaded.addAll(ids);
+                    return ids.stream().map(documents::get).filter(Objects::nonNull).toList();
+                });
     }
 
-    private static Jdbi h2() {
+    static Jdbi h2() {
         JdbcDataSource ds = new JdbcDataSource();
         ds.setURL("jdbc:h2:mem:posting-properties-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
         return Jdbi.create(ds);
