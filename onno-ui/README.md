@@ -519,6 +519,25 @@ desktop sidebar has two outlets above the account: `shell.navigation.footer` (a 
 status or a usage meter) and `shell.navigation.actions` (a row of buttons). See `example/src/main/ui/components/AppNavigation.tsx`.
 
 
+## UI flavors
+
+By default the shell uses the app's configured palette (`onno.ui.branding`) and system type. To opt
+into Phase, onno's own look, add one property to the app declaration:
+
+```tsx
+import { defineApp } from "@onno/ui";
+
+defineApp({ flavor: "phase" });
+```
+
+Phase brings Onest, tighter corners and an ink and lime palette for light and dark modes. It
+replaces the palette from `onno.ui.branding` and keeps the app name, logo, mark and favicon. The
+sidebar, permissions, actions, tabs and phone navigation are the same in both flavors. Omit
+`flavor` or set it to `"standard"` for the usual look.
+
+The [bookstore](../example/README.md) previews Phase at `/#phase`. The framework never reads a
+flavor from the URL.
+
 ## Dev proxy and consumer applications
 
 The example's root development commands are documented in [Running & verifying](../docs/RUNNING.md).

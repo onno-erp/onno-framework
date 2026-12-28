@@ -50,11 +50,11 @@ function ProtectedApp() {
   return <AuthenticatedWorkspace />;
 }
 
-function WorkspaceProviders({ children }: { children: ReactNode }) {
+function WorkspaceProviders({ flavor, children }: { flavor: AppDefinition["flavor"]; children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
     <ThemeProvider>
-      <BrandingProvider>
+      <BrandingProvider flavor={flavor}>
         <MessagesProvider>
           <AuthProvider>
             {children}
@@ -73,8 +73,8 @@ export default function App({ app = {} }: { app?: AppDefinition }) {
   return (
     <BrowserRouter basename={BASE_PATH}>
       <Routes>
-        <Route path="/login" element={<WorkspaceProviders><LoginView component={app.login} /></WorkspaceProviders>} />
-        <Route path="*" element={<WorkspaceProviders><AppConfigProvider app={app}><ProtectedApp /></AppConfigProvider></WorkspaceProviders>} />
+        <Route path="/login" element={<WorkspaceProviders flavor={app.flavor}><LoginView component={app.login} /></WorkspaceProviders>} />
+        <Route path="*" element={<WorkspaceProviders flavor={app.flavor}><AppConfigProvider app={app}><ProtectedApp /></AppConfigProvider></WorkspaceProviders>} />
       </Routes>
     </BrowserRouter>
   );

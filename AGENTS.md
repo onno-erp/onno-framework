@@ -1375,6 +1375,10 @@ orders nothing. Logical entity names are checked against the generated model.
   duplicate save/validation/refresh logic. See [docs/UI_SDK.md](docs/UI_SDK.md) for boundaries.
 - **Icons** are imported Lucide components (`import { ClipboardList } from "@onno/ui/icons"`),
   passed as `icon: ClipboardList`, including command icons; never icon-name strings.
+- **UI flavors.** Omit `flavor` for the app's configured palette and system type.
+  `defineApp({ flavor: "phase" })` selects the ink and lime Phase palette, Onest and tighter radii.
+  A flavor changes tokens only: both share the sidebar, filtered tree and mobile controls. Only the
+  bookstore demo reads `#phase` on load to preview it.
 - **Navigation** supports section `actions` (ordinary React nodes), nested groups with recursive
   `items`, and branch `roles`. Denied destinations and empty groups are pruned. Active routes
   reveal ancestor groups. The mobile More menu uses the same tree; bottom tabs derive from its

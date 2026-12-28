@@ -315,6 +315,10 @@ exceptions. Keep component tests for every custom picker trigger.
   edits is never replaced, not even by the browser's own Back / Forward; the route opens beside it.
   An island keeps at most 15 tabs: past that it quietly closes its least recently used tab that is
   neither active nor dirty. A tab's context menu offers "Close other tabs".
+- Phase (`defineApp({ flavor: "phase" })`) changes only tokens: Onest, tighter radii and an ink and
+  lime palette. It shares the sidebar, links, extension outlets and mobile tabs with the standard
+  flavor; do not fork a component for it. Scope its tokens to `html[data-onno-flavor="phase"] body`
+  so they reach portaled menus too.
 - The desktop sidebar (`shell/desktop-navigation.tsx`) is one 240px column: the app's mark and name
   (opens home), every authored section, then `shell.navigation.footer`, `shell.navigation.actions`
   and the account with notifications. Section titles are small, muted and fold their block; the

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { ThemeProvider, useTheme } from "@/providers/theme-provider";
-import { BrandingProvider } from "@/providers/branding-provider";
+import { BrandingProvider, useBranding } from "@/providers/branding-provider";
 import { LoginLayout } from "@/components/auth/sign-in";
 import { api } from "@/lib/api";
 
@@ -106,6 +106,30 @@ describe("ThemeProvider", () => {
 });
 
 describe("theme consumers follow an OS change", () => {
+  it("scopes Phase to the selected app and preserves the server identity and standard palette", async () => {
+    vi.mocked(api.getBranding).mockResolvedValue({
+      appName: "Acme", markUrl: "/mark.svg", palette: { light: { primary: "#2563EB" } },
+    });
+    function Brand() {
+      const { appName, markUrl, palette } = useBranding();
+      return <output>{[appName, markUrl, palette?.light?.primary, palette?.dark?.primary].join(" ")}</output>;
+    }
+    const { rerender, unmount } = render(<BrandingProvider><Brand /></BrandingProvider>);
+    expect(await screen.findByText("Acme /mark.svg #2563EB")).toBeVisible();
+    expect(html).not.toHaveAttribute("data-onno-flavor");
+    rerender(<BrandingProvider flavor="phase"><Brand /></BrandingProvider>);
+    expect(html).toHaveAttribute("data-onno-flavor", "phase");
+    expect(screen.getByText("Acme /mark.svg #171916 #D5FF45")).toBeVisible();
+    rerender(<BrandingProvider flavor="standard"><Brand /></BrandingProvider>);
+    expect(html).not.toHaveAttribute("data-onno-flavor");
+    expect(screen.getByText("Acme /mark.svg #2563EB")).toBeVisible();
+    expect(html.style.getPropertyValue("--primary")).toBe("221 83% 53%");
+    rerender(<BrandingProvider flavor="phase"><Brand /></BrandingProvider>);
+    unmount();
+    expect(html).not.toHaveAttribute("data-onno-flavor");
+    expect(html.style.getPropertyValue("--primary")).toBe("");
+  });
+
   it("re-tints the brand primary for the new mode and leaves the neutral hover alone", async () => {
     localStorage.setItem("onno-ui-theme", "system");
     vi.mocked(api.getBranding).mockResolvedValue({

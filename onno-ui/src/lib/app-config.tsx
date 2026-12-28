@@ -71,6 +71,7 @@ export type NavGroupSpec = { title: string; icon?: IconSource; actions?: ReactNo
 export type NavSectionSpec = { title?: string | null; icon?: IconSource; actions?: ReactNode; roles?: string[]; permission?: string; items: NavItemSpec[] };
 
 export type AppDefinition = {
+  flavor?: "standard" | "phase";
   navigationComponent?: ComponentType<NavigationProps>;
   entities?: Record<string, EntityCustomization | undefined>;
   pages?: PageDefinition[];
