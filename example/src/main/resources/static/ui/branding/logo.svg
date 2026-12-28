@@ -1,9 +1,7 @@
-<svg width="132" height="28" viewBox="0 0 132 28" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <title>Onno Books</title>
-  <path
-    transform="translate(2 4) scale(0.194175)"
-    d="M47.049 0.150391C66.0112 -1.31238 85.0313 7.93772 95.1754 25.5079C105.319 43.0779 103.82 64.1741 93.0719 79.8645L47.049 0.150391ZM53.8547 101.938C35.2644 102.962 16.7865 93.7344 6.84082 76.5079C-3.10498 59.2812 -1.85842 38.6642 8.32391 23.0766L53.8547 101.938Z"
-    fill="#171719"
-  />
-  <text x="30" y="19.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#1F2937">Onno Books</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="580" height="124" viewBox="0 0 580 124" role="img" aria-label="onno">
+  <title>onno</title>
+  <g fill="#0B0B0B">
+    <g id="phase" transform="scale(1.24)"><path d="M45 0A45 45 0 0 0 0 45V92L45 47Z"/><g transform="rotate(180 50 50)"><path d="M45 0A45 45 0 0 0 0 45V92L45 47Z"/></g></g>
+    <g id="wordmark" transform="translate(154 12)"><path d="M52 -2c28.808 0 52 23.192 52 52 0 28.808 -23.192 52 -52 52 -28.808 0 -52 -23.192 -52 -52 0 -28.808 23.192 -52 52 -52ZM52 15.4c18.836 0 34 15.4316 34 34.6 0 19.1684 -15.164 34.6 -34 34.6 -18.836 0 -34 -15.4316 -34 -34.6 0 -19.1684 15.164 -34.6 34 -34.6Z" fill-rule="evenodd"/><g transform="translate(114.5 0)"><path d="M0 100V9L9 0H18V14C24.8 4.7 35.4 -2 50 -2C74.7 -2 91 15 91 40V91L82 100H73V42C73 25 62.7 14.7 46.5 14.7C29.5 14.7 18 27.1 18 45V100Z"/></g><g transform="translate(220.5 0)"><path d="M0 100V9L9 0H18V14C24.8 4.7 35.4 -2 50 -2C74.7 -2 91 15 91 40V91L82 100H73V42C73 25 62.7 14.7 46.5 14.7C29.5 14.7 18 27.1 18 45V100Z"/></g><g transform="translate(322 0)"><path d="M52 -2c28.808 0 52 23.192 52 52 0 28.808 -23.192 52 -52 52 -28.808 0 -52 -23.192 -52 -52 0 -28.808 23.192 -52 52 -52ZM52 15.4c18.836 0 34 15.4316 34 34.6 0 19.1684 -15.164 34.6 -34 34.6 -18.836 0 -34 -15.4316 -34 -34.6 0 -19.1684 15.164 -34.6 34 -34.6Z" fill-rule="evenodd"/></g></g>
+  </g>
 </svg>

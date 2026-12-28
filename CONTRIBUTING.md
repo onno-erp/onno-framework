@@ -44,6 +44,28 @@ from "what you changed" to "what to update" is the table in
 [AGENTS.md → Keeping Docs In Sync](AGENTS.md#keeping-docs-in-sync). When a doc and the code disagree,
 the code wins — fix the doc.
 
+### Generated documentation
+
+`docs/CONFIGURATION.md` is generated from the starters'
+`spring-configuration-metadata.json`. Change a configuration property's Javadoc, then regenerate;
+never hand-edit its table.
+
+```bash
+./gradlew generateConfigDocs
+./gradlew checkConfigDocs
+```
+
+Preview the complete docs site:
+
+```bash
+./gradlew generateConfigDocs aggregateJavadoc
+mkdir -p docs/public/api
+cp -R build/docs/javadoc/. docs/public/api/
+cd docs
+npm install
+npm run docs:dev
+```
+
 ### Respect the open-core boundary
 
 This repository is the **open-core** (AGPL-3.0 with the onno Linking Exception, Maven group `su.onno`). Commercial
@@ -62,6 +84,28 @@ add commercial or proprietary code here. See the [License section](README.md#lic
 Use the issue tracker. For a framework bug, reduce it to the smallest repro (a minimal
 catalog/document/posting that triggers it), state the version, what you did, expected vs. actual.
 Check for duplicates first.
+
+## Publishing a release
+
+Releases are tag-driven and published by CI to Maven Central. A tag named `vX.Y.Z` publishes version
+`X.Y.Z`, verifies the signed artifacts, and creates a GitHub release:
+
+```bash
+git tag v5.0.0
+git push origin v5.0.0
+```
+
+Pre-releases use tags such as `v5.1.0-rc1` or `v5.0.0-alpha.2` (any version with a `-`). They are
+published only to the onno Maven repository, `https://repo.onno.su/releases`; full releases go to
+Maven Central and are copied there too. The npm packages (`@onno/ui`, `@onno/crm`,
+`@onno/crm-channels`, `@onno/print`) are published in the same run at the same version, to the onno
+npm registry `https://npm.onno.su/` (and npmjs.org for full releases, when `NPM_TOKEN` is set).
+At most `CENTRAL_MONTHLY_RELEASES` (default 4) full releases a month go to Central — its free tier
+counts files per month — so test a release as `-rc1` first. Published versions are immutable, so
+publishing is intentionally CI-only. See
+[`.github/workflows/publish-packages.yml`](.github/workflows/publish-packages.yml) for the required
+Central Portal, registry and signing secrets, and [Consuming releases](docs/CONSUMING.md) for the
+consumer side.
 
 ## Listing a community integration
 

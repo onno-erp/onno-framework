@@ -55,7 +55,7 @@ export function OnnoProviders({
       <QueryClientProvider client={queryClient}>
         <ThemeProvider>
           <ThemeSync theme={theme} />
-          <BrandingProvider>
+          <BrandingProvider flavor={parameters.app?.flavor}>
             <MessagesProvider>
               <AuthProvider>
                 <AppConfigProvider app={parameters.app ?? {}}>

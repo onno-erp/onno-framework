@@ -1,11 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 103 103">
-  <style>
-    path { fill: #171719; }
-    @media (prefers-color-scheme: dark) {
-      path { fill: #ffffff; }
-    }
-  </style>
-  <path
-    d="M47.049 0.150391C66.0112 -1.31238 85.0313 7.93772 95.1754 25.5079C105.319 43.0779 103.82 64.1741 93.0719 79.8645L47.049 0.150391ZM53.8547 101.938C35.2644 102.962 16.7865 93.7344 6.84082 76.5079C-3.10498 59.2812 -1.85842 38.6642 8.32391 23.0766L53.8547 101.938Z"
-  />
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100" role="img" aria-label="onno · Phase symbol">
+  <title>onno · Phase symbol</title>
+  <style>@media (prefers-color-scheme: dark) { .ink { fill: #fff; } }</style>
+  <g class="ink" fill="#0B0B0B"><path d="M45 0A45 45 0 0 0 0 45V92L45 47Z"/><g transform="rotate(180 50 50)"><path d="M45 0A45 45 0 0 0 0 45V92L45 47Z"/></g></g>
 </svg>

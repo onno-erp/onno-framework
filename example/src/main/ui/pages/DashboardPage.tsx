@@ -1,23 +1,15 @@
-import { Chart, formatRecordNumber, Page, RecentRecords, Row, Stat, TimeRange } from "@onno/ui";
+import { Chart, formatRecordNumber, RecentRecords, Row } from "@onno/ui";
 import { OrdersBoard } from "../components/OrdersBoard";
 import { OrderActivity } from "../components/OrderActivity";
-import { allOrders, openOrders, postedOrders, revenue } from "../lib/measures";
+import { allOrders, postedOrders, revenue } from "../lib/measures";
 
-/** The at-a-glance board for the shop. One shared time picker drives every stat and chart. */
+/** Admin breakdown below the shared store overview. Charts follow its time picker. */
 export function DashboardPage() {
   return (
-    <Page title="Dashboard" subtitle="Onno Books — orders and stock at a glance">
-      <TimeRange title="Time range" presets={["24h", "7d", "30d", "90d", "1y", "all"]} default="30d" />
-
-      <Row>
-        <Stat title="Open orders" measure={openOrders} compare trend={false} hint="Orders not yet completed or cancelled." />
-        <Stat title="Total orders" measure={allOrders} compare trend={false} />
-        <Stat title="Revenue (posted)" measure={revenue} currency="USD" compare trend={false} hint="Sum of order totals across posted orders." />
-      </Row>
-
+    <>
       <Row>
         <Chart title="Orders by status" type="pie" measure={allOrders} by="status" hint="Where orders sit in the lifecycle." />
-        <Chart title="Revenue by day" type="area" measure={revenue} by={{ date: "day" }} currency="USD" hint="Posted-order revenue over time." />
+        <Chart title="Revenue by day" type="area" measure={revenue} by={{ date: "day" }} currency="USD" colors={["var(--books-graph)"]} hint="Posted-order revenue over time." />
       </Row>
 
       <Chart
@@ -48,6 +40,6 @@ export function DashboardPage() {
       <OrderActivity limit={10} />
 
       <OrdersBoard open />
-    </Page>
+    </>
   );
 }

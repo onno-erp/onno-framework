@@ -12,16 +12,17 @@ import {
   Settings,
   Inbox,
   Plug,
+  House,
   ShoppingCart,
-  Book,
+  BookOpen,
   Package,
-  Truck,
+  Tags,
   ChartColumn,
-  MessagesSquare,
   Lock,
 } from "@onno/ui/icons";
 import { defineApp, Kanban, Page } from "@onno/ui";
-import { NewOrderButton } from "./components/NewOrderButton";
+import { phase } from "./lib/appearance";
+import "./books.css";
 import { entities } from "./entities";
 import { crmInboxAvailable } from "./lib/crm";
 import { LoginPage } from "./pages/LoginPage";
@@ -50,6 +51,7 @@ function OrdersKanbanPage() {
 }
 
 defineApp({
+  flavor: phase ? "phase" : "standard",
   login: LoginPage,
   entities: { ...entities, "Book Prices": {
     fields: { price: { format: { money: "USD" } } },
@@ -67,11 +69,11 @@ defineApp({
     // Entity screens whose layout differs from the default (presentation lives in entities/).
     { list: "Suppliers", component: SuppliersPage },
     { record: "Stock Receipts", component: StockReceiptPage },
-    { path: "/", component: HomePage },
+    { path: "/", component: HomePage, label: "Overview", icon: House },
     {
       path: "/ops",
       component: SalesOpsPage,
-      label: "Sales Ops",
+      label: "Sales operations",
       icon: Activity,
     },
     { path: "/orders-board", component: OrdersKanbanPage, label: "Orders board", icon: KanbanIcon },
@@ -117,51 +119,36 @@ defineApp({
     { path: "/registers/book_sales", component: SalesReportPage, view: false },
   ],
 
-  // To replace the entire navigation layout, import AppNavigation and set:
-  // navigationComponent: AppNavigation,
-
-  // Entities the user cannot read, pages they cannot use and sections left empty are dropped.
+  // The first four destinations double as the phone's tab bar. The shell filters the
+  // same tree for both layouts, including the optional inbox and admin-only links.
   navigation: [
+    { items: ["/"] },
+    { title: "Sales", icon: ShoppingCart, items: ["Orders", "Customers", "/orders-board", "/support"] },
     {
-      title: "Sales",
-      icon: ShoppingCart,
-      actions: <NewOrderButton />,
+      title: "Bookstore",
+      icon: BookOpen,
       items: [
-        "Orders",
-        "Customers",
+        "Books",
+        { entity: "Book Stock", label: "Inventory", icon: Package },
+        "Stock Receipts",
+        "Suppliers",
         {
-          title: "Work",
-          items: [
-            "/orders-board",
-            {
-              title: "Reports",
-              icon: ChartColumn,
-              items: ["Book Sales", "/ops"],
-            },
-          ],
+          title: "Catalog",
+          icon: Tags,
+          items: ["Categories", { entity: "Book Prices", label: "Price history" }],
         },
       ],
     },
-    { title: "Catalog", icon: Book, items: ["Books", "Categories", "Book Prices"] },
     {
-      title: "Inventory",
-      icon: Package,
-      items: ["Stock Receipts", "Book Stock"],
+      title: "Reports",
+      icon: ChartColumn,
+      items: [{ entity: "Book Sales", label: "Book sales", icon: ChartColumn }, "/ops"],
     },
-    { title: "Suppliers", icon: Truck, items: ["Suppliers"] },
-    // Scheduling is calendar-shaped work: the Team page leads, and the team-event list beside it
-    // switches between table, calendar and a per-organizer timeline.
     {
       title: "People",
       icon: Users,
       items: ["/team", "Schedule Events", { entity: "Employees", roles: ["ADMIN"] }],
     },
-    { title: "Reports", icon: ChartColumn, items: ["Book Sales", "/ops"] },
-    {
-      title: "Support",
-      icon: MessagesSquare,
-      items: ["/support", "/support/connections"],
-    },
-    { title: "System", icon: Settings, items: ["/settings", "/period-close"] },
+    { title: "System", icon: Settings, items: ["/settings", "/period-close", "/support/connections"] },
   ],
 });

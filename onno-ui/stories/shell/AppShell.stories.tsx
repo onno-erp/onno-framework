@@ -102,6 +102,11 @@ const bookstore: AppDefinition = {
 
 export const AppDeclaration: Story = { parameters: { onno: { app: bookstore, route: "/documents/orders" } } };
 
+/** Same routes, permissions and orders as AppDeclaration, with the opt-in Phase flavor. */
+export const Phase: Story = {
+  parameters: { onno: { app: { ...bookstore, flavor: "phase" }, route: "/documents/orders" } },
+};
+
 export const AppPage: Story = { parameters: { onno: { app: bookstore, route: "/ops" } } };
 
 function AppNavigation({ navigation, header, footer }: NavigationProps) {

@@ -19,15 +19,21 @@ It is deliberately **small and end-to-end** — one coherent domain, the core st
 | Reports | `BookSales` (TURNOVER register) — units and revenue by book and seller, written when an order is posted. |
 | People | `Customer`, `Supplier`, `Employee` (`Position` enum). Employees double as the login identity directory. |
 | Settings | one `@Constant` (store name), editable on the admin-only Settings page (`/settings`). |
-| Dashboard | admin-only home page — KPI tiles, an orders-by-status pie, revenue over time, recent orders. |
+| Store overview | Revenue and order trends for the selected period. Managers can filter recent orders and open bestselling titles. Admins see the detailed dashboard. |
 | Comments | a per-order message thread with replies, reactions, `@` mentions, and `#` document references. |
 
 ## The UI: React for screens, Java for behaviour
 
+Onno Books uses the standard onno shell with its own logo and an ink and lime palette, all set
+under `onno.ui.branding` in [`application.yaml`](src/main/resources/application.yaml). Open
+`/#phase` in a new tab to preview the [Phase flavor](../onno-ui/README.md#ui-flavors), which adds
+Onest and tighter corners. The preview lasts for the current page load.
+
 | Where | What |
 | --- | --- |
-| `src/main/ui/main.tsx` | The UI entry point: one `defineApp({ entities, pages, navigation })` call. |
-| `src/main/ui/pages/` | One component per page: the dashboard at `/`, Sales Ops (`/ops`), the Book Sales report (`/registers/book_sales`), Suppliers (`/catalogs/suppliers`), My tasks, Team, Settings, the Support inbox, Pipeline. |
+| `src/main/ui/main.tsx` | The app declares routes and a permission-filtered navigation tree. Overview stands alone at the top; Sales, Bookstore and the other sections fold. The first four links become phone tabs. |
+| `src/main/ui/pages/` | Store overview at `/`, Sales operations (`/ops`), the Book sales report (`/registers/book_sales`), Suppliers (`/catalogs/suppliers`), My tasks, Team, Settings and the optional Support inbox. |
+| `src/main/ui/books.css` | Responsive dashboard layout, optional Phase highlights and illustrated placeholders for books without a loaded cover. |
 | `src/main/ui/entities/` | One `EntityCustomization` per entity (`orders.ts`, `books.ts`, …): list columns, grouping, subtotals, filters, the Customers map, the Books shelf view, the Orders row tint, form field layout and inputs, picker cascades, command placement, the conversations panel under a customer. |
 | `src/main/ui/components/` | The app's own components: `OrdersBoard`, `OrderActivity` (data through `useRecords`), `BookTiles` (the Books "Shelf" view), `CustomerConversations`, `SelectedOrders`. |
 | `src/main/ui/lib/` | Shared measures (`count`/`sum` over orders and sales) and module checks (CRM, sales). |
@@ -46,8 +52,9 @@ layout from `./gradlew onnoUiInit`. For hot reload, run the backend and `npm run
 
 ## Two roles
 
-The demo automatically signs anonymous visitors in as `manager@onnobooks.local`: home is the Orders
-board and there is no Employees or Settings nav. The password never needs to reach the browser for
+The demo signs anonymous visitors in as `manager@onnobooks.local`. Home shows the store overview
+with recent orders and all-time bestsellers. Open Orders for the full list and bulk actions.
+Managers have no Employees or Settings navigation links. The password stays on the server for
 this flow. `admin@onnobooks.local`/`admin` gets the dashboard as home, Employees under People, and
 Settings. The UI decides what to show with page `roles`/`permission` and `useHasRole("ADMIN")`; the
 server enforces access on every call (the `RoleGrants` bean in `com.example.access.AccessConfiguration`

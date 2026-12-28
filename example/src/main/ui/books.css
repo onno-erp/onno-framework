@@ -1,0 +1,131 @@
+.books-home { container: overview / inline-size; --books-graph: #228176; }
+.dark .books-home { --books-graph: #62c7b1; }
+.books-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.books-activity { grid-template-columns: minmax(0, 1.65fr) minmax(290px, 1fr); }
+
+/* App-specific emphasis for the optional Phase overview. */
+.phase-overview {
+  padding: clamp(16px, 2.4vw, 36px);
+}
+.phase-overview .books-heading h1 { font-size: 30px; line-height: 1.2; }
+.phase-overview .books-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.phase-overview .books-stats > :first-child {
+  --card: 105 8% 10%;
+  --card-foreground: 0 0% 100%;
+  --border: 105 8% 14%;
+  --muted-foreground: 80 6% 82%;
+  --success: 75 100% 64%;
+  --destructive: 9 100% 78%;
+}
+.phase-overview h2 { font-size: 17px; }
+.books-stats > * { min-width: 0; }
+.books-stats > * > * { height: 100%; }
+.phase-overview .books-activity { grid-template-columns: minmax(0, 2.15fr) minmax(252px, 1fr); }
+.order-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 70px 80px 108px minmax(75px, auto);
+  align-items: center;
+  column-gap: 8px;
+  padding: 11px 16px;
+}
+.customer-initials {
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 11px;
+  background: hsl(var(--muted));
+  color: hsl(var(--muted-foreground));
+}
+.phase-overview .customer-initials {
+  background: #e6ecf5;
+  color: #405777;
+}
+.phase-overview .order-line:nth-child(3n) .customer-initials { background: #fae9db; color: #885531; }
+.phase-overview .order-line:nth-child(4n) .customer-initials { background: #eae5f5; color: #58447d; }
+.phase-overview .order-line:nth-child(5n) .customer-initials { background: #e0efe6; color: #2a694a; }
+.order-status {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+}
+
+@container overview (max-width: 930px) {
+  .books-activity, .phase-overview .books-activity { grid-template-columns: minmax(0, 1fr); }
+}
+@container overview (max-width: 650px) {
+  .phase-overview .books-heading h1 { font-size: 23px; }
+  .books-home [data-onno-page-header] { flex-wrap: wrap; }
+  .books-home [data-onno-page-header] > :first-child { flex-basis: 175px; }
+  .books-home [data-onno-page-header] > :last-child { display: contents; }
+  .books-period { order: 1; }
+  .books-stats, .phase-overview .books-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .phase-overview .books-stats > :first-child { grid-column: span 2; }
+  .order-line { grid-template-columns: minmax(0, 1fr) 96px auto; padding: 12px; }
+  .order-number, .order-date { display: none; }
+}
+@container overview (max-width: 435px) {
+  .customer-initials { display: none; }
+  .order-line { font-size: 12px; padding-inline: 10px; }
+}
+@container overview (max-width: 305px) {
+  .books-stats, .phase-overview .books-stats { grid-template-columns: minmax(0, 1fr); }
+  .phase-overview .books-stats > :first-child { grid-column: auto; }
+  .order-line { grid-template-columns: minmax(0, 1fr) 84px auto; }
+  .order-status { font-size: 11px; }
+}
+
+/* Fallback book jackets use the same artwork at shelf and thumbnail sizes. */
+.book-cover {
+  --paper: #ee613b;
+  --print: #271f1a;
+  position: relative;
+  isolation: isolate;
+  display: block;
+  flex-shrink: 0;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: 2% 6% 6% 2%;
+  box-shadow: 0 2px 3px #0002, 0 6px 12px #0001;
+  background-color: var(--paper);
+  color: var(--print);
+  container-type: inline-size;
+}
+.book-cover::before, .book-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.book-cover::before {
+  z-index: -1;
+  inset: 43% 0 0 10%;
+  background: repeating-radial-gradient(circle at 50% 108%, var(--print) 0 6cqw, transparent 6.4cqw 10cqw);
+}
+.book-cover[data-edition="1"] { --paper: #19382f; --print: #e1efac; }
+.book-cover[data-edition="2"] { --paper: #e8dfcb; --print: #aa382c; }
+.book-cover[data-edition="3"] { --paper: #2547a4; --print: #f3edc8; }
+.book-cover[data-edition="4"] { --paper: #282632; --print: #d3bce9; }
+.book-cover[data-edition="5"] { --paper: #fac245; --print: #32271b; }
+.book-cover:is([data-edition="1"],[data-edition="4"])::before {
+  background: repeating-linear-gradient(45deg, var(--print) 0 8cqw, transparent 8.5cqw 14cqw);
+  border-radius: 50% 0 0;
+}
+.book-cover:is([data-edition="2"],[data-edition="5"])::before {
+  border-radius: 50%;
+  background: var(--print);
+  transform: translate(15%, 18%);
+}
+.book-cover::after { background: linear-gradient(90deg, #0002, #fff2 5%, #0002 8%, transparent 12%); }
+.book-title, .book-monogram {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  margin: 11% 7% 0 15%;
+  font: 600 11cqw/1 Georgia, serif;
+  letter-spacing: -.05em;
+  overflow-wrap: anywhere;
+}
+.book-monogram { font-size: 34cqw; }
