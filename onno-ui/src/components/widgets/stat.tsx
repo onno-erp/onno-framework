@@ -1,5 +1,4 @@
 import { useContext, useMemo } from "react";
-import { format } from "date-fns";
 import { ArrowDownRight, ArrowRight, ArrowUpRight } from "lucide-react";
 import { useFormatters } from "../../hooks/use-formatters";
 import { resolveColor } from "../../lib/chart-colors";
@@ -21,11 +20,11 @@ import { Card, CardContent } from "../ui/card";
 import { HintIcon } from "../ui/hint-icon";
 import { TrendLine } from "./trend-line";
 import { WidgetError, WidgetSkeleton } from "./widget-state";
+import { toServerWallTime } from "../../lib/time-axis";
 import { cn } from "../../lib/utils";
 import { AnimatedNumber } from "../ui/animated-number";
 import { useMessages } from "../../providers/messages-provider";
 
-const toLocalIso = (ms: number) => format(new Date(ms), "yyyy-MM-dd'T'HH:mm:ss");
 const EMPTY_BUCKETS = { buckets: [], truncated: false };
 
 /** A time window in epoch ms; an open side is ±Infinity. */
@@ -43,8 +42,8 @@ export function measureParams(
   const { dateField, window } = options;
   if (dateField && window && (window.from !== -Infinity || window.to !== Infinity)) {
     params.dateField = dateField;
-    if (window.from !== -Infinity) params.from = toLocalIso(window.from);
-    if (window.to !== Infinity) params.to = toLocalIso(window.to);
+    if (window.from !== -Infinity) params.from = toServerWallTime(window.from);
+    if (window.to !== Infinity) params.to = toServerWallTime(window.to);
   }
   return params;
 }

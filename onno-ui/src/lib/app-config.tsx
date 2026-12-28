@@ -76,6 +76,8 @@ export type AppDefinition = {
   navigation?: NavSectionSpec[] | ((model: AppModel, defaults: ShellNavSection[]) => ShellNavSection[]);
   /** Components contributed to the UI's named outlets ({@link ExtensionSlot}s). */
   extensions?: UiExtension[];
+  /** Optional policy for date charts and dashboard ranges. */
+  timeAxis?: import("./time-axis").TimeAxis;
   /** The app's own login page, replacing the framework's (`/login`). */
   login?: ComponentType<LoginPageProps>;
   /** The app's own server in place of onno's REST API (see {@link AppBackend}). */

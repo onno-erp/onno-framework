@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { timeAxis } from "./time-axis";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient, useEntityChanges } from "./query";
 import type { EntitySource } from "./entity-source";
@@ -93,6 +94,8 @@ export function bucketKey(
   labels = DEFAULT_LABELS,
 ): { key: string; label: string; iso: string } {
   if (typeof value === "string" && groupByDate) {
+    const custom = timeAxis?.bucket(value, groupByDate);
+    if (custom) return custom;
     const d = parseISO(value);
     if (!Number.isNaN(d.getTime())) {
       switch (groupByDate) {
@@ -154,6 +157,10 @@ function disambiguateLabels(
   const widen = (year: boolean) => {
     for (const b of buckets) {
       if (!b.iso) continue;
+      if (timed && timeAxis) {
+        b.label = timeAxis.detailedLabel(b.iso);
+        continue;
+      }
       const start = parseISO(b.iso);
       const day = date(start, year ? { ...SHORT_DAY, year: "numeric" } : SHORT_DAY);
       b.label = timed ? `${day} ${date(start, CLOCK_TIME)}` : day;
