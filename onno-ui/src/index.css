@@ -703,7 +703,8 @@
   @media not all and (min-width: 768px) {
     .onno-toaster {
       right: 12px;
-      bottom: 12px;
+      /* Above the bottom navigation, whose height the mobile shell publishes. */
+      bottom: calc(12px + var(--onno-bottom-navigation, env(safe-area-inset-bottom, 0px)));
       width: calc(100vw - 24px);
     }
   }
@@ -1074,6 +1075,12 @@
    the exit animation ends. */
 [data-slot="checkbox"] {
   transition: background-color 140ms ease-out, border-color 140ms ease-out, transform 100ms ease-out;
+}
+/* A finger needs more than a 16 px box. The target grows around it, within one 40 px row. */
+@media (pointer: coarse) {
+  [data-slot="checkbox"], [data-onno-hint] { position: relative; }
+  [data-slot="checkbox"]::after { content: ""; position: absolute; inset: -12px -10px; }
+  [data-onno-hint]::after { content: ""; position: absolute; inset: -8px; }
 }
 [data-slot="checkbox"]:active:not(:disabled) { transform: scale(0.9); }
 [data-slot="checkbox-indicator"] svg * { stroke-dasharray: 24; stroke-dashoffset: 0; }

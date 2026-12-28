@@ -118,13 +118,20 @@ export function MobileNavigationFrame({ path, pageKey, roots, render, navigation
     observer.observe(node);
     return () => observer.disconnect();
   }, [showNavigation]);
+  useLayoutEffect(() => {
+    if (!navigationHeight) return;
+    const root = document.documentElement;
+    root.style.setProperty("--onno-bottom-navigation", `${navigationHeight}px`);
+    return () => { root.style.removeProperty("--onno-bottom-navigation"); };
+  }, [navigationHeight]);
   // Fill-height widgets observe window/layout changes; removing shell chrome does not
   // necessarily resize the document, so explicitly invalidate their allocation.
   useLayoutEffect(() => {
     const frame = requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
     return () => cancelAnimationFrame(frame);
   }, [detail, localDetail, navigationHeight]);
-  return <div className="relative flex h-full min-h-0 w-full flex-col overflow-hidden">
+  return <div className="relative flex h-full min-h-0 w-full flex-col overflow-hidden"
+    style={showNavigation ? undefined : {paddingBottom: "env(safe-area-inset-bottom)"}}>
     <div ref={pagesRef} className="relative min-h-0 flex-1 overflow-hidden">
       {retainedPages.map(page => <div key={page.key} data-slide-page={page.key}
         hidden={page.key !== currentPage.key && page.key !== outgoing} inert={page.key !== currentPage.key} aria-hidden={page.key !== currentPage.key}

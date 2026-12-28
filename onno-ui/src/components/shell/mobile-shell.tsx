@@ -107,13 +107,14 @@ export function MobileMenu() {
   const row = "flex w-full items-center gap-3 px-4 py-3 text-left text-sm";
   return (
     <div className="flex flex-col gap-1.5 p-4">
-      <div className="mb-3.5">
-        {shell?.logo ? (
-          <img src={shell.logo} alt={shell.brand ?? ""} className="h-8 w-auto" />
-        ) : (
-          <h1 className="text-2xl font-medium">{shell?.brand || t("shell.menu")}</h1>
-        )}
-      </div>
+      {/* The brand opens home, as it does in the sidebar: a home page need not be in the navigation. */}
+      <h1 className="mb-1.5">
+        <button type="button" aria-label={shell?.brand ? `${shell.brand} — ${t("error.home")}` : t("error.home")}
+          className="flex min-h-11 max-w-full items-center rounded-control text-left text-2xl font-medium" onClick={() => onAction("onno://")}>
+          {shell?.logo ? <img src={shell.logo} alt="" className="h-8 w-auto" />
+            : <span className="truncate">{shell?.brand || t("shell.menu")}</span>}
+        </button>
+      </h1>
       {shell?.notifications ? (
         <div className="overflow-hidden rounded-card border border-border bg-card">
           <button type="button" className={row} onClick={() => onAction("onno://notifications")}>

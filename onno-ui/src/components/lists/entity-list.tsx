@@ -2119,13 +2119,17 @@ export function EntityListView({
   // table's overall min-width (below) keeps the columns readable — when the card is narrower
   // than that, the table scrolls horizontally instead of cramming the columns.
   const DATA_COL_MIN = 150;
+  // On a phone the short system identifiers give their spare width to the columns after them.
+  const columnMin = (c: ListColumn) =>
+    listColumnPixelWidth(c.width) ?? (compact && (c.columnName === "_number" || c.columnName === "_code") ? 84 : DATA_COL_MIN);
   const ACTION_COL_W = rowButtonCommands.length ? rowButtonCommands.length * 36 + 8 : 0;
   const showSelectionCheckboxes = list.selectionCheckboxes === true && openable;
   const template = (showSelectionCheckboxes ? "20px " : "") +
     columns
       .map((c) => {
         const px = listColumnPixelWidth(c.width);
-        return px == null ? "minmax(0,1fr)" : `${px}px`;
+        const share = columnMin(c) / DATA_COL_MIN;
+        return px == null ? `minmax(0,${share}fr)` : `${px}px`;
       })
       .concat(ACTION_COL_W ? [`${ACTION_COL_W}px`] : [])
       .join(" ");
@@ -2144,10 +2148,7 @@ export function EntityListView({
   // card is wider, the grid fills it (1fr expands); when narrower, this drives a horizontal scroll.
   const trackCount = columns.length + (ACTION_COL_W ? 1 : 0) + (showSelectionCheckboxes ? 1 : 0);
   const minTableWidth =
-    columns.reduce((sum, c) => {
-      const px = listColumnPixelWidth(c.width);
-      return sum + (px ?? DATA_COL_MIN);
-    }, 0) +
+    columns.reduce((sum, c) => sum + columnMin(c), 0) +
     ACTION_COL_W + (showSelectionCheckboxes ? 20 : 0) +
     Math.max(0, trackCount - 1) * 12 +
     32;
@@ -3406,14 +3407,18 @@ export function EntityListView({
   const bodyGutter = fullBleed ? "p-4" : undefined;
   const relocateToolbar = toolbarPlacement === "renderer" && customMode && !!CustomRenderer;
   const dockFilters = !!toolbarOptions?.filterSidebar && relocateToolbar && !touchToolbar && workspaceWidth >= 1100;
+  // Beside the title and the actions a phone leaves the filter rail no width at all: it gets its own row.
+  const stackedRail = compact && !mobileControls;
+  const railInUse = selected.size > 0 || (!mapMode && ((filters.length > 0 && showControl("filters"))
+    || (!customMode && !scheduleMode && groupable.length > 0 && showControl("grouping"))));
   const listToolbar = (
       <div data-list-toolbar="" className={relocateToolbar ? "shrink-0 min-w-0 border-b border-border/50 bg-card" : cn("shrink-0 overflow-hidden", !mobileControls && "border-b border-border bg-card", !mobileControls && !oneCard && !fullBleed && "mb-3 rounded-card border")}>
-      <div className={cn("flex min-h-12 min-w-0 items-center gap-2 py-2", fullBleed ? "px-4" : "px-3")}>
+      <div className={cn("flex min-h-12 min-w-0 items-center gap-2 py-2", stackedRail && "flex-wrap", fullBleed ? "px-4" : "px-3")}>
         {/* title + host control + row count. The host-provided control (e.g. the register's
             Balance/Movements toggle) sits between the fixed title and the count, so a changing
             count (or the "…" while it loads) never shifts the control the user is clicking. */}
-        <div className="mr-1 flex min-h-8 min-w-0 items-center gap-2">
-          {showControl("title") && toolbarOptions?.title !== false && <h1 className="max-w-40 shrink-0 truncate whitespace-nowrap text-base font-medium text-foreground" title={list.title}>{list.title}</h1>}
+        <div className={cn("mr-1 flex min-h-8 min-w-0 items-center gap-2", stackedRail && "flex-1")}>
+          {showControl("title") && toolbarOptions?.title !== false && <h1 className="max-w-40 truncate whitespace-nowrap text-base font-medium text-foreground" title={list.title}>{list.title}</h1>}
           {headerExtra}
           {selected.size > 0 && <ExtensionSlot name="entity.list.selection" className="flex-nowrap" context={{execute:async(key,input)=>{const c=allCommands.find(c=>c.key===key&&c.target!=="collection");if(!c)throw new Error("Unknown selection command");await runBatchCommand(c,[...selected],input as CommandFormValues,true);},surface:"entity-list",kind,name,selectedIds:[...selected],permissions:{canWrite},refresh:reload,openRecord:(kind,name,id)=>openRoute(`onno://${kind}/${name}/${id}`)}} />}
           {showControl("count") && toolbarOptions?.count !== false && <span className="min-w-0 truncate text-xs tabular-nums text-muted-foreground">
@@ -3439,7 +3444,7 @@ export function EntityListView({
             scroller carries a little padding (with negative margins compensating) so a chip's
             focus ring isn't clipped by overflow-x-auto; the relative wrapper anchors the
             left/right fades that signal chips hidden past either edge. */}
-        <div className="relative flex min-w-0 flex-1 items-center">
+        <div className={cn("relative flex min-w-0 flex-1 items-center", stackedRail && "order-last basis-full", stackedRail && !railInUse && "hidden")}>
           <div
             data-filter-rail=""
             ref={railRef}

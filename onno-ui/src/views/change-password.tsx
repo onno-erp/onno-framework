@@ -12,7 +12,7 @@ export function ChangePasswordView() {
   const { user, refresh, logout } = useAuth();
   const t = useMessages();
   return (
-    <main className="flex min-h-screen items-center justify-center bg-canvas p-3">
+    <main className="flex min-h-dvh items-center justify-center bg-canvas p-3">
       <div className="w-full max-w-sm rounded-card border border-border bg-card px-6 py-8">
         <h1 className="text-lg font-medium tracking-tight">{t("password.required.title")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
