@@ -51,6 +51,7 @@ import { useMessages } from "../../providers/messages-provider";
 import type { Translate } from "../../lib/messages";
 import { useQuickCreate } from "../../lib/quick-create";
 import { useFormDirty } from "../../lib/dirty-forms";
+import { useTabTitle } from "../../lib/tab-titles";
 import { RecordActions, type RecordAction } from "../actions/record-actions";
 import { ErrorBoundary } from "../../lib/error-boundary";
 import { useRecordRelations } from "./record-relations";
@@ -459,6 +460,12 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
         });
       }
     }
+    if (kind === "documents") {
+      if (meta.autoNumber === false && sysShown("number")) {
+        out.push({ kind: "system", key: "number", label: sysLabel("number", "Number") });
+      }
+      if (sysShown("date")) out.push({ kind: "system", key: "date", label: sysLabel("date", "Date") });
+    }
     const attrs = meta.attributes
       .filter((a) => a.visibleInForm !== false)
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
@@ -485,6 +492,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   const postable = kind === "documents" && meta.postable === true;
   const wasPosted = Boolean(record?.posted);
   const title = formTitle(form, t, record);
+  useTabTitle(isEdit ? title : null, formPath);
   // The Post button: the viewer's posting right (#546), unless the app hides it (`commands.post`).
   const canPost = refreshedHeader?.canPost ?? form.canPost ?? true;
   const postPlacement = form.commandPresentation?.post?.placement;
@@ -658,6 +666,10 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
     for (const attr of meta.attributes) {
       if (attr.readOnly) delete payload[attr.fieldName];
     }
+    // A document's date travels only when it was set: a blank one is the server's to fill.
+    if (kind === "documents" && (!payload.date || payload.date === canonicalTemporalSeed(record?.date, "LocalDateTime"))) {
+      delete payload.date;
+    }
     for (const ts of sections) {
       const trackRowId = isEdit && ts.attributes.some((attr) => attr.readOnly);
       const rows = (rowsBySection[ts.name] ?? [])
@@ -687,7 +699,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       payload[ts.name] = rows;
     }
     return payload;
-  }, [data, isEdit, meta.attributes, sections, rowsBySection]);
+  }, [data, isEdit, kind, record?.date, meta.attributes, sections, rowsBySection]);
 
   const formValidations = meta.formValidations ?? [];
   const asyncDependencyKey = JSON.stringify(
@@ -1438,14 +1450,23 @@ function FormFieldRow({
   disabled?: boolean;
   onChange: (value: unknown) => void;
 }) {
+  const t = useMessages();
   const fieldDisabled = disabled || (field.kind === "attr" && field.attr.readOnly === true);
   const required = field.kind === "attr" && field.attr.required && !field.attr.readOnly;
   const placeholder = field.kind === "attr" ? field.attr.placeholder : undefined;
-  const hint = field.kind === "attr" ? field.attr.hint : undefined;
+  const hint = field.kind === "attr" ? field.attr.hint : field.key === "date" && !documentId ? t("form.documentDate.hint") : undefined;
   const invalid = !!error || feedback.some((item) => item.severity === "ERROR");
   const feedbackId = `feedback-${field.key}`;
   const control =
-    field.kind === "system" ? (
+    field.kind === "system" && field.key === "date" ? (
+      <DateTimePicker
+        value={(value as string) ?? ""}
+        onChange={onChange}
+        aria-label={field.label}
+        isDisabled={fieldDisabled}
+        isInvalid={invalid}
+      />
+    ) : field.kind === "system" ? (
       <Input
         disabled={fieldDisabled}
         aria-invalid={invalid}

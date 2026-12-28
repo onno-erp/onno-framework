@@ -96,6 +96,8 @@
   "files": [
     "src",
     "public",
+    "recipes",
+    "APP_DESIGN.md",
     "vite-preset.js",
     "vite-preset.d.ts",
     "tailwind.config.js",

@@ -41,6 +41,11 @@ export default tseslint.config(
     rules: { "onno/button-tooltip": "warn" },
   },
   {
+    // The page recipes are app code: they pass exactly the rules an app does.
+    files: ["recipes/**/*.tsx"],
+    rules: onno.configs.app.rules,
+  },
+  {
     // Tests fake browser APIs and data with loose shapes.
     files: ["tests/**", "**/*.test.{ts,tsx}"],
     rules: { "@typescript-eslint/no-explicit-any": "off" },
