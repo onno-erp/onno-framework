@@ -51,6 +51,17 @@ class NewEntityDefaultsTest {
     }
 
     @Test
+    void aPrefilledFalseIsNotReadAsChecked() {
+        CatalogDescriptor desc = new MetadataScanner(new DefaultNamingStrategy()).scan(Product.class);
+        Map<String, Object> row = new HashMap<>();
+        NewEntityDefaults.applyPrefill(row, desc.attributes(), Map.of("active", "false"));
+        assertThat(row.get(column(desc, "active"))).isEqualTo(false);
+        row.clear();
+        NewEntityDefaults.applyPrefill(row, desc.attributes(), Map.of("active", "perhaps"));
+        assertThat(row).isEmpty();
+    }
+
+    @Test
     void seedsFieldInitializerDefaultsKeyedByColumn() {
         MetadataScanner scanner = new MetadataScanner(new DefaultNamingStrategy());
         CatalogDescriptor desc = scanner.scan(Product.class);

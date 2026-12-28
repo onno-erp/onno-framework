@@ -150,6 +150,18 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
         return new ListDataController(catalogQueryService, documentQueryService, access, commandRegistry);
     }
 
+    /** What the agent chat (onno-auth-starter) may see of this application, as the signed-in user. */
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean(su.onno.agent.spi.AgentWorkspace.class)
+    public su.onno.web.agent.WorkspaceAgent workspaceAgent(MetadataRegistry registry, AccessService access,
+            AccessSubjectResolver subjects, CatalogQueryService catalogs, DocumentQueryService documents,
+            RegisterQueryService registers, su.onno.service.IdentityBinding identity,
+            com.fasterxml.jackson.databind.ObjectMapper objectMapper,
+            org.springframework.beans.factory.ObjectProvider<Clock> clocks) {
+        return new su.onno.web.agent.WorkspaceAgent(registry, access, subjects, catalogs, documents, registers, identity,
+                objectMapper, clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
+    }
+
     @Bean
     public CommandController commandController(CommandService commandService) {
         return new CommandController(commandService);

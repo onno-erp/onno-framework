@@ -170,6 +170,8 @@ function canonicalTemporalSeed(value: unknown, javaType: string): unknown {
   return local?.[1] ?? normalized;
 }
 
+const MEDIA_INPUTS = ["images", "image", "avatar", "file"];
+
 // Seed the top-level field state from a loaded record. Secret fields are write-only — never seeded
 // (see the form's save path). Logical entity responses already use the form's field names.
 // Module-scope + record-parameterised so a live SSE refetch can re-seed from a fresh record with the
@@ -432,6 +434,12 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   }, [refreshedHeader, form.actions, form.commands, form.commandPresentation, isEdit, kind, name, id, initial, t]);
   const formPath = `/${kind}/${name}/${isDuplicate ? `${id}/duplicate` : isEdit ? id : "new"}`;
   const dirty = useFormDirty(formPath);
+  // A save may outlive its form; another form may be open under the same route by then.
+  const onScreen = useRef(false);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => { onScreen.current = false; };
+  }, []);
   const quickCreate = useQuickCreate();
   // Many-to-many join rows edited on the form and saved with it (the `relations` customization).
   const relationState = useRecordRelations(form.relations, isEdit ? id : null, dirty.mark);
@@ -497,7 +505,10 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   const canPost = refreshedHeader?.canPost ?? form.canPost ?? true;
   const postPlacement = form.commandPresentation?.post?.placement;
 
-  const [data, setData] = useState<EntityRecord>(() => seedDataFrom(initial, fields));
+  // A prefilled link cannot fill in media: the form does not show it before the first save, so the
+  // user would store an address they never saw.
+  const [data, setData] = useState<EntityRecord>(() => seedDataFrom(initial, isEdit || form.duplicate ? fields
+    : fields.filter(field => field.kind !== "attr" || !MEDIA_INPUTS.includes(field.attr.input ?? ""))));
 
   // Rows per section are keyed by attribute fieldName. All attributes are seeded (not just the
   // visible ones) so hidden columns
@@ -862,6 +873,11 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
           notifyError(error);
         }
       }
+      if (!onScreen.current) {
+        // Left while saving: the record is stored, and what is on screen now is not this form's to close.
+        if (!isEdit && !quickCreate.consume(kind, name, savedId)) toast.success(t("toast.saved"));
+        return;
+      }
       dirty.clear(); // saved — nothing left for the discard guard to protect
       resetRelations();
       if (isEdit) {
@@ -887,7 +903,10 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       const ownFieldErrors = e instanceof ApiError && !!e.fieldErrors
         && Object.keys(e.fieldErrors).some((field) => formKeys.has(field));
       const formErrors = e instanceof ApiError ? (e.formErrors ?? []) : [];
-      if (e instanceof ApiError && (ownFieldErrors || formErrors.length)) {
+      if (!onScreen.current) {
+        // Nobody is looking at the fields any more, and the record was not saved.
+        notifyError(e, { format: (error) => t("form.saveError", { error }) });
+      } else if (e instanceof ApiError && (ownFieldErrors || formErrors.length)) {
         // Also discard any /validate started while the save request itself was in flight.
         cancelPendingValidation();
         const mapped: Record<string, string> = {};
@@ -1644,7 +1663,7 @@ function AttrControl({
   // Media inputs stream the chosen file to POST /api/media and store only the returned reference
   // URL — so a plain String attribute holds it (no base64-sized TEXT). "avatar" is a small round
   // image variant; "images" stores several URLs newline-joined; "file" takes any type.
-  const mediaInput = ["images", "image", "avatar", "file"].includes(attr.input ?? "");
+  const mediaInput = MEDIA_INPUTS.includes(attr.input ?? "");
   const mediaOwner = optionContext?.ownerId && optionContext.ownerKind && optionContext.ownerName
     ? { kind: optionContext.ownerKind === "document" ? "documents" as const : "catalogs" as const,
         name: optionContext.ownerName, id: optionContext.ownerId } : undefined;

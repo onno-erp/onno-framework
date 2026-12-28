@@ -70,7 +70,7 @@ final class NewEntityDefaults {
      * widgets use) and written under {@code columnName} (what the seed row / read side uses), in the
      * same loose shape {@link #columnValues} emits: {@link Ref} → id {@link UUID}, enum (by constant
      * name or id) → id {@link UUID}, {@link LocalDateTime} as a canonical offset-free ISO string,
-     * everything else the raw string.
+     * booleans as booleans, everything else the raw string.
      * Unknown keys, secrets, and values that can't be coerced are skipped, never errored — a
      * malformed deep link degrades to a blank field.
      */
@@ -129,6 +129,12 @@ final class NewEntityDefaults {
                 } catch (IllegalArgumentException invalidInstant) {
                     continue;
                 }
+            } else if (attr.javaType() == Boolean.class || attr.javaType() == boolean.class) {
+                // A checkbox reads any non-empty text as checked, "false" included.
+                if (!value.trim().equalsIgnoreCase("true") && !value.trim().equalsIgnoreCase("false")) {
+                    continue;
+                }
+                coerced = Boolean.valueOf(value.trim());
             } else {
                 // Other values are carried verbatim; the command path performs final validation.
                 coerced = value;
