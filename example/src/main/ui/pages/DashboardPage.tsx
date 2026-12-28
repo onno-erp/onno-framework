@@ -9,7 +9,7 @@ export function DashboardPage() {
     <>
       <Row>
         <Chart title="Orders by status" type="pie" measure={allOrders} by="status" hint="Where orders sit in the lifecycle." />
-        <Chart title="Revenue by day" type="area" measure={revenue} by={{ date: "day" }} currency="USD" hint="Posted-order revenue over time." />
+        <Chart title="Revenue by day" type="area" measure={revenue} by={{ date: "day" }} currency="USD" colors={["var(--books-graph)"]} hint="Posted-order revenue over time." />
       </Row>
 
       <Chart

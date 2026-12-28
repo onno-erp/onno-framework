@@ -1,7 +1,7 @@
 # Consuming releases
 
 Where artifacts come from, how a consumer app declares them, and the checklist for upgrading.
-Maintainer-side release mechanics are in the root [README](../README.md#publishing-a-release) and
+Maintainer-side release mechanics are in [CONTRIBUTING.md](../CONTRIBUTING.md#publishing-a-release) and
 `.github/workflows/publish-packages.yml`.
 
 > **Keep this current.** If the registry URL, credential scheme, or publish pipeline changes,

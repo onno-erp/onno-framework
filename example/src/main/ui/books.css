@@ -1,13 +1,12 @@
-.books-home { container: overview / inline-size; }
+.books-home { container: overview / inline-size; --books-graph: #228176; }
+.dark .books-home { --books-graph: #62c7b1; }
 .books-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .books-activity { grid-template-columns: minmax(0, 1.65fr) minmax(290px, 1fr); }
 
 /* App-specific emphasis for the optional Phase overview. */
 .phase-overview {
   padding: clamp(16px, 2.4vw, 36px);
-  --books-graph: #228176;
 }
-.dark .phase-overview { --books-graph: #62c7b1; }
 .phase-overview .books-heading h1 { font-size: 30px; line-height: 1.2; }
 .phase-overview .books-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .phase-overview .books-stats > :first-child {
@@ -50,10 +49,7 @@
   display: inline-flex;
   align-items: center;
   justify-self: start;
-  gap: 6px;
-  padding: 3px 8px;
-  border-radius: 30px;
-  font-size: 12px;
+  gap: 8px;
 }
 
 @container overview (max-width: 930px) {
@@ -78,7 +74,7 @@
   .books-stats, .phase-overview .books-stats { grid-template-columns: minmax(0, 1fr); }
   .phase-overview .books-stats > :first-child { grid-column: auto; }
   .order-line { grid-template-columns: minmax(0, 1fr) 84px auto; }
-  .order-status { font-size: 11px; padding-inline: 5px; }
+  .order-status { font-size: 11px; }
 }
 
 /* Fallback book jackets use the same artwork at shelf and thumbnail sizes. */

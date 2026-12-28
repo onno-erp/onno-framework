@@ -32,10 +32,10 @@ export function HomePage() {
         <PageHeader title="Store overview" subtitle="Sales and orders at Onno Books" actions={actions} />
       )}
       <section aria-label="Sales summary" className="books-stats grid gap-3">
-        <Stat title="Posted revenue" measure={revenue} currency="USD" colors={phase ? ["#D5FF45"] : undefined} />
-        <Stat title="Total orders" measure={allOrders} colors={phase ? ["var(--books-graph)"] : undefined} />
-        <Stat title="Open orders" measure={openOrders} colors={phase ? ["#8C83E5"] : undefined} />
-        {!phase && <Stat title="Books sold" measure={unitsSold} />}
+        <Stat title="Posted revenue" measure={revenue} currency="USD" colors={[phase ? "#D5FF45" : "var(--books-graph)"]} />
+        <Stat title="Total orders" measure={allOrders} colors={["var(--books-graph)"]} />
+        <Stat title="Open orders" measure={openOrders} colors={[phase ? "#8C83E5" : "var(--books-graph)"]} />
+        {!phase && <Stat title="Books sold" measure={unitsSold} colors={["var(--books-graph)"]} />}
       </section>
       {admin ? <DashboardPage /> : (
         <div className={phase ? "books-activity grid items-start gap-5" : "books-activity grid gap-3"}>
@@ -95,7 +95,7 @@ function RecentOrders() {
               </span>
               <span className="order-number text-muted-foreground">{number}</span>
               <span className="order-date text-muted-foreground">{formatDate(order.date)}</span>
-              <span className="order-status" style={{ backgroundColor: order.statusColor && `${order.statusColor}16` }}>
+              <span className="order-status">
                 <span className="size-1.5 rounded-full" style={{ backgroundColor: order.statusColor }} />
                 {order.statusDisplay || "No status"}
               </span>
