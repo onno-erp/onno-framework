@@ -132,8 +132,6 @@ export const DEFAULT_MESSAGES: Record<string, string> = {
   "upload.notImage": "\"{name}\" isn't an image.",
   "upload.tooLarge": "\"{name}\" is too large (max {max} MB).",
   "upload.failed": "Couldn't upload \"{name}\".",
-  "periodClose.pickDate": "Pick a close date",
-  "periodClose.reasonRequired": "Give a reason for reopening",
   "periodClose.closed": "{name} closed through {date}",
   "periodClose.reopened": "{name} reopened",
 

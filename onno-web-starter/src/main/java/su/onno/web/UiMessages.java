@@ -153,8 +153,6 @@ public final class UiMessages {
         d.put("upload.notImage", "\"{name}\" isn't an image.");
         d.put("upload.tooLarge", "\"{name}\" is too large (max {max} MB).");
         d.put("upload.failed", "Couldn't upload \"{name}\".");
-        d.put("periodClose.pickDate", "Pick a close date");
-        d.put("periodClose.reasonRequired", "Give a reason for reopening");
         d.put("periodClose.closed", "{name} closed through {date}");
         d.put("periodClose.reopened", "{name} reopened");
 
