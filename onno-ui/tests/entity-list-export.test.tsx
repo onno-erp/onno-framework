@@ -29,7 +29,7 @@ it("exports an embedded list's authored filter, current options and visible colu
   const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
     if (url.startsWith("/api/list/export/")) return new Response(null, { status: 413 });
     const body = url === "/api/auth/me"
-      ? { authenticated: true, username: "manager", roles: ["ROLE_EXPORTER"] }
+      ? { authenticated: true, username: "tester", roles: ["ROLE_EXPORTER"] }
       : url === "/api/config" ? { listExportRoles: ["EXPORTER"] } : { rows: [], groups: [] };
     return new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
   });
