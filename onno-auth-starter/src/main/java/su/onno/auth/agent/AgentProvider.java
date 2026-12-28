@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import su.onno.agent.spi.AgentPermissions;
 import su.onno.agent.spi.AgentTool;
 
 import java.io.Serializable;
@@ -69,17 +70,20 @@ interface AgentProvider {
      * sign-in provider names itself, the address its sign-in ends on and, once connected, the account.
      *
      * @param workspace whether the assistant can look things up in the application
+     * @param permissions the most a user can let it do there, or {@code null} without a workspace
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record Status(String authentication, boolean ready, String provider, String redirectUri, String email, Boolean workspace) {
+    record Status(String authentication, boolean ready, String provider, String redirectUri, String email, Boolean workspace,
+                  AgentPermissions permissions) {
         static final Status SERVER_KEY = new Status("api-key", true, null, null, null);
 
         Status(String authentication, boolean ready, String provider, String redirectUri, String email) {
-            this(authentication, ready, provider, redirectUri, email, null);
+            this(authentication, ready, provider, redirectUri, email, null, null);
         }
 
-        Status withWorkspace(boolean workspace) {
-            return new Status(authentication, ready, provider, redirectUri, email, workspace);
+        /** @param permissions the limit, or {@code null} when there is no workspace */
+        Status withWorkspace(AgentPermissions permissions) {
+            return new Status(authentication, ready, provider, redirectUri, email, permissions != null, permissions);
         }
     }
 }

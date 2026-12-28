@@ -28,7 +28,7 @@ const MAX_FILES = 5;
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_TEXT_BYTES = 200 * 1024;
 /** Narrows the file dialog; what a file really is, its content decides. */
-export const ACCEPTED_FILES = "image/png,image/jpeg,image/gif,image/webp,application/pdf,text/*,.txt,.csv,.tsv,.md,.json,.xml,.yaml,.yml,.log";
+export const ACCEPTED_FILES = "image/png,image/jpeg,image/gif,image/webp,application/pdf,text/*,.xlsx,.xlsm,.txt,.csv,.tsv,.md,.json,.xml,.yaml,.yml,.log";
 
 /** The message key saying why these files cannot be sent together, if they cannot. */
 export function filesProblem(files: Pick<AgentFile, "size" | "type">[]): string | undefined {
@@ -38,13 +38,16 @@ export function filesProblem(files: Pick<AgentFile, "size" | "type">[]): string 
   return bytes(files.filter(({ type }) => type === "text/plain")) > MAX_TEXT_BYTES ? "agent.error.fileText" : undefined;
 }
 
+const WORKBOOK = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+/** A workbook is a ZIP archive like many other files; its name tells it apart here, its content on the server. */
+const isWorkbook = (name: string, head: string) => head.startsWith("PK\x03\x04") && /\.xls[xm]$/i.test(name);
 const SIGNATURES: [RegExp, string][] = [
   [/^\x89PNG/, "image/png"], [/^\xff\xd8\xff/, "image/jpeg"], [/^GIF8/, "image/gif"],
   [/^RIFF[^]{4}WEBP/, "image/webp"], [/^%PDF-/, "application/pdf"],
 ];
 let fileCount = 0;
 
-/** The file's content, or null when it is nothing the assistant can read (a folder, a spreadsheet, an archive). */
+/** The file's content, or null when it is nothing the assistant can read (a folder, an archive). */
 export async function readDraftFile(file: File): Promise<DraftFile | null> {
   const url = await new Promise<string | null>(resolve => {
     const reader = new FileReader();
@@ -55,7 +58,8 @@ export async function readDraftFile(file: File): Promise<DraftFile | null> {
   if (url === null) return null;
   const data = url.slice(url.indexOf(",") + 1);
   const head = file.size ? atob(data.slice(0, 8192)) : "";
-  const type = SIGNATURES.find(([signature]) => signature.test(head))?.[1] ?? (head.includes("\0") ? null : "text/plain");
+  const type = SIGNATURES.find(([signature]) => signature.test(head))?.[1]
+    ?? (isWorkbook(file.name, head) ? WORKBOOK : head.includes("\0") ? null : "text/plain");
   return type === null ? null : { key: `file:${++fileCount}`, name: file.name, type, size: file.size, data };
 }
 

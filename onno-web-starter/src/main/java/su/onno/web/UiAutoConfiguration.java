@@ -150,16 +150,25 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
         return new ListDataController(catalogQueryService, documentQueryService, access, commandRegistry);
     }
 
-    /** What the agent chat (onno-auth-starter) may see of this application, as the signed-in user. */
+    /** Lets users attach Excel workbooks to the agent chat (onno-auth-starter). */
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean(su.onno.agent.spi.AgentFileReader.class)
+    public su.onno.agent.spi.AgentFileReader agentWorkbookReader() {
+        return new su.onno.web.agent.WorkbookText();
+    }
+
+    /** What the agent chat (onno-auth-starter) may see and do in this application, as the signed-in user. */
     @Bean
     @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean(su.onno.agent.spi.AgentWorkspace.class)
     public su.onno.web.agent.WorkspaceAgent workspaceAgent(MetadataRegistry registry, AccessService access,
             AccessSubjectResolver subjects, CatalogQueryService catalogs, DocumentQueryService documents,
             RegisterQueryService registers, su.onno.service.IdentityBinding identity,
+            su.onno.service.CatalogCommandService catalogCommands, su.onno.service.DocumentCommandService documentCommands,
+            CommandService commands, WebProperties properties, org.springframework.transaction.PlatformTransactionManager transactionManager,
             com.fasterxml.jackson.databind.ObjectMapper objectMapper,
-            org.springframework.beans.factory.ObjectProvider<Clock> clocks) {
+            UiMessages messages, org.springframework.beans.factory.ObjectProvider<Clock> clocks) {
         return new su.onno.web.agent.WorkspaceAgent(registry, access, subjects, catalogs, documents, registers, identity,
-                objectMapper, clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
+                catalogCommands, documentCommands, commands, properties, transactionManager, objectMapper, messages, clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
     }
 
     @Bean

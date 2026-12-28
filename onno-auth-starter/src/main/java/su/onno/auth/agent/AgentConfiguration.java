@@ -17,6 +17,7 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
+import su.onno.agent.spi.AgentFileReader;
 import su.onno.agent.spi.AgentWorkspace;
 
 import java.net.URI;
@@ -75,10 +76,12 @@ public class AgentConfiguration {
 
     @Bean
     AgentController agentController(AgentProvider provider, AgentProperties properties,
-                                    ObjectProvider<AgentWorkspace> workspace, ObjectProvider<ObjectMapper> json) {
+                                    ObjectProvider<AgentWorkspace> workspace, ObjectProvider<AgentFileReader> fileReader,
+                                    ObjectProvider<ObjectMapper> json) {
         return new AgentController(provider,
                 new AgentQuota(properties.requestsPerMinute(), properties.requestsPerDay()),
                 properties.workspaceAccess() ? workspace.getIfAvailable() : null,
+                fileReader.getIfAvailable(() -> (data, maxLength) -> null), properties.permissions().limit(),
                 json.getIfAvailable(() -> new ObjectMapper().findAndRegisterModules()));
     }
 
