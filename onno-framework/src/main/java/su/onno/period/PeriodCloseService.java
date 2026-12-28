@@ -346,6 +346,11 @@ public class PeriodCloseService {
         jdbi.useHandle(handle -> check(handle, descriptor, id, date, organization, null, operation, true));
     }
 
+    /** Whether any period is closed; without one, {@link #requirePostingOpen} rejects nothing. */
+    public boolean hasCloses(Handle handle) {
+        return !loadLocks(handle).isEmpty();
+    }
+
     /**
      * Rejects posting, reposting or unposting a document inside a closed period, on the posting
      * transaction's {@code handle}. Global closes, closes of the document's context, and closes of

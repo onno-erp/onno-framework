@@ -417,8 +417,8 @@ public class OnnoAutoConfiguration extends AbstractJdbcConfiguration {
     @Bean
     @ConditionalOnMissingBean(su.onno.posting.PostedDocumentLoader.class)
     public su.onno.posting.PostedDocumentLoader postedDocumentLoader(
-            MetadataRegistry registry, ApplicationContext context) {
-        return new SpringPostedDocumentLoader(registry, context);
+            MetadataRegistry registry, ApplicationContext context, DataSource dataSource) {
+        return new SpringPostedDocumentLoader(registry, context, dataSource);
     }
 
     @Bean
@@ -429,12 +429,14 @@ public class OnnoAutoConfiguration extends AbstractJdbcConfiguration {
                                          su.onno.posting.PostedDocumentLoader postedDocumentLoader,
                                          OnnoMetrics metrics,
                                          org.springframework.beans.factory.ObjectProvider<su.onno.period.PeriodCloseService> periodClose,
-                                         su.onno.history.RecordHistory recordHistory) {
+                                         su.onno.history.RecordHistory recordHistory,
+                                         OnnoProperties properties) {
         PostingEngine engine = new PostingEngine(
                 jdbi, registry, repositoryImplMap, outboxWriter, postEventPublisher,
                 postedDocumentLoader);
         engine.setPeriodCloseService(periodClose.getIfAvailable());
         engine.setHistory(recordHistory);
+        engine.setRetryPolicy(su.onno.posting.PostingRetryPolicy.ofAttempts(properties.getPosting().getMaxAttempts()));
         return new TimedPostingService(engine, metrics);
     }
 

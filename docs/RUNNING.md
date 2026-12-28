@@ -114,6 +114,37 @@ java -jar build/libs/example-2.0.0-SNAPSHOT.jar --server.port=8091 --server.addr
 # from example/, open http://<your-lan-ip>:8091/ui/ on the device
 ```
 
+## Start faster and use less memory
+
+Most of an onno app's start is the JVM loading classes from the nested jars, so JVM settings help
+more than anything in the application. Extract the jar and keep the loaded classes in a class-data
+sharing (CDS) archive, which one training run writes when it stops:
+
+```bash
+java -Djarmode=tools -jar example-2.0.0-SNAPSHOT.jar extract --destination app
+cd app
+java -XX:ArchiveClassesAtExit=app.jsa -jar example-2.0.0-SNAPSHOT.jar   # use it briefly, then Ctrl+C
+java -XX:SharedArchiveFile=app.jsa -XX:+UseSerialGC -Xmx256m -jar example-2.0.0-SNAPSHOT.jar
+```
+
+Rebuild the archive after every change of the JDK or of a jar; the JVM ignores one that does not match.
+The training run starts the application for real, so give it a database it may write to.
+
+Restart of the bookstore example on its seeded H2 file (laptop, i7-7600U, JDK 21; median of three;
+load is four seconds of eight clients listing 50 orders):
+
+| Setting | First answer | Resident memory, idle | After load |
+| --- | --- | --- | --- |
+| `java -jar`, defaults | 9.3 s | 318 MB | 419 MB |
+| extracted | 8.0 s | 317 MB | 389 MB |
+| extracted, CDS | 5.7 s | 331 MB | 435 MB |
+| `-XX:+UseSerialGC -Xmx256m` | 9.1 s | 304 MB | 340 MB |
+| extracted, CDS, `-XX:+UseSerialGC -Xmx256m` | 5.3 s | 287 MB | 306 MB |
+
+CDS shortens the start and does not save memory; the serial collector with a heap limit does. 256 MB
+suits the example. Size the heap of a real application from its own load: large imports, exports and
+backdated changes hold many records at once, and a limit that is too low ends in `OutOfMemoryError`.
+
 ## Run a release smoke test
 
 Use an isolated in-memory database so an existing example process or file lock cannot affect the

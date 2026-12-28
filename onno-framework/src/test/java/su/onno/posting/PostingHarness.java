@@ -13,6 +13,8 @@ import su.onno.metadata.DefaultNamingStrategy;
 import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.MetadataRegistry;
 import su.onno.metadata.MetadataScanner;
+import su.onno.messaging.OutboxWriter;
+import su.onno.model.AccumulationRecord;
 import su.onno.model.DocumentObject;
 import su.onno.repository.RegisterRepositoryImpl;
 import su.onno.schema.SchemaGenerator;
@@ -21,6 +23,8 @@ import org.h2.jdbcx.JdbcDataSource;
 import org.jdbi.v3.core.Jdbi;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,6 +32,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.UnaryOperator;
 
 /**
  * The same H2 + generated-schema + {@link PostingEngine} wiring {@code PostingTest} builds, packaged
@@ -43,33 +48,61 @@ final class PostingHarness {
     final RegisterPersistence<TestCostRegister> cost;
     /** Stands in for the repository-backed {@link PostedDocumentLoader}: every inserted document. */
     final Map<UUID, DocumentObject> documents = new ConcurrentHashMap<>();
+    /** The documents restorations asked for: the ones they replay. */
+    final List<UUID> loaded = Collections.synchronizedList(new ArrayList<>());
 
     PostingHarness() {
-        JdbcDataSource ds = new JdbcDataSource();
-        ds.setURL("jdbc:h2:mem:posting-properties-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
-        jdbi = Jdbi.create(ds);
+        this(h2(), List.of(TestReceipt.class, TestStockIssue.class, TestWithdrawal.class,
+                        TestCostReceipt.class, TestCostIssue.class),
+                List.of(TestStockRegister.class, TestOverdraftRegister.class, TestCostRegister.class),
+                false, null);
+    }
 
+    /** The same wiring over another database, model and event publisher. */
+    PostingHarness(Jdbi jdbi, List<Class<?>> documentTypes, List<Class<?>> registerTypes,
+                   boolean outbox, PostEventPublisher events) {
+        this(jdbi, documentTypes, registerTypes, outbox, events, UnaryOperator.identity());
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    PostingHarness(Jdbi jdbi, List<Class<?>> documentTypes, List<Class<?>> registerTypes,
+                   boolean outbox, PostEventPublisher events,
+                   UnaryOperator<AccumulationRegisterDescriptor> adjust) {
+        this.jdbi = jdbi;
         MetadataScanner scanner = new MetadataScanner(new DefaultNamingStrategy());
-        registry.registerDocument(scanner.scanDocument(TestReceipt.class));
-        registry.registerDocument(scanner.scanDocument(TestStockIssue.class));
-        registry.registerDocument(scanner.scanDocument(TestWithdrawal.class));
-        registry.registerDocument(scanner.scanDocument(TestCostReceipt.class));
-        registry.registerDocument(scanner.scanDocument(TestCostIssue.class));
-        registry.registerAccumulation(scanner.scanRegister(TestStockRegister.class));
-        registry.registerAccumulation(scanner.scanRegister(TestOverdraftRegister.class));
-        registry.registerAccumulation(scanner.scanRegister(TestCostRegister.class));
+        documentTypes.forEach(type -> registry.registerDocument(scanner.scanDocument(type)));
+        registerTypes.forEach(type -> registry.registerAccumulation(adjust.apply(scanner.scanRegister(type))));
         new SchemaGenerator(registry).execute(jdbi);
 
-        stock = new RegisterPersistence<>(jdbi, registry.getRegisterDescriptor(TestStockRegister.class));
-        cost = new RegisterPersistence<>(jdbi, registry.getRegisterDescriptor(TestCostRegister.class));
         Map<Class<?>, RegisterRepositoryImpl<?>> repositories = new HashMap<>();
-        repositories.put(TestStockRegister.class, new RegisterRepositoryImpl<>(stock, TestStockRegister.class));
-        repositories.put(TestCostRegister.class, new RegisterRepositoryImpl<>(cost, TestCostRegister.class));
-        repositories.put(TestOverdraftRegister.class, new RegisterRepositoryImpl<>(
-                new RegisterPersistence<>(jdbi, registry.getRegisterDescriptor(TestOverdraftRegister.class)),
-                TestOverdraftRegister.class));
-        engine = new PostingEngine(jdbi, registry, repositories, null, null,
-                ids -> ids.stream().map(documents::get).filter(Objects::nonNull).toList());
+        for (Class<?> type : registerTypes) {
+            repositories.put(type, new RegisterRepositoryImpl(
+                    new RegisterPersistence<>(jdbi, registry.getRegisterDescriptor(type)), type));
+        }
+        stock = persistence(repositories, TestStockRegister.class);
+        cost = persistence(repositories, TestCostRegister.class);
+        engine = new PostingEngine(jdbi, registry, repositories, outbox ? new OutboxWriter(jdbi) : null, events,
+                ids -> {
+                    loaded.addAll(ids);
+                    return ids.stream().map(documents::get).filter(Objects::nonNull).toList();
+                });
+    }
+
+    static Jdbi h2() {
+        JdbcDataSource ds = new JdbcDataSource();
+        ds.setURL("jdbc:h2:mem:posting-properties-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        return Jdbi.create(ds);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends AccumulationRecord> RegisterPersistence<T> persistence(
+            Map<Class<?>, RegisterRepositoryImpl<?>> repositories, Class<T> type) {
+        RegisterRepositoryImpl<?> repository = repositories.get(type);
+        return repository == null ? null : (RegisterPersistence<T>) repository.getPersistence();
+    }
+
+    void insert(DocumentObject document) {
+        insert(document, Map.of());
     }
 
     /** Inserts the document header row (unposted) so posting can claim it, and registers it with the loader. */

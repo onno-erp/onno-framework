@@ -417,6 +417,9 @@ restoration explicitly:
         postingOrder = PostingOrder.CHRONOLOGICAL,
         context = "Inventory")
 public class InventoryCostRegister extends AccumulationRecord {
+    @Dimension(sequenceKey = true)
+    private Ref<Product> product;
+    // resources
 }
 ```
 
@@ -426,6 +429,22 @@ as of its date: later documents are reversed first, then its `handlePosting` run
 restoring transaction. Documents with identical timestamps are not re-sequenced among themselves
 (known gap, see `ChronologicalPostingProperties`). Keep `handlePosting` deterministic and free of
 external side effects.
+
+Without a sequence key a backdated change replays every later document of the register. Declare
+`@Dimension(sequenceKey = true)` on the dimension whose values are costed independently (usually the
+product) to replay only the documents the change can reach, directly or through a document that spans
+several products. It promises that movements depend on register balances only for the key values the
+document itself moves. Read them through the register repositories, filtered by the key; a document
+that moves such a register must not read registers without a key, such as an independent stock
+register. Posting fails with a `FrameworkException` when `handlePosting` breaks the promise, except
+for hand-written SQL, which it cannot see.
+
+Posting locks register totals in one order per operation and repeats what the database still aborts
+as a deadlock or serialization failure (`onno.posting.max-attempts`, default 10). `handlePosting` may
+therefore run several times, each time on the document as `beforePost` left it. `beforePost`,
+`beforeUnpost` and the document's rules run once; `afterPost` and events run once, after the commit.
+Nothing is repeated inside a transaction the caller opened, and refusals are never repeated.
+
 Posting atomically claims an existing live, unposted document before writing movements. Core
 `post(...)` rejects an already-posted document; use the atomic `repost(...)` operation when an
 intentional recalculation is required. A posting `@DomainEvent` outbox row is written on the same
