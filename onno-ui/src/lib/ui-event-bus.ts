@@ -18,7 +18,11 @@ import type { UiEvent } from "./types";
 
 const CHANNEL_NAME = "onno-ui-events";
 const LEADER_LOCK = "onno-ui-events-leader";
-const RECONNECT_MS = 3000;
+/** First and longest wait before reconnecting; each wait is jittered so a restarted server is not hit at once. */
+const RECONNECT_MS = 1000;
+const RECONNECT_MAX_MS = 30_000;
+/** The server sends a keep-alive every 20 s. A stream silent for longer is dead, whatever the socket says. */
+const SILENCE_MS = 50_000;
 
 type Listener = (event: UiEvent) => void;
 
@@ -27,6 +31,54 @@ let channel: BroadcastChannel | null = null;
 let releaseLock: (() => void) | null = null;
 let stopStream: (() => void) | null = null;
 let running = false;
+/** Ends the current attempt: the browser knows the network is gone, the socket may not for a while. */
+let dropStream: (() => void) | null = null;
+/** Reconnects now if the stream is waiting, stopped by a lapsed session, or silent. Set while leading. */
+let wakeStream: (() => void) | null = null;
+
+/** What the tabs tell each other beside events: the leader's connection state, a follower's nudge. */
+type Control = { control: "connected" | "lost" | "wake" };
+
+/**
+ * Whether live events are flowing. It says nothing about whether a save would succeed; the message
+ * shown for it must not either.
+ */
+let connected = true;
+const connectionListeners = new Set<() => void>();
+
+function setConnected(next: boolean) {
+  if (connected === next) return;
+  connected = next;
+  for (const listener of connectionListeners) listener();
+}
+
+export function subscribeConnection(listener: () => void): () => void {
+  connectionListeners.add(listener);
+  return () => connectionListeners.delete(listener);
+}
+
+export function isConnected(): boolean {
+  return connected;
+}
+
+function onControl({ control }: Control) {
+  if (control === "wake") wakeStream?.();
+  else setConnected(control === "connected");
+}
+
+/** Reconnect without waiting: the network or the page came back, or the user signed in again. */
+export function wakeUiEvents(): void {
+  if (wakeStream) wakeStream();
+  else channel?.postMessage({ control: "wake" } satisfies Control);
+}
+
+/** Tell this tab's listeners that events may have been missed, so they load again. */
+export function resyncUiEvents(): void {
+  deliver({ type: "resync" });
+}
+
+const onOffline = () => dropStream?.();
+const onVisible = () => { if (document.visibilityState === "visible") wakeUiEvents(); };
 
 /**
  * Dev live-reload. Every stream's opening `ready` ack carries the server's `bootId` (one per
@@ -74,41 +126,99 @@ function deliver(event: UiEvent) {
  * BroadcastChannel; the fallback (no cross-tab primitives) keeps the event purely local.
  */
 function startStream(broadcast: boolean) {
+  const stream = shellBackend().events;
+  if (!stream) return;
   let stopped = false;
+  let paused = false; // by a lapsed session, until wakeStream
+  let failures = 0;
+  let missed = false; // a stream ended since the last `ready`
   let retry: number | undefined;
+  let watchdog: number | undefined;
+  let attempt: AbortController | null = null;
+  let lastActivity = 0;
 
-  const loop = () => {
+  const send = (message: UiEvent | Control) => { if (broadcast) channel?.postMessage(message); };
+  const silent = () => Date.now() - lastActivity > SILENCE_MS;
+
+  const connect = () => {
+    window.clearTimeout(retry);
+    retry = undefined;
+    paused = false;
     const controller = new AbortController();
-    stopStream = () => {
-      stopped = true;
-      if (retry) window.clearTimeout(retry);
-      controller.abort();
-    };
-    const stream = shellBackend().events;
-    if (!stream) return;
+    attempt = controller;
+    lastActivity = Date.now();
+    const current = () => attempt === controller && !stopped;
+
     stream((event) => {
+      if (!current()) return;
       deliver(event);
-      if (broadcast) channel?.postMessage(event);
-    }, controller.signal)
+      send(event);
+      if (event?.type !== "ready") return;
+      failures = 0;
+      setConnected(true);
+      send({ control: "connected" });
+      if (missed) {
+        missed = false;
+        const resync: UiEvent = { type: "resync" };
+        deliver(resync);
+        send(resync);
+      }
+    }, controller.signal, () => { lastActivity = Date.now(); })
       .catch((err: unknown) => {
-        // A 401 means the session lapsed — streamUiEvents already handed off to auth recovery
-        // (redirect/re-auth). Stop reconnecting so we don't re-open /api/events every few seconds
-        // and flood the console with 401s until then; a fresh mount after re-auth restarts the loop.
-        // Any other error (a dropped stream, a server restart) falls through to reconnect.
-        if ((err as { status?: number })?.status === 401) stopped = true;
+        // A 401 means the session lapsed — streamUiEvents already handed off to auth recovery. Stop
+        // reconnecting, so /api/events isn't hit every few seconds with 401s; signing in again wakes
+        // the stream. Any other error (a dropped stream, a server restart) reconnects.
+        if (current() && (err as { status?: number })?.status === 401) paused = true;
       })
       .finally(() => {
-        if (!stopped) retry = window.setTimeout(loop, RECONNECT_MS);
+        if (!current()) return;
+        attempt = null;
+        missed = true;
+        if (paused) return;
+        setConnected(false);
+        send({ control: "lost" });
+        const wait = Math.min(RECONNECT_MAX_MS, RECONNECT_MS * 2 ** failures++);
+        retry = window.setTimeout(connect, wait * (0.5 + Math.random()));
       });
   };
 
-  loop();
+  /** Drop an attempt whose socket is dead but never said so (sleep, a changed network). */
+  const replaceSilent = () => {
+    if (!attempt || !silent()) return;
+    const dead = attempt;
+    missed = true;
+    connect();
+    dead.abort();
+  };
+
+  wakeStream = () => {
+    if (attempt) replaceSilent();
+    else {
+      failures = 0;
+      connect();
+    }
+  };
+  dropStream = () => attempt?.abort();
+  watchdog = window.setInterval(replaceSilent, SILENCE_MS / 5);
+  stopStream = () => {
+    stopped = true;
+    wakeStream = null;
+    dropStream = null;
+    window.clearTimeout(retry);
+    window.clearInterval(watchdog);
+    attempt?.abort();
+  };
+
+  connect();
 }
 
 function start() {
   // A backend without live events: listeners stay registered and simply never fire.
   if (running || !shellBackend().events) return;
   running = true;
+  window.addEventListener("online", wakeUiEvents);
+  window.addEventListener("offline", onOffline);
+  document.addEventListener("visibilitychange", onVisible);
 
   const canShare =
     typeof BroadcastChannel !== "undefined" &&
@@ -122,7 +232,10 @@ function start() {
   }
 
   channel = new BroadcastChannel(CHANNEL_NAME);
-  channel.onmessage = (event: MessageEvent<UiEvent>) => deliver(event.data);
+  channel.onmessage = ({ data }: MessageEvent<UiEvent | Control>) => {
+    if (data && "control" in data) onControl(data);
+    else deliver(data);
+  };
 
   // Become leader as soon as the lock is free. request() queues behind the current holder; its
   // callback holds the lock (and thus leadership) until we resolve `released`. A leader tab that
@@ -145,6 +258,10 @@ function start() {
 
 function stop() {
   running = false;
+  window.removeEventListener("online", wakeUiEvents);
+  window.removeEventListener("offline", onOffline);
+  document.removeEventListener("visibilitychange", onVisible);
+  setConnected(true);
   stopStream?.();
   stopStream = null;
   channel?.close();

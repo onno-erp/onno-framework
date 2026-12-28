@@ -277,7 +277,9 @@ export const useCommand = data.useCommand as unknown as <E extends EntityName>(e
 // ---- live events ------------------------------------------------------------------------------
 
 export type UiEvent = { type: string; entityType?: string; entityName?: string; id?: string; [key: string]: unknown };
-export type UiEventFilter = { types?: readonly string[]; entityType?: string; entityName?: string; id?: string };
+export type UiEventFilter = { types?: readonly string[]; entityType?: string; entityName?: string; id?: string;
+  /** Also call the listener with `{ type: "resync" }` when events may have been missed (a lost connection): load again. */
+  resync?: boolean };
 
 /**
  * Subscribe to the shell's shared live-update stream (never open your own EventSource). Entity data

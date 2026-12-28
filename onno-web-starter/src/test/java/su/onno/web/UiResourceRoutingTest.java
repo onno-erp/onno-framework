@@ -81,9 +81,19 @@ class UiResourceRoutingTest {
     }
 
     @Test
-    void bundledRootAssetStillLoads() throws Exception {
+    void manifestIsGeneratedForTheMount() throws Exception {
         mvc.perform(get("/manifest.webmanifest"))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("application/manifest+json"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("\"start_url\":\"/ui\"")));
+    }
+
+    @Test
+    void theShellIsNeverStored() throws Exception {
+        for (String page : new String[]{"/ui", "/ui/documents/orders/123"}) {
+            var response = mvc.perform(get(page).accept(TEXT_HTML)).andReturn().getResponse();
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        }
     }
 
     @Test

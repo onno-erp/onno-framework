@@ -52,9 +52,11 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
     // The SPA shell with onno.ui.path baked in — shared by the deep-link fallback resolver and the
     // root controller so both serve a shell that knows the app's mount prefix.
     private final SpaIndexHtml spaIndexHtml;
+    private final AppManifest appManifest;
 
     public UiAutoConfiguration(UiProperties uiProperties) {
-        this.spaIndexHtml = new SpaIndexHtml(uiProperties.getPath());
+        this.spaIndexHtml = new SpaIndexHtml(uiProperties);
+        this.appManifest = new AppManifest(uiProperties.getBranding(), spaIndexHtml.basePath());
     }
 
     /**
@@ -104,7 +106,7 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
 
         // Exact root files retain their full filename and therefore resolve from the bundle root.
         // Keep both handlers file-only so missing files and API routes never become the SPA shell.
-        registry.addResourceHandler("/favicon.svg", "/manifest.webmanifest")
+        registry.addResourceHandler("/favicon.svg", "/app-icons/*.png")
                 .addResourceLocations(app, shell)
                 .resourceChain(true);
 
@@ -125,7 +127,7 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
 
     @Bean
     public SpaIndexController spaIndexController() {
-        return new SpaIndexController(spaIndexHtml);
+        return new SpaIndexController(spaIndexHtml, appManifest);
     }
 
     /**
@@ -267,6 +269,7 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
                         "org.springframework.boot.devtools.settings.DevToolsSettings",
                         UiAutoConfiguration.class.getClassLoader());
         EventPublisher publisher = new EventPublisher(access, devMode, clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
+        publisher.setShellVersion(spaIndexHtml.version());
         publisher.setRecordScopes(recordScopeCompiler, jdbi, registry);
         return publisher;
     }

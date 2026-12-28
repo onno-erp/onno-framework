@@ -66,11 +66,14 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
   const youRef = useRef(you);
   youRef.current = you;
 
+  const reload = useRef(() => {});
+
   useEffect(() => {
     const presence = shellBackend().presence;
     // The backend has no presence: nobody is ever shown viewing anything.
     if (!presence) return;
     let stopped = false;
+    let lapsed = false;
     let timer: number | undefined;
     // (Re)load the authoritative snapshot.
     const load = () => presence
@@ -84,16 +87,20 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
       })
       .catch((err: unknown) => {
         // Session lapsed: getPresenceSnapshot already handed off to auth recovery (redirect/re-auth).
-        // Stop the periodic re-sync so it doesn't re-hit /api/presence every 20s with 401s; the
-        // provider remounts after re-auth. Other errors (offline blip) keep polling.
-        if ((err as { status?: number })?.status === 401) window.clearInterval(timer);
+        // Skip the periodic re-sync so it doesn't re-hit /api/presence every 20s with 401s; signing
+        // in again sends a resync. Other errors (offline blip) keep polling.
+        if ((err as { status?: number })?.status === 401) lapsed = true;
       });
+    reload.current = () => {
+      lapsed = false;
+      void load();
+    };
     void load();
     // Live events fire only on join/leave, never on heartbeats — so a tab that missed one (loaded mid-
     // session, was backgrounded, or had a stream hiccup) wouldn't see another session until it next
     // moved. Re-seed from the snapshot on a slow timer and whenever the tab regains focus, so every
     // session — including your own other tabs — converges without waiting for a move.
-    timer = window.setInterval(load, RESYNC_MS);
+    timer = window.setInterval(() => { if (!lapsed) void load(); }, RESYNC_MS);
     const onVisible = () => {
       if (document.visibilityState === "visible") void load();
     };
@@ -106,6 +113,10 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useUiEvents((ev: UiEvent) => {
+    if (ev.type === "resync") {
+      reload.current();
+      return;
+    }
     if (!ev.id) return;
     const id = ev.id;
     const viewers = ev.viewers ?? [];
@@ -116,7 +127,7 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
       else next.set(id, { kind: ev.kind ?? "", name: ev.entityName ?? "", viewers });
       return next;
     });
-  }, { types: ["presence"] });
+  }, { types: ["presence"], resync: true });
 
   /** Record (or clear) which route this tab is itself present on. */
   const setMyRoute = useCallback((id: string | null) => setMyRouteId(id), []);

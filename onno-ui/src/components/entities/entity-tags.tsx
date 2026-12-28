@@ -54,7 +54,7 @@ export function EntityTags({ kind, name, id, readOnly: locked = false }: EntityT
     // Assignments name the owner, but a shared library edit can name the tag catalog itself.
     if (event.entityName && entityNameKey(event.entityName) === entityNameKey(name) && event.id && event.id !== id) return;
     refresh.current();
-  }, { types: ["updated"], entityType: "tag" });
+  }, { types: ["updated"], entityType: "tag", resync: true });
   const mutate = async (work: () => Promise<unknown>) => {
     setBusy(true); setError("");
     try { await work(); await load(); window.dispatchEvent(new Event("onno-tags-changed")); setQuery(""); }

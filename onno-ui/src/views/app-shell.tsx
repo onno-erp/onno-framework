@@ -76,6 +76,7 @@ import { useCommandFeedback } from "../lib/command-feedback";
 import { Button } from "../components/ui/button";
 import { DialogShell } from "../components/ui/dialog-shell";
 import { BrandButton, DesktopNavigation, SidebarToggle, focusSidebarToggle, useSidebarExpanded } from "../components/shell/desktop-navigation";
+import { downloadFile, hasUnsavedEdits } from "../lib/page-leave";
 import { DesktopAccountDock } from "../components/shell/desktop-account-dock";
 
 /**
@@ -665,6 +666,21 @@ function Shell() {
   }, [openPath, openDetailRight, openFocusedList, dirtyForms, t, shell?.home, shell?.navStyle, shell?.mainRecordRoutes]);
   openSurfaceRef.current = openSurface;
 
+  const signOut = useCallback(() => {
+    const leave = () => void logout().catch(() => toast.error(t("session.signOutFailed")));
+    if (!hasUnsavedEdits()) {
+      leave();
+      return;
+    }
+    setConfirm({
+      title: t("confirm.discard.title"),
+      message: t("confirm.discard.message"),
+      confirmLabel: t("action.discard"),
+      danger: true,
+      onConfirm: leave,
+    });
+  }, [logout, t]);
+
   const commandFeedback = useCommandFeedback();
   const onCustomAction = useCallback(
     (action: ContentAction) => {
@@ -678,8 +694,7 @@ function Shell() {
       if (!url.startsWith("onno://")) return;
       const rest = url.slice("onno://".length); // "logout" | "theme/toggle" | "documents/foo/id"
       if (rest === "logout") {
-        clearModelCache();
-        logout().finally(() => navigate("/login"));
+        signOut();
         return;
       }
       if (rest === "theme/toggle") {
@@ -700,9 +715,8 @@ function Shell() {
       }
       if (rest.startsWith("download/")) {
         // download/{path} — a server endpoint that returns a file with Content-Disposition:
-        // attachment. A full-page GET lets the browser save it (the attachment header means the
-        // current SPA view stays put). Used by print/export actions, e.g. Print to Word.
-        window.location.href = "/" + rest.slice("download/".length);
+        // attachment, which the browser saves while the page stays put. Used by print/export actions, e.g. Print to Word.
+        downloadFile("/" + rest.slice("download/".length));
         return;
       }
       if (rest.startsWith("open/")) {
@@ -786,7 +800,7 @@ function Shell() {
     },
     [
       navigate,
-      logout,
+      signOut,
       setTheme,
       resolvedTheme,
       openPath,
@@ -1486,10 +1500,7 @@ function Shell() {
       account={shell.accountInfo}
       theme={theme}
       onThemeChange={setTheme}
-      onSignOut={() => {
-        clearModelCache();
-        logout().finally(() => navigate("/login"));
-      }}
+      onSignOut={signOut}
       t={t}
     />
   ) : null;

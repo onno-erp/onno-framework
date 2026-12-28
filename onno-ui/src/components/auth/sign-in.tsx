@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, LockKeyhole } from "lucide-react";
@@ -75,10 +75,18 @@ export function useLoginMethods() {
   });
 }
 
-/** Where the login page returns to after sign-in (the page that sent the user here). */
+/**
+ * Set where the login page stands over a workspace whose session expired: signing in then uncovers
+ * it instead of navigating, and an SSO round-trip gets its own tab, since a redirect would replace
+ * the page with the unsaved form.
+ */
+export const SignInOverWorkspace = createContext<{ onSsoTab: () => void } | null>(null);
+
+/** Where the login page returns to after sign-in (the page that sent the user here, filters and all). */
 function useFrom(): string {
   const location = useLocation();
-  return (location.state as { from?: { pathname?: string } } | null)?.from?.pathname ?? "/";
+  const from = (location.state as { from?: { pathname?: string; search?: string; hash?: string } } | null)?.from;
+  return from?.pathname ? `${from.pathname}${from.search ?? ""}${from.hash ?? ""}` : "/";
 }
 
 /**
@@ -95,6 +103,10 @@ export function useSignIn(): SignIn {
   const t = useMessages();
   const navigate = useNavigate();
   const from = useFrom();
+  const overWorkspace = useContext(SignInOverWorkspace);
+  const done = useCallback(() => {
+    if (!overWorkspace) void navigate(from, { replace: true });
+  }, [navigate, from, overWorkspace]);
 
   const refused = useCallback((err: unknown, fallback: string, suppress401 = false): SignInError => {
     if (err instanceof ApiError) {
@@ -114,8 +126,8 @@ export function useSignIn(): SignIn {
     } catch (err) {
       throw refused(err, t("login.invalid"), true);
     }
-    navigate(from, { replace: true });
-  }, [login, navigate, from, refused, t]);
+    done();
+  }, [login, done, refused, t]);
 
   const method = useCallback(async (id: string, credentials: Record<string, unknown>) => {
     try {
@@ -123,8 +135,8 @@ export function useSignIn(): SignIn {
     } catch (err) {
       throw refused(err, t("login.error.generic"));
     }
-    navigate(from, { replace: true });
-  }, [loginWith, navigate, from, refused, t]);
+    done();
+  }, [loginWith, done, refused, t]);
 
   const challenge = useCallback(async <T,>(id: string, input: Record<string, unknown>): Promise<T> => {
     try {
@@ -137,8 +149,12 @@ export function useSignIn(): SignIn {
   const redirect = useCallback((provider: SsoOption | string) => {
     const url = typeof provider === "string" ? provider : provider.url;
     // Same-origin starts only (the server's /oauth2/authorization/… or a connector's own path).
-    if (url.startsWith("/") && !url.startsWith("//")) window.location.href = url;
-  }, []);
+    if (!url.startsWith("/") || url.startsWith("//")) return;
+    if (overWorkspace) {
+      window.open(url, "_blank", "noopener");
+      overWorkspace.onSsoTab();
+    } else window.location.href = url;
+  }, [overWorkspace]);
 
   return useMemo(() => ({ from, password, method, challenge, redirect }), [from, password, method, challenge, redirect]);
 }
@@ -165,7 +181,7 @@ export function LoginLayout({ children, title, subtitle, footer, error }: {
   // The login mark: a configured logo (dark variant in dark mode), else the app name, else "onno".
   const logo = (resolved === "dark" && branding.logoUrlDark) || branding.logoUrl;
   return (
-    <main className="flex min-h-screen bg-canvas">
+    <main className="flex min-h-dvh bg-canvas pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)]">
       <section className="hidden flex-1 flex-col justify-between px-12 py-10 md:flex">
         {logo ? (
           // Honor the configured logo size (px) the same way the shell does — a fixed

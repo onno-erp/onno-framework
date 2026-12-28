@@ -167,7 +167,7 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
     };
   }, []);
 
-  useUiEvents(() => void reload(), { types: ["tasks-changed"] });
+  useUiEvents(() => void reload(), { types: ["tasks-changed"], resync: true });
 
   const claim = async (task: ProcessWorkItem) => {
     setBusy(task.id);

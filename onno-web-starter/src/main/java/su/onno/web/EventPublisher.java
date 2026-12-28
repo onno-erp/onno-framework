@@ -114,6 +114,16 @@ public class EventPublisher {
      * under a user mid-edit.
      */
     private final boolean devMode;
+    /**
+     * The page this server hands out ({@link SpaIndexHtml#version()}), on every {@code ready} ack: a tab
+     * that reconnects after a deployment learns that its own page is from another build.
+     */
+    private volatile String shellVersion;
+
+    void setShellVersion(String shellVersion) {
+        this.shellVersion = shellVersion;
+    }
+
     private final ScheduledExecutorService keepalive =
             Executors.newSingleThreadScheduledExecutor(r -> {
                 Thread t = new Thread(r, "onno-ui-events-keepalive");
@@ -210,6 +220,7 @@ public class EventPublisher {
         ready.put("timestamp", InfrastructureTime.now(clock).toString());
         ready.put("bootId", bootId);
         ready.put("devMode", devMode);
+        if (shellVersion != null) ready.put("shellVersion", shellVersion);
         send(subscriber, "ready", ready);
         return emitter;
     }

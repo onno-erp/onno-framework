@@ -4,6 +4,7 @@ import { subscribeUiEvents as subscribeAll } from "../lib/ui-event-bus";
 import type { UiEvent, UiEventFilter } from "../lib/types";
 
 function matches(event: UiEvent, filter?: UiEventFilter): boolean {
+  if (event.type === "resync") return filter?.resync === true;
   if (!filter) return true;
   if (filter.types && !filter.types.includes(event.type)) return false;
   if (filter.entityType !== undefined && event.entityType !== filter.entityType) return false;
@@ -40,6 +41,6 @@ export function useUiEvents(listener: (event: UiEvent) => void, filter?: UiEvent
   useEffect(
     () => (enabled ? subscribeUiEvents((event) => ref.current(event), filter) : undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [enabled, filter?.entityType, filter?.entityName, filter?.id, typesKey],
+    [enabled, filter?.entityType, filter?.entityName, filter?.id, filter?.resync, typesKey],
   );
 }

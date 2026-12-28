@@ -207,7 +207,7 @@ export function createDraftStore({ storage = defaultStorage, now = Date.now, deb
     prune,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     version: () => version,
-    /** Forgets the session's drafts (storage is left alone); used by tests. */
+    /** Forgets the session's drafts (storage is left alone). */
     reset: () => { if (timer) clearTimeout(timer); timer = null; dirty.clear(); memory.clear(); pruned = false; emit(); },
   };
 }
@@ -227,6 +227,8 @@ let guardInstalled = false;
 export function installDraftUnloadGuard(store: DraftStore = composerDrafts) {
   if (guardInstalled || typeof window === "undefined") return;
   guardInstalled = true;
+  // The shell clears the stored drafts on sign-out; those in memory must not be written back.
+  window.addEventListener("onno-signed-out", () => store.reset());
   window.addEventListener("pagehide", () => store.flush());
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") store.flush(); });
   window.addEventListener("beforeunload", event => {

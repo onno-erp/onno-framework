@@ -14,7 +14,7 @@ import theme from "./tailwind.config.js";
 const packageDir = path.dirname(fileURLToPath(import.meta.url));
 
 /** Backend paths the dev server forwards (everything the app calls outside its own pages). */
-const BACKEND_PATHS = ["/api", "/branding", "/ui/branding", "/oauth2", "/login/oauth2"];
+const BACKEND_PATHS = ["/api", "/branding", "/ui/branding", "/oauth2", "/login/oauth2", "/manifest.webmanifest"];
 
 /** The real directory of an installed package, walking up from `from` like Node does. */
 function packageRoot(name, from) {

@@ -750,7 +750,7 @@ export function CrmInbox({ workspace: configuredKey = "", modes = [], conversati
     // refreshKey: an inbox-page invalidation re-reads the workspace, not just its rows — folders are
     // computed from application data (stage, event membership) and move when that data moves.
   },[configuredKey,conversationPath,mode,refreshKey,sortQuery]);
-  useUiEvents(()=>setRefreshKey(value=>value+1),{types:["updated"],entityType:"page",entityName:"crm-inbox-workspaces"});
+  useUiEvents(()=>setRefreshKey(value=>value+1),{types:["updated"],entityType:"page",entityName:"crm-inbox-workspaces",resync:true});
   // One component identity for the life of the inbox. A new function type here would remount the
   // inbox on every feed refresh — reading a message refreshes the workspace, and the open folder,
   // the selected chat and the draft would all reset. The body reads the current feed from a ref;

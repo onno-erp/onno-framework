@@ -81,7 +81,7 @@ export function CrmConnections(config: CrmConnectionsProps) {
     setData({...settings,accounts});setError("");
   },[]);
   useEffect(()=>{void load().catch(e=>setError(e.message));},[load]);
-  useUiEvents(()=>{void load().catch(e=>setError(e.message));},{types:["updated"],entityType:"page",entityName:"crm-connections"});
+  useUiEvents(()=>{void load().catch(e=>setError(e.message));},{types:["updated"],entityType:"page",entityName:"crm-connections",resync:true});
   const refresh=async()=>{setRefreshing(true);try{await load();}catch(e){setError((e as Error).message);}finally{setRefreshing(false);}};
   const add=async(e:{preventDefault:()=>void})=>{
     e.preventDefault();if(!adding)return;setSaving(true);setFormError("");

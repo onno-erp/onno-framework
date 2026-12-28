@@ -256,7 +256,7 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
   // globally unique, so it alone scopes the thread; the name is matched too as a cheap guard. The
   // viewer's own post already shows optimistically — this just reconciles it — and it's how *other*
   // viewers' posts and deletes appear without a reload.
-  useUiEvents(() => load(), { entityType: "comment", entityName: name, id }, !composerOnly);
+  useUiEvents(() => load(), { entityType: "comment", entityName: name, id, resync: true }, !composerOnly);
 
   // Debounced typeahead fetch whenever the active mention query changes. A stale response (a slower
   // earlier request resolving last) is ignored via the request sequence guard.

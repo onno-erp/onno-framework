@@ -1,3 +1,4 @@
+import { holdPage } from "./page-leave";
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 
 /**
@@ -36,25 +37,30 @@ export function useDirtyForms(): DirtyForms {
 }
 
 /**
- * One form's unsaved-edits flag at `path`, reported to the shell. Its lifetime is the form
+ * One form's unsaved-edits flag at `path`, reported to the shell and to the browser's own prompt on
+ * closing or reloading the page (`page-leave.ts`). Its lifetime is the form
  * instance's: save/cancel clear it explicitly, and unmount clears it too — a remounted form starts
  * from the stored record again, so nothing is at risk.
  */
 export function useFormDirty(path: string): { isDirty: () => boolean; mark: () => void; clear: () => void } {
   const forms = useDirtyForms();
   const dirty = useRef(false);
+  const owner = useRef({}).current;
   const mark = useCallback(() => {
     dirty.current = true;
+    holdPage(owner, true);
     forms.mark(path);
-  }, [forms, path]);
+  }, [forms, path, owner]);
   const clear = useCallback(() => {
     dirty.current = false;
+    holdPage(owner, false);
     forms.clear(path);
-  }, [forms, path]);
+  }, [forms, path, owner]);
   const isDirty = useCallback(() => dirty.current, []);
   useEffect(() => () => {
     dirty.current = false;
+    holdPage(owner, false);
     forms.clear(path);
-  }, [forms, path]);
+  }, [forms, path, owner]);
   return useMemo(() => ({ isDirty, mark, clear }), [isDirty, mark, clear]);
 }

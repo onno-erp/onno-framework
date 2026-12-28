@@ -91,7 +91,8 @@ function readCsrfToken(): string | null {
  */
 export async function streamUiEvents(
   onEvent: (event: UiEvent) => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  onActivity?: () => void,
 ) {
   const res = await fetch(`${BASE}/events`, {
     signal,
@@ -115,6 +116,8 @@ export async function streamUiEvents(
   while (!signal.aborted) {
     const { value, done } = await reader.read();
     if (done) break;
+    // Keep-alive comments count: silence is how a dead connection shows.
+    onActivity?.();
     buffer += decoder.decode(value, { stream: true });
 
     let boundary = buffer.indexOf("\n\n");
@@ -707,7 +710,7 @@ export const api = {
     }
     return fetchJson<T>(normalized, undefined, {silent:true});
   },
-  getCurrentUser: () => fetchJson<AuthUser>(`${BASE}/auth/me`),
+  getCurrentUser: () => fetchJson<AuthUser>(`${BASE}/auth/me`, undefined, { silent: true }),
   getAgentStatus: () => fetchJson<AgentStatus>(`${BASE}/agent/status`, undefined, { silent: true }),
   startAgentConnection: () =>
     fetchJson<{ authorizeUrl: string }>(`${BASE}/agent/connection/attempt`, { method: "POST" }, { silent: true }),
