@@ -355,9 +355,13 @@ it("sends an example prompt with one click", async () => {
   fireEvent.click(screen.getByRole("button", { name: "New chat" }));
   const examples = within(screen.getByRole("group", { name: "Examples" })).getAllByRole("button");
   expect(examples).toHaveLength(3);
+  fireEvent.change(composer(), { target: { value: "Half a question" } });
   fireEvent.click(examples[0]);
   await screen.findByText("Dear customer");
   expect(send).toHaveBeenCalledWith("", { text: "Write a polite payment reminder", mode: "guided" }, expect.anything());
+  // What was typed is still there for a new chat.
+  fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+  expect(composer()).toHaveProperty("value", "Half a question");
 });
 
 const ORDER = "11111111-2222-3333-4444-555555555555";

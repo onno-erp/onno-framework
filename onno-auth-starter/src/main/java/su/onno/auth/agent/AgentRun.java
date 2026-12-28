@@ -98,14 +98,17 @@ final class AgentRun {
             // moment. Some models even consider opening the screen the whole answer.
             if (!answer.isEmpty()) answer.append("\n\n");
             // In angle brackets a space or a parenthesis in a prefilled value does not end the address.
-            answer.append("[↗](<").append(opened[0]).append(">)");
+            answer.append("[↗](<").append(opened[0]
+                    .replace("<", "%3C").replace(">", "%3E").replaceAll("\\R", "%0A")).append(">)");
         }
         return new Reply(answer.toString(), error);
     }
 
     private static boolean linksTo(CharSequence markdown, String link) {
         String text = markdown.toString();
-        return text.contains("](" + link + ")") || text.contains("](<" + link + ">)");
+        // Bare, an address ends at its first space.
+        boolean bare = link.chars().noneMatch(Character::isWhitespace);
+        return bare && text.contains("](" + link + ")") || text.contains("](<" + link + ">)");
     }
 
     private static AgentTool.Result call(List<AgentTool> tools, ToolCall call, Listener listener) {

@@ -319,6 +319,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
       const saved = await recoverReply(chat.id, chat.messages.length);
       if (saved) {
         remember(saved);
+        if (visibleId.current !== chat.id) setUnreadIds(previous => new Set(previous).add(chat.id));
         return;
       }
       // Not answered: hand the question back. A first message that got no reply left no chat behind.
@@ -413,7 +414,8 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
     if (!activeId) openChat(id);
     // The tab is named after the first message right away; the composer is free for the next one.
     if (local) setLocalTitles(previous => previous[id] ? previous : { ...previous, [id]: text });
-    setDrafts(previous => withoutEntry(previous, activeId));
+    // An example prompt is sent past whatever is in the composer.
+    setDrafts(previous => previous[activeId]?.trim() === text ? withoutEntry(previous, activeId) : previous);
     setErrors(previous => withoutEntry(previous, id));
     setReplies(previous => ({ ...previous, [id]: { message: text, text: "", serverId: local ? undefined : id } }));
     following.current = true;
@@ -431,7 +433,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
         // The server goes on without the browser; only the connection to it was lost.
         const lost = !(reason instanceof ApiError) || reason.code === "agent.error.connection";
         const saved = lost && serverId ? await recoverReply(serverId, before) : null;
-        if (!saved) throw lost ? connectionLost() : reason;
+        if (!saved) throw lost && !stoppedIds.current.has(serverId) ? connectionLost() : reason;
         return saved;
       });
       remember(chat);
@@ -465,7 +467,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
       setDrafts(previous => ({ ...previous, [id]: previous[id] ? `${text}\n\n${previous[id]}` : text }));
       if (agentErrorKey(reason) === "agent.error.reconnect" && account) account.onReconnect(text);
       // Stopped before it said anything: the user did that, so there is nothing to report.
-      else if (agentErrorKey(reason) !== "agent.error.stopped") showError(reason, id);
+      else if (agentErrorKey(reason) !== "agent.error.stopped" && !stoppedIds.current.has(serverId)) showError(reason, id);
     } finally {
       inFlight.current.delete(id);
       stoppedIds.current.delete(serverId);

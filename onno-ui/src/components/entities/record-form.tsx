@@ -891,7 +891,10 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       const ownFieldErrors = e instanceof ApiError && !!e.fieldErrors
         && Object.keys(e.fieldErrors).some((field) => formKeys.has(field));
       const formErrors = e instanceof ApiError ? (e.formErrors ?? []) : [];
-      if (e instanceof ApiError && (ownFieldErrors || formErrors.length)) {
+      if (!onScreen.current) {
+        // Nobody is looking at the fields any more, and the record was not saved.
+        notifyError(e, { format: (error) => t("form.saveError", { error }) });
+      } else if (e instanceof ApiError && (ownFieldErrors || formErrors.length)) {
         // Also discard any /validate started while the save request itself was in flight.
         cancelPendingValidation();
         const mapped: Record<string, string> = {};

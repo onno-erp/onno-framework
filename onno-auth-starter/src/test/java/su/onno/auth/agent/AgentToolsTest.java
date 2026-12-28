@@ -217,6 +217,11 @@ class AgentToolsTest {
         var reply = new AgentRun().reply(new Script(new ArrayList<>(), List.of(opening), List.of()), List.of(open),
                 AgentRun.Listener.SILENT);
         assertEquals("said 2\n\n[↗](<onno://ops>)", reply.text());
+
+        var prefilled = new ToolCall("1", "open_in_app", "{\"link\":\"onno://catalogs/customers/new?description=a > b (EU)\"}");
+        reply = new AgentRun().reply(new Script(new ArrayList<>(), List.of(prefilled), List.of()), List.of(open),
+                AgentRun.Listener.SILENT);
+        assertEquals("said 2\n\n[↗](<onno://catalogs/customers/new?description=a %3E b (EU)>)", reply.text());
     }
 
     @Test
