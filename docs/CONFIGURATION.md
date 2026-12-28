@@ -91,9 +91,17 @@ Standard Spring keys (`spring.datasource.*`, `spring.mail.*`,
 
 | Property | Type | Default | Meaning |
 | --- | --- | --- | --- |
+| `onno.agent.api-key` | `String` | — | Server-side key for the provider at `onno.agent.base-url`. |
+| `onno.agent.base-url` | `String` | — | Base URL of a Chat Completions-compatible provider, without `/chat/completions`. Takes precedence over the OpenAI settings. |
+| `onno.agent.enabled` | `Boolean` | `false` | Allow signed-in users to chat on a server-side provider key. Off by default, so a key that merely exists in the environment is never spent. |
+| `onno.agent.model` | `String` | — | Model id sent to the provider at `onno.agent.base-url`. |
+| `onno.agent.openai.api-key` | `String` | — | Server-side OpenAI API key. Falls back to the `OPENAI_API_KEY` environment variable. |
+| `onno.agent.openai.host-id` | `UUID` | — | Stable UUID of this installation. Set it to let users connect their own ChatGPT account when no server-side key is configured. |
+| `onno.agent.openai.model` | `String` | — | Responses-compatible model used with the API key. Falls back to `OPENAI_MODEL`, then `gpt-6.1-terra`. |
+| `onno.agent.requests-per-day` | `Integer` | `0` | Messages each user may send per UTC day on a server-side key, counted per application instance. 0 means no limit. |
+| `onno.agent.requests-per-minute` | `Integer` | `0` | Messages each user may send per UTC minute on a server-side key, counted per application instance. 0 means no limit. |
 | `onno.auth.additional-csrf-ignored-paths` | `List<String>` | — | Additional CSRF-exempt Ant path patterns, combined with mandatory framework exemptions, legacy csrf-ignored-paths and AuthPathsContributor beans. Does not grant anonymous access; configure public paths separately. Ignored in resource-server mode. |
 | `onno.auth.additional-public-paths` | `List<String>` | — | Additional public Ant path patterns, combined with the mandatory framework paths and legacy public-paths. |
-| `onno.auth.chatgpt.host-id` | `UUID` | — | Stable UUID for this installation. Unset disables the experimental ChatGPT connection. |
 | `onno.auth.csrf-ignored-paths` | `List<String>` | — | Legacy CSRF-exempt Ant path patterns in the cookie-based modes (in-memory, database, OIDC). Combined with the mandatory `/api/auth/login` exemption and `additional-csrf-ignored-paths`; custom or empty values cannot remove the login exemption. Prefer `onno.auth.additional-csrf-ignored-paths` for new configurations. Does not grant anonymous access; configure public paths separately. Ignored in resource-server mode, where CSRF is already disabled. |
 | `onno.auth.database.password-min-length` | `Integer` | `8` | Minimum password length, in characters, for a password an account holder or an administrator chooses. Generated one-time passwords are never shorter than 16. |
 | `onno.auth.database.seed-password-change-required` | `Boolean` | `true` | Whether accounts seeded from `onno.auth.users` on first boot must set a new password at first sign-in. Keep it on: the configured password sits in a file. Turning it off requires every seed password to satisfy the password policy. |

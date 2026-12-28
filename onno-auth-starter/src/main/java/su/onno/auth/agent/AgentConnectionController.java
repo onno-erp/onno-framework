@@ -1,34 +1,28 @@
-package su.onno.auth.aiagent;
+package su.onno.auth.agent;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.CacheControl;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.security.Principal;
-import java.util.Map;
 
-import static su.onno.auth.aiagent.AiAgentHttp.noStore;
-import static su.onno.auth.aiagent.AiAgentHttp.owner;
+import static su.onno.auth.agent.AgentHttp.noStore;
+import static su.onno.auth.agent.AgentHttp.owner;
 
 @RestController
-@RequestMapping("/api/auth/chatgpt")
-final class ChatGptConnectionController {
+@RequestMapping("/api/agent/connection")
+final class AgentConnectionController {
     private final OpenAiChatGptOAuth oauth;
 
-    ChatGptConnectionController(OpenAiChatGptOAuth oauth) {
+    AgentConnectionController(OpenAiChatGptOAuth oauth) {
         this.oauth = oauth;
-    }
-
-    @GetMapping
-    ResponseEntity<OpenAiChatGptOAuth.Status> status(HttpServletRequest request, Principal principal) {
-        return noStore(oauth.status(request.getSession(false), owner(principal)));
     }
 
     @PostMapping("/attempt")
@@ -38,7 +32,7 @@ final class ChatGptConnectionController {
     }
 
     @PostMapping("/callback")
-    ResponseEntity<OpenAiChatGptOAuth.Status> finish(
+    ResponseEntity<AgentProvider.Status> finish(
             Principal principal, HttpServletRequest request, @RequestBody Callback input) {
         return noStore(oauth.finish(request.getSession(false), owner(principal), input.url()));
     }
@@ -49,8 +43,8 @@ final class ChatGptConnectionController {
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
-    @ExceptionHandler(AiAgentHttp.Failure.class)
-    ResponseEntity<Map<String, String>> reportFailure(AiAgentHttp.Failure failure) {
+    @ExceptionHandler(AgentHttp.Failure.class)
+    ResponseEntity<ProblemDetail> reportFailure(AgentHttp.Failure failure) {
         return failure.response();
     }
 

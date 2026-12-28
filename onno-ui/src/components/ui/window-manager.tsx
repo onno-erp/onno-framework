@@ -66,6 +66,9 @@ export interface WindowSpec {
   minimizable?: boolean;
   /** Override minimizing when the caller provides its own restore control. */
   onMinimize?: () => void;
+  /** Names for the minimise and close buttons when they mean something narrower ("Hide", "Close chat"). */
+  minimizeLabel?: string;
+  closeLabel?: string;
   dockable?: boolean;
   maximizable?: boolean;
   /** Show the close button (default true). */
@@ -143,6 +146,8 @@ const MINIMIZED_WIDTH = 280;
 const DOCKED_MAX_SHARE = 0.7;
 const EDGE = 16;
 const GAP = 12;
+/** The shell's gap between panels; an anchored window keeps it above its anchor. */
+const ANCHOR_GAP = 8;
 const STORAGE_PREFIX = "onno.window.";
 
 // ---- store ------------------------------------------------------------------------------------
@@ -371,10 +376,11 @@ function layout(entry: Entry, spec: WindowSpec, all: Entry[], view: { width: num
   }
 
   if (spec.anchorRef && entry.state === "floating") {
+    // Flush with the anchor's right edge, one shell gap above it; never narrower than its minimum.
     const width = Math.min(Math.max(spec.width ?? DEFAULT_WIDTH, spec.minWidth ?? DEFAULT_MIN_WIDTH),
       Math.max(0, view.width - 2 * GAP));
-    const right = clamp((anchor?.right ?? view.width - GAP) - 8, GAP + width, view.width - GAP);
-    const bottom = clamp((anchor?.top ?? view.height - 40) - 8, GAP, view.height - GAP);
+    const right = clamp(anchor?.right ?? view.width - ANCHOR_GAP, GAP + width, view.width);
+    const bottom = clamp((anchor?.top ?? view.height - 40) - ANCHOR_GAP, GAP, view.height - GAP);
     const maxHeight = bottom - GAP;
     const boxHeight = clamp(entry.geometry?.height ?? height, spec.minHeight ?? DEFAULT_MIN_HEIGHT, maxHeight);
     return { left: right - width, top: bottom - boxHeight, width, height: boxHeight };
@@ -603,10 +609,10 @@ function WindowFrame({ id, spec, onClose, children }: {
         >
           {spec.icon ? <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">{spec.icon}</span> : null}
           <h2 id={titleId} className="min-w-0 flex-1 truncate text-sm font-medium">{spec.title}</h2>
-          {!minimized && spec.headerActions}
           <div className="flex shrink-0 items-center">
+            {!minimized && spec.headerActions}
             {spec.minimizable !== false ? (
-              <WindowButton label={minimized ? t("window.restore") : t("window.minimize")}
+              <WindowButton label={minimized ? t("window.restore") : spec.minimizeLabel ?? t("window.minimize")}
                 onClick={() => {
                   if (!minimized && spec.onMinimize) spec.onMinimize();
                   else setWindowState(id, minimized ? entry.restore : "minimized");
@@ -626,7 +632,7 @@ function WindowFrame({ id, spec, onClose, children }: {
               </WindowButton>
             ) : null}
             {spec.closable !== false ? (
-              <WindowButton label={t("action.close")} onClick={onClose}>
+              <WindowButton label={spec.closeLabel ?? t("action.close")} onClick={onClose}>
                 <X className="size-4" />
               </WindowButton>
             ) : null}

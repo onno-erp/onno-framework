@@ -1,4 +1,4 @@
-package su.onno.auth.aiagent;
+package su.onno.auth.agent;
 
 import jakarta.servlet.http.HttpSession;
 import org.springframework.http.HttpStatus;
@@ -6,9 +6,9 @@ import org.springframework.http.HttpStatus;
 import java.util.List;
 import java.util.function.Function;
 
-import static su.onno.auth.aiagent.AiAgentHttp.failure;
+import static su.onno.auth.agent.AgentHttp.failure;
 
-final class ChatGptPlanProvider implements AiAgentProvider {
+final class ChatGptPlanProvider implements AgentProvider {
     private final OpenAiChatGptOAuth oauth;
     private final OpenAiResponses responses;
 
@@ -22,7 +22,7 @@ final class ChatGptPlanProvider implements AiAgentProvider {
 
     @Override
     public Status status(HttpSession session, String owner) {
-        return new Status("chatgpt", oauth.status(session, owner).connected());
+        return oauth.status(session, owner);
     }
 
     @Override
@@ -31,16 +31,16 @@ final class ChatGptPlanProvider implements AiAgentProvider {
     }
 
     @Override
-    public String reply(HttpSession session, String owner, List<AiAgentController.Message> context,
-                        AiAgentController.Send input, String instructions) {
+    public String reply(HttpSession session, String owner, List<AgentController.Message> context,
+                        AgentController.Send input, String instructions) {
         return withAccess(session, owner, token -> {
-            var model = AiAgentProvider.chooseModel(responses.planModels(token), input.model());
+            var model = AgentProvider.chooseModel(responses.planModels(token), input.model());
             return responses.reply(token, context, model, input.effort(), instructions, null);
         });
     }
 
     private <T> T withAccess(HttpSession session, String owner, Function<String, T> operation) {
-        if (session == null) throw failure(HttpStatus.CONFLICT, "chatgpt.error.reconnect");
+        if (session == null) throw failure(HttpStatus.CONFLICT, "agent.error.reconnect");
         String token = oauth.accessToken(session, owner, null);
         try {
             return operation.apply(token);
@@ -50,7 +50,7 @@ final class ChatGptPlanProvider implements AiAgentProvider {
                 return operation.apply(renewed);
             } catch (OpenAiResponses.RejectedToken rejectedAgain) {
                 oauth.forgetRejectedToken(session, owner, renewed);
-                throw failure(HttpStatus.CONFLICT, "chatgpt.error.reconnect");
+                throw failure(HttpStatus.CONFLICT, "agent.error.reconnect");
             }
         }
     }

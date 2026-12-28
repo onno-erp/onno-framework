@@ -1491,42 +1491,30 @@ New record forms require saving before uploading. CRM attachments follow convers
 and personal-account permissions. See [media ownership and migration](MEDIA_UPLOADS.md#record-ownership-and-migration)
 for legacy files, custom storage and the `MediaOwnerPolicy` extension.
 
-### AI agent chat
+### Agent chat (experimental)
 
-Server-key chat is available to signed-in users when `ONNO_AGENT_ENABLED=true` and provider
-credentials are configured. Per-user minute and daily quotas are disabled by default.
-Personal ChatGPT connections use `onno.auth.chatgpt.host-id`. `GET /api/ai-agent/status`
-reports the authentication mode and readiness. `AiAgentController` uses `AiAgentProvider`
-to discover models and request replies.
+`onno-auth-starter` serves a text chat with an AI model under `/api/agent`; the `@onno/ui` shell shows
+it in a bar under the desktop workspace. `AgentConfiguration` picks one `AgentProvider`, first match wins:
 
-Chat endpoints under `/api/ai-agent/conversations` store conversations in the current Onno HTTP
-session. Providers apply the instructions for the chosen mode. Existing conversations remain
-available when a reply fails. A new conversation appears in history after its first reply.
-Users can delete idle conversations from the current session.
+1. `onno.agent.base-url`: any Chat Completions-compatible service (`ChatCompletionsProvider`);
+2. an OpenAI API key (`OpenAiApiKeyProvider`, Responses API with `store: false`);
+3. `onno.agent.openai.host-id`: each user connects their own ChatGPT account (`ChatGptPlanProvider`).
 
-#### External AI providers
+The first two spend the server's key, so they also need `onno.agent.enabled=true`, and
+`AgentQuota` can limit them per user. With none configured there are no agent beans or endpoints.
+`GET /api/agent/status` tells the UI which kind it is: `api-key` opens the composer directly,
+`sign-in` offers the provider's sign-in first and names the provider, so the UI names none.
 
-A Chat Completions-compatible provider is configured with `ONNO_AGENT_BASE_URL`,
-`ONNO_AGENT_API_KEY`, and `ONNO_AGENT_MODEL`. The backend appends `/chat/completions` to the
-base URL, sends the configured model and recent text history, and returns the completed answer.
-This configuration takes precedence over the other chat modes. See the
-[shared configuration example](../onno-auth-starter/README.md#external-ai-providers).
+`AgentController` keeps conversations in the HTTP session, separated by username: up to 30, each up
+to 100 messages, of which the latest 24 accompany a new one. A failed reply changes no history, and a new
+conversation is saved with its first reply. The model has no tools and sees no application data.
 
-The OpenAI server-key mode takes precedence over ChatGPT sign-in. It uses
-`OPENAI_API_KEY` and `OPENAI_MODEL` (default `gpt-6.1-terra`) and sends requests
-to Responses with `store: false`.
+For ChatGPT sign-in, `AgentConnectionController` starts an OAuth attempt (PKCE, state, nonce) and
+accepts the address the user pastes back; `OpenAiChatGptOAuth` exchanges the code, verifies the ID
+token, refreshes tokens and revokes them on disconnect. Tokens stay in the server session.
 
-#### ChatGPT sign-in
-
-With neither server-key mode configured, a configured ChatGPT host ID enables OAuth.
-`GET /api/auth/chatgpt` reports the connection status, and `POST /api/auth/chatgpt/attempt`
-returns the authorization URL. `POST /api/auth/chatgpt/callback` accepts the pasted URL as
-`{"url":"…"}`. `DELETE /api/auth/chatgpt` clears the local connection and requests refresh token revocation. A 502 with `chatgpt.error.revocation` signals unconfirmed remote revocation.
-
-`OpenAiChatGptOAuth` validates the attempt, exchanges the code with OpenAI, verifies the ID
-token, and refreshes OAuth tokens when needed. The ChatGPT provider validates models and
-reasoning levels against the connected account's catalog and uses Responses with
-`store: false`. The browser receives connection status and the display email.
+Failures are problem+json with a `code` of the form `agent.error.*`, which is also the UI's message
+key. See the [auth starter guide](../onno-auth-starter/README.md#agent-chat-experimental).
 
 ## HTTP errors and domain exceptions
 

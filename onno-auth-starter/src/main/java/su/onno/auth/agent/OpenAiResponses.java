@@ -1,4 +1,4 @@
-package su.onno.auth.aiagent;
+package su.onno.auth.agent;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -9,7 +9,7 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import su.onno.auth.aiagent.AiAgentProvider.Model;
+import su.onno.auth.agent.AgentProvider.Model;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -21,7 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static su.onno.auth.aiagent.AiAgentHttp.failure;
+import static su.onno.auth.agent.AgentHttp.failure;
 
 final class OpenAiResponses {
     static final String RESOURCE = "https://api.openai.com/v1";
@@ -33,7 +33,7 @@ final class OpenAiResponses {
         this.rest = rest;
     }
 
-    String reply(String token, List<AiAgentController.Message> context, Model model,
+    String reply(String token, List<AgentController.Message> context, Model model,
                  String effort, String instructions, Integer maxOutputTokens) {
         var input = context.stream().map(message -> Map.of("role", message.role(), "content", message.text())).toList();
         try {
@@ -45,7 +45,7 @@ final class OpenAiResponses {
             }
             if (effort != null && !effort.isBlank()) {
                 if (!model.efforts().contains(effort)) {
-                    throw failure(HttpStatus.BAD_REQUEST, "aiagent.error.effort");
+                    throw failure(HttpStatus.BAD_REQUEST, "agent.error.effort");
                 }
                 payload.put("reasoning", Map.of("effort", effort));
             }
@@ -60,21 +60,21 @@ final class OpenAiResponses {
                         return readAnswer(response.getBody());
                     });
         } catch (ResourceAccessException e) {
-            throw failure(HttpStatus.BAD_GATEWAY, "aiagent.error.network");
+            throw failure(HttpStatus.BAD_GATEWAY, "agent.error.network");
         } catch (RestClientException e) {
-            throw failure(HttpStatus.BAD_GATEWAY, "aiagent.error.reply");
+            throw failure(HttpStatus.BAD_GATEWAY, "agent.error.reply");
         }
     }
 
     private RuntimeException responseFailure(HttpStatusCode status, InputStream body) {
         return switch (status.value()) {
             case 401 -> new RejectedToken();
-            case 400 -> failure(HttpStatus.BAD_GATEWAY, "aiagent.error.invalidRequest");
-            case 403 -> failure(HttpStatus.BAD_GATEWAY, "aiagent.error.forbidden");
-            case 404 -> failure(HttpStatus.BAD_GATEWAY, "aiagent.error.modelAccess");
+            case 400 -> failure(HttpStatus.BAD_GATEWAY, "agent.error.invalidRequest");
+            case 403 -> failure(HttpStatus.BAD_GATEWAY, "agent.error.forbidden");
+            case 404 -> failure(HttpStatus.BAD_GATEWAY, "agent.error.modelAccess");
             case 429 -> failure(HttpStatus.TOO_MANY_REQUESTS,
-                    quotaExceeded(body) ? "aiagent.error.quota" : "aiagent.error.rate");
-            default -> failure(HttpStatus.BAD_GATEWAY, "aiagent.error.reply");
+                    quotaExceeded(body) ? "agent.error.quota" : "agent.error.rate");
+            default -> failure(HttpStatus.BAD_GATEWAY, "agent.error.reply");
         };
     }
 
@@ -118,9 +118,9 @@ final class OpenAiResponses {
         } catch (HttpClientErrorException.Unauthorized e) {
             throw new RejectedToken();
         } catch (HttpClientErrorException.TooManyRequests e) {
-            throw failure(HttpStatus.TOO_MANY_REQUESTS, "aiagent.error.rate");
+            throw failure(HttpStatus.TOO_MANY_REQUESTS, "agent.error.rate");
         } catch (RestClientException e) {
-            throw failure(HttpStatus.BAD_GATEWAY, "aiagent.error.models");
+            throw failure(HttpStatus.BAD_GATEWAY, "agent.error.models");
         }
     }
 
@@ -146,15 +146,15 @@ final class OpenAiResponses {
                     case "response.incomplete" -> {
                         var reason = event.path("response").path("incomplete_details").path("reason").asText();
                         throw failure(HttpStatus.BAD_GATEWAY, "max_output_tokens".equals(reason)
-                                ? "aiagent.error.outputLimit" : "aiagent.error.incomplete");
+                                ? "agent.error.outputLimit" : "agent.error.incomplete");
                     }
                     case "response.failed", "error" ->
-                            throw failure(HttpStatus.BAD_GATEWAY, "aiagent.error.reply");
+                            throw failure(HttpStatus.BAD_GATEWAY, "agent.error.reply");
                     default -> { }
                 }
             }
         }
-        throw failure(HttpStatus.BAD_GATEWAY, "aiagent.error.reply");
+        throw failure(HttpStatus.BAD_GATEWAY, "agent.error.reply");
     }
 
     static final class RejectedToken extends RuntimeException { }

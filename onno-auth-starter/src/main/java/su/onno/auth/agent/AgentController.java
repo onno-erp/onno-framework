@@ -1,9 +1,10 @@
-package su.onno.auth.aiagent;
+package su.onno.auth.agent;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -22,37 +23,36 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
-import static su.onno.auth.aiagent.AiAgentHttp.failure;
-import static su.onno.auth.aiagent.AiAgentHttp.noStore;
-import static su.onno.auth.aiagent.AiAgentHttp.owner;
+import static su.onno.auth.agent.AgentHttp.failure;
+import static su.onno.auth.agent.AgentHttp.noStore;
+import static su.onno.auth.agent.AgentHttp.owner;
 
 @RestController
-@RequestMapping({"/api/ai-agent", "/api/auth/chatgpt"})
-final class AiAgentController {
-    private static final String HISTORY = "su.onno.auth.chatgpt.ChatGptChatController.history";
+@RequestMapping("/api/agent")
+final class AgentController {
+    private static final String HISTORY = AgentController.class.getName() + ".history";
     private static final int MAX_CONVERSATIONS = 30;
     private static final int MAX_MESSAGES = 100;
     private static final int CONTEXT_MESSAGES = 24;
     private static final int MAX_INPUT_LENGTH = 8000;
 
-    private final AiAgentProvider provider;
-    private final AiAgentQuota quota;
+    private final AgentProvider provider;
+    private final AgentQuota quota;
 
-    AiAgentController(AiAgentProvider provider, AiAgentQuota quota) {
+    AgentController(AgentProvider provider, AgentQuota quota) {
         this.provider = provider;
         this.quota = quota;
     }
 
     @GetMapping("/status")
-    ResponseEntity<AiAgentProvider.Status> status(Principal principal, HttpServletRequest request) {
+    ResponseEntity<AgentProvider.Status> status(Principal principal, HttpServletRequest request) {
         return noStore(provider.status(request.getSession(false), owner(principal)));
     }
 
     @GetMapping("/models")
-    ResponseEntity<KeysetWindow.Page<AiAgentProvider.Model>> models(Principal principal, HttpServletRequest request) {
+    ResponseEntity<KeysetWindow.Page<AgentProvider.Model>> models(Principal principal, HttpServletRequest request) {
         var rows = provider.models(request.getSession(false), owner(principal));
         return noStore(new KeysetWindow.Page<>(rows, null, false));
     }
@@ -97,7 +97,7 @@ final class AiAgentController {
         HttpSession session = session(request);
         synchronized (WebUtils.getSessionMutex(session)) {
             History history = history(session, owner);
-            if (find(history, id).sending()) throw failure(HttpStatus.CONFLICT, "aiagent.error.sending");
+            if (find(history, id).sending()) throw failure(HttpStatus.CONFLICT, "agent.error.sending");
             remove(session, history, id);
         }
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
@@ -119,7 +119,7 @@ final class AiAgentController {
     private ResponseEntity<Details> sendMessage(HttpSession session, String owner, UUID id, Send input) {
         String text = input.text() == null ? "" : input.text().strip();
         if (text.isEmpty() || text.length() > MAX_INPUT_LENGTH) {
-            throw failure(HttpStatus.BAD_REQUEST, "aiagent.error.message");
+            throw failure(HttpStatus.BAD_REQUEST, "agent.error.message");
         }
 
         String instructions = instructions(input.mode());
@@ -127,9 +127,9 @@ final class AiAgentController {
         synchronized (WebUtils.getSessionMutex(session)) {
             History history = history(session, owner);
             Conversation current = id == null ? newConversation(history) : find(history, id);
-            if (current.sending()) throw failure(HttpStatus.CONFLICT, "aiagent.error.sending");
+            if (current.sending()) throw failure(HttpStatus.CONFLICT, "agent.error.sending");
             if (current.messages().size() >= MAX_MESSAGES) {
-                throw failure(HttpStatus.CONFLICT, "aiagent.error.messageLimit");
+                throw failure(HttpStatus.CONFLICT, "agent.error.messageLimit");
             }
             pending = new Conversation(current.id(), current.title(), current.updatedAt(), current.messages(), true);
             save(session, history, pending);
@@ -147,7 +147,7 @@ final class AiAgentController {
             synchronized (WebUtils.getSessionMutex(session)) {
                 History history = history(session, owner);
                 if (!pending.equals(history.conversations().get(pending.id()))) {
-                    throw failure(HttpStatus.CONFLICT, "aiagent.error.conversation");
+                    throw failure(HttpStatus.CONFLICT, "agent.error.conversation");
                 }
                 save(session, history, completed);
             }
@@ -163,14 +163,14 @@ final class AiAgentController {
         }
     }
 
-    @ExceptionHandler(AiAgentHttp.Failure.class)
-    ResponseEntity<Map<String, String>> reportFailure(AiAgentHttp.Failure failure) {
+    @ExceptionHandler(AgentHttp.Failure.class)
+    ResponseEntity<ProblemDetail> reportFailure(AgentHttp.Failure failure) {
         return failure.response();
     }
 
     private static HttpSession session(HttpServletRequest request) {
         var session = request.getSession(false);
-        if (session == null) throw failure(HttpStatus.NOT_FOUND, "aiagent.error.conversation");
+        if (session == null) throw failure(HttpStatus.NOT_FOUND, "agent.error.conversation");
         return session;
     }
 
@@ -182,13 +182,13 @@ final class AiAgentController {
 
     private static Conversation find(History history, UUID id) {
         Conversation chat = history.conversations().get(id);
-        if (chat == null) throw failure(HttpStatus.NOT_FOUND, "aiagent.error.conversation");
+        if (chat == null) throw failure(HttpStatus.NOT_FOUND, "agent.error.conversation");
         return chat;
     }
 
     private static Conversation newConversation(History history) {
         if (history.conversations().size() >= MAX_CONVERSATIONS) {
-            throw failure(HttpStatus.CONFLICT, "aiagent.error.conversationLimit");
+            throw failure(HttpStatus.CONFLICT, "agent.error.conversationLimit");
         }
         return new Conversation(UUID.randomUUID(), "", Instant.now(), List.of(), false);
     }
@@ -221,9 +221,10 @@ final class AiAgentController {
             case "guided" -> "Guide the user step by step and ask concise clarifying questions when they would change the answer.";
             case "plan" -> "Propose a plan with concrete steps and verification. Keep the answer focused on planning.";
             case "builder" -> "Provide the requested concrete deliverable directly, such as a draft, instructions, or code.";
-            default -> throw failure(HttpStatus.BAD_REQUEST, "aiagent.error.mode");
+            default -> throw failure(HttpStatus.BAD_REQUEST, "agent.error.mode");
         };
-        return behavior + " You are a text assistant in Onno. You have no tools to read or change the workspace.";
+        return behavior + " You are a text assistant in Onno. You have no tools to read or change the workspace."
+                + " Format replies in Markdown when structure helps.";
     }
 
     record Send(String text, String model, String mode, String effort) {}

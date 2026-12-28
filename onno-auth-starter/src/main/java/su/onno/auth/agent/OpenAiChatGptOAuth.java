@@ -1,4 +1,6 @@
-package su.onno.auth.aiagent;
+package su.onno.auth.agent;
+
+import su.onno.auth.agent.AgentProvider.Status;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpSession;
@@ -25,8 +27,8 @@ import java.util.Base64;
 import java.util.Objects;
 import java.util.UUID;
 
-import static su.onno.auth.aiagent.AiAgentHttp.failure;
-import static su.onno.auth.aiagent.OpenAiResponses.RESOURCE;
+import static su.onno.auth.agent.AgentHttp.failure;
+import static su.onno.auth.agent.OpenAiResponses.RESOURCE;
 
 final class OpenAiChatGptOAuth {
 
@@ -49,10 +51,14 @@ final class OpenAiChatGptOAuth {
         this.decoder = decoder;
     }
 
+    private static Status status(boolean connected, String email) {
+        return new Status("sign-in", connected, "ChatGPT", REDIRECT_URI, email);
+    }
+
     Status status(HttpSession session, String owner) {
         var connection = session == null ? null : (Connection) session.getAttribute(CONNECTION);
         boolean connected = connection != null && connection.owner().equals(owner);
-        return new Status(connected, connected ? connection.email() : null);
+        return status(connected, connected ? connection.email() : null);
     }
 
     String start(HttpSession session, String owner) {
@@ -79,7 +85,7 @@ final class OpenAiChatGptOAuth {
     Status finish(HttpSession session, String owner, String url) {
         var callback = parseCallback(url);
         if (session == null) {
-            throw failure(HttpStatus.CONFLICT, "chatgpt.error.attempt");
+            throw failure(HttpStatus.CONFLICT, "agent.error.attempt");
         }
 
         Attempt claimed;
@@ -87,19 +93,19 @@ final class OpenAiChatGptOAuth {
             var pending = (Attempt) session.getAttribute(ATTEMPT);
             if (pending == null || !pending.owner().equals(owner) || pending.exchanging()
                     || !pending.expiresAt().isAfter(Instant.now())) {
-                throw failure(HttpStatus.CONFLICT, "chatgpt.error.attempt");
+                throw failure(HttpStatus.CONFLICT, "agent.error.attempt");
             }
             if (!pending.state().equals(callback.getFirst("state"))) {
-                throw failure(HttpStatus.BAD_REQUEST, "chatgpt.error.state");
+                throw failure(HttpStatus.BAD_REQUEST, "agent.error.state");
             }
             if (callback.containsKey("error")) {
                 session.removeAttribute(ATTEMPT);
-                throw failure(HttpStatus.BAD_REQUEST, "chatgpt.error.denied");
+                throw failure(HttpStatus.BAD_REQUEST, "agent.error.denied");
             }
             String code = callback.getFirst("code");
             String clientId = callback.getFirst("client_id");
             if (code == null || code.isBlank() || clientId == null || !clientId.startsWith("oaiapp_")) {
-                throw failure(HttpStatus.BAD_REQUEST, "chatgpt.error.url");
+                throw failure(HttpStatus.BAD_REQUEST, "agent.error.url");
             }
             claimed = new Attempt(owner, pending.state(), pending.nonce(), pending.verifier(), pending.expiresAt(), true);
             session.setAttribute(ATTEMPT, claimed);
@@ -109,11 +115,11 @@ final class OpenAiChatGptOAuth {
             var connection = exchange(claimed, callback.getFirst("code"), callback.getFirst("client_id"));
             synchronized (WebUtils.getSessionMutex(session)) {
                 if (!claimed.equals(session.getAttribute(ATTEMPT))) {
-                    throw failure(HttpStatus.CONFLICT, "chatgpt.error.attempt");
+                    throw failure(HttpStatus.CONFLICT, "agent.error.attempt");
                 }
                 session.setAttribute(CONNECTION, connection);
             }
-            return new Status(true, connection.email());
+            return status(true, connection.email());
         } finally {
             synchronized (WebUtils.getSessionMutex(session)) {
                 if (claimed.equals(session.getAttribute(ATTEMPT))) {
@@ -165,7 +171,7 @@ final class OpenAiChatGptOAuth {
                 }
             }
         }
-        throw failure(HttpStatus.BAD_GATEWAY, "chatgpt.error.revocation");
+        throw failure(HttpStatus.BAD_GATEWAY, "agent.error.revocation");
     }
 
     private Connection exchange(Attempt attempt, String code, String clientId) {
@@ -184,18 +190,18 @@ final class OpenAiChatGptOAuth {
                     .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                     .body(form).retrieve().body(JsonNode.class);
             if (response == null || response.path("id_token").asText().isBlank()) {
-                throw failure(HttpStatus.BAD_GATEWAY, "chatgpt.error.exchange");
+                throw failure(HttpStatus.BAD_GATEWAY, "agent.error.exchange");
             }
             jwt = decoder.decode(response.path("id_token").asText());
         } catch (RestClientException | JwtException e) {
-            throw failure(HttpStatus.BAD_GATEWAY, "chatgpt.error.exchange");
+            throw failure(HttpStatus.BAD_GATEWAY, "agent.error.exchange");
         }
         var now = Instant.now();
         if (jwt.getAudience() == null || !jwt.getAudience().contains(clientId)
                 || !attempt.nonce().equals(jwt.getClaimAsString("nonce"))
                 || jwt.getSubject() == null || jwt.getSubject().isBlank()
                 || jwt.getExpiresAt() == null || !jwt.getExpiresAt().isAfter(now)) {
-            throw failure(HttpStatus.BAD_GATEWAY, "chatgpt.error.exchange");
+            throw failure(HttpStatus.BAD_GATEWAY, "agent.error.exchange");
         }
         return tokens(response, attempt.owner(), clientId, jwt.getClaimAsString("email"), now, false);
     }
@@ -205,7 +211,7 @@ final class OpenAiChatGptOAuth {
         synchronized (WebUtils.getSessionMutex(session)) {
             var current = (Connection) session.getAttribute(CONNECTION);
             if (current == null || !current.owner().equals(owner)) {
-                throw failure(HttpStatus.CONFLICT, "chatgpt.error.reconnect");
+                throw failure(HttpStatus.CONFLICT, "agent.error.reconnect");
             }
             boolean active = current.expiresAt().isAfter(Instant.now().plusSeconds(30));
             if (active && !current.accessToken().equals(rejectedToken)) {
@@ -225,9 +231,9 @@ final class OpenAiChatGptOAuth {
                 return renewed.accessToken();
             } catch (HttpClientErrorException.BadRequest | HttpClientErrorException.Unauthorized expired) {
                 session.removeAttribute(CONNECTION);
-                throw failure(HttpStatus.CONFLICT, "chatgpt.error.reconnect");
+                throw failure(HttpStatus.CONFLICT, "agent.error.reconnect");
             } catch (RestClientException unavailable) {
-                throw failure(HttpStatus.BAD_GATEWAY, "aiagent.error.reply");
+                throw failure(HttpStatus.BAD_GATEWAY, "agent.error.reply");
             }
         }
     }
@@ -243,25 +249,25 @@ final class OpenAiChatGptOAuth {
 
     private static Connection tokens(JsonNode response, String owner, String clientId, String email, Instant now, boolean refreshing) {
         if (response == null) {
-            throw failure(HttpStatus.BAD_GATEWAY, "chatgpt.error.exchange");
+            throw failure(HttpStatus.BAD_GATEWAY, "agent.error.exchange");
         }
         if ((!refreshing || response.hasNonNull("scope"))
                 && !java.util.Arrays.asList(response.path("scope").asText().split("\\s+")).contains(PLAN_SCOPE)) {
-            throw failure(HttpStatus.BAD_REQUEST, "chatgpt.error.permission");
+            throw failure(HttpStatus.BAD_REQUEST, "agent.error.permission");
         }
         String token = response.path("access_token").asText();
         String refresh = response.path("refresh_token").asText();
         long expiresIn = response.path("expires_in").asLong();
         if (!"bearer".equalsIgnoreCase(response.path("token_type").asText())
                 || token.isBlank() || refresh.isBlank() || expiresIn <= 0 || expiresIn > Integer.MAX_VALUE) {
-            throw failure(HttpStatus.BAD_GATEWAY, "chatgpt.error.exchange");
+            throw failure(HttpStatus.BAD_GATEWAY, "agent.error.exchange");
         }
         return new Connection(owner, clientId, email, token, refresh, now.plusSeconds(expiresIn));
     }
 
     private static org.springframework.util.MultiValueMap<String, String> parseCallback(String value) {
         if (value == null || value.length() > 8192) {
-            throw failure(HttpStatus.BAD_REQUEST, "chatgpt.error.url");
+            throw failure(HttpStatus.BAD_REQUEST, "agent.error.url");
         }
         String url = value.strip();
         if (url.startsWith("127.0.0.1:")) {
@@ -269,7 +275,7 @@ final class OpenAiChatGptOAuth {
         }
         // Match the exact loopback origin, port and path for this client. Never fetch the pasted URL.
         if (!url.startsWith(REDIRECT_URI + "?")) {
-            throw failure(HttpStatus.BAD_REQUEST, "chatgpt.error.url");
+            throw failure(HttpStatus.BAD_REQUEST, "agent.error.url");
         }
         try {
             URI uri = URI.create(url);
@@ -281,16 +287,16 @@ final class OpenAiChatGptOAuth {
                     String key = java.net.URLDecoder.decode(pair.substring(0, split), StandardCharsets.UTF_8);
                     String item = java.net.URLDecoder.decode(pair.substring(split + 1), StandardCharsets.UTF_8);
                     if (query.containsKey(key)) {
-                        throw failure(HttpStatus.BAD_REQUEST, "chatgpt.error.url");
+                        throw failure(HttpStatus.BAD_REQUEST, "agent.error.url");
                     }
                     query.add(key, item);
                 }
                 return query;
             }
         } catch (IllegalArgumentException e) {
-            throw failure(HttpStatus.BAD_REQUEST, "chatgpt.error.url");
+            throw failure(HttpStatus.BAD_REQUEST, "agent.error.url");
         }
-        throw failure(HttpStatus.BAD_REQUEST, "chatgpt.error.url");
+        throw failure(HttpStatus.BAD_REQUEST, "agent.error.url");
     }
 
     private static String random() {
@@ -312,6 +318,4 @@ final class OpenAiChatGptOAuth {
                            boolean exchanging) implements Serializable {}
     private record Connection(String owner, String clientId, String email, String accessToken,
                               String refreshToken, Instant expiresAt) implements Serializable {}
-    record Status(boolean connected, String email) {}
-
 }

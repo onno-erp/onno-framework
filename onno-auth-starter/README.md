@@ -619,25 +619,15 @@ normalized name) and matched to the declared roles, or to other names through `f
 Every `EntityAccessPolicy` constrains every role — that is how privacy boundaries hold for everyone
 (for example, CRM personal-account records must use owner-scoped APIs).
 
-## aichat with a server API key
+## Agent chat (experimental)
 
-Set `ONNO_AGENT_ENABLED=true` to allow signed-in users to chat using the configured server key.
-Onno applies no request quota by default. To limit send attempts per username, set
-`ONNO_AGENT_REQUESTS_PER_MINUTE` or `ONNO_AGENT_REQUESTS_PER_DAY` to a positive integer.
-Zero or an unset variable disables that limit. Each instance counts attempts across sessions
-by UTC minute and UTC day. Counters reset on restart. Requests over a configured limit return HTTP 429.
-Provider limits still apply.
+A text chat with an AI model for signed-in users, shown under the desktop workspace. It has no tools
+and sees no application data. Configure one of three providers; the first match wins. Every
+`onno.agent.*` property is in [CONFIGURATION.md](../docs/CONFIGURATION.md), and each can be set as an
+environment variable, as below. Keep keys out of Git and browser configuration.
 
-Set `OPENAI_API_KEY` in the backend environment to use the configured OpenAI API project. Set `OPENAI_MODEL`
-to select a Responses-compatible model. The default is `gpt-6.1-terra`.
-
-With no custom endpoint, a non-blank OpenAI API key takes precedence over ChatGPT sign-in. Keep API keys out of Git and browser configuration.
-
-## External AI providers
-
-To connect an external provider that supports the Chat Completions API, set its API base URL,
-key, and model ID in the backend environment. Use the base URL and model ID documented by
-your provider. For local development, put the three settings in the repository's root `.env`.
+**Any Chat Completions-compatible provider.** Use the base URL and model id from its documentation;
+onno appends `/chat/completions`.
 
 ```dotenv
 ONNO_AGENT_ENABLED=true
@@ -646,66 +636,50 @@ ONNO_AGENT_API_KEY=your-provider-api-key
 ONNO_AGENT_MODEL=your-model-id
 ```
 
-Onno appends `/chat/completions` to the base URL and sends recent text history to the configured
-endpoint. After signing in to Onno, users can chat with the configured model. The backend uses
-the server key for those requests. A configured `ONNO_AGENT_BASE_URL` takes precedence over
-the other chat modes.
+**An OpenAI API key.** `OPENAI_MODEL` is optional and must support the Responses API.
 
-### Local Bookstore startup
-
-Load the root `.env` in a subshell before starting the backend:
-
-```bash
-(
-  set -a
-  . ./.env && npm run dev:backend
-)
+```dotenv
+ONNO_AGENT_ENABLED=true
+OPENAI_API_KEY=your-openai-api-key
 ```
 
-Run `npm run dev` in a second terminal.
+Both spend your key for every signed-in user, which is why they need `ONNO_AGENT_ENABLED=true`.
+There is no limit by default: set `ONNO_AGENT_REQUESTS_PER_MINUTE` or `ONNO_AGENT_REQUESTS_PER_DAY`
+to cap each user's messages. Counters are per application instance and reset on restart.
 
-## Experimental ChatGPT connection
+**Each user's own ChatGPT account.** Generate a UUID once with `uuidgen` and keep it stable for the
+installation.
 
-Set `onno.auth.chatgpt.host-id` to a generated UUID and keep it stable for the installation.
-For local Bookstore development, pass `ONNO_AUTH_CHATGPT_HOSTID` in the backend environment.
-Generate the UUID once with `uuidgen` and reuse it on later starts.
-
-```bash
-env -u ONNO_AGENT_BASE_URL -u OPENAI_API_KEY ONNO_AUTH_CHATGPT_HOSTID=your-generated-uuid npm run dev:backend
+```dotenv
+ONNO_AGENT_OPENAI_HOST_ID=your-generated-uuid
 ```
 
-If you load `.env` before starting the backend, set `ONNO_AUTH_CHATGPT_HOSTID` there and leave
-`ONNO_AGENT_BASE_URL` and `OPENAI_API_KEY` unset in both the file and the terminal.
+**New chat** then opens a sign-in dialog. The user approves access in a new browser tab, lands on a
+`http://127.0.0.1:1455/auth/callback?…` page that does not load, and pastes its address into the
+dialog. The connection lasts for the onno session. See the
+[Sign in with ChatGPT developer guide](https://developers.openai.com/siwc/token-sharing-open-source)
+for access to ChatGPT plans in remotely hosted apps.
 
-Open the agent and select **Continue in browser** in the connection dialog. After approving
-the connection, paste the full `http://127.0.0.1:1455/auth/callback?…` address into the dialog.
-Pasting a complete callback address submits it automatically. The address may appear on a browser
-error page. Onno exchanges the code on the server and keeps the connection in the current Onno
-session. The server refreshes expiring tokens before sending a message. The window supports
-new conversations, title search, switching and deletion within the current Onno session.
-The window starts a new conversation in history when its first message receives an answer. The composer exposes available models, each model’s supported reasoning levels, and three
-response modes. Guided walks through the task, Plan outlines steps, and Builder produces a concrete text
-deliverable such as a draft or code. The chat has no workspace tools.
-The server sends the user's message and recent conversation context to OpenAI's Responses API
-and returns the completed answer. Conversation history lasts for the Onno session.
+To run the bookstore example with a root `.env` (ignored by Git), start `npm run dev` in one terminal
+and the backend in another:
+
+```bash
+( set -a; . ./.env; npm run dev:backend )
+```
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/ai-agent/status` | Report the configured authentication mode and whether the chat is ready. |
-| GET | `/api/auth/chatgpt` | Read the current session’s connection status. |
-| POST | `/api/auth/chatgpt/attempt` | Start a connection attempt and return its authorization URL. |
-| POST | `/api/auth/chatgpt/callback` | Finish the current attempt with a JSON body containing `url`. |
-| DELETE | `/api/auth/chatgpt` | Cancel the pending attempt, disconnect locally and revoke the refresh token. HTTP 502 with `chatgpt.error.revocation` means local disconnect succeeded but remote revocation is unconfirmed. |
-| GET | `/api/ai-agent/models` | Read the connected account’s available models. |
-| GET / POST | `/api/ai-agent/conversations` | List or create conversations. |
-| GET / DELETE | `/api/ai-agent/conversations/{id}` | Read a conversation with its messages or delete it from the current session. |
-| POST | `/api/ai-agent/conversations/messages` | Send the first message and save the conversation after a successful reply. |
-| POST | `/api/ai-agent/conversations/{id}/messages` | Send `text` with optional `model`, supported `effort`, and `mode` (`guided`, `plan`, or `builder`). |
+| GET | `/api/agent/status` | Whether the chat is ready, and how a user gets it ready. |
+| POST | `/api/agent/connection/attempt` | Sign-in only: start an attempt and return its `authorizeUrl`. |
+| POST | `/api/agent/connection/callback` | Sign-in only: finish the attempt with `{"url": "…"}`; answers the new status. |
+| DELETE | `/api/agent/connection` | Sign-in only: disconnect and revoke. 502 `agent.error.revocation` means disconnected here, but the provider did not confirm. |
+| GET | `/api/agent/models` | Available models and their reasoning levels. |
+| GET / POST | `/api/agent/conversations` | List or create conversations. |
+| GET / DELETE | `/api/agent/conversations/{id}` | Read or delete one. |
+| POST | `/api/agent/conversations/messages` | Send the first message; the conversation is saved with the reply. |
+| POST | `/api/agent/conversations/{id}/messages` | Send `text` with optional `model`, `effort` and `mode` (`guided`, `plan`, `builder`). |
 
-The previous `/api/auth/chatgpt/models` and `/api/auth/chatgpt/conversations` routes remain aliases.
-
-See the [Sign in with ChatGPT developer guide](https://developers.openai.com/siwc/token-sharing-open-source)
-for access to ChatGPT plans in remotely hosted apps.
+Conversations live in the onno session and end with it.
 
 ## Error contract
 

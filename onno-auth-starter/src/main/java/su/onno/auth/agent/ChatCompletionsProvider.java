@@ -1,4 +1,4 @@
-package su.onno.auth.aiagent;
+package su.onno.auth.agent;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpSession;
@@ -14,9 +14,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import static su.onno.auth.aiagent.AiAgentHttp.failure;
+import static su.onno.auth.agent.AgentHttp.failure;
 
-final class ChatCompletionsProvider implements AiAgentProvider {
+final class ChatCompletionsProvider implements AgentProvider {
     private final URI endpoint;
     private final String apiKey;
     private final List<Model> models;
@@ -31,7 +31,7 @@ final class ChatCompletionsProvider implements AiAgentProvider {
 
     @Override
     public Status status(HttpSession session, String owner) {
-        return new Status("api-key", true);
+        return Status.SERVER_KEY;
     }
 
     @Override
@@ -40,11 +40,11 @@ final class ChatCompletionsProvider implements AiAgentProvider {
     }
 
     @Override
-    public String reply(HttpSession session, String owner, List<AiAgentController.Message> context,
-                        AiAgentController.Send input, String instructions) {
-        var model = AiAgentProvider.chooseModel(models, input.model());
+    public String reply(HttpSession session, String owner, List<AgentController.Message> context,
+                        AgentController.Send input, String instructions) {
+        var model = AgentProvider.chooseModel(models, input.model());
         if (StringUtils.hasText(input.effort())) {
-            throw failure(HttpStatus.BAD_REQUEST, "aiagent.error.effort");
+            throw failure(HttpStatus.BAD_REQUEST, "agent.error.effort");
         }
         var messages = new ArrayList<Map<String, String>>(context.size() + 1);
         messages.add(Map.of("role", "system", "content", instructions));
@@ -60,17 +60,17 @@ final class ChatCompletionsProvider implements AiAgentProvider {
                     .retrieve().body(JsonNode.class);
             var answer = response == null ? null : response.at("/choices/0/message/content").textValue();
             if (!StringUtils.hasText(answer)) {
-                throw failure(HttpStatus.BAD_GATEWAY, "aiagent.error.reply");
+                throw failure(HttpStatus.BAD_GATEWAY, "agent.error.reply");
             }
             return answer;
         } catch (RestClientResponseException e) {
             throw switch (e.getStatusCode().value()) {
-                case 401, 403 -> failure(HttpStatus.BAD_GATEWAY, "aiagent.error.providerAccess");
-                case 429 -> failure(HttpStatus.TOO_MANY_REQUESTS, "aiagent.error.rate");
-                default -> failure(HttpStatus.BAD_GATEWAY, "aiagent.error.reply");
+                case 401, 403 -> failure(HttpStatus.BAD_GATEWAY, "agent.error.providerAccess");
+                case 429 -> failure(HttpStatus.TOO_MANY_REQUESTS, "agent.error.rate");
+                default -> failure(HttpStatus.BAD_GATEWAY, "agent.error.reply");
             };
         } catch (RestClientException e) {
-            throw failure(HttpStatus.BAD_GATEWAY, "aiagent.error.reply");
+            throw failure(HttpStatus.BAD_GATEWAY, "agent.error.reply");
         }
     }
 }

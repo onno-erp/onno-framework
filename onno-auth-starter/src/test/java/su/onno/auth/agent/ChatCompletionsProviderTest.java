@@ -1,4 +1,4 @@
-package su.onno.auth.aiagent;
+package su.onno.auth.agent;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -21,14 +21,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class ChatCompletionsProviderTest {
     private static final URI ENDPOINT = URI.create("https://example.invalid/v1/openai/chat/completions");
-    private static final String SEND_PATH = "/api/ai-agent/conversations/messages";
+    private static final String SEND_PATH = "/api/agent/conversations/messages";
 
     private final RestClient.Builder client = RestClient.builder();
     private final MockRestServiceServer upstream = MockRestServiceServer.bindTo(client).build();
     private final ChatCompletionsProvider provider =
             new ChatCompletionsProvider(ENDPOINT, "fixture-key", "fixture-model", client.build());
     private final org.springframework.test.web.servlet.MockMvc mvc =
-            MockMvcBuilders.standaloneSetup(new AiAgentController(provider, new AiAgentQuota(0, 0))).build();
+            MockMvcBuilders.standaloneSetup(new AgentController(provider, new AgentQuota(0, 0)))
+                .setControllerAdvice(new su.onno.error.http.OnnoExceptionHandler()).build();
 
     @Test
     void sendsChatCompletionsAndSavesTheReply() throws Exception {
@@ -66,7 +67,7 @@ class ChatCompletionsProviderTest {
         mvc.perform(post(SEND_PATH).principal(() -> "alice").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"text\":\"Hello\"}"))
                 .andExpect(status().isBadGateway())
-                .andExpect(content().json("{\"message\":\"aiagent.error.providerAccess\"}"));
+                .andExpect(content().json("{\"code\":\"agent.error.providerAccess\",\"detail\":\"Bad Gateway\"}"));
         upstream.verify();
     }
 }

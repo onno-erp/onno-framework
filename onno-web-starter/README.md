@@ -605,16 +605,14 @@ the list feed still receives the existing end-of-day timestamp `at` parameter.
 Media uploads require a persisted owner (`ownerKind`, `ownerName`, `ownerId`); reads recheck its ACL
 and send `Cache-Control: no-store`. See [ownership and migration](../docs/MEDIA_UPLOADS.md#record-ownership-and-migration).
 
-### aichat window
+### Agent chat window
 
-Server-key chat is available to signed-in users when `ONNO_AGENT_ENABLED=true` and a key is configured.
-Without an enabled server key, `onno.auth.chatgpt.host-id` enables the optional user
-connection. See the [auth starter guide](../onno-auth-starter/README.md#aichat-with-a-server-api-key)
-for both modes.
+With an agent configured in the auth starter ([guide](../onno-auth-starter/README.md#agent-chat-experimental)),
+the shell shows a chat bar under the workspace. It is desktop-only: phones and touch tablets have the
+bottom navigation there. A UI on its own `backend` has no agent chat.
 
-After connecting, **Agent** opens a fresh draft. Click it again to hide that draft.
-Sending the first message opens a tab immediately, with an indicator while the reply is pending
-and a dot when a background reply is unread. Minimize to keep the tab, or close it from the
-window or the bottom bar.
-The history button beside **Agent** opens searchable history and can restore a closed tab.
-The desktop window opens above the bottom bar and can be resized vertically from its top edge.
+**New chat** opens a fresh draft with the composer focused, after signing in if the provider needs
+it. The first message opens a tab named after it, with a spinner while the reply is pending and a dot
+when a background reply is unread. **Hide** (or Escape in the composer) keeps the tab; **Close chat**,
+the tab's ×, a middle click or Delete closes it. Arrow keys move between tabs. The history button
+searches, reopens and deletes the session's chats. Replies render as Markdown, without images or HTML.

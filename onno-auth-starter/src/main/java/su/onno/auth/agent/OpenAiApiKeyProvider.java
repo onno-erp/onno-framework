@@ -1,13 +1,13 @@
-package su.onno.auth.aiagent;
+package su.onno.auth.agent;
 
 import jakarta.servlet.http.HttpSession;
 import org.springframework.http.HttpStatus;
 
 import java.util.List;
 
-import static su.onno.auth.aiagent.AiAgentHttp.failure;
+import static su.onno.auth.agent.AgentHttp.failure;
 
-final class OpenAiApiKeyProvider implements AiAgentProvider {
+final class OpenAiApiKeyProvider implements AgentProvider {
     private static final int MAX_OUTPUT_TOKENS = 2048;
 
     private final String apiKey;
@@ -22,7 +22,7 @@ final class OpenAiApiKeyProvider implements AiAgentProvider {
 
     @Override
     public Status status(HttpSession session, String owner) {
-        return new Status("api-key", true);
+        return Status.SERVER_KEY;
     }
 
     @Override
@@ -31,13 +31,13 @@ final class OpenAiApiKeyProvider implements AiAgentProvider {
     }
 
     @Override
-    public String reply(HttpSession session, String owner, List<AiAgentController.Message> context,
-                        AiAgentController.Send input, String instructions) {
-        var model = AiAgentProvider.chooseModel(models, input.model());
+    public String reply(HttpSession session, String owner, List<AgentController.Message> context,
+                        AgentController.Send input, String instructions) {
+        var model = AgentProvider.chooseModel(models, input.model());
         try {
             return responses.reply(apiKey, context, model, input.effort(), instructions, MAX_OUTPUT_TOKENS);
         } catch (OpenAiResponses.RejectedToken rejected) {
-            throw failure(HttpStatus.BAD_GATEWAY, "aiagent.error.apiKeyRejected");
+            throw failure(HttpStatus.BAD_GATEWAY, "agent.error.apiKeyRejected");
         }
     }
 }

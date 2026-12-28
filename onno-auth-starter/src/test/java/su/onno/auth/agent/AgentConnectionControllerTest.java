@@ -1,4 +1,4 @@
-package su.onno.auth.aiagent;
+package su.onno.auth.agent;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,8 +30,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-class ChatGptConnectionControllerTest {
-    private static final String API = "/api/auth/chatgpt";
+class AgentConnectionControllerTest {
+    private static final String API = "/api/agent";
     private static final String ISSUER = OpenAiChatGptOAuth.ISSUER;
     private static final String CLIENT = "oaiapp_test";
     private final ObjectMapper json = new ObjectMapper();
@@ -48,8 +48,9 @@ class ChatGptConnectionControllerTest {
                 Jwt.withTokenValue(token).header("alg", "RS256").issuer(ISSUER).audience(List.of(CLIENT))
                         .subject("chatgpt-user").claim("nonce", nonce).claim("email", "test@example.invalid")
                         .expiresAt(Instant.now().plusSeconds(120)).build());
-        mvc = MockMvcBuilders.standaloneSetup(new ChatGptConnectionController(oauth), new AiAgentController(new ChatGptPlanProvider(oauth,
-                new OpenAiResponses(builder.build())), new AiAgentQuota(0, 0))).build();
+        mvc = MockMvcBuilders.standaloneSetup(new AgentConnectionController(oauth), new AgentController(new ChatGptPlanProvider(oauth,
+                new OpenAiResponses(builder.build())), new AgentQuota(0, 0)))
+                .setControllerAdvice(new su.onno.error.http.OnnoExceptionHandler()).build();
     }
 
     @Test
@@ -68,22 +69,24 @@ class ChatGptConnectionControllerTest {
         mvc.perform(finish(session, "bob", callback)).andExpect(status().isConflict());
         mvc.perform(finish(session, "alice", callback.substring("http://".length())))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(jsonPath("$.connected").value(true)).andExpect(jsonPath("$.email").value("test@example.invalid"))
+                .andExpect(jsonPath("$.ready").value(true)).andExpect(jsonPath("$.email").value("test@example.invalid"))
+                .andExpect(jsonPath("$.authentication").value("sign-in")).andExpect(jsonPath("$.provider").value("ChatGPT"))
+                .andExpect(jsonPath("$.redirectUri").value("http://127.0.0.1:1455/auth/callback"))
                 .andExpect(jsonPath("$.accessToken").doesNotExist()).andExpect(jsonPath("$.refreshToken").doesNotExist());
         mvc.perform(finish(session, "alice", callback)).andExpect(status().isConflict());
-        mvc.perform(get(API).session(session).principal(() -> "bob")).andExpect(jsonPath("$.connected").value(false));
-        mvc.perform(get(API).session(session).principal(() -> "alice")).andExpect(jsonPath("$.connected").value(true));
+        mvc.perform(get(API + "/status").session(session).principal(() -> "bob")).andExpect(jsonPath("$.ready").value(false));
+        mvc.perform(get(API + "/status").session(session).principal(() -> "alice")).andExpect(jsonPath("$.ready").value(true));
         upstream.verify();
         upstream.reset();
-        mvc.perform(delete(API).session(session).principal(() -> "bob")).andExpect(status().isNoContent());
+        mvc.perform(delete(API + "/connection").session(session).principal(() -> "bob")).andExpect(status().isNoContent());
         expectDiscovery(ISSUER + "/revoke");
         upstream.expect(requestTo(ISSUER + "/revoke")).andExpect(method(HttpMethod.POST))
                 .andExpect(content().string(containsString("token=refresh")))
                 .andExpect(content().string(containsString("token_type_hint=refresh_token")))
                 .andExpect(content().string(containsString("client_id=" + CLIENT)))
                 .andRespond(withSuccess());
-        mvc.perform(delete(API).session(session).principal(() -> "alice")).andExpect(status().isNoContent());
-        mvc.perform(get(API).session(session).principal(() -> "alice")).andExpect(jsonPath("$.connected").value(false));
+        mvc.perform(delete(API + "/connection").session(session).principal(() -> "alice")).andExpect(status().isNoContent());
+        mvc.perform(get(API + "/status").session(session).principal(() -> "alice")).andExpect(jsonPath("$.ready").value(false));
         upstream.verify();
     }
 
@@ -92,10 +95,10 @@ class ChatGptConnectionControllerTest {
         String older = begin();
         String latest = begin();
         mvc.perform(finish(session, "alice", older)).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("chatgpt.error.state"));
+                .andExpect(jsonPath("$.code").value("agent.error.state"));
         mvc.perform(finish(session, "alice", latest.replace("127.0.0.1:1455", "127.0.0.1:8080")))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value("chatgpt.error.url"));
-        mvc.perform(get(API)).andExpect(status().isUnauthorized());
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("agent.error.url"));
+        mvc.perform(get(API + "/status")).andExpect(status().isUnauthorized());
         upstream.verify();
     }
 
@@ -224,9 +227,9 @@ class ChatGptConnectionControllerTest {
     void untrustedRevocationEndpointStillClearsLocalConnectionAndReportsWarning() throws Exception {
         connectForChat(3600);
         expectDiscovery("https://example.invalid/revoke");
-        mvc.perform(delete(API).session(session).principal(() -> "alice"))
-                .andExpect(status().isBadGateway()).andExpect(jsonPath("$.message").value("chatgpt.error.revocation"));
-        mvc.perform(get(API).session(session).principal(() -> "alice")).andExpect(jsonPath("$.connected").value(false));
+        mvc.perform(delete(API + "/connection").session(session).principal(() -> "alice"))
+                .andExpect(status().isBadGateway()).andExpect(jsonPath("$.code").value("agent.error.revocation"));
+        mvc.perform(get(API + "/status").session(session).principal(() -> "alice")).andExpect(jsonPath("$.ready").value(false));
         upstream.verify();
     }
 
@@ -278,7 +281,7 @@ class ChatGptConnectionControllerTest {
     }
 
     private String begin() throws Exception {
-        String response = mvc.perform(post(API + "/attempt").session(session).principal(() -> "alice"))
+        String response = mvc.perform(post(API + "/connection/attempt").session(session).principal(() -> "alice"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         var query = UriComponentsBuilder.fromUriString(json.readTree(response).path("authorizeUrl").asText())
                 .build(true).getQueryParams();
@@ -288,7 +291,7 @@ class ChatGptConnectionControllerTest {
 
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder finish(
             MockHttpSession target, String user, String callback) throws Exception {
-        return post(API + "/callback").session(target).principal(() -> user)
+        return post(API + "/connection/callback").session(target).principal(() -> user)
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("url", callback)));
     }
 }

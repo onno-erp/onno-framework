@@ -147,8 +147,7 @@ class DatabaseModeTest {
             MockHttpSession session = sessionFor(context, "nina");
 
             assertThat(call(context, session, "/api/catalogs/Books").getStatus()).isEqualTo(403);
-            for (String path : List.of("/api/ai-agent/conversations/messages", "/api/auth/chatgpt/conversations/messages",
-                    "/api/auth/chatgpt", "/api/auth/chatgpt/attempt")) {
+            for (String path : List.of("/api/agent/status", "/api/agent/conversations/messages", "/api/agent/connection/attempt")) {
                 assertThat(call(context, session, path).getStatus()).as(path).isEqualTo(403);
             }
             assertThat(call(context, session, "/api/catalogs/Books").getContentAsString())

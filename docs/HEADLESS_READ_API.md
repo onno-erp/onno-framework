@@ -1067,20 +1067,17 @@ New record forms require saving before uploading. CRM attachments follow convers
 and personal-account permissions. See [media ownership and migration](MEDIA_UPLOADS.md#record-ownership-and-migration)
 for legacy files, custom storage and the `MediaOwnerPolicy` extension.
 
-### AI agent status
+### Agent chat
 
-A pending password change blocks both chat route prefixes.
+With an agent configured, signed-in users have `/api/agent`. A pending password change blocks it.
 
-Authenticated `GET /api/ai-agent/status` returns the `authentication` mode (`api-key`
-or `chatgpt`) and whether the agent is `ready` for the current Onno session.
+- `GET /api/agent/status`: `authentication` (`api-key` or `sign-in`) and `ready`. For `sign-in` also
+  `provider` (its display name), `redirectUri` and, once connected, `email`.
+- `GET /api/agent/models` and `GET /api/agent/conversations`: the standard collection envelope.
+- `GET /api/agent/conversations/{id}`: one conversation of the current session with its `messages`.
 
-When the experimental ChatGPT connection is enabled, authenticated `GET /api/auth/chatgpt`
-returns `connected` and an optional `email` for the current browser session. Connection requests
-and pasted callbacks use the endpoints in the [auth starter guide](../onno-auth-starter/README.md#experimental-chatgpt-connection).
-
-Authenticated `GET /api/ai-agent/conversations` lists conversations in the current Onno
-session using the standard collection envelope, with each conversation’s last update time. `GET /api/ai-agent/conversations/{id}` includes their messages.
-Authenticated `GET /api/ai-agent/models` returns the configured API model or the ChatGPT account's available models and reasoning levels in the same envelope.
+Errors carry a `code` such as `agent.error.rate`; `detail` is only the status title. The commands are
+listed in the [auth starter guide](../onno-auth-starter/README.md#agent-chat-experimental).
 
 ## HTTP errors and domain exceptions
 

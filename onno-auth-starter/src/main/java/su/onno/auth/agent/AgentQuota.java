@@ -1,4 +1,4 @@
-package su.onno.auth.aiagent;
+package su.onno.auth.agent;
 
 import org.springframework.http.HttpStatus;
 
@@ -6,17 +6,17 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 
-import static su.onno.auth.aiagent.AiAgentHttp.failure;
+import static su.onno.auth.agent.AgentHttp.failure;
 
 /** Per-user server-key budgets across browser sessions on this application instance. */
-final class AiAgentQuota {
+final class AgentQuota {
     private final Map<String, Usage> users = new HashMap<>();
     private long day = -1;
 
     private final int perMinute;
     private final int perDay;
 
-    AiAgentQuota(int perMinute, int perDay) {
+    AgentQuota(int perMinute, int perDay) {
         if (perMinute < 0 || perDay < 0) throw new IllegalArgumentException("AI request limits must be non-negative");
         this.perMinute = perMinute;
         this.perDay = perDay;
@@ -35,7 +35,7 @@ final class AiAgentQuota {
             usage.recent = 0;
         }
         if ((perMinute > 0 && usage.recent >= perMinute) || (perDay > 0 && usage.daily >= perDay)) {
-            throw failure(HttpStatus.TOO_MANY_REQUESTS, "aiagent.error.rate");
+            throw failure(HttpStatus.TOO_MANY_REQUESTS, "agent.error.rate");
         }
         usage.recent++;
         usage.daily++;
