@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from "vitest";
 import { bucketKey, bucketLabel } from "@/lib/aggregate-data";
-import { configureTimeAxis } from "@/lib/time-axis";
+import { configureTimeAxis, toServerWallTime } from "@/lib/time-axis";
 import { resolveRange } from "@/lib/time-range";
 
 afterEach(() => configureTimeAxis(undefined));
@@ -19,8 +19,8 @@ it("uses the app clock for both calendar bounds and chart labels", () => {
   const date = "2026-11-20";
   expect(resolveRange({ kind: "absolute", from: date, to: date })).toEqual({ from: start, to: start + 86400000 });
   expect(bucketKey(iso, "minute")).toEqual({ key: iso, label: "14:58", iso });
-  expect(bucketLabel(iso, "minute")).toBe("14:58");
   expect(bucketKey(date, "day").iso).toBe(date);
+  expect(toServerWallTime(start)).toBe("2026-11-20T12:58:00");
   expect(bucketLabel("plain")).toBe("plain");
 });
 

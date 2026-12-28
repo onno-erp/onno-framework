@@ -1,0 +1,60 @@
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
+import { useMessages } from "../../providers/messages-provider";
+import { cn } from "../../lib/utils";
+
+export interface SelectOption<T extends string = string> {
+  value: T;
+  label: string;
+  /** Status colour dot (an enum's hex). */
+  color?: string;
+  disabled?: boolean;
+}
+
+export interface SelectFieldProps<T extends string = string> {
+  /** The chosen option's value; "" for none. */
+  value: T | "";
+  onChange: (value: T | "") => void;
+  options: readonly SelectOption<T>[];
+  placeholder?: string;
+  /** Adds a first choice that clears the value, e.g. "Any airport". */
+  clearLabel?: string;
+  disabled?: boolean;
+  className?: string;
+  id?: string;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
+}
+
+// Radix reserves the empty string for "no value", so the clear choice needs a value of its own.
+const CLEAR = "__onno_clear__";
+
+/**
+ * A dropdown over a short list of options, in one element: the shared `Select` with its phone
+ * sheet and keyboard behaviour. A choice of records is `RefSelect`; two to four options that fit
+ * side by side are `Segmented`.
+ */
+export function SelectField<T extends string = string>({
+  value, onChange, options, placeholder, clearLabel, disabled, className, ...rest
+}: SelectFieldProps<T>) {
+  const t = useMessages();
+  return (
+    <Select value={value === "" ? "" : value} disabled={disabled} onValueChange={(next) => onChange(next === CLEAR ? "" : (next as T))}>
+      <SelectTrigger {...rest} className={cn("h-10 min-w-0 shadow-none", value === "" && "text-muted-foreground", className)}>
+        <SelectValue placeholder={placeholder ?? clearLabel ?? t("select.option")} />
+      </SelectTrigger>
+      <SelectContent>
+        {clearLabel ? <SelectItem value={CLEAR}>{clearLabel}</SelectItem> : null}
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value} disabled={option.disabled}>
+            <span className="flex min-w-0 items-center gap-2">
+              {option.color ? <span aria-hidden="true" className="size-2 shrink-0 rounded-pill" style={{ backgroundColor: option.color }} /> : null}
+              {option.label}
+            </span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}

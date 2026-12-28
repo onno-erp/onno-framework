@@ -11,6 +11,7 @@ import {
   normalizeSizes,
   openInNewIsland,
   openInNewTab,
+  openPathOf,
   tabBack,
   tabForPath,
   tabForward,
@@ -177,7 +178,7 @@ describe("workspace navigation", () => {
   });
 
   it("opens a new island right of the given one, taking half of its width", () => {
-    const ws = openInNewIsland(workspace(["/a"], ["/documents/orders/1"]), "p0", "/b", "p9");
+    const ws = openInNewIsland(workspace(["/a"], ["/documents/orders/1"]), "p0", "/b", "p9", clean);
     expect(ws.panes.map((p) => p.id)).toEqual(["p0", "p9", "p1"]);
     expect(paths(ws.panes[1])).toEqual(["/b"]);
     expect(ws.focused).toBe("p9");
@@ -187,10 +188,10 @@ describe("workspace navigation", () => {
   });
 
   it("activates an open surface, and fills an empty island, instead of splitting", () => {
-    const open = openInNewIsland(workspace(["/a"], ["/b"]), "p0", "/b", "p9");
+    const open = openInNewIsland(workspace(["/a"], ["/b"]), "p0", "/b", "p9", clean);
     expect(open.panes).toHaveLength(2);
     expect(open.focused).toBe("p1");
-    const filled = openInNewIsland(workspace([]), "p0", "/a", "p9");
+    const filled = openInNewIsland(workspace([]), "p0", "/a", "p9", clean);
     expect(filled.panes).toHaveLength(1);
     expect(filled.panes[0]).toMatchObject({ id: "p0", activePath: "/a" });
   });
@@ -198,5 +199,24 @@ describe("workspace navigation", () => {
   it("keeps island weights summing to the island count", () => {
     expect(normalizeSizes([0.5])).toEqual([1]);
     expect(normalizeSizes([1, 3])).toEqual([0.5, 1.5]);
+  });
+
+  it("never swaps a form with unsaved edits for the same form with another prefill", () => {
+    const form = "/documents/orders/new?customer=alice";
+    const open = workspace(["/a", form]);
+    const dirty = (path: string) => path.startsWith("/documents/orders/new");
+    for (const next of [
+      navigateInTab(open, "p0", "/documents/orders/new?customer=bob", dirty),
+      openInNewTab(open, "p0", "/documents/orders/new?customer=bob", dirty),
+      openInNewIsland(open, "p0", "/documents/orders/new", "p9", dirty),
+      followBrowserHistory({ ...open, panes: [{ ...open.panes[0], activePath: "/a" }] }, "/documents/orders/new", dirty),
+    ]) {
+      expect(paths(next.panes[0])).toEqual(["/a", form]);
+      expect(active(next).path).toBe(form);
+    }
+    expect(active(navigateInTab(open, "p0", "/documents/orders/new?customer=bob", clean)).path)
+      .toBe("/documents/orders/new?customer=bob");
+    expect(openPathOf(open, "/documents/orders/new")).toBe(form);
+    expect(openPathOf(open, "/documents/orders")).toBeUndefined();
   });
 });

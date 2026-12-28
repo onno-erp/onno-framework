@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { toast } from "../ui/toast";
 import { shellBackend } from "../../lib/shell-backend";
+import { DEFAULT_MESSAGES, makeTranslate } from "../../lib/messages";
 
 // Remembers the version a user already dismissed, so the notice doesn't nag on every load but
 // reappears once an even newer version ships.
@@ -40,19 +41,21 @@ export function UpdateNotice() {
         if (cancelled || !update?.available || !update.latest) return;
         if (dismissed() === update.latest) return;
 
-        const running = update.current ? ` You're running ${update.current}.` : "";
-        toast(`onno ${update.latest} is available.`, {
+        const t = makeTranslate({ ...DEFAULT_MESSAGES, ...config.messages });
+        toast(t("update.available", { version: update.latest }), {
           id: TOAST_ID,
-          description: `A newer version of the framework has been released.${running}`,
+          description: update.current
+            ? t("update.descriptionWithCurrent", { version: update.current })
+            : t("update.description"),
           duration: Infinity,
           action: update.url
             ? {
-                label: "Release notes",
+                label: t("update.releaseNotes"),
                 onClick: () => window.open(update.url!, "_blank", "noopener,noreferrer"),
               }
             : undefined,
           cancel: {
-            label: "Dismiss",
+            label: t("update.dismiss"),
             onClick: () => remember(update.latest!),
           },
         });

@@ -604,3 +604,20 @@ the list feed still receives the existing end-of-day timestamp `at` parameter.
 
 Media uploads require a persisted owner (`ownerKind`, `ownerName`, `ownerId`); reads recheck its ACL
 and send `Cache-Control: no-store`. See [ownership and migration](../docs/MEDIA_UPLOADS.md#record-ownership-and-migration).
+
+### Agent chat window
+
+With an agent configured in the auth starter ([guide](../onno-auth-starter/README.md#agent-chat-experimental)),
+the shell shows a chat bar under the workspace. It is desktop-only: phones and touch tablets have the
+bottom navigation there. A UI on its own `backend` has no agent chat.
+
+**New chat** opens a fresh draft with the composer focused, after signing in if the provider needs
+it. The first message opens a tab named after it, with a spinner while the reply is pending and a dot
+when a background reply is unread. **Hide** (or Escape in the composer) keeps the tab; **Close chat**,
+the tab's ×, a middle click or Delete closes it. Arrow keys move between tabs. The history button
+searches, reopens and deletes the session's chats. Replies render as Markdown, without images or HTML.
+
+The assistant's tools come from the `WorkspaceAgent` bean: it looks records up with the user's own rights
+and links to them, a line shows what it is reading, and **Stop** ends a reply. Asked to open or create
+something, it moves the workspace to that list, record or prefilled New form; an unsaved form stays open in its
+tab. It never saves, posts or deletes.

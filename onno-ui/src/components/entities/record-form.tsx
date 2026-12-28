@@ -51,6 +51,7 @@ import { useMessages } from "../../providers/messages-provider";
 import type { Translate } from "../../lib/messages";
 import { useQuickCreate } from "../../lib/quick-create";
 import { useFormDirty } from "../../lib/dirty-forms";
+import { useTabTitle } from "../../lib/tab-titles";
 import { RecordActions, type RecordAction } from "../actions/record-actions";
 import { ErrorBoundary } from "../../lib/error-boundary";
 import { useRecordRelations } from "./record-relations";
@@ -168,6 +169,8 @@ function canonicalTemporalSeed(value: unknown, javaType: string): unknown {
   );
   return local?.[1] ?? normalized;
 }
+
+const MEDIA_INPUTS = ["images", "image", "avatar", "file"];
 
 // Seed the top-level field state from a loaded record. Secret fields are write-only — never seeded
 // (see the form's save path). Logical entity responses already use the form's field names.
@@ -431,6 +434,12 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   }, [refreshedHeader, form.actions, form.commands, form.commandPresentation, isEdit, kind, name, id, initial, t]);
   const formPath = `/${kind}/${name}/${isDuplicate ? `${id}/duplicate` : isEdit ? id : "new"}`;
   const dirty = useFormDirty(formPath);
+  // A save may outlive its form; another form may be open under the same route by then.
+  const onScreen = useRef(false);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => { onScreen.current = false; };
+  }, []);
   const quickCreate = useQuickCreate();
   // Many-to-many join rows edited on the form and saved with it (the `relations` customization).
   const relationState = useRecordRelations(form.relations, isEdit ? id : null, dirty.mark);
@@ -459,6 +468,12 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
         });
       }
     }
+    if (kind === "documents") {
+      if (meta.autoNumber === false && sysShown("number")) {
+        out.push({ kind: "system", key: "number", label: sysLabel("number", "Number") });
+      }
+      if (sysShown("date")) out.push({ kind: "system", key: "date", label: sysLabel("date", "Date") });
+    }
     const attrs = meta.attributes
       .filter((a) => a.visibleInForm !== false)
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
@@ -485,11 +500,15 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   const postable = kind === "documents" && meta.postable === true;
   const wasPosted = Boolean(record?.posted);
   const title = formTitle(form, t, record);
+  useTabTitle(isEdit ? title : null, formPath);
   // The Post button: the viewer's posting right (#546), unless the app hides it (`commands.post`).
   const canPost = refreshedHeader?.canPost ?? form.canPost ?? true;
   const postPlacement = form.commandPresentation?.post?.placement;
 
-  const [data, setData] = useState<EntityRecord>(() => seedDataFrom(initial, fields));
+  // A prefilled link cannot fill in media: the form does not show it before the first save, so the
+  // user would store an address they never saw.
+  const [data, setData] = useState<EntityRecord>(() => seedDataFrom(initial, isEdit || form.duplicate ? fields
+    : fields.filter(field => field.kind !== "attr" || !MEDIA_INPUTS.includes(field.attr.input ?? ""))));
 
   // Rows per section are keyed by attribute fieldName. All attributes are seeded (not just the
   // visible ones) so hidden columns
@@ -658,6 +677,10 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
     for (const attr of meta.attributes) {
       if (attr.readOnly) delete payload[attr.fieldName];
     }
+    // A document's date travels only when it was set: a blank one is the server's to fill.
+    if (kind === "documents" && (!payload.date || payload.date === canonicalTemporalSeed(record?.date, "LocalDateTime"))) {
+      delete payload.date;
+    }
     for (const ts of sections) {
       const trackRowId = isEdit && ts.attributes.some((attr) => attr.readOnly);
       const rows = (rowsBySection[ts.name] ?? [])
@@ -687,7 +710,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       payload[ts.name] = rows;
     }
     return payload;
-  }, [data, isEdit, meta.attributes, sections, rowsBySection]);
+  }, [data, isEdit, kind, record?.date, meta.attributes, sections, rowsBySection]);
 
   const formValidations = meta.formValidations ?? [];
   const asyncDependencyKey = JSON.stringify(
@@ -850,6 +873,11 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
           notifyError(error);
         }
       }
+      if (!onScreen.current) {
+        // Left while saving: the record is stored, and what is on screen now is not this form's to close.
+        if (!isEdit && !quickCreate.consume(kind, name, savedId)) toast.success(t("toast.saved"));
+        return;
+      }
       dirty.clear(); // saved — nothing left for the discard guard to protect
       resetRelations();
       if (isEdit) {
@@ -875,7 +903,10 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       const ownFieldErrors = e instanceof ApiError && !!e.fieldErrors
         && Object.keys(e.fieldErrors).some((field) => formKeys.has(field));
       const formErrors = e instanceof ApiError ? (e.formErrors ?? []) : [];
-      if (e instanceof ApiError && (ownFieldErrors || formErrors.length)) {
+      if (!onScreen.current) {
+        // Nobody is looking at the fields any more, and the record was not saved.
+        notifyError(e, { format: (error) => t("form.saveError", { error }) });
+      } else if (e instanceof ApiError && (ownFieldErrors || formErrors.length)) {
         // Also discard any /validate started while the save request itself was in flight.
         cancelPendingValidation();
         const mapped: Record<string, string> = {};
@@ -913,9 +944,10 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       )
     : [];
 
-  // A field spans the full row unless customized `width: "half"`, letting short fields (dates,
-  // amounts, refs) sit side by side on wide screens.
-  const isHalf = (f: Field) => f.kind === "attr" && f.attr.width === "half";
+  // Fields with short values (dates, amounts, choices, references) pair up on wide screens; text
+  // keeps the full row. The app's `width` overrides either.
+  const isHalf = (f: Field) => f.kind === "system" ? f.key === "date"
+    : f.attr.width ? f.attr.width === "half" : !f.attr.input && hasShortValue(f.attr);
 
   // The form's entity, naming the reference fields' owner so the server applies their PickerOptions.
   const owner: PickerOwner = { ownerKind: kind === "documents" ? "document" : "catalog", ownerName: meta.name, ownerId: isEdit ? id ?? undefined : undefined };
@@ -1413,6 +1445,13 @@ export function TabularSectionEditor({
   );
 }
 
+const SHORT_TYPES = /^(?:LocalDate|LocalDateTime|LocalTime|Instant|BigDecimal|Integer|int|Long|long|Double|double)$/;
+
+/** Whether a field's control needs only half a row: a reference, a choice, a date or a number. */
+function hasShortValue(attr: AttributeMeta): boolean {
+  return attr.isRef || attr.isEnum || SHORT_TYPES.test(attr.javaType.split(".").pop() ?? "");
+}
+
 function FormFieldRow({
   field,
   value,
@@ -1438,14 +1477,23 @@ function FormFieldRow({
   disabled?: boolean;
   onChange: (value: unknown) => void;
 }) {
+  const t = useMessages();
   const fieldDisabled = disabled || (field.kind === "attr" && field.attr.readOnly === true);
   const required = field.kind === "attr" && field.attr.required && !field.attr.readOnly;
   const placeholder = field.kind === "attr" ? field.attr.placeholder : undefined;
-  const hint = field.kind === "attr" ? field.attr.hint : undefined;
+  const hint = field.kind === "attr" ? field.attr.hint : field.key === "date" && !documentId ? t("form.documentDate.hint") : undefined;
   const invalid = !!error || feedback.some((item) => item.severity === "ERROR");
   const feedbackId = `feedback-${field.key}`;
   const control =
-    field.kind === "system" ? (
+    field.kind === "system" && field.key === "date" ? (
+      <DateTimePicker
+        value={(value as string) ?? ""}
+        onChange={onChange}
+        aria-label={field.label}
+        isDisabled={fieldDisabled}
+        isInvalid={invalid}
+      />
+    ) : field.kind === "system" ? (
       <Input
         disabled={fieldDisabled}
         aria-invalid={invalid}
@@ -1615,7 +1663,7 @@ function AttrControl({
   // Media inputs stream the chosen file to POST /api/media and store only the returned reference
   // URL — so a plain String attribute holds it (no base64-sized TEXT). "avatar" is a small round
   // image variant; "images" stores several URLs newline-joined; "file" takes any type.
-  const mediaInput = ["images", "image", "avatar", "file"].includes(attr.input ?? "");
+  const mediaInput = MEDIA_INPUTS.includes(attr.input ?? "");
   const mediaOwner = optionContext?.ownerId && optionContext.ownerKind && optionContext.ownerName
     ? { kind: optionContext.ownerKind === "document" ? "documents" as const : "catalogs" as const,
         name: optionContext.ownerName, id: optionContext.ownerId } : undefined;

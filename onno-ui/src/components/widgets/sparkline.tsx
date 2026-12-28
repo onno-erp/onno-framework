@@ -1,4 +1,4 @@
-import { formatCompact } from "../../lib/format";
+import { useFormatters } from "../../hooks/use-formatters";
 import { resolveColor } from "../../lib/chart-colors";
 import type { GroupSpec, MeasureSpec } from "../../lib/measure";
 import { Boundary } from "../pages/boundary";
@@ -55,7 +55,7 @@ export interface SparklineProps {
   unitPosition?: "prefix" | "suffix";
   /** Number style (default `integer` for `count`). */
   format?: "integer" | "decimal";
-  /** BCP 47 locale for number formatting (default: the browser's). */
+  /** BCP 47 locale for number formatting (default: the app locale). */
   locale?: string;
 }
 
@@ -72,8 +72,9 @@ function SparklineCard({ props, value, points, integer, status = "ready", retry 
 }) {
   const { title, hint } = props;
   const color = resolveColor(props.colors?.join(","));
+  const { compact } = useFormatters();
   const fmtNum = (n: number) =>
-    formatCompact(n, {
+    compact(n, {
       currency: props.currency,
       unit: props.unit,
       unitPosition: props.unitPosition,

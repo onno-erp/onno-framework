@@ -6,6 +6,7 @@ import su.onno.service.CatalogQueryService;
 import su.onno.service.CommandService;
 import su.onno.service.CurrentUserResolver;
 import su.onno.service.DocumentQueryService;
+import su.onno.service.EntityNames;
 import su.onno.service.EntityJsonRepresentation;
 import su.onno.service.RegisterQueryService;
 import su.onno.service.WebProperties;
@@ -261,8 +262,8 @@ public class UiViewController {
                 .map(d -> {
                     Map<String, Object> e = new LinkedHashMap<>();
                     e.put("logicalName", d.logicalName());
-                    e.put("name", toSnakeCase(d.logicalName()));
-                    e.put("route", "/information-registers/" + toSnakeCase(d.logicalName()));
+                    e.put("name", EntityNames.routeName(d.logicalName()));
+                    e.put("route", "/information-registers/" + EntityNames.routeName(d.logicalName()));
                     e.put("title", d.displayTitle());
                     e.put("context", d.context() == null ? "" : d.context());
                     e.put("periodic", d.periodicity() != su.onno.model.Periodicity.NONE);
@@ -282,11 +283,11 @@ public class UiViewController {
     private static Map<String, Object> entity(String kind, String logicalName, String title, String context) {
         Map<String, Object> e = new LinkedHashMap<>();
         e.put("kind", kind);
-        e.put("name", toSnakeCase(logicalName));
+        e.put("name", EntityNames.routeName(logicalName));
         e.put("logicalName", logicalName);
         e.put("title", title == null || title.isBlank() ? logicalName : title);
         e.put("context", context == null ? "" : context);
-        e.put("route", "/" + kind + "/" + toSnakeCase(logicalName));
+        e.put("route", "/" + kind + "/" + EntityNames.routeName(logicalName));
         return e;
     }
 
@@ -711,19 +712,5 @@ public class UiViewController {
             case "_id", "_number", "_code", "_posted", "_version", "_deletion_mark" -> true;
             default -> false;
         };
-    }
-
-    /** Logical name → route segment ("Bank Accounts" → "bank_accounts"). */
-    private static String toSnakeCase(String name) {
-        String normalized = name.replace(" ", "");
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < normalized.length(); i++) {
-            char c = normalized.charAt(i);
-            if (Character.isUpperCase(c) && i > 0) {
-                sb.append('_');
-            }
-            sb.append(Character.toLowerCase(c));
-        }
-        return sb.toString();
     }
 }

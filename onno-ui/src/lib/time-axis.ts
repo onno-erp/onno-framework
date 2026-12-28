@@ -1,3 +1,4 @@
+import { format } from "date-fns";
 import type { GroupByDate } from "./aggregate-data";
 
 /** App-wide time policy for dashboard ranges, server queries and date charts.
@@ -22,4 +23,9 @@ export interface TimeAxis {
 export let timeAxis: TimeAxis | undefined;
 export function configureTimeAxis(axis: TimeAxis | undefined) {
   timeAxis = axis;
+}
+
+/** Epoch millis → the wall-clock datetime the data endpoints' windows expect ("2026-01-01T00:00:00"). */
+export function toServerWallTime(ms: number): string {
+  return timeAxis ? timeAxis.serverWallTime(ms) : format(new Date(ms), "yyyy-MM-dd'T'HH:mm:ss");
 }

@@ -1456,8 +1456,9 @@ Behaviour stays in Java, as Spring beans in `onno-framework` packages:
   (icons are imported Lucide components, never name strings), `onno/no-raw-api-fetch` (typed hooks
   or `api`, not `fetch("/api/...")`) and, inside the package, `onno/notify-caught-error` (a caught
   failure goes through `notifyError`, which the api layer has not already toasted) and
-  `onno/design-tokens` (semantic colour tokens, not `text-amber-700`; weights 400/500 only). Apps enable
-  them with `onno.configs.app` from `@onno/ui/eslint`. `onno/button-tooltip` (a warning, apps
+  `onno/design-tokens` (semantic colour tokens, not `text-amber-700`; weights 400/500 only),
+  `onno/no-native-controls` and `onno/app-surface` (app markup uses `@onno/ui` parts and surfaces). Apps
+  get them as `onno.configs.app` from `@onno/ui/eslint`; `onnoUiInit` wires it into `npm run build`. `onno/button-tooltip` (a warning, apps
   included) asks every `<Button>` for a `tooltip` saying what it does, or an explicit
   `tooltip={false}`.
 
