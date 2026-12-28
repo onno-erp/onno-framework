@@ -103,6 +103,34 @@ class UiResourceRoutingTest {
     }
 
     @Test
+    void fingerprintedAssetIsImmutableInEveryEncoding() throws Exception {
+        String url = "/assets/cached-AbCd1234.js";
+        for (String[] variant : new String[][]{{"gzip, deflate, br", "br"}, {"gzip", "gzip"}, {"br;q=0, gzip;q=0.5", "gzip"}, {"identity", null}}) {
+            var response = mvc.perform(get(url).header("Accept-Encoding", variant[0]))
+                    .andExpect(status().isOk())
+                    .andExpect(content().contentTypeCompatibleWith("text/javascript"))
+                    .andReturn().getResponse();
+            assertThat(response.getHeader("Content-Encoding")).isEqualTo(variant[1]);
+            assertThat(response.getHeaders("Vary")).contains("Accept-Encoding");
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("max-age=31536000, private, immutable");
+        }
+    }
+
+    @Test
+    void assetWithoutAFingerprintIsNeverServedFromTheCacheUnchecked() throws Exception {
+        var response = mvc.perform(get("/assets/routing-test.css")).andReturn().getResponse();
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-cache");
+        // A jar's constant timestamp would answer 304 for a file the deployment changed.
+        assertThat(response.getHeader("Last-Modified")).isNull();
+    }
+
+    @Test
+    void missingFingerprintedAssetIsANotCacheable404() throws Exception {
+        var response = mvc.perform(get("/assets/gone-AbCd1234.js")).andExpect(status().isNotFound()).andReturn().getResponse();
+        assertThat(String.valueOf(response.getHeader("Cache-Control"))).doesNotContain("immutable");
+    }
+
+    @Test
     void consumerStaticResourceIsNotShadowed() throws Exception {
         mvc.perform(get("/consumer-static.txt"))
                 .andExpect(status().isOk())

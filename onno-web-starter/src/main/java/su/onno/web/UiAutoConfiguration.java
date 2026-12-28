@@ -40,6 +40,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
+import org.springframework.http.CacheControl;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 @AutoConfiguration(after = {OnnoAutoConfiguration.class, OnnoServicesAutoConfiguration.class})
@@ -93,7 +94,13 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
         // this handler at the emitted assets directories themselves (#339).
         registry.addResourceHandler("/assets/**")
                 .addResourceLocations(app + "assets/", shell + "assets/")
-                .resourceChain(true);
+                // Files Vite did not fingerprint are fetched again each time: packaged jars often carry
+                // a constant timestamp, so Last-Modified would answer 304 for a file a deployment changed.
+                .setCacheControl(CacheControl.noCache())
+                .setUseLastModified(false)
+                // No server-side resolver cache: it does not tell the encodings a client refuses apart.
+                .resourceChain(false)
+                .addResolver(new BundledAssets(SpaIndexHtml.APP_LOCATION, SpaIndexHtml.DEFAULT_LOCATION));
 
         // Exact root files retain their full filename and therefore resolve from the bundle root.
         // Keep both handlers file-only so missing files and API routes never become the SPA shell.

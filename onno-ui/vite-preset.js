@@ -4,6 +4,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { brotliCompress, constants, gzip } from "node:zlib";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "tailwindcss";
 import autoprefixer from "autoprefixer";
@@ -65,6 +67,34 @@ const prebundle = {
   },
 };
 
+const COMPRESSIBLE = /\.(?:js|css|svg|json|wasm|txt)$/;
+/** Smaller files gain nothing: the response headers outweigh what compression saves. */
+const MIN_COMPRESSED_BYTES = 1024;
+
+/**
+ * What onno-web-starter needs to serve `assets/` fast: `.br` and `.gz` beside each text file, and the
+ * list of fingerprinted names, the only ones a browser may keep without asking again.
+ */
+const deliverable = {
+  name: "onno-deliverable",
+  apply: "build",
+  async writeBundle({ dir }, bundle) {
+    const assets = Object.keys(bundle).filter((file) => file.startsWith("assets/"));
+    const fingerprinted = assets.filter((file) => /-[\w-]{8}\.\w+$/.test(file)).map((file) => file.slice("assets/".length));
+    fs.writeFileSync(path.join(dir, "fingerprinted-assets.txt"), `${fingerprinted.sort().join("\n")}\n`);
+    await Promise.all(assets.filter((file) => COMPRESSIBLE.test(file)).map(async (file) => {
+      const source = fs.readFileSync(path.join(dir, file));
+      if (source.length < MIN_COMPRESSED_BYTES) return;
+      const [br, gz] = await Promise.all([
+        promisify(brotliCompress)(source, { params: { [constants.BROTLI_PARAM_SIZE_HINT]: source.length } }),
+        promisify(gzip)(source, { level: 9 }),
+      ]);
+      fs.writeFileSync(path.join(dir, `${file}.br`), br);
+      fs.writeFileSync(path.join(dir, `${file}.gz`), gz);
+    }));
+  },
+};
+
 /**
  * @param {{ backend?: string }} [options] `backend`: where the dev server forwards API calls
  *   (default `http://localhost:8080`, or `$ONNO_BACKEND`).
@@ -73,6 +103,7 @@ export function onno(options = {}) {
   const backend = options.backend ?? process.env.ONNO_BACKEND ?? "http://localhost:8080";
   return [
     react(),
+    deliverable,
     {
       name: "onno",
       config(config) {
