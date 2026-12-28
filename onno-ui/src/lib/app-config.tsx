@@ -69,7 +69,7 @@ export type NavItemSpec =
   | NavGroupSpec;
 
 export type NavGroupSpec = { title: string; icon?: IconSource; actions?: ReactNode; roles?: string[]; permission?: string; items: NavItemSpec[] };
-export type NavSectionSpec = { title?: string | null; icon?: IconSource; actions?: ReactNode; roles?: string[]; permission?: string; items: NavItemSpec[] };
+export type NavSectionSpec = { title?: string | null; icon?: IconSource; actions?: ReactNode; collapsible?: boolean; pinned?: "bottom"; roles?: string[]; permission?: string; items: NavItemSpec[] };
 
 export type AppDefinition = {
   flavor?: "standard" | "phase";
@@ -83,6 +83,8 @@ export type AppDefinition = {
   navigation?: NavSectionSpec[] | ((model: AppModel, defaults: ShellNavSection[]) => ShellNavSection[]);
   /** Components contributed to the UI's named outlets ({@link ExtensionSlot}s). */
   extensions?: UiExtension[];
+  /** How every list offers its filters: a chip each in the toolbar (`"chips"`, the default) or one filter menu (`"menu"`). */
+  listFilters?: "chips" | "menu";
   /** Optional policy for date charts and dashboard ranges. */
   timeAxis?: import("./time-axis").TimeAxis;
   /** Where toasts appear, how large they are and how long they stay; `mobile` overrides on phones. */
@@ -309,6 +311,8 @@ export function buildNavigation(
       title: s.title ?? null,
       icon: s.icon,
       ...(s.actions ? { actions: s.actions } : {}),
+      ...(s.collapsible === false ? { collapsible: false } : {}),
+      ...(s.pinned ? { pinned: s.pinned } : {}),
       items: s.items.map(resolve).filter((i): i is NavItem => !!i),
     }))
     .filter((s) => s.items.length > 0 || !!s.actions);

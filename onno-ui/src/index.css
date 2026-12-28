@@ -1146,6 +1146,29 @@
   [data-filter-sidebar] [data-list-toolbar] > div + div { margin-top: 10px; padding-top: 10px; }
 }
 
+/* ExpandSurface: the room animates, the content stays put. Hidden only once the room is gone, so it does not blink out. */
+.onno-expand-surface {
+  min-width: 0;
+  overflow: hidden;
+  transition: width var(--resize-dur, 300ms) var(--resize-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+    grid-template-rows var(--resize-dur, 300ms) var(--resize-ease, cubic-bezier(0.22, 1, 0.36, 1));
+}
+.onno-expand-surface[data-expand-surface="x"] { flex-shrink: 0; }
+.onno-expand-surface[data-expand-surface="x"] > .onno-expand-surface-content { height: 100%; }
+.onno-expand-surface[data-expand-surface="y"] { display: grid; }
+.onno-expand-surface[data-expand-surface="y"] > .onno-expand-surface-content { min-height: 0; overflow: hidden; }
+.onno-expand-surface-content {
+  transition: opacity var(--resize-dur, 300ms) var(--resize-ease, cubic-bezier(0.22, 1, 0.36, 1)), visibility 0s;
+}
+.onno-expand-surface[data-state="closed"] > .onno-expand-surface-content {
+  opacity: 0;
+  visibility: hidden;
+  transition-delay: 0s, var(--resize-dur, 300ms);
+}
+@media (prefers-reduced-motion: reduce) {
+  .onno-expand-surface, .onno-expand-surface-content { transition: none !important; }
+}
+
 /* Fixed-width contents prevent labels reflowing while the workspace gains/releases space. */
 .onno-filter-sidebar-resize {
   width: 220px;

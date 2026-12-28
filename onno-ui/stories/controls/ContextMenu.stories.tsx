@@ -1,12 +1,15 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState, type MouseEvent } from "react";
-import { ContextMenuContent, ContextMenuItem, ContextMenuSub } from "@onno/ui";
-import { Copy, ExternalLink, Pencil, Tag, Trash2 } from "@onno/ui/icons";
+import { useState } from "react";
+import {
+  Button, ContextMenu, ContextMenuButton, ContextMenuCheckboxItem, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut,
+  ContextMenuSub, ContextMenuTrigger, DropdownMenu,
+} from "@onno/ui";
+import { Copy, ExternalLink, MoreHorizontal, Pencil, Tag, Trash2 } from "@onno/ui/icons";
 
 /**
- * The right-click menu entity lists use for row actions. `ContextMenuContent` is controlled by
- * `open` + `position` (the pointer), so an app's own surface can raise it; `ContextMenuSub` is a
- * hover flyout; destructive items use `variant="destructive"`.
+ * onno's menus. `ContextMenu` opens on right-click, from the keyboard (Shift+F10) and from its own `ContextMenuButton`;
+ * `DropdownMenu` hangs the same rows from any button. Arrow keys, Home, End and a first letter move; a choice closes the
+ * menu, a checkbox row keeps it open.
  */
 const meta = {
   title: "Controls/ContextMenu",
@@ -17,43 +20,47 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-function Menu({ initial }: { initial?: { x: number; y: number } }) {
-  const [position, setPosition] = useState<{ x: number; y: number } | null>(initial ?? null);
-  const [last, setLast] = useState<string>("—");
-  const open = (e: MouseEvent) => {
-    e.preventDefault();
-    setPosition({ x: e.clientX, y: e.clientY });
-  };
-  const pick = (label: string) => () => {
-    setLast(label);
-    setPosition(null);
-  };
+const TAGS = ["VIP", "Export", "Fragile"];
+
+function Rows({ pick }: { pick: (label: string) => void }) {
+  const [tags, setTags] = useState(["VIP"]);
+  return <>
+    <ContextMenuItem onSelect={() => pick("Open")}><ExternalLink /> Open <ContextMenuShortcut>⌘↵</ContextMenuShortcut></ContextMenuItem>
+    <ContextMenuItem onSelect={() => pick("Duplicate")}><Copy /> Duplicate</ContextMenuItem>
+    <ContextMenuItem disabled><Pencil /> Edit (already posted)</ContextMenuItem>
+    <ContextMenuSub label="Tags" icon={<Tag />}>
+      {TAGS.map(tag => <ContextMenuCheckboxItem key={tag} checked={tags.includes(tag)}
+        onSelect={() => setTags(set => set.includes(tag) ? set.filter(other => other !== tag) : [...set, tag])}>{tag}</ContextMenuCheckboxItem>)}
+    </ContextMenuSub>
+    <ContextMenuSeparator />
+    <ContextMenuItem variant="destructive" onSelect={() => pick("Delete")}><Trash2 /> Delete</ContextMenuItem>
+  </>;
+}
+
+function RowMenu() {
+  const [last, setLast] = useState("—");
   return (
     <div className="grid gap-3">
-      <div
-        onContextMenu={open}
-        className="grid h-40 place-items-center rounded-panel border border-dashed text-sm text-muted-foreground"
-      >
-        Right-click here (order O-00000000071)
-      </div>
+      <ContextMenu>
+        <ContextMenuTrigger tabIndex={0} className="flex h-40 items-center justify-between rounded-panel border border-dashed px-4 text-sm text-muted-foreground">
+          Right-click here (order O-00000000071)
+          <ContextMenuButton><Button variant="ghost" size="toolbar" aria-label="Order options"><MoreHorizontal className="size-4" /></Button></ContextMenuButton>
+        </ContextMenuTrigger>
+        <ContextMenuContent><Rows pick={setLast} /></ContextMenuContent>
+      </ContextMenu>
       <p className="text-xs text-muted-foreground">Last action: {last}</p>
-      <ContextMenuContent open={position != null} position={position} onOpenChange={(o) => !o && setPosition(null)}>
-        <ContextMenuItem onSelect={pick("Open")}><ExternalLink /> Open</ContextMenuItem>
-        <ContextMenuItem onSelect={pick("Edit")}><Pencil /> Edit</ContextMenuItem>
-        <ContextMenuItem onSelect={pick("Duplicate")}><Copy /> Duplicate</ContextMenuItem>
-        <ContextMenuSub label="Change status" icon={<Tag className="size-4" />}>
-          <ContextMenuItem onSelect={pick("Status: Confirmed")}>Confirmed</ContextMenuItem>
-          <ContextMenuItem onSelect={pick("Status: Shipped")}>Shipped</ContextMenuItem>
-          <ContextMenuItem onSelect={pick("Status: Completed")}>Completed</ContextMenuItem>
-        </ContextMenuSub>
-        <ContextMenuItem disabled>Post (already posted)</ContextMenuItem>
-        <ContextMenuItem variant="destructive" onSelect={pick("Delete")}><Trash2 /> Delete</ContextMenuItem>
-      </ContextMenuContent>
     </div>
   );
 }
 
-export const RightClick: Story = { render: () => <Menu /> };
+export const RightClick: Story = { render: () => <RowMenu /> };
 
-/** Opened at a fixed point, for visual review. */
-export const Open: Story = { render: () => <div className="h-80"><Menu initial={{ x: 40, y: 40 }} /></div> };
+/** The same rows from a toolbar button. */
+export const Dropdown: Story = {
+  render: () => <DropdownMenu label="Order options" align="start" trigger={<Button variant="outline">Order options</Button>}><Rows pick={() => {}} /></DropdownMenu>,
+};
+
+/** Driven by `open` and `position`, for a surface that keeps its own state; opened at a fixed point for visual review. */
+export const Open: Story = {
+  render: () => <div className="h-80"><ContextMenuContent open position={{ x: 40, y: 40 }}><Rows pick={() => {}} /></ContextMenuContent></div>,
+};

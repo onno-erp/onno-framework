@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, renderHook, act, screen, within } from "@testing-library/react";
-import { BrandButton, DesktopNavigation, SidebarToggle, useSidebarExpanded, type ShellNavSection } from "@/components/shell/desktop-navigation";
+import { BrandButton, DesktopNavigation, SidebarToggle, useSidebar, type ShellNavSection } from "@/components/shell/desktop-navigation";
 import { NavigationProvider } from "@/components/shell/navigation";
 import { AppConfigProvider } from "@/lib/app-config";
 
@@ -33,11 +33,11 @@ const t = (key: string) =>
     "nav.dashboard": "Home",
   })[key] ?? key;
 
-function view(activePath: string, onNavigate = vi.fn(), expanded = true, onCollapse = vi.fn()) {
+function view(activePath: string, onNavigate = vi.fn(), expanded = true) {
   return (
     <NavigationProvider activePath={activePath} mobile={false} onNavigate={onNavigate}>
       <DesktopNavigation header={<span>Brand</span>} footer={<span>Account</span>} navigation={navigation}
-        activePath={activePath} expanded={expanded} onCollapse={onCollapse} t={t} />
+        activePath={activePath} expanded={expanded} t={t} />
     </NavigationProvider>
   );
 }
@@ -93,22 +93,41 @@ describe("DesktopNavigation", () => {
     }
   });
 
+  it("keeps a pinned section at the foot and a fixed one unfoldable", () => {
+    render(
+      <NavigationProvider activePath="/inbox" mobile={false} onNavigate={vi.fn()}>
+        <DesktopNavigation header={null} footer={<span>Account</span>} activePath="/inbox" expanded t={t} navigation={[
+          { items: [{ label: "Settings", path: "/settings" }], pinned: "bottom" },
+          { ...navigation[0], collapsible: false },
+        ]} />
+      </NavigationProvider>
+    );
+    expect(within(screen.getByRole("navigation", { name: "Menu" })).queryByRole("button", { name: "Settings" })).toBeNull();
+    expect(screen.getByText("Account").compareDocumentPosition(screen.getByRole("button", { name: "Settings" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(screen.getByRole("heading", { name: "Inbox" })).queryByRole("button")).toBeNull();
+  });
+
   it("leaves nothing reachable while hidden", () => {
-    const onCollapse = vi.fn();
-    const { rerender } = render(view("/inbox", vi.fn(), true, onCollapse));
-    fireEvent.click(screen.getByRole("button", { name: "Collapse navigation" }));
-    expect(onCollapse).toHaveBeenCalledOnce();
+    const { rerender } = render(view("/inbox"));
+    expect(screen.getByTestId("desktop-navigation")).toHaveStyle({ width: "240px" });
     rerender(view("/inbox", vi.fn(), false));
     expect(screen.getByTestId("desktop-navigation")).toHaveAttribute("inert");
-    expect(screen.getByTestId("desktop-navigation")).toHaveStyle({ width: "0px" });
+    expect(screen.getByTestId("desktop-navigation")).toHaveStyle({ width: "8px" });
+    // Mounted behind the closed surface: its scroll position and folds survive.
+    expect(screen.getByText("Brand")).toBeInTheDocument();
   });
 
   it("remembers visibility under its own key: the retired rail's \"collapsed\" must not hide all navigation", () => {
     window.localStorage.setItem("onno.desktop-navigation.expanded", "false");
-    const { result } = renderHook(() => useSidebarExpanded());
-    expect(result.current[0]).toBe(true);
-    act(() => result.current[1](false));
-    expect(renderHook(() => useSidebarExpanded()).result.current[0]).toBe(false);
+    const page = renderHook(() => useSidebar());
+    const shell = renderHook(() => useSidebar());
+    expect(page.result.current.expanded).toBe(true);
+    act(() => page.result.current.toggle());
+    // One state for the shell and whatever page or extension changes it.
+    expect(shell.result.current.expanded).toBe(false);
+    expect(window.localStorage.getItem("onno.sidebar.expanded")).toBe("false");
+    act(() => shell.result.current.setExpanded(true));
+    expect(page.result.current.expanded).toBe(true);
   });
 
   it("places the app's outlets between the links and the account", () => {

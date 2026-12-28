@@ -625,14 +625,35 @@ Every `EntityAccessPolicy` constrains every role — that is how privacy boundar
 
 A chat with an AI model for signed-in users, shown under the desktop workspace. With `onno-web-starter`
 the assistant answers questions about the application's records, links to them, and opens lists,
-records and prefilled New forms. It changes nothing itself.
+records and prefilled New forms. It also creates and changes records, for example from an attached Excel
+table, posts and unposts documents, deletes and restores records and runs the application's commands, always under the user's
+own rights. **By default it does nothing without asking**: the chat shows what it prepared, up to 300 records per reply, and
+the user confirms. **Undo** under the reply takes back what was done, except commands, until the user signs out.
+
+**Permissions.** With the shield button in the chat each user sets every kind of action to *Off*, *Ask* or *Automatic*
+(kept in the browser). The application sets the limit, and *Automatic* is not offered until it allows it:
+
+```yaml
+onno:
+  agent:
+    permissions:
+      save: automatic   # create and change records
+      post: ask         # the default for all four
+      delete: off       # never offered
+      commands: ask
+```
+
+*Automatic* means nobody checks: text in an attached file or in a record can mislead the model into changes the user
+did not ask for. Allow it only where a wrong change is cheap and can be undone. Role grants, record policies, period close and
+history apply to the assistant like to the user.
 
 **What it looks up is sent to the AI provider.** It reads what the signed-in user may read (roles and
 record policies apply), never `secret` attributes. If records must not leave your installation, set
 `ONNO_AGENT_WORKSPACE_ACCESS=false`: the chat then sees only what the user types and attaches.
 
-**So are attached files.** A message takes up to 5 images (PNG, JPEG, GIF, WebP), PDFs or UTF-8 text files
-such as CSV, 10 MB together, of which 200 KB text. The content decides what a file is, not its name. Files are
+**So are attached files.** A message takes up to 5 images (PNG, JPEG, GIF, WebP), PDFs, Excel workbooks
+(`.xlsx`, with `onno-web-starter`) or UTF-8 text files such as CSV, 10 MB together, of which 200 KB text. A workbook
+is read as the text of its cells. The content decides what a file is, not its name. Files are
 not written to disk, the database or the HTTP session: they stay in the memory of the instance that received
 them for follow-up questions, up to an hour after their last use and 64 MB in all. After that the assistant asks
 for the file again. The model has to support images and PDFs; one that refuses them ends in
@@ -695,6 +716,8 @@ and the backend in another:
 | GET / DELETE | `/api/agent/conversations/{id}` | Read or delete one. |
 | POST | `/api/agent/conversations/messages` | Send the first message; the conversation is saved with the reply. |
 | POST | `/api/agent/conversations/{id}/messages` | Send `text` and/or `files` with optional `model`, `effort` and `mode` (`guided`, `plan`, `builder`). |
+| POST | `/api/agent/conversations/{id}/changes/{changesId}/apply` | Carry out what the last proposal prepared. |
+| POST | `/api/agent/conversations/{id}/changes/{changesId}/undo` | Take back what was done. |
 | POST | `/api/agent/conversations/{id}/stop` | End the reply being written and keep what was said. |
 
 Both send commands stream the reply to a client that accepts `text/event-stream`; see

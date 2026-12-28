@@ -2,6 +2,8 @@ package su.onno.auth.agent;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
+import su.onno.agent.spi.AgentPermissions;
+import su.onno.agent.spi.AgentPermissions.Level;
 
 import java.util.UUID;
 
@@ -14,14 +16,30 @@ import java.util.UUID;
  * @param model Model id sent to the provider at `onno.agent.base-url`.
  * @param requestsPerMinute Messages each user may send per UTC minute on a server-side key, counted per application instance. 0 means no limit.
  * @param requestsPerDay Messages each user may send per UTC day on a server-side key, counted per application instance. 0 means no limit.
- * @param workspaceAccess Let the assistant look things up in the application and open screens for the user. It reads exactly what the signed-in user may read, changes nothing, and what it reads is sent to the AI provider. `false` keeps the chat to plain text.
+ * @param workspaceAccess Let the assistant look things up in the application, open screens and work with records. It reads exactly what the signed-in user may read, and what it reads is sent to the AI provider. What it may change is up to `onno.agent.permissions` and the user. `false` keeps the chat to plain text.
+ * @param permissions The most a user can let the assistant do.
  * @param openai OpenAI settings.
  */
 @ConfigurationProperties("onno.agent")
 record AgentProperties(@DefaultValue("false") boolean enabled, String baseUrl, String apiKey, String model,
                        @DefaultValue("0") int requestsPerMinute, @DefaultValue("0") int requestsPerDay,
                        @DefaultValue("true") boolean workspaceAccess,
-                       @DefaultValue OpenAi openai) {
+                       @DefaultValue Permissions permissions, @DefaultValue OpenAi openai) {
+
+    /**
+     * The limit for each kind of action; users choose up to it in the chat, starting at `ask`. Their own rights always apply.
+     *
+     * @param save Create and change records. `off`: never. `ask`: the user confirms what the assistant prepared. `automatic`: the user may also let it act without asking; text in a record or an attached file can then mislead it with nobody checking.
+     * @param post Post and unpost documents: `off`, `ask` or `automatic`, as for `onno.agent.permissions.save`.
+     * @param delete Delete records and restore deleted ones: `off`, `ask` or `automatic`, as for `onno.agent.permissions.save`.
+     * @param commands Run the application's commands: `off`, `ask` or `automatic`, as for `onno.agent.permissions.save`. Commands cannot be undone from the chat.
+     */
+    record Permissions(@DefaultValue("ask") Level save, @DefaultValue("ask") Level post, @DefaultValue("ask") Level delete,
+                       @DefaultValue("ask") Level commands) {
+        AgentPermissions limit() {
+            return new AgentPermissions(save, post, delete, commands);
+        }
+    }
 
     /**
      * @param hostId Stable UUID of this installation. Set it to let users connect their own ChatGPT account when no server-side key is configured.

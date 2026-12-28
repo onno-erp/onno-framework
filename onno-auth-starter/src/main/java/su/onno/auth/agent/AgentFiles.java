@@ -2,6 +2,7 @@ package su.onno.auth.agent;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import org.springframework.http.HttpStatus;
+import su.onno.agent.spi.AgentFileReader;
 
 import java.io.Serializable;
 import java.nio.ByteBuffer;
@@ -62,6 +63,11 @@ final class AgentFiles {
 
     /** The uploads, once they are known to be something a model can read. The content decides, not the name. */
     static List<Attached> accept(List<Upload> uploads) {
+        return accept(uploads, (data, maxLength) -> null);
+    }
+
+    /** @param reader makes text of what the model could not read itself; that text is all that is kept */
+    static List<Attached> accept(List<Upload> uploads, AgentFileReader reader) {
         if (uploads == null || uploads.isEmpty()) return List.of();
         if (uploads.size() > MAX_FILES) throw failure(HttpStatus.BAD_REQUEST, "agent.error.fileCount");
         var files = new ArrayList<Attached>();
@@ -72,10 +78,17 @@ final class AgentFiles {
             byte[] data = upload.data();
             bytes += data.length;
             if (bytes > MAX_BYTES) throw failure(HttpStatus.BAD_REQUEST, "agent.error.fileSize");
+            int size = data.length;
             String type = type(data);
+            if (type == null) {
+                String text = reader.read(data, MAX_TEXT_BYTES);
+                if (text == null) throw failure(HttpStatus.BAD_REQUEST, "agent.error.fileType");
+                data = text.getBytes(StandardCharsets.UTF_8);
+                type = TEXT;
+            }
             if (type.equals(TEXT)) textBytes += data.length;
             if (textBytes > MAX_TEXT_BYTES) throw failure(HttpStatus.BAD_REQUEST, "agent.error.fileText");
-            files.add(new Attached(new Info(UUID.randomUUID(), name(upload.name()), type, data.length), data));
+            files.add(new Attached(new Info(UUID.randomUUID(), name(upload.name()), type, size), data));
         }
         return List.copyOf(files);
     }
@@ -166,6 +179,7 @@ final class AgentFiles {
         if (dropped != null) keptBytes -= dropped.file().data().length + ENTRY_BYTES;
     }
 
+    /** What the model can read as it is, or {@code null}. */
     private static String type(byte[] data) {
         if (startsWith(data, 0, 0x89, 'P', 'N', 'G')) return "image/png";
         if (startsWith(data, 0, 0xFF, 0xD8, 0xFF)) return "image/jpeg";
@@ -176,9 +190,9 @@ final class AgentFiles {
             var text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(data));
             if (text.chars().noneMatch(character -> character == 0)) return TEXT;
         } catch (CharacterCodingException notText) {
-            // Refused below, like any other format.
+            // Like any other binary format.
         }
-        throw failure(HttpStatus.BAD_REQUEST, "agent.error.fileType");
+        return null;
     }
 
     private static boolean startsWith(byte[] data, int offset, int... expected) {

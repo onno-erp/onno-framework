@@ -120,13 +120,16 @@ describe("AppShell tab titles", () => {
     expect(screen.getByRole("button", { name: "Back" })).toBeEnabled();
   });
 
-  it("hides the sidebar and hands focus to the toggle that brings it back", async () => {
+  it("hides and shows the sidebar from one toggle, which stays in place and keeps focus", async () => {
     render(<MemoryRouter initialEntries={["/catalogs/customers"]}><AppShell /></MemoryRouter>);
-    fireEvent.click(await screen.findByRole("button", { name: "Collapse navigation" }));
-    const expand = await screen.findByRole("button", { name: "Expand navigation" });
-    await waitFor(() => expect(expand).toHaveFocus());
-    fireEvent.click(expand);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Collapse navigation" })).toHaveFocus());
+    const toggle = await screen.findByRole("button", { name: "Collapse navigation" });
+    toggle.focus();
+    fireEvent.click(toggle);
+    expect(await screen.findByRole("button", { name: "Expand navigation" })).toBe(toggle);
+    expect(toggle).toHaveFocus();
+    fireEvent.click(toggle);
+    expect(await screen.findByRole("button", { name: "Collapse navigation" })).toBe(toggle);
+    expect(toggle).toHaveFocus();
   });
 
   it("gives an app's own navigation a header row and a footer at the bottom", async () => {

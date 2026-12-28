@@ -53,7 +53,7 @@ export function ConversationList({ children, active = true, hasMore, loadingMore
 
 /** An unknown server total must never masquerade as the total matching the current query. */
 export function conversationCount(total: number | null | undefined, loaded: number): string {
-  return total == null ? `${loaded} loaded chats` : `${total} chats`;
+  return total == null ? t("crm.inbox.chatsLoaded", { count: loaded }) : t("crm.inbox.chatCount", { count: total });
 }
 
 /** Compact row anatomy; optional metadata and badges do not reserve empty rows. */

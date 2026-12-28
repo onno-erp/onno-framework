@@ -641,10 +641,13 @@ bottom navigation there. A UI on its own `backend` has no agent chat.
 it. The first message opens a tab named after it, with a spinner while the reply is pending and a dot
 when a background reply is unread. **Hide** (or Escape in the composer) keeps the tab; **Close chat**,
 the tab's ×, a middle click or Delete closes it. Arrow keys move between tabs. The history button
-searches, reopens and deletes the session's chats. Images, PDFs and text files are attached with the paperclip,
+searches, reopens and deletes the session's chats. Excel workbooks, images, PDFs and text files are attached with the paperclip,
 by dropping them on the chat or by pasting them. Replies render as Markdown, without images or HTML.
 
 The assistant's tools come from the `WorkspaceAgent` bean: it looks records up with the user's own rights
 and links to them, a line shows what it is reading, and **Stop** ends a reply. Asked to open or create
 something, it moves the workspace to that list, record or prefilled New form; an unsaved form stays open in its
-tab. It never saves, posts or deletes.
+tab. Asked to enter or change records, also from an attached table, to post, unpost, delete or restore them, or to run a
+command, it lists what it will do under its reply, with old and new values; the user confirms it there and can **Undo** it
+afterwards. The shield button in the composer sets what it may do: never, after asking, or automatically, within
+`onno.agent.permissions.*` (see [onno-auth-starter](../onno-auth-starter/README.md)).

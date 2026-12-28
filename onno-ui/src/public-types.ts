@@ -262,6 +262,8 @@ export type ListFilterType = "options" | "multiOptions" | "contains" | "startsWi
 export interface ListFilter<F extends string = string> {
   field: F;
   label: string;
+  /** A Lucide icon for the filter in the filter menu and its chips. */
+  icon?: IconComponent;
   /**
    * The control; omitted, it follows the field's type — an enum or reference: `"multiOptions"`, a
    * date: `"dateRange"`, a number: `"numberRange"`, text: `"contains"`.
@@ -736,7 +738,7 @@ export type NavItemSpec<P extends PagePath = PagePath> =
   | { entity: NavigationEntityName; label?: string; icon?: LucideIcon; roles?: RoleName[]; permission?: PermissionName }
   | { path: P; label?: string; icon?: LucideIcon; roles?: RoleName[]; permission?: PermissionName };
 
-export interface NavGroupSpec<P extends PagePath = PagePath> { title: string; icon?: LucideIcon; actions?: ReactNode; roles?: RoleName[]; permission?: PermissionName; items: NavItemSpec<P>[] }
+export interface NavGroupSpec<P extends PagePath = PagePath> { title: string; icon?: LucideIcon; actions?: ReactNode; collapsible?: boolean; pinned?: "bottom"; roles?: RoleName[]; permission?: PermissionName; items: NavItemSpec<P>[] }
 export interface NavSectionSpec<P extends PagePath = PagePath> { title?: string | null; icon?: LucideIcon; actions?: ReactNode; roles?: RoleName[]; permission?: PermissionName; items: NavItemSpec<P>[] }
 export type NavigationProps = Omit<import("./components/shell/navigation").NavigationProps, "navigation"> & { navigation: NavSection[] };
 export type NavigationGroupProps = { title: string; icon?: LucideIcon; actions?: ReactNode; children: ReactNode; defaultOpen?: boolean };
@@ -767,6 +769,8 @@ export interface AppDefinition<P extends PagePath = PagePath> {
    * applies.
    */
   extensions?: UiExtension[];
+  /** How every list offers its filters: a chip each in the toolbar (`"chips"`, the default) or one filter menu (`"menu"`). */
+  listFilters?: "chips" | "menu";
   /** Optional policy for date charts and dashboard ranges. */
   timeAxis?: import("./lib/time-axis").TimeAxis;
   /** Where toasts appear, how large they are and how long they stay; `mobile` overrides on phones. */

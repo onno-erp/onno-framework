@@ -618,13 +618,45 @@ export interface AgentFile {
   size: number;
 }
 
+/** Something the assistant proposes to do with a record, or has done where the user allowed it to act without asking. */
+export interface AgentChange {
+  /** `SAVE` creates the record or, with a `link`, changes it. */
+  action: "SAVE" | "POST" | "UNPOST" | "DELETE" | "RESTORE" | "COMMAND";
+  state: "PROPOSED" | "DONE" | "UNDONE";
+  /** The entity's route without its slash: `documents/orders`. */
+  entity: string;
+  title: string;
+  link?: string | null;
+  /** The title of a `COMMAND`. */
+  label?: string | null;
+  /** What the application said about it: a command's result, or why it was refused (empty when unknown). */
+  message?: string | null;
+  /** `before` is the value being replaced. */
+  fields: { label: string; value: string; before?: string | null }[];
+}
+
+export interface AgentChanges {
+  id: string;
+  /** Nothing is left to confirm. */
+  applied: boolean;
+  /** How many can be taken back. */
+  undoable: number;
+  records: AgentChange[];
+}
+
 export interface AgentConversation extends AgentConversationSummary {
-  /** `error`: the reply breaks off, and this message key says why. */
-  messages: { role: "user" | "assistant"; text: string; error?: string; files?: AgentFile[] }[];
+  /**
+   * `error`: the reply breaks off, and this message key says why. `changes`: what the reply
+   * proposes to do or has done; only the last ones of a conversation can be confirmed.
+   */
+  messages: { role: "user" | "assistant"; text: string; error?: string; files?: AgentFile[]; changes?: AgentChanges }[];
   /** The message being answered right now, empty if it is only files; neither it nor its reply is among the messages yet. */
   replying?: string;
   replyingFiles?: AgentFile[];
 }
+
+/** What the assistant may do: never, after the user confirms it, or at once. */
+export type AgentPermissions = Record<"save" | "post" | "delete" | "commands", "OFF" | "ASK" | "AUTOMATIC">;
 
 export interface AgentStatus {
   /** `api-key`: the server pays, everyone may chat. `sign-in`: each user connects an account first. */
@@ -637,6 +669,8 @@ export interface AgentStatus {
   email?: string;
   /** The assistant can look things up in the application and open screens. */
   workspace?: boolean;
+  /** With a workspace: the most a user can let the assistant do there. */
+  permissions?: AgentPermissions;
 }
 
 export interface AgentMessageInput {
@@ -647,6 +681,8 @@ export interface AgentMessageInput {
   screen?: AgentScreen;
   /** `data` is the content in Base64. */
   files?: { name: string; data: string }[];
+  /** The server cuts it down to the application's limit. */
+  permissions?: AgentPermissions;
 }
 
 /** What happens while a reply is being written. */
@@ -691,6 +727,14 @@ const agentChats = {
     }
     throw new ApiError("agent.error.connection", 0, undefined, undefined, [], "agent.error.connection", undefined);
   },
+  /** Carries out what the assistant proposed, as the signed-in user; what is refused stays open with its reason. */
+  applyAgentChanges: (id: string, changesId: string) =>
+    fetchJson<AgentConversation>(`${BASE}/agent/conversations/${encodeURIComponent(id)}/changes/${encodeURIComponent(changesId)}/apply`,
+      { method: "POST" }, { silent: true }),
+  /** Takes back what was done, except records that have changed since. */
+  undoAgentChanges: (id: string, changesId: string) =>
+    fetchJson<AgentConversation>(`${BASE}/agent/conversations/${encodeURIComponent(id)}/changes/${encodeURIComponent(changesId)}/undo`,
+      { method: "POST" }, { silent: true }),
   stopAgentReply: (id: string) =>
     fetchJson<void>(`${BASE}/agent/conversations/${encodeURIComponent(id)}/stop`, { method: "POST" }, { silent: true }),
 };

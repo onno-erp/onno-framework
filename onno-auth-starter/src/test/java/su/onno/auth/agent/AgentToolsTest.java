@@ -167,7 +167,7 @@ class AgentToolsTest {
             public void answer(ToolCall call, String content) {}
         };
         assertEquals("Enough.", new AgentRun().reply(exchange, List.of(find), AgentRun.Listener.SILENT).text());
-        assertEquals(8, allowed.size());
+        assertEquals(16, allowed.size());
         assertEquals(1, allowed.stream().filter(each -> !each).count());
     }
 

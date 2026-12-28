@@ -194,7 +194,8 @@ loading and buckets marked `failed` (with `retry`) on failure; `useEntityRows` c
   `entity-list.tsx`) and `ListCell` is memoized, so between steps nothing renders and at a step only
   the entering cells do. Keep row and column objects stable; `tests/entity-list-window.test.tsx` guards it.
 - Hover, active and reveal states are CSS, never React state. Animate `transform` and `opacity`; the
-  sidebar's width is the one layout animation of the shell, kept short.
+  only layout animation is `ExpandSurface` (the sidebar, the filter tray): the room it takes animates,
+  its content neither moves nor changes size. Do not collapse anything into a narrower version of itself.
 - The default shell has a size budget (`npm run test:bundle`); heavy widgets load on first render.
 
 ## Canonical component inventory
@@ -214,13 +215,15 @@ loading and buckets marked `failed` (with `retry`) on failure; `useEntityRows` c
 | `Popover`, `Tooltip`, `HintIcon` | `components/ui/*` | Anchored overlays; `HintIcon` is the authored "?" help glyph. |
 | `Button`, `Input`, `Textarea`, `Checkbox`, `Switch`, `Label`, `Badge` | `components/ui/*` | Form controls & pills. `Badge tone` is the status chip (`neutral`/`info`/`success`/`warning`/`danger`); `color` is for a configured hex. |
 | `ColorPicker` | `components/fields/color-picker.tsx` | Hex color fields: canonical text input plus `react-colorful` popover, or a compact swatch (`compact`) with `onCommit` for dense rows; exported to applications. |
-| `Select` | `components/ui/select.tsx` | Single-choice dropdown with a radio indicator, text labels for enum values, and an accent highlight on focus. Bottom sheet on phones, centred list over a backdrop on tablets, anchored popover on desktop. |
+| `Select` | `components/ui/select.tsx` | Single-choice dropdown that ticks the current choice at the row's end, as menus do, text labels for enum values, and an accent highlight on focus. Bottom sheet on phones, centred list over a backdrop on tablets, anchored popover on desktop. |
 | `RefSelect` | `components/fields/ref-select.tsx` | Searchable ref picker: server typeahead, avatars, cascading `filterBy`, quick-create, and an accessible clear choice for nullable fields. A server-flagged `_recent` head of the options sits under a muted "Recent" label, ruled off from the rest. Entity forms add inline icon buttons (`size-6`, muted, `hover:bg-accent`) left of the chevron: open the selected record (`ExternalLink`, `onno://` hand-off) and clear (`X`); they sit beside the trigger, never inside it (#409). Exported from `@onno/ui` with `allowCreate`, `disabled`, `placeholder`, `valueLabel`, `id`/`aria-*` and a trigger `className`. |
 | `Card` | `components/ui/card.tsx` | Card surface (no shadow). |
 | `Avatar` / `PresenceAvatars` | `components/ui/avatar.tsx`, `components/collaboration/presence-avatars.tsx` | Avatar primitive; face-pile + dicebear default. |
 | `Calendar`/`RangeCalendar`, `DateInput`, `DatePicker`, `DateTimePicker`, `DateRangeFacet`/`TimeRangeFacet` | `components/ui/calendar.tsx`, `components/ui/date-input.tsx`, `components/fields/date-picker.tsx`, `components/fields/date-time-picker.tsx`, `components/lists/date-range-facet.tsx` | The single date/time-picking system, from form field to filter chip. |
 | `AgentBar` / `AgentTabs` | `components/shell/agent-bar.tsx` | The agent strip on the canvas under the content panels: open chats, `Agent`, history. Its chips are the workspace tabs' twins (28px, same fills and close button); the sidebar runs past it to the bottom edge. |
-| `ContextMenu` | `components/ui/context-menu.tsx` | Right-click menus (list rows). |
+| `ExpandSurface` | `components/ui/expand-surface.tsx` | A column (`axis="x"`, `size`) or row (`axis="y"`) that opens and closes in place; its content stays mounted, fixed in size and unreachable while closed. Timing: `--resize-dur`, `--resize-ease`; off for reduced motion. |
+| `FilterMenu` / `FilterChips` | `components/lists/filter-menu.tsx` | All of a list's filters behind one button (or F): onno's `DropdownMenu` with a submenu of ticked choices per filter, staying open while several are set; one-choice filters switch in place (`list: true` keeps one whose choices come and go a submenu). Set filters sit in a tinted tray under the toolbar as `Label · is · value · ×` with a plus for another. Chips keep the order they were set in. Every list takes it with `listFilters: "menu"` in `defineApp`, one list with `toolbarOptions.filterMenu`, the CRM inbox with `toolbar.filterMenu`. |
+| `ContextMenu`, `DropdownMenu` | `components/ui/context-menu.tsx` | Every menu. `ContextMenu` opens at the pointer, from the keyboard and from its own `ContextMenuButton` ("…"); `DropdownMenu` hangs from a button. Both take the same rows: `ContextMenuItem` (`closeOnSelect={false}` keeps the menu open), `…CheckboxItem`, `…Label`, `…Separator`, `…Shortcut`, `…Search` (a field that narrows the rows), `…Sub`. A ticked row's tick is at its end. Every popup shares `ui/popup-motion.ts`: 100 ms in, no exit. Don't build a menu from `Popover` and buttons. |
 | `Attachment` | `components/ui/attachment.tsx` | File chips. |
 | `EntityListView` | `components/lists/entity-list.tsx` | The list (see above). |
 | `Chart` (+`TimeRange`), `Stat`, `Sparkline`, `Gauge` | `components/widgets/chart.tsx`, `components/widgets/stat.tsx`, `components/widgets/sparkline.tsx`, `components/widgets/gauge.tsx` | All chart kinds, KPI/trend/gauge tiles. |
@@ -329,8 +332,11 @@ exceptions. Keep component tests for every custom picker trigger.
   (opens home), every authored section, then `shell.navigation.footer`, `shell.navigation.actions`
   and the account with notifications. Section titles are small, muted and fold their block; the
   choice is remembered per browser. The active row follows the focused tab and is neutral, never
-  brand-coloured. The toggle hides the whole sidebar; while hidden, the toggle and notifications sit
-  at the start of the first tab strip. An app's own `navigationComponent` replaces the sidebar and
+  brand-coloured. A section with `collapsible: false` keeps its title as a caption; one with
+  `pinned: "bottom"` stays under the account. The toggle hides the whole sidebar and never moves: it is
+  the shell's, pinned to the window's top left corner. The page slides over the menu, which stays where it
+  is, and the first tab strip opens room for the toggle and notifications. Pages and extensions drive it
+  with `useSidebar()`. An app's own `navigationComponent` replaces the sidebar and
   gets no toggle.
 - `Segmented` uses one measured sliding pill with the same motion tokens; first paint and geometry
   changes snap, value changes tween. KPI value cards and `Stat` use `AnimatedNumber`; both

@@ -126,6 +126,14 @@ public class DocumentCommandService {
         HistoryActors.runAs(HistoryActor.of(subject), () -> deleteRecord(desc, id, subject));
     }
 
+    /**
+     * Takes back a delete. This is an ordinary save without the deletion mark, so hooks, rules and
+     * period close apply. A document that is not deleted stays as it is.
+     */
+    public Map<String, Object> restore(DocumentDescriptor desc, UUID id, AccessSubject subject) {
+        return HistoryActors.callAs(HistoryActor.of(subject), () -> restoreRecord(desc, id, subject));
+    }
+
     private Map<String, Object> createRecord(DocumentDescriptor desc, Map<String, Object> requestBody, AccessSubject subject) {
         properties.requireWritable();
         access.requireWrite(subject, desc);
@@ -314,6 +322,22 @@ public class DocumentCommandService {
         } catch (OptimisticLockingFailureException stale) {
             throw new OptimisticLockException("Document was changed by another transaction: " + id, stale);
         }
+    }
+
+    private Map<String, Object> restoreRecord(DocumentDescriptor desc, UUID id, AccessSubject subject) {
+        properties.requireWritable();
+        access.requireWrite(subject, desc);
+        guard.requireInScope(desc.javaClass(), desc.tableName(), id, subject, AccessMode.WRITE);
+        DocumentObject doc = load(desc, id);
+        if (doc.isDeletionMark()) {
+            doc.setDeletionMark(false);
+            try {
+                save(desc, doc, subject);
+            } catch (OptimisticLockingFailureException stale) {
+                throw new OptimisticLockException("Document was changed by another transaction: " + id, stale);
+            }
+        }
+        return query.get(subject, desc, id);
     }
 
     /**

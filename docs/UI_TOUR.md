@@ -319,7 +319,9 @@ List selection: the header checkbox and ⌘A/Ctrl+A select every record matching
 Navigation sections and nested groups accept React `actions` and recursive `items`; `roles`
 and `permission` filter branches and empty groups disappear. Desktop active routes reveal ancestor groups; the
 mobile More menu uses the same tree, while bottom tabs derive from its leaf destinations.
-An untitled section shows its links without a heading. To restyle the same shell with Onest,
+An untitled section shows its links without a heading. `collapsible: false` keeps a section
+open, and `pinned: "bottom"` puts it at the foot of the sidebar. The sidebar opens and closes from one toggle that stays in
+place; an app's own control uses `useSidebar()`. To restyle the same shell with Onest,
 tighter corners and an ink and lime palette, set `defineApp({ flavor: "phase" })`.
 Compare the [bookstore](../example/README.md) in separate tabs at `/` and `/#phase`.
 

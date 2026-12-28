@@ -63,6 +63,7 @@ const SHELL_ROUTES = [route("/menu", () => <MobileMenu />, { clientOnly: true })
 import type { NavStyle, ShellData } from "../lib/view-types";
 import { TabPresence } from "../components/collaboration/presence-surfaces";
 import { usePanePresence } from "../lib/presence-store";
+import { ExpandSurface } from "../components/ui/expand-surface";
 import { NotificationTrigger } from "../components/collaboration/notification-center";
 import {
   ContextMenuContent,
@@ -75,7 +76,7 @@ import { isInteractiveLayerOpen, shortcutLabel, useGlobalKeybindings } from "../
 import { useCommandFeedback } from "../lib/command-feedback";
 import { Button } from "../components/ui/button";
 import { DialogShell } from "../components/ui/dialog-shell";
-import { BrandButton, DesktopNavigation, SidebarToggle, focusSidebarToggle, useSidebarExpanded } from "../components/shell/desktop-navigation";
+import { BrandButton, DesktopNavigation, SidebarToggle, useSidebar } from "../components/shell/desktop-navigation";
 import { downloadFile, hasUnsavedEdits } from "../lib/page-leave";
 import { hasStoredDrafts } from "../lib/private-storage";
 import { DesktopAccountDock } from "../components/shell/desktop-account-dock";
@@ -322,7 +323,7 @@ function Shell() {
   // never remounts, so the "this tab's own route" marker moves old→new without flashing through null
   // (the self-dot no longer blinks on rapid pane churn).
   usePanePresence(workspace.panes.find((p) => p.id === workspace.focused)?.activePath ?? "");
-  const [sidebarExpanded, setSidebarExpanded] = useSidebarExpanded();
+  const { expanded: sidebarExpanded, toggle: toggleSidebar } = useSidebar();
   const quickCreate = useQuickCreate();
   // Right-click menu for a list row: screen position + the row's onno:// open url.
   const [rowMenu, setRowMenu] = useState<{ x: number; y: number; url: string; writable: boolean } | null>(null);
@@ -1509,10 +1510,6 @@ function Shell() {
   // An app's own navigation replaces the sidebar, so the shell neither hides it nor offers a toggle.
   const customNavigation = useAppConfig().app.navigationComponent != null;
   const sidebarHidden = !sidebarExpanded && !customNavigation;
-  const toggleSidebar = (expanded: boolean) => {
-    setSidebarExpanded(expanded);
-    focusSidebarToggle();
-  };
   const brandEl = shell ? (
     <BrandButton brand={shell.brand} mark={shell.mark} markFramed={shell.markFramed} onClick={() => openPath(shell.home)} t={t} />
   ) : null;
@@ -1571,7 +1568,6 @@ function Shell() {
         if (!open) close();
       }}
       width={216}
-      estimatedHeight={items.length * 38 + 24}
     >
       {items.map(({ label, icon: Icon, run, danger, divider, shortcut }) => (
         <div key={label}>
@@ -1785,12 +1781,12 @@ function Shell() {
             clearTabDrag();
           }}
         >
-          {sidebarHidden && pane === workspace.panes[0] ? (
-            // Pinned: with many tabs open the strip scrolls, and this is the only way back to the sidebar.
-            <div className="sticky left-0 z-10 -ml-1 flex shrink-0 items-center self-stretch bg-canvas pl-1">
-              <SidebarToggle expanded={false} onToggle={() => toggleSidebar(true)} t={t} />
-              <NotificationTrigger compact />
-            </div>
+          {navStyle === "sidebar" && !customNavigation && pane === workspace.panes[0] ? (
+            // Room for the shell's toggle, which stays where it is, and the bell the hidden sidebar took along.
+            // Pinned: with many tabs open the strip scrolls under it.
+            <ExpandSurface open={sidebarHidden} size={64} className="sticky left-0 z-10 -ml-1 self-stretch bg-canvas [--resize-dur:240ms]">
+              <div className="flex h-full items-center pl-8"><NotificationTrigger compact /></div>
+            </ExpandSurface>
           ) : null}
           {/* Back / Forward through the active tab's own history, browser-style. */}
           {hasTabs ? (
@@ -2004,7 +2000,10 @@ function Shell() {
   if (navStyle === "sidebar") {
     return (
       <ShellContext.Provider value={shellContext}>
-      <div className="flex h-full w-full overflow-hidden bg-canvas">
+      <div className="relative flex h-full w-full overflow-hidden bg-canvas">
+        {shell && !customNavigation ? (
+          <div className="absolute left-2 top-2 z-20"><SidebarToggle expanded={sidebarExpanded} onToggle={toggleSidebar} t={t} /></div>
+        ) : null}
         {shell ? (
           <NavigationHost navigation={shell.navigation} activePath={commandPane?.activePath ?? ""} mobile={false} onNavigate={navigateFromMenu}
             // An app's own navigation is a column: the mark keeps its row, the account sits at the bottom.
@@ -2016,15 +2015,14 @@ function Shell() {
               navigation={shell.navigation}
               activePath={commandPane?.activePath ?? ""}
               expanded={sidebarExpanded}
-              onCollapse={() => toggleSidebar(false)}
               t={t}
             />
           </NavigationHost>
         ) : (
-          <aside className="h-full shrink-0" style={{ width: sidebarExpanded ? 240 : 0 }} />
+          <aside className="h-full shrink-0" style={{ width: sidebarExpanded ? 240 : 8 }} />
         )}
         <div className="flex min-w-0 flex-1 flex-col pb-2 has-[>footer]:pb-0">
-        <div className={cn("min-h-0 flex-1 pr-2", sidebarHidden && "pl-2")}>
+        <div className="min-h-0 flex-1 pr-2">
         <div ref={containerRef} className="flex h-full items-stretch" style={sidePanel ? { marginRight: sidePanel } : undefined}>
           {workspace.panes.map((pane, i) => (
             <div

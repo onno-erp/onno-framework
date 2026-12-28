@@ -113,6 +113,8 @@ const ACTIVITIES: Record<string, string> = {
   get_record: "agent.activity.read",
   read_balance: "agent.activity.read",
   open_in_app: "agent.activity.open",
+  propose_changes: "agent.activity.propose",
+  propose_actions: "agent.activity.propose",
 };
 
 /** What the assistant is doing, in words; a tool this client does not know reads as thinking. */

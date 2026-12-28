@@ -19,10 +19,12 @@ const iconButton = "size-10 shrink-0 text-muted-foreground [&_svg]:size-5";
  * The head of a list on a phone, one row: the title and count, search, everything else under ⋯, and New.
  * Search takes the whole row while it is open or holds a query; choosing rows replaces it with the selection.
  */
-export function PhoneListBar({ title, count, search, actions, onNew, selection, gutter, embedded }: {
+export function PhoneListBar({ title, count, search, filter, actions, onNew, selection, gutter, embedded }: {
   title?: string;
   count?: string;
   search?: { value: string; onChange: (value: string) => void };
+  /** The filter menu's button, where the app keeps its filters in one menu. */
+  filter?: ReactNode;
   actions: PhoneListAction[];
   onNew?: () => void;
   selection?: { count: number; busy: boolean; all: boolean; selectAll: () => void; clear: () => void };
@@ -81,6 +83,7 @@ export function PhoneListBar({ title, count, search, actions, onNew, selection, 
           onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
           className="h-10 w-full bg-muted pl-9 [&::-webkit-search-cancel-button]:hidden" />
       </div>
+      {filter}
       {more}
       <Button variant="ghost" className="-mr-2 h-10 px-2" tooltip={false} onClick={() => { search.onChange(""); setSearching(false); }}>{t("action.cancel")}</Button>
     </div>
@@ -93,6 +96,7 @@ export function PhoneListBar({ title, count, search, actions, onNew, selection, 
         {count ? <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{count}</span> : null}
       </div>
       {search ? <Button variant="ghost" size="icon" className={iconButton} tooltip={false} aria-label={t("list.searchLabel")} onClick={() => setSearching(true)}><Search /></Button> : null}
+      {filter}
       {more}
       {onNew ? <Button size="icon" className="ml-1 size-10 shrink-0 [&_svg]:size-5" tooltip={false} aria-label={t("action.new")} onClick={onNew}><Plus /></Button> : null}
     </div>
@@ -100,8 +104,8 @@ export function PhoneListBar({ title, count, search, actions, onNew, selection, 
 }
 
 /** A phone row has no column headers to tap, so the order is a chip beside the filters. */
-export function PhoneSortFacet({ columns, sort, onSort, triggerClassName, children }: {
-  columns: ListColumn[]; sort: ListSort; onSort: (sort: ListSort) => void; triggerClassName: string; children?: ReactNode;
+export function PhoneSortFacet({ columns, sort, onSort, triggerClassName }: {
+  columns: ListColumn[]; sort: ListSort; onSort: (sort: ListSort) => void; triggerClassName: string;
 }) {
   const t = useMessages();
   const [open, setOpen] = useState(false);
@@ -114,7 +118,6 @@ export function PhoneSortFacet({ columns, sort, onSort, triggerClassName, childr
       <button type="button" className={triggerClassName} onClick={() => setOpen(true)} aria-label={current ? `${t("list.sortBy", { column: current.label })}, ${direction}` : t("list.sort")}>
         {current ? <Direction className="size-3.5 shrink-0" /> : <ArrowUpDown className="size-3.5 shrink-0 opacity-60" />}
         <span className="whitespace-nowrap">{current?.label || t("list.sort")}</span>
-        {children}
       </button>
       <FacetSheet label={t("list.sort")} open={open} onClose={() => setOpen(false)}>
         <div className="p-2">

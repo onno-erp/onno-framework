@@ -4,6 +4,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 
+import su.onno.agent.spi.AgentPermissions;
+import su.onno.agent.spi.AgentPermissions.Level;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class AgentConfigurationTest {
@@ -35,14 +38,14 @@ class AgentConfigurationTest {
         enabled.withPropertyValues("OPENAI_API_KEY=test-key", "onno.agent.openai.host-id=").run(context -> {
             assertThat(context).hasSingleBean(AgentController.class);
             assertThat(context).doesNotHaveBean(AgentConnectionController.class);
-            assertThat(status(context.getBean(AgentController.class))).isEqualTo(AgentProvider.Status.SERVER_KEY.withWorkspace(false));
+            assertThat(status(context.getBean(AgentController.class))).isEqualTo(AgentProvider.Status.SERVER_KEY.withWorkspace(null));
         });
     }
 
     @Test
     void aServerKeyTakesPrecedenceAndAnUnsetKeyUsesChatGpt() {
         enabled.withPropertyValues(CHATGPT_HOST, "OPENAI_API_KEY=test-key").run(context -> {
-            assertThat(status(context.getBean(AgentController.class))).isEqualTo(AgentProvider.Status.SERVER_KEY.withWorkspace(false));
+            assertThat(status(context.getBean(AgentController.class))).isEqualTo(AgentProvider.Status.SERVER_KEY.withWorkspace(null));
         });
         enabled.withPropertyValues(CHATGPT_HOST, "OPENAI_API_KEY=").run(context -> {
             var status = status(context.getBean(AgentController.class));
@@ -61,8 +64,17 @@ class AgentConfigurationTest {
             assertThat(provider.models(null, "alice")).extracting(AgentProvider.Model::id)
                     .containsExactly("fixture-model");
             assertThat(status(context.getBean(AgentController.class)))
-                    .isEqualTo(AgentProvider.Status.SERVER_KEY.withWorkspace(false));
+                    .isEqualTo(AgentProvider.Status.SERVER_KEY.withWorkspace(null));
         });
+    }
+
+    @Test
+    void permissionsAskUnlessTheApplicationSaysOtherwise() {
+        assertThat(new AgentPermissions(Level.ASK, Level.ASK, Level.ASK, Level.ASK)).isEqualTo(AgentPermissions.ASK);
+        // An unquoted "off" in YAML arrives as false.
+        enabled.withPropertyValues("OPENAI_API_KEY=test-key", "onno.agent.permissions.save=automatic", "onno.agent.permissions.delete=false").run(context ->
+                assertThat(context.getBean(AgentProperties.class).permissions().limit())
+                        .isEqualTo(new AgentPermissions(Level.AUTOMATIC, Level.ASK, Level.OFF, Level.ASK)));
     }
 
     @Test

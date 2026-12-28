@@ -217,6 +217,8 @@ export type ListFilterType = "options" | "multiOptions" | "contains" | "startsWi
 export type ListFilter = {
   field: string;
   label: string;
+  /** Shown in the filter menu and its chips. */
+  icon?: IconSource;
   /**
    * The control; omitted, it follows the field's type: an enum or reference → `"multiOptions"`, a
    * date → `"dateRange"`, a number → `"numberRange"`, text → `"contains"`.
@@ -297,7 +299,9 @@ export function applyListOptions(list: ListDescriptor, o: ListCustomization): Li
       return {
         key: f.field,
         label: f.label,
-        column: columnFor(list, f.field),
+        ...(f.icon ? { icon: f.icon } : {}),
+        // The server's own filter knows its key: a feed's computed facet ("pipelineStage") has no column to derive.
+        column: fallback?.column ?? columnFor(list, f.field),
         type: f.type ?? fallback?.type ?? inferFilterType(list, f),
         // Choices loaded from a catalog's records by the list itself.
         ...(f.optionsFrom ? { optionsFrom: f.optionsFrom } : {}),

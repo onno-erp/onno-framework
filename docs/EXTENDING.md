@@ -14,7 +14,7 @@ Pick the one that matches what you're adding. Most "integrations" are **connecto
 | Surface | You're adding… | Mechanism |
 | --- | --- | --- |
 | **Connector** | a binding to an external system (a PMS, a bank, a marketplace, an ERP) | a Spring Boot auto-configuration starter that exposes a typed client + sync service |
-| **SPI** | a pluggable implementation of a framework contract | a `@Bean` implementing an SPI interface (`MediaStorage`, `MailDispatcher`, `MailEventVerifier`, an additive `AuthMethodsContributor` login button, `AuthPathsContributor` public/CSRF endpoint patterns, a read-only record-menu `RecordActionContributor` or list-selection `SelectionDownloadContributor`, a `PdfConverter` for print forms, an `AgentWorkspace` that gives the agent chat its tools, a custom `SecurityFilterChain`/`UserDetailsService`) |
+| **SPI** | a pluggable implementation of a framework contract | a `@Bean` implementing an SPI interface (`MediaStorage`, `MailDispatcher`, `MailEventVerifier`, an additive `AuthMethodsContributor` login button, `AuthPathsContributor` public/CSRF endpoint patterns, a read-only record-menu `RecordActionContributor` or list-selection `SelectionDownloadContributor`, a `PdfConverter` for print forms, an `AgentWorkspace` that gives the agent chat its tools, an `AgentFileReader` that makes text of other attached file formats, a custom `SecurityFilterChain`/`UserDetailsService`) |
 | **UI** | a screen, component, outlet contribution or record command | an npm package of React components on `@onno/ui` (rendered by the host app's pages, or passed to `defineApp({ extensions })`), plus `Commands`/`Checks`/`PickerOptions` beans for behaviour (see [onno-ui/README.md](../onno-ui/README.md)) |
 | **MCP** | an agent-callable application or integration operation | `@McpTool` on a Spring bean method, or an `McpToolProvider` bean for direct SDK access (see [onno-mcp-starter/README.md](../onno-mcp-starter/README.md#custom-tools)) |
 | **Skill / plugin** | guidance that makes an AI agent good at your domain | a Claude skill published through a plugin marketplace (see [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json)) |
@@ -250,7 +250,30 @@ Generated `LocalDateTime` fields use `DateTimePicker`.
 CRM message bodies can be drawn by the app: `<CrmInbox messageRenderers={[…]} />` takes
 `ChatMessageRenderer`s from `@onno/crm` with predicate/priority selection and a plain-text fallback.
 
-`@onno/ui` also exports `ContextMenuContent` and `ContextMenuItem` for pointer-positioned and keyboard-invoked menus.
+`@onno/ui` also exports onno's menus, one set of rows for two surfaces. A right-click menu that also has a visible button:
+
+```tsx
+<ContextMenu>
+  <ContextMenuTrigger>
+    <OrderRow order={order} />
+    <ContextMenuButton><Button variant="ghost" aria-label="Order options"><MoreHorizontal /></Button></ContextMenuButton>
+  </ContextMenuTrigger>
+  <ContextMenuContent>
+    <ContextMenuItem onSelect={open}><ExternalLink />Open</ContextMenuItem>
+    <ContextMenuSub icon={<Tag />} label="Tags">
+      {tags.map(tag => <ContextMenuCheckboxItem key={tag.id} checked={tag.set} onSelect={() => toggle(tag)}>{tag.name}</ContextMenuCheckboxItem>)}
+    </ContextMenuSub>
+    <ContextMenuSeparator />
+    <ContextMenuItem variant="destructive" onSelect={remove}><Trash2 />Delete</ContextMenuItem>
+  </ContextMenuContent>
+</ContextMenu>
+```
+
+`DropdownMenu` (`label`, `trigger`) hangs the same rows from any button. Choosing a row closes the menu, unless it has
+`closeOnSelect={false}`; checkbox rows stay open. Arrow keys, Home, End, a row's first letter, Escape, giving focus back and
+staying inside the window are built in. A submenu opens on the side with room, or under its row on a phone.
+`ContextMenuTrigger`'s `native` leaves some right-clicks (a link, selected text) to the browser. `ContextMenuContent` can
+still be driven by `open` and `position` alone.
 
 ### Structured record tags
 

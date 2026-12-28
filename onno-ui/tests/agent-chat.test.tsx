@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, expect, it, vi } from "vitest";
 import { AgentChat } from "@/components/shell/agent-chat";
 import { agentDestination } from "@/lib/agent-workspace";
-import { api, type AgentConversation, type AgentMessageInput, type AgentReplyEvent } from "@/lib/api";
+import { api, type AgentChange, type AgentConversation, type AgentPermissions, type AgentMessageInput, type AgentReplyEvent } from "@/lib/api";
 import { ApiError } from "@/lib/api-error";
 import type { AppModel } from "@/lib/app-model";
 import { setModel } from "@/lib/model-store";
@@ -669,11 +669,11 @@ it("takes dropped and pasted files, and refuses what the assistant cannot read",
   const text = new File(["hello"], "note.txt");
   fireEvent.dragOver(panel, { dataTransfer: { types: ["Files"] } });
   expect(screen.getByText("Drop files to attach")).toBeTruthy();
-  fireEvent.drop(panel, { dataTransfer: { types: ["Files"], files: [text, new File(["PK\x03\x04\0\0"], "stock.xlsx")] } });
+  fireEvent.drop(panel, { dataTransfer: { types: ["Files"], files: [text, new File(["PK\x03\x04\0\0"], "stock.zip")] } });
   expect(screen.queryByText("Drop files to attach")).toBeNull();
   expect(await screen.findByText("note.txt")).toBeTruthy();
-  expect(screen.queryByText("stock.xlsx")).toBeNull();
-  expect(screen.getByRole("alert").textContent).toContain("spreadsheet as CSV");
+  expect(screen.queryByText("stock.zip")).toBeNull();
+  expect(screen.getByRole("alert").textContent).toContain("Excel workbooks (.xlsx)");
 
   // Cells copied from a spreadsheet come with a picture of them; the text is meant.
   fireEvent.paste(composer(), { clipboardData: { types: ["text/plain", "Files"], files: [new File(["x"], "cells.png")] } });
@@ -682,4 +682,113 @@ it("takes dropped and pasted files, and refuses what the assistant cannot read",
   pick(new File(["x".repeat(201 * 1024)], "log.txt"));
   await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("200 KB"));
   expect(screen.getAllByRole("button", { name: /^Remove / })).toHaveLength(1);
+});
+
+it("shows proposed records and saves them only when the user says so", async () => {
+  const record: AgentChange = { action: "SAVE", state: "PROPOSED", entity: "catalogs/books", title: "Emma", link: null, fields: [{ label: "Price", value: "5" }] };
+  const change: AgentChange = { ...record, title: "Persuasion", link: "onno://catalogs/books/1", fields: [{ label: "Price", value: "7", before: "6" }] };
+  const chat = (applied: boolean): AgentConversation => ({
+    id: "c1", title: "Enter this", messages: [
+      { role: "user", text: "Enter this", files: [] },
+      { role: "assistant", text: "Two books", changes: { id: "old", applied: false, undoable: 0, records: [record] } },
+      { role: "user", text: "And the other" },
+      { role: "assistant", text: "Here", changes: { id: "new", applied, undoable: applied ? 2 : 0,
+        records: [record, change].map(each => ({ ...each, state: applied ? "DONE" : "PROPOSED" })) } },
+    ],
+  });
+  vi.spyOn(api, "listAgentModels").mockResolvedValue({ rows: [], nextCursor: null, hasMore: false });
+  vi.spyOn(api, "listAgentConversations").mockResolvedValue({ rows: [], nextCursor: null, hasMore: false });
+  vi.spyOn(api, "getAgentConversation").mockResolvedValue(chat(false));
+  const send = vi.spyOn(api, "sendAgentMessage").mockResolvedValue(chat(false));
+  const apply = vi.spyOn(api, "applyAgentChanges")
+    .mockRejectedValueOnce(new ApiError("Emma: price must be positive", 422, undefined, undefined, [], "operation_rejected", "Emma: price must be positive"))
+    .mockResolvedValueOnce(chat(true));
+  render(<ChatHarness path="/" />);
+  fireEvent.click(screen.getByRole("button", { name: "Agent" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "Enter this" } });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", false));
+  pick(new File(["PK\x03\x04\0\0"], "stock.xlsx"));
+  await screen.findByText("stock.xlsx");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", false));
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+  const [old, latest] = await screen.findAllByRole("region", { name: "Prepared changes" });
+  expect(send.mock.calls[0][1].files?.[0].name).toBe("stock.xlsx");
+  expect(within(old).queryByRole("button")).toBeNull();
+  expect(old.textContent).toContain("newer version");
+  expect(latest.querySelector("del")?.textContent).toBe("6");
+  expect(apply).not.toHaveBeenCalled();
+
+  fireEvent.click(within(latest).getByRole("button", { name: "Save records: 2" }));
+  expect((await within(latest).findByRole("alert")).textContent).toBe("Emma: price must be positive");
+  fireEvent.click(within(latest).getByRole("button", { name: "Save records: 2" }));
+  expect((await within(latest).findByRole("status")).textContent).toBe("Saved");
+  expect(within(latest).queryByRole("alert")).toBeNull();
+  expect(apply).toHaveBeenLastCalledWith("c1", "new");
+});
+
+it("undoes what was done and says what could not be", async () => {
+  const chat = (records: Partial<AgentChange>[], undoable: number): AgentConversation => ({
+    id: "c1", title: "Post them", messages: [
+      { role: "user", text: "Post them" },
+      { role: "assistant", text: "Posted", changes: {
+        id: "x", applied: records.every(({ state }) => state !== "PROPOSED"), undoable,
+        records: records.map((each, index) => ({ action: "POST", state: "DONE", entity: "documents/orders", title: `SO-${index}`, link: null, fields: [], ...each })),
+      } },
+    ],
+  });
+  vi.spyOn(api, "listAgentModels").mockResolvedValue({ rows: [], nextCursor: null, hasMore: false });
+  vi.spyOn(api, "listAgentConversations").mockResolvedValue({ rows: [{ id: "c1", title: "Post them" }], nextCursor: null, hasMore: false });
+  vi.spyOn(api, "getAgentConversation").mockResolvedValue(chat([{ state: "PROPOSED" }, { state: "PROPOSED" }], 0));
+  vi.spyOn(api, "sendAgentMessage").mockResolvedValue(chat([{ state: "PROPOSED" }, { state: "PROPOSED" }], 0));
+  const apply = vi.spyOn(api, "applyAgentChanges")
+    .mockResolvedValueOnce(chat([{}, { state: "PROPOSED", message: "Not enough stock" }], 1))
+    .mockResolvedValueOnce(chat([{}, {}], 2));
+  const undo = vi.spyOn(api, "undoAgentChanges").mockResolvedValueOnce(chat([{ state: "UNDONE" }, { state: "UNDONE" }], 0));
+  render(<ChatHarness path="/" />);
+  fireEvent.click(screen.getByRole("button", { name: "Agent" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "Post them" } });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", false));
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+  const card = within(await screen.findByRole("region", { name: "Prepared changes" }));
+  expect(card.queryByRole("button", { name: "Undo" })).toBeNull();
+  fireEvent.click(card.getByRole("button", { name: "Confirm: 2" }));
+  expect(await card.findByText("Not enough stock")).toBeTruthy();
+  expect(card.getByRole("alert").textContent).toContain("Not everything went through");
+  fireEvent.click(card.getByRole("button", { name: "Confirm: 1" }));
+  expect((await card.findByRole("status")).textContent).toBe("Done");
+  expect(apply).toHaveBeenCalledTimes(2);
+  fireEvent.click(card.getByRole("button", { name: "Undo" }));
+  await waitFor(() => expect(card.getByRole("status").textContent).toBe("Undone"));
+  expect(undo).toHaveBeenCalledWith("c1", "x");
+  expect(card.queryByRole("button")).toBeNull();
+});
+
+it("sends what the user allows, within the application's limit, and remembers it", async () => {
+  const limit: AgentPermissions = { save: "AUTOMATIC", post: "ASK", delete: "OFF", commands: "ASK" };
+  window.localStorage.setItem("onno.agent.permissions.", JSON.stringify({ post: "AUTOMATIC", commands: "OFF", save: 7 }));
+  vi.spyOn(api, "listAgentModels").mockResolvedValue({ rows: [], nextCursor: null, hasMore: false });
+  vi.spyOn(api, "listAgentConversations").mockResolvedValue({ rows: [], nextCursor: null, hasMore: false });
+  const send = vi.spyOn(api, "sendAgentMessage").mockResolvedValue({ id: "c1", title: "Hi", messages: [] });
+  try {
+    render(<MemoryRouter><AgentChat open onOpenChange={() => {}} workspace permissions={limit} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "What the assistant may do" }));
+    const group = (name: string) => within(screen.getByRole("group", { name }));
+    expect(screen.queryByRole("group", { name: "Delete and restore" })).toBeNull();
+    expect(group("Post and unpost").queryByRole("button", { name: "Automatic" })).toBeNull();
+    expect(group("Post and unpost").getByRole("button", { name: "Ask" }).getAttribute("aria-pressed")).toBe("true");
+    expect(group("Run commands").getByRole("button", { name: "Off" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(group("Create and change records").getByRole("button", { name: "Automatic" }));
+    expect(screen.getByText(/nobody checks first/)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Write a message"), { target: { value: "Hi" } });
+    await waitFor(() => expect(screen.getByLabelText("Send")).toHaveProperty("disabled", false));
+    fireEvent.click(screen.getByLabelText("Send"));
+    const chosen = { save: "AUTOMATIC", post: "ASK", delete: "OFF", commands: "OFF" };
+    await waitFor(() => expect(send.mock.calls[0]?.[1].permissions).toEqual(chosen));
+    expect(JSON.parse(window.localStorage.getItem("onno.agent.permissions.")!)).toEqual(chosen);
+  } finally {
+    window.localStorage.removeItem("onno.agent.permissions.");
+  }
 });
