@@ -13,6 +13,12 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # Kept on the versions Spring Boot manages; raise them together with it. Listing the update
+      # types keeps security updates on: an entry without them would block those too.
+      - dependency-name: "com.fasterxml.jackson*"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "io.micrometer*"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
     groups:
       # Spring Boot, Framework, Data and Security versions are tested together.
       spring:
@@ -22,6 +28,9 @@ updates:
       java:
         patterns:
           - "*"
+        # A new H2 may not open existing database files, so it gets its own pull request.
+        exclude-patterns:
+          - "com.h2database:h2"
 
   # The frontend workspaces (one root lockfile) and the standalone documentation site.
   - package-ecosystem: "npm"

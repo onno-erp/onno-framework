@@ -27,6 +27,8 @@ Dependabot pull requests are no exception: start `CI` for their branch before me
 grouped weekly minor and patch updates for Gradle, npm and GitHub Actions. Major versions are ignored
 and upgraded by hand. The seeded UI template's `package.json` (`onno-ui-gradle-plugin`) contains a
 version placeholder, so it is updated by hand too.
+Jackson and Micrometer stay on the versions Spring Boot manages: raise them together with it. H2 gets
+its own pull request; test it against an existing database file.
 
 The `Dependency submission` workflow sends the resolved Gradle graph to GitHub whenever a Gradle file
 changes on `main`. Without it there are no security alerts for Java dependencies.
