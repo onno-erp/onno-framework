@@ -1,3 +1,4 @@
+import { timeAxis, toServerWallTime } from "../../lib/time-axis";
 import {
   cloneElement,
   useCallback,
@@ -32,17 +33,19 @@ import {
 import { useQueries } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { useLocation } from "react-router";
-import { formatCompact, formatNumber, toNumber } from "../../lib/format";
+import { toNumber, type Formatters } from "../../lib/format";
+import { useFormatters } from "../../hooks/use-formatters";
 import { resolveColors } from "../../lib/chart-colors";
 import { Segmented } from "../ui/segmented";
 import { AnimatedNumber } from "../ui/animated-number";
 import {
   applyScale,
   ISO_KEY,
-  SCALE_LABELS,
   seriesFromBuckets,
   SINGLE_SERIES,
   type AggregateBuckets,
+  type BucketLabels,
+  type LoadStatus,
   type GroupByDate,
   type Metric,
   type ScaleMode,
@@ -58,6 +61,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { HintIcon } from "../ui/hint-icon";
 import { TimeRangeFacet } from "../lists/date-range-facet";
 import { Boundary } from "../pages/boundary";
+import { WidgetBody } from "./widget-state";
 import { useMessages } from "../../providers/messages-provider";
 import { logicalEntityKey } from "../../lib/entity-keys";
 import { rowsAreDated, seriesFromRows, type ChartRow } from "../../lib/row-series";
@@ -231,7 +235,7 @@ export interface ChartProps {
   unitPosition?: "prefix" | "suffix";
   /** Number format (default `"integer"` for counts). */
   format?: "integer" | "decimal";
-  /** BCP 47 locale for number formatting. */
+  /** BCP 47 override for number formatting. Defaults to the app locale. */
   locale?: string;
   /** The y axes; `right` is used by series with `axis: "right"`. */
   axes?: { left?: ChartAxis; right?: ChartAxis };
@@ -460,9 +464,6 @@ export type ChartEntityType = "catalog" | "document" | "register";
 /** What one series reads: the entity's server-aggregated buckets. */
 export type ChartRequest = { entityType: ChartEntityType; entityName: string; params: Record<string, string> };
 
-/** Epoch millis → the ISO local-datetime the data endpoints' windows expect ("2026-01-01T00:00:00"). */
-const toLocalIso = (ms: number) => format(new Date(ms), "yyyy-MM-dd'T'HH:mm:ss");
-
 /** The entity's own date: a document's `date`, a register's `period` (a catalog has none). */
 const entityDate = (entityType: ChartEntityType) => (entityType === "register" ? "period" : "date");
 
@@ -512,8 +513,8 @@ export function chartRequest(
   if (dated || windowField !== "date") {
     // Send the date field even for an unbounded window — the auto-granularity needs `span` back.
     params.dateField = windowField;
-    if (window.from !== -Infinity) params.from = toLocalIso(window.from);
-    if (window.to !== Infinity) params.to = toLocalIso(window.to);
+    if (window.from !== -Infinity) params.from = toServerWallTime(window.from);
+    if (window.to !== Infinity) params.to = toServerWallTime(window.to);
   }
   return { entityType, entityName, params };
 }
@@ -531,7 +532,7 @@ export function seriesData(
   config: ChartConfig,
   entityType: ChartEntityType,
   result: AggregateBuckets | null,
-  opts: { granularity?: GroupByDate; splitBy?: string; round: boolean },
+  opts: { granularity?: GroupByDate; splitBy?: string; round: boolean; labels?: BucketLabels },
 ): SeriesData {
   const granularity = config.groupByDate ? opts.granularity ?? config.groupByDate : undefined;
   const spec = {
@@ -544,7 +545,7 @@ export function seriesData(
   };
   const buckets = result ?? NO_BUCKETS;
   const shaped = opts.round ? { ...buckets, buckets: buckets.buckets.filter((b) => b.value !== 0) } : buckets;
-  return seriesFromBuckets(shaped, spec);
+  return seriesFromBuckets(shaped, spec, opts.labels);
 }
 
 /**
@@ -580,38 +581,39 @@ export function mergeSeries(parts: SeriesData[], keys: string[]): SeriesData {
 
 const requestKey = (r: ChartRequest) => queryKeys.aggregate(r.entityName, r.params);
 
-async function fetchChartResult(r: ChartRequest): Promise<AggregateBuckets> {
-  try {
-    return await api.aggregate(`${r.entityType}s`, r.entityName, r.params);
-  } catch {
-    // A failed fetch shows "no data" rather than stale data.
-    return NO_BUCKETS;
-  }
-}
+/** Every series' buckets, with the state of the reads behind them. */
+type ChartResults = { data: Array<AggregateBuckets | null>; status: LoadStatus; truncated: boolean; retry: () => void };
 
-// Module-level so TanStack keeps the combined array stable while no query's data changed.
-const combineResults = (results: Array<{ data?: AggregateBuckets }>): Array<AggregateBuckets | null> => results.map((r) => r.data ?? null);
+// Module-level so TanStack keeps the combined value stable while no query changed.
+const combineResults = (results: Array<{ data?: AggregateBuckets; isError: boolean; isPlaceholderData: boolean; refetch: () => unknown }>): ChartResults => ({
+  data: results.map((r) => r.data ?? null),
+  // A read that failed with nothing for the current query (initial load, or a parameter change
+  // holding only placeholderData from an earlier query) is an error; a background refresh of the
+  // same query that fails keeps the chart it had. Until every series has answered, the chart is
+  // loading — not "No data yet".
+  status: results.some((r) => r.isError && (!r.data || r.isPlaceholderData)) ? "error" : results.some((r) => !r.data) ? "loading" : "ready",
+  truncated: results.some((r) => r.data?.truncated === true),
+  retry: () => results.forEach((r) => { if (r.isError) void r.refetch(); }),
+});
 
 /**
  * Fetch every series' data, live: one TanStack query per request on the shell's client, keyed under
- * the entity so the server's change events refetch it.
+ * the entity so the server's change events refetch it. Silent: the chart shows a failure in place.
  */
-function useChartResults(requests: ChartRequest[]): Array<AggregateBuckets | null> {
-  const results = useQueries({
+function useChartResults(requests: ChartRequest[]): ChartResults {
+  return useQueries({
     queries: requests.map((r) => ({
       queryKey: requestKey(r),
-      queryFn: () => fetchChartResult(r),
+      queryFn: () => api.aggregate(`${r.entityType}s`, r.entityName, r.params, { silent: true }),
       placeholderData: (previous: AggregateBuckets | undefined) => previous,
     })),
     combine: combineResults,
   }, queryClient);
-  return results;
 }
 
 // ----- interactive controls -------------------------------------------------------------------
 
 const TYPE_OPTIONS: ChartType[] = ["bar", "line", "area"];
-const TYPE_LABELS: Record<string, string> = { bar: "Bar", line: "Line", area: "Area" };
 const SCALE_OPTIONS: ScaleMode[] = ["absolute", "indexed", "normalized"];
 
 interface ControlsSpec {
@@ -646,8 +648,9 @@ export function chartSpanDays(min: number, max: number): number {
 
 /** A chart grouped by a field or a date bucket, following the page's shared time range — or of `data` rows as given. */
 export function Chart(props: ChartProps) {
+  const t = useMessages();
   return (
-    <Boundary label={props.title || "Chart"}>
+    <Boundary label={props.title || t("chart.title")}>
       {Array.isArray(props.data) ? <ChartRows {...props} /> : <ChartSource {...props} />}
     </Boundary>
   );
@@ -671,7 +674,7 @@ export function rowSeriesData(
   series: SeriesConfig,
   props: ChartProps,
   config: ChartConfig,
-  opts: { splitBy?: string; round: boolean; window?: { from: number; to: number }; bucket?: GroupByDate }
+  opts: { splitBy?: string; round: boolean; window?: { from: number; to: number }; bucket?: GroupByDate; labels?: BucketLabels }
 ): SeriesData {
   const data = seriesFromRows(props.data ?? [], {
     x: props.x ?? "label",
@@ -680,7 +683,7 @@ export function rowSeriesData(
     bucket: props.bucket ?? opts.bucket,
     maxSeries: config.maxSeries,
     window: opts.window,
-  });
+  }, opts.labels);
   if (!opts.round) return data;
   return { ...data, rows: data.rows.filter((r) => data.seriesKeys.some((k) => Number(r[k]) !== 0)) };
 }
@@ -794,7 +797,10 @@ function ChartBody({ props, config, resolved, rows }: { props: ChartProps; confi
       chartRequest(r.series, config, r.entityType, r.entityName, { granularity: effGranularity, splitBy: effSplitBy, window: windowRange })),
     [resolved, config, effGranularity, effSplitBy, windowRange],
   );
-  const results = useChartResults(requests);
+  const chartResults = useChartResults(requests);
+  const results = chartResults.data;
+  // An authored `rows` chart reads nothing.
+  const status: LoadStatus = rows ? "ready" : chartResults.status;
 
   // Granularity auto-follows the span of the data actually inside the window (not the nominal range
   // length), which every bucket response carries as `span`. A granularity change is
@@ -815,7 +821,8 @@ function ChartBody({ props, config, resolved, rows }: { props: ChartProps; confi
     if (boundedGranularity == null) setGranularity(autoGran);
   }, [autoGran, boundedGranularity]);
 
-  const fmts = useChartFormatters(config);
+  const formatters = useFormatters();
+  const fmts = useChartFormatters(config, formatters);
 
   // A data chart over dates follows the shared range: rows outside it are left out, and its bucket is
   // the picker's granularity (else the range's own). Date-only rows never go finer than a day.
@@ -832,13 +839,14 @@ function ChartBody({ props, config, resolved, rows }: { props: ChartProps; confi
   }, [followsRange, granularityMode, boundedGranularity, rows, props.x]);
 
   const data = useMemo(() => {
+    const labels = { date: formatters.date, t };
     if (rows) {
-      const rowOpts = { window: rowWindow, bucket: rowBucketChoice };
+      const rowOpts = { window: rowWindow, bucket: rowBucketChoice, labels };
       if (multi) return mergeSeries(config.series.map((s) => rowSeriesData(s, props, config, { ...rowOpts, round: false })), config.series.map((s) => s.key));
       return applyScale(rowSeriesData(config.series[0], props, config, { ...rowOpts, splitBy: effSplitBy, round }), effScale);
     }
     if (!resolved) return { rows: [], seriesKeys: [SINGLE_SERIES], total: 0 } as SeriesData;
-    const opts = { granularity: effGranularity, round };
+    const opts = { granularity: effGranularity, round, labels };
     if (multi) {
       const parts = resolved.map((r, i) => seriesData(r.series, config, r.entityType, results[i], opts));
       return mergeSeries(parts, config.series.map((s) => s.key));
@@ -846,7 +854,7 @@ function ChartBody({ props, config, resolved, rows }: { props: ChartProps; confi
     const built = seriesData(resolved[0].series, config, resolved[0].entityType, results[0], { ...opts, splitBy: effSplitBy });
     return applyScale(built, effScale);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `props` matters only through `rows` and `config`
-  }, [rows, rowWindow, rowBucketChoice, multi, resolved, config, results, effGranularity, round, effSplitBy, effScale]);
+  }, [rows, rowWindow, rowBucketChoice, multi, resolved, config, results, effGranularity, round, effSplitBy, effScale, formatters, t]);
 
   const colors = useMemo(() => {
     if (multi) {
@@ -870,7 +878,7 @@ function ChartBody({ props, config, resolved, rows }: { props: ChartProps; confi
   // measures have no single total either. Grouped avg/min/max measures are non-additive, so adding
   // their buckets would produce a misleading headline (#353).
   const headlineValue =
-    effScale === "absolute" && data.rows.length > 0 && !multi
+    status === "ready" && effScale === "absolute" && data.rows.length > 0 && !multi
       ? rows
         ? rowHeadlineValue(props.headline, data)
         : chartHeadlineValue(config.series[0].measure?.aggregation ?? "sum", data)
@@ -878,7 +886,7 @@ function ChartBody({ props, config, resolved, rows }: { props: ChartProps; confi
 
   // Drag-select a region to set the shared absolute range (Grafana-style zoom). A data chart zooms
   // when it follows the range (dates on x); one of categories has nothing to zoom.
-  const zoom = useDragZoom(data.rows, setAbsolute);
+  const zoom = useDragZoom(data.rows, setAbsolute, rows ? props.bucket ?? rowBucketChoice : effGranularity);
   const zooms = !rows || followsRange;
   const dragProps = zooms ? zoom.dragProps : undefined;
   const refArea = zooms ? zoom.refArea : null;
@@ -890,11 +898,11 @@ function ChartBody({ props, config, resolved, rows }: { props: ChartProps; confi
     controlNodes.push(<Segmented key="series" size="sm" value={splitBy} onChange={setSplitBy} options={controls.series} />);
   if (controls.enabled.has("type") && !multi)
     controlNodes.push(
-      <Segmented key="type" size="sm" value={type} onChange={setType} options={TYPE_OPTIONS.map((k) => ({ value: k, label: TYPE_LABELS[k] }))} />
+      <Segmented key="type" size="sm" value={type} onChange={setType} options={TYPE_OPTIONS.map((k) => ({ value: k, label: t(`chart.type.${k}`) }))} />
     );
   if (controls.enabled.has("scale") && !round && !multi)
     controlNodes.push(
-      <Segmented key="scale" size="sm" value={scale} onChange={setScale} options={SCALE_OPTIONS.map((s) => ({ value: s, label: SCALE_LABELS[s] }))} />
+      <Segmented key="scale" size="sm" value={scale} onChange={setScale} options={SCALE_OPTIONS.map((s) => ({ value: s, label: t(`chart.scale.${s}`) }))} />
     );
 
   return (
@@ -918,15 +926,16 @@ function ChartBody({ props, config, resolved, rows }: { props: ChartProps; confi
         </div>
       </CardHeader>
       <CardContent className="p-4 pt-2">
-        {data.rows.length === 0 ? (
-          <div className="flex h-[210px] items-center justify-center text-xs text-muted-foreground">{t("empty.noData")}</div>
-        ) : (
+        {!rows && chartResults.truncated && status === "ready" ? (
+          <p role="status" className="mb-2 text-xs text-muted-foreground">{t("widget.chart.truncated")}</p>
+        ) : null}
+        <WidgetBody status={status} retry={chartResults.retry} isEmpty={data.rows.length === 0} empty={t("empty.noData")} className="h-[210px] w-full">
           <ResponsiveChart height={round && props.height == null ? 230 : config.height}>
             {multi
               ? renderMulti(data, config, fmts, colors, gradientPrefix, hidden, toggleSeries, dragProps, refArea)
               : renderChart(effType, data, colors, fmts[0], config, gradientPrefix, hidden, toggleSeries, dragProps, refArea)}
           </ResponsiveChart>
-        )}
+        </WidgetBody>
       </CardContent>
     </Card>
   );
@@ -940,16 +949,16 @@ interface ChartFormatters {
 }
 
 /** One formatter pair per series, from its currency/unit/format and the chart's locale. */
-function useChartFormatters(config: ChartConfig): ChartFormatters[] {
+function useChartFormatters(config: ChartConfig, formatters: Formatters): ChartFormatters[] {
   return useMemo(
     () => {
       const list = config.series.length ? config.series : [undefined];
       return list.map((s) => {
         const opts = { currency: s?.currency, unit: s?.unit, unitPosition: config.unitPosition, format: s?.format, locale: config.locale };
-        return { fmt: (n: number) => formatNumber(n, opts), fmtAxis: (n: number) => formatCompact(n, opts) };
+        return { fmt: (n: number) => formatters.number(n, opts), fmtAxis: (n: number) => formatters.compact(n, opts) };
       });
     },
-    [config]
+    [config, formatters]
   );
 }
 
@@ -975,7 +984,8 @@ interface RefAreaSel {
  */
 function useDragZoom(
   rows: Array<Record<string, number | string>>,
-  onZoom: (fromIso: string, toIso: string) => void
+  onZoom: (fromIso: string, toIso: string) => void,
+  bucket?: GroupByDate
 ): { dragProps: DragProps; refArea: RefAreaSel | null } {
   // Selection is tracked by tooltip INDEX, not by label: labels aren't guaranteed unique (the
   // shaping layer widens duplicates, but the index is unambiguous by construction) and the index
@@ -997,7 +1007,9 @@ function useDragZoom(
         // A datetime bound is exact/exclusive downstream. Advance it to the following bucket so
         // releasing on 18:00 includes the 18:00–19:00 bucket instead of redrawing only through
         // 17:00. Date-only day bounds are already expanded to end-of-day by resolveRange().
-        if (b.includes("T")) {
+        if (timeAxis && bucket) {
+          b = timeAxis.bucketEnd(b, bucket);
+        } else if (b.includes("T")) {
           const next = String(rows[last + 1]?.[ISO_KEY] ?? "");
           if (next) b = next;
           else {
@@ -1014,7 +1026,7 @@ function useDragZoom(
     }
     selRef.current = { left: null, right: null };
     setSel(selRef.current);
-  }, [rows, onZoom]);
+  }, [rows, onZoom, bucket]);
 
   useEffect(() => {
     const up = () => finish();
@@ -1297,7 +1309,7 @@ function renderChart(
               key={key}
               type={config.curve}
               dataKey={key}
-              name={key === SINGLE_SERIES ? undefined : key}
+              name={key === SINGLE_SERIES ? undefined : data.seriesNames?.[key] ?? key}
               stroke={colors[i]}
               strokeWidth={primary.strokeWidth}
               strokeDasharray={dashArray(primary.lineStyle)}
@@ -1313,7 +1325,7 @@ function renderChart(
               key={key}
               type={config.curve}
               dataKey={key}
-              name={key === SINGLE_SERIES ? undefined : key}
+              name={key === SINGLE_SERIES ? undefined : data.seriesNames?.[key] ?? key}
               stroke={colors[i]}
               strokeWidth={primary.strokeWidth}
               strokeDasharray={dashArray(primary.lineStyle)}
@@ -1348,7 +1360,7 @@ function renderChart(
           <Bar
             key={key}
             dataKey={key}
-            name={key === SINGLE_SERIES ? undefined : key}
+            name={key === SINGLE_SERIES ? undefined : data.seriesNames?.[key] ?? key}
             fill={colors[i]}
             fillOpacity={primary.opacity}
             stackId={stacked ? "stack" : undefined}
@@ -1478,8 +1490,9 @@ export interface TimeRangeProps {
  * the viewer's choice is saved per `id`, defaulting to the page route.
  */
 export function TimeRange(props: TimeRangeProps) {
+  const t = useMessages();
   return (
-    <Boundary label={props.title || "Time range"}>
+    <Boundary label={props.title || t("timeRange.dateRange")}>
       <TimeRangeBody {...props} />
     </Boundary>
   );

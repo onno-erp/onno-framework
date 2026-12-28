@@ -3,14 +3,28 @@ package su.onno.service;
 import org.jdbi.v3.core.statement.SqlStatement;
 
 import java.sql.Types;
+import java.time.LocalDateTime;
+import java.util.Map;
 
 /**
- * Null-safe JDBI parameter binding shared by the generic catalog/document write paths and the
- * framework-owned {@code onno_comments} writer.
+ * JDBI parameter binding for shared query and write paths.
  */
 public final class SqlBind {
 
     private SqlBind() {
+    }
+
+    /** Bind a wall-clock timestamp directly through JDBC, including times in a JVM-zone DST gap. */
+    static void value(SqlStatement<?> stmt, String name, Object value) {
+        if (value instanceof LocalDateTime dateTime) {
+            stmt.bindBySqlType(name, dateTime, Types.TIMESTAMP);
+        } else {
+            stmt.bind(name, value);
+        }
+    }
+
+    static void values(SqlStatement<?> stmt, Map<String, Object> bindings) {
+        bindings.forEach((name, binding) -> value(stmt, name, binding));
     }
 
     /**

@@ -9,7 +9,10 @@ import su.onno.service.DocumentQueryService;
 import su.onno.service.RecordScopeCompiler;
 import su.onno.service.RecordScopeIndexes;
 import su.onno.service.RefResolver;
+import su.onno.service.ServiceException;
 import su.onno.access.AccessSubject;
+import su.onno.agent.spi.AgentTool;
+import su.onno.agent.spi.AgentWorkspace;
 import su.onno.events.EntityChangedEvent;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.DocumentDescriptor;
@@ -64,6 +67,7 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -196,6 +200,7 @@ class RecordPolicyConformanceTest {
     }
 
     @Autowired WebApplicationContext context;
+    @Autowired AgentWorkspace agentWorkspace;
     @Autowired MetadataRegistry registry;
     @Autowired Jdbi jdbi;
     @Autowired CatalogCommandService catalogCommands;
@@ -400,6 +405,46 @@ class RecordPolicyConformanceTest {
                         "SELECT COUNT(*) FROM INFORMATION_SCHEMA.INDEXES WHERE UPPER(INDEX_NAME) = UPPER(:name)")
                 .bind("name", index).mapTo(Integer.class).one());
         assertThat(found).as("record-scope index %s", index).isEqualTo(1);
+    }
+
+    /** What the agent chat's tools tell the model is subject to the same policies as every endpoint. */
+    @Test
+    void agentToolsNeverShowAnotherOwnersRecords() {
+        var agent = agentWorkspace.open(CUSTOMER_A, new AgentWorkspace.Screen("/catalogs/lk_tenants/" + tenantB, List.of()));
+        var tools = new LinkedHashMap<String, AgentTool>();
+        agent.tools().forEach(tool -> tools.put(tool.name(), tool));
+        var said = new ArrayList<String>();
+        said.add(agent.instructions().replace(tenantB.toString(), "")); // the user's own address bar
+
+        for (String entity : List.of("catalogs/lk_owners", "catalogs/lk_tenants", "catalogs/lk_instances",
+                "documents/lk_build_jobs")) {
+            said.add(call(tools, "find_records", Map.of("entity", entity)));
+            said.add(call(tools, "find_records", Map.of("entity", entity, "text", "LEAK")));
+            said.add(call(tools, "summarize_records", Map.of("entity", entity, "metric", "count")));
+        }
+        assertThat(said.get(4)).contains("Alpha tenant");
+        said.add(call(tools, "summarize_records",
+                Map.of("entity", "catalogs/lk_instances", "metric", "count", "groupBy", "mirror")));
+        said.add(call(tools, "get_record", Map.of("link", "onno://catalogs/lk_instances/" + instanceMirror)));
+        said.add(call(tools, "read_balance", Map.of("register", "LkUsage")));
+        assertThat(said.getLast()).contains("Alpha tenant");
+
+        for (String text : said) {
+            assertThat(text).doesNotContain("LEAK-B");
+            for (String id : B_IDS) assertThat(text).doesNotContain(id);
+        }
+        for (String link : List.of("onno://catalogs/lk_tenants/" + tenantB, "onno://documents/lk_build_jobs/" + jobB)) {
+            assertThatThrownBy(() -> call(tools, "get_record", Map.of("link", link)))
+                    .isInstanceOfSatisfying(ServiceException.class,
+                            e -> assertThat(e.status()).isEqualTo(ServiceException.Status.NOT_FOUND));
+            assertThatThrownBy(() -> call(tools, "open_in_app", Map.of("link", link)))
+                    .isInstanceOfSatisfying(ServiceException.class,
+                            e -> assertThat(e.status()).isEqualTo(ServiceException.Status.NOT_FOUND));
+        }
+    }
+
+    private static String call(Map<String, AgentTool> tools, String name, Map<String, Object> arguments) {
+        return tools.get(name).handler().apply(arguments).content();
     }
 
     @Test

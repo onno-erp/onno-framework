@@ -14,7 +14,7 @@ Pick the one that matches what you're adding. Most "integrations" are **connecto
 | Surface | You're adding… | Mechanism |
 | --- | --- | --- |
 | **Connector** | a binding to an external system (a PMS, a bank, a marketplace, an ERP) | a Spring Boot auto-configuration starter that exposes a typed client + sync service |
-| **SPI** | a pluggable implementation of a framework contract | a `@Bean` implementing an SPI interface (`MediaStorage`, `MailDispatcher`, `MailEventVerifier`, an additive `AuthMethodsContributor` login button, `AuthPathsContributor` public/CSRF endpoint patterns, a read-only record-menu `RecordActionContributor` or list-selection `SelectionDownloadContributor`, a `PdfConverter` for print forms, a custom `SecurityFilterChain`/`UserDetailsService`) |
+| **SPI** | a pluggable implementation of a framework contract | a `@Bean` implementing an SPI interface (`MediaStorage`, `MailDispatcher`, `MailEventVerifier`, an additive `AuthMethodsContributor` login button, `AuthPathsContributor` public/CSRF endpoint patterns, a read-only record-menu `RecordActionContributor` or list-selection `SelectionDownloadContributor`, a `PdfConverter` for print forms, an `AgentWorkspace` that gives the agent chat its tools, a custom `SecurityFilterChain`/`UserDetailsService`) |
 | **UI** | a screen, component, outlet contribution or record command | an npm package of React components on `@onno/ui` (rendered by the host app's pages, or passed to `defineApp({ extensions })`), plus `Commands`/`Checks`/`PickerOptions` beans for behaviour (see [onno-ui/README.md](../onno-ui/README.md)) |
 | **MCP** | an agent-callable application or integration operation | `@McpTool` on a Spring bean method, or an `McpToolProvider` bean for direct SDK access (see [onno-mcp-starter/README.md](../onno-mcp-starter/README.md#custom-tools)) |
 | **Skill / plugin** | guidance that makes an AI agent good at your domain | a Claude skill published through a plugin marketplace (see [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json)) |
@@ -402,3 +402,11 @@ See [the pagination contract](HEADLESS_READ_API.md#collection-pagination) and
 Media uploads are bound to persisted records. Custom upload controls supply an owner; private storage
 implements `MediaStorage.load`. Dedicated record APIs may contribute `MediaOwnerPolicy`. See
 [media ownership and migration](MEDIA_UPLOADS.md#record-ownership-and-migration).
+
+### Expected failures
+
+Service and SPI implementations throw `su.onno.error.OnnoException` subclasses such as
+`NotFoundException`, `AccessDeniedException`, `ConflictException` or `ValidationException`; the HTTP
+mapping belongs to `onno-error-starter`. A UI extension decodes a failed response of its own fetch
+with `parseApiError(response)` from `@onno/ui` and shows `detail` when the server gave a specific
+message, else its own text. See [HTTP errors](HEADLESS_READ_API.md#http-errors-and-domain-exceptions).

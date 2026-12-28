@@ -35,6 +35,7 @@ to future agents that may not have the full conversation context.
 | --- | --- |
 | `onno-framework` | Core annotations, metadata, schema, posting, complete durable typed process graph/runtime/schema, repository contracts, UI model, and shared types. |
 | `onno-framework-starter` | Spring Boot auto-configuration for the core framework, including the cross-node `ClusterEventBus` for horizontal scale-out (Postgres LISTEN/NOTIFY; no-op on H2). |
+| `onno-error-starter` | The one HTTP error contract, Java package `su.onno.error.http`: RFC 9457 problem bodies for typed `su.onno.error` exceptions everywhere and for the framework controllers' other failures, plus `OnnoProblems.write` for API security filters. The web and auth starters depend on it. |
 | `onno-web-starter` | The web layer, Java package `su.onno.web`: generic REST API, access control and record policies, commands/checks, picker options, comments/notifications/presence/tags/media, the SSE event stream, and serving the React app plus its `/api/ui` model. |
 | `onno-ui` | npm package `@onno/ui`: the React shell, default screens, page building blocks and typed data hooks apps import. Built by `onno-web-starter` (default shell) and by apps through `su.onno.ui`. |
 | `onno-crm-starter` | Composable inbox and messaging around explicitly bound host customer/employee catalogs. Host owns sales, business fields and navigation. |
@@ -43,7 +44,7 @@ to future agents that may not have the full conversation context.
 | `onno-import-starter` | CSV import (preview, mapping, upsert, dry-run) through the UI command path. |
 | `onno-print-starter` | Print forms: typed `PrintForm<T>` beans fill Word/Excel templates; record ⋯ menu, list batch zip, admin template uploads, optional PDF. |
 | `onno-ui-gradle-plugin` | Gradle plugin (`su.onno.ui`) that builds an app's own React UI (`src/main/ui`, a Vite app on `@onno/ui`) into its jar, generates `model.gen.ts` from the Java model, and seeds a starter UI (`onnoUiInit`). |
-| `onno-archunit` | Published ArchUnit rules for onno apps (`su.onno.archunit.OnnoRules.all()`): posting outside `@Transactional`, controllers through the scoped service layer, framework-neutral domain classes, `Ref<T>` references, drained keyset lists, `ProcessActor.from(subject)` / `ProcessActor.system()`. The framework's own `*ArchitectureTest`s use the same rules. |
+| `onno-archunit` | Published ArchUnit rules for onno apps (`su.onno.archunit.OnnoRules.all()`): posting outside `@Transactional`, controllers through the scoped service layer, framework-neutral domain classes, `Ref<T>` references, drained keyset lists, `ProcessActor.from(subject)` / `ProcessActor.system()`, no `ResponseStatusException` outside controllers. The framework's own `*ArchitectureTest`s use the same rules. |
 | `example` | Local example app and smoke-test consumer inside the multi-module build. Do not publish it. |
 | `community/` | Community integrations registry: `registry.json` (source of truth) + `registry.schema.json`. `INTEGRATIONS.md` is generated from it by the `generateIntegrationsDoc` Gradle task. |
 
@@ -220,6 +221,12 @@ detectable, add a check instead of another line here:
    for process-token semantics.
 4. Only then write prose.
 
+Include helpers and concrete implementations in an ArchUnit import. The posting and keyset-list
+rules follow method calls and references, including imported overrides and helpers outside the
+entry-point filter. For transaction suspension, call a proxyable method on an injected bean.
+For full lists, use `KeysetWindow.drain` or pass each page's cursor to the next fetch in a loop.
+If you collect the first page before the loop, collect the subsequent pages inside it.
+
 Accepted rule exceptions are frozen in a module's `src/test/resources/archunit_store`. Never
 regenerate a store to make a new violation pass. Fix a lint error instead of disabling it; a
 disable needs a `-- reason`. A store entry is keyed by the rule text, so editing a rule's
@@ -267,6 +274,12 @@ columns (`code`/`description`, document `number`). Other String attributes are s
 unless they opt in with `@Attribute(searchIndex = true)` — do that only for fields users actually
 search by on large tables; each trigram index costs disk and write throughput in proportion to the
 column's text. `onno.schema.search-indexes=off` disables them all.
+
+Use `@Attribute(readOnly = true)` for a system-owned catalog or document field, including a
+tabular-section column. Use a `FieldWritePolicy` bean with `field(Entity::getField).readOnly()`,
+`field(Entity::getField).editableBy(AppRole.MANAGER)`, or a section path such as `items.price`.
+The shared write path ignores protected inputs on creation and accepts unchanged values on update.
+Typed saves and lifecycle hooks may assign the value. The form shows protected fields disabled.
 
 Use hierarchical catalogs when users organize entities into folders or parent-child trees:
 
@@ -1296,6 +1309,9 @@ The compiler checks the field references, the IDE refactors through them, and th
 
 ### UI: React on `@onno/ui`, behaviour in Java
 
+Use the record field binding's `disabled` value for custom controls. The default editor reads
+server-supplied field `readOnly` metadata for headers and tabular columns.
+
 System code/number labels omit leading zeros for display. Use `formatRecordNumber(value)` from
 `@onno/ui` in authored React labels too. Keep stored identifiers, API payloads and server sort keys
 unchanged; never apply the formatter to business descriptions or edit payloads.
@@ -1440,8 +1456,9 @@ Behaviour stays in Java, as Spring beans in `onno-framework` packages:
   (icons are imported Lucide components, never name strings), `onno/no-raw-api-fetch` (typed hooks
   or `api`, not `fetch("/api/...")`) and, inside the package, `onno/notify-caught-error` (a caught
   failure goes through `notifyError`, which the api layer has not already toasted) and
-  `onno/design-tokens` (semantic colour tokens, not `text-amber-700`; weights 400/500 only). Apps enable
-  them with `onno.configs.app` from `@onno/ui/eslint`. `onno/button-tooltip` (a warning, apps
+  `onno/design-tokens` (semantic colour tokens, not `text-amber-700`; weights 400/500 only),
+  `onno/no-native-controls` and `onno/app-surface` (app markup uses `@onno/ui` parts and surfaces). Apps
+  get them as `onno.configs.app` from `@onno/ui/eslint`; `onnoUiInit` wires it into `npm run build`. `onno/button-tooltip` (a warning, apps
   included) asks every `<Button>` for a `tooltip` saying what it does, or an explicit
   `tooltip={false}`.
 
@@ -1822,3 +1839,22 @@ roles and dimension scopes to every window and count; select the last row before
 ### Media ownership
 
 HTTP media uploads require a saved owner and its write permission. Reads recheck the owner's read permission and return `Cache-Control: no-store`. The `onno_media_owners` table stores immutable key/owner bindings. Unbound legacy files fail closed: after an upgrade the application runs `MediaAccessService.bindReferencedRecords()` once (it binds keys exactly one record refers to and reports the ambiguous ones) and settles the rest through `MediaAccessService.bind`. Duplicating a record never copies its uploaded-file references. CRM resolves trusted inbound attachments through the indexed `onno_crm_media_refs` projection of persisted conversation messages plus inbox access; keep it written in the message save callback, never replace it with a scan of message bodies. See [docs/MEDIA_UPLOADS.md](docs/MEDIA_UPLOADS.md) for the contract and `MediaOwnerPolicy` extension.
+
+### Shared HTTP errors
+
+Every failed `/api/**` call answers an RFC 9457 problem from `onno-error-starter`: `detail`, a stable
+`code`, and extensions such as `fieldErrors`/`formErrors`, `feedback` or the balance shortfall (only for a caller who may read the whole register).
+Core, service and SPI code throw `su.onno.error.OnnoException` subclasses (`NotFoundException`,
+`AccessDeniedException`, `ConflictException`, `DocumentStateException`, `ValidationException`, …) or
+the service layer's `ServiceException`; never `ResponseStatusException` or another HTTP type. Do not
+add `@ExceptionHandler` methods or module advices: `OnnoExceptionHandler` answers typed exceptions
+everywhere, and `OnnoFrameworkExceptionHandler` the other failures of `su.onno.*` controllers only, so
+application controllers keep Spring's behaviour; an unknown route, method or body type under `/api/`
+is a problem too (`OnnoApiRoutingErrors`). A programming or configuration error is a
+`FrameworkException` (500, message logged, never shown); a refused request value is an
+`InvalidRequestException`, not an `IllegalArgumentException` whose message you hope reaches the user.
+Where a provider SPI signals a user-actionable refusal with `IllegalArgumentException`, the calling
+framework code wraps it in `OperationRejectedException` (422). Security filters write
+`OnnoProblems.write(...)`. In the UI, decode failures with `parseApiError` and show `ApiError.detail`
+when present, else your own localized text. The contract and its mapping table are in
+[docs/HEADLESS_READ_API.md](docs/HEADLESS_READ_API.md#http-errors-and-domain-exceptions).

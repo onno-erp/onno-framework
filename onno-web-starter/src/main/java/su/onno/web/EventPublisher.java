@@ -24,7 +24,9 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
-import java.time.Instant;
+import su.onno.types.InfrastructureTime;
+
+import java.time.Clock;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -127,7 +129,18 @@ public class EventPublisher {
         this(access, devMode, () -> new SseEmitter(0L));
     }
 
+    private final Clock clock;
+
+    EventPublisher(AccessService access, boolean devMode, Clock clock) {
+        this(access, devMode, () -> new SseEmitter(0L), clock);
+    }
+
     EventPublisher(AccessService access, boolean devMode, Supplier<SseEmitter> emitterFactory) {
+        this(access, devMode, emitterFactory, InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    private EventPublisher(AccessService access, boolean devMode, Supplier<SseEmitter> emitterFactory, Clock clock) {
+        this.clock = clock;
         this.access = access;
         this.devMode = devMode;
         this.emitterFactory = emitterFactory;
@@ -194,7 +207,7 @@ public class EventPublisher {
         // bootId/devMode let the client detect a server restart across reconnects (dev live-reload).
         Map<String, Object> ready = new LinkedHashMap<>();
         ready.put("type", "ready");
-        ready.put("timestamp", Instant.now().toString());
+        ready.put("timestamp", InfrastructureTime.now(clock).toString());
         ready.put("bootId", bootId);
         ready.put("devMode", devMode);
         send(subscriber, "ready", ready);
@@ -220,7 +233,7 @@ public class EventPublisher {
         Map<String, Object> payload = Map.of(
                 "type", "reload",
                 "devMode", true,
-                "timestamp", Instant.now().toString());
+                "timestamp", InfrastructureTime.now(clock).toString());
         for (Subscriber subscriber : subscribers) {
             send(subscriber, "reload", payload);
         }
@@ -258,7 +271,7 @@ public class EventPublisher {
         payload.put("type", "tasks-changed");
         payload.put("entityType", "process-task");
         payload.put("id", instanceId);
-        payload.put("timestamp", Instant.now().toString());
+        payload.put("timestamp", InfrastructureTime.now(clock).toString());
 
         for (Subscriber subscriber : subscribers) {
             if (canReceiveProcessTasks(subscriber.processAdmin(), subscriber.roles(), subscriber.userId(), users, roles)) {
@@ -290,7 +303,7 @@ public class EventPublisher {
         payload.put("entityName", entityName);
         payload.put("id", id == null ? null : id.toString());
         payload.put("naturalKey", naturalKey);
-        payload.put("timestamp", Instant.now().toString());
+        payload.put("timestamp", InfrastructureTime.now(clock).toString());
 
         RecordGate gate = new RecordGate(recordTypeOf(entityType, entityName), id);
         for (Subscriber subscriber : subscribers) {
@@ -392,7 +405,7 @@ public class EventPublisher {
         payload.put("entityName", entityName);
         payload.put("id", id);
         payload.put("viewers", viewers);
-        payload.put("timestamp", Instant.now().toString());
+        payload.put("timestamp", InfrastructureTime.now(clock).toString());
 
         RecordGate gate = new RecordGate(recordTypeOf(entityType, entityName), id);
         for (Subscriber subscriber : subscribers) {

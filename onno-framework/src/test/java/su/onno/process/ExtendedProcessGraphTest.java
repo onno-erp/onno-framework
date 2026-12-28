@@ -164,6 +164,10 @@ class ExtendedProcessGraphTest {
         assertThat(definitions.all()).containsExactly(v2);
         assertThat(definitions.allVersions()).containsExactly(v1, v2);
         assertThat(definitions.migrationPath("versioned", 1)).containsExactly(migration);
+        // A missing migration edge is the deployment's configuration error, not a refused request.
+        assertThatThrownBy(() -> new ProcessDefinitions(List.of(v1, v2), List.of()).migrationPath("versioned", 1))
+                .isInstanceOf(su.onno.error.FrameworkException.class)
+                .hasMessageContaining("missing edge from v1");
 
         ProcessMigrationResult<String, VersionStep> result = migration.migrate(
                 new ProcessMigrationState<>(

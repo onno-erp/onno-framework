@@ -5,6 +5,9 @@ import su.onno.metadata.EnumerationDescriptor;
 import su.onno.metadata.MetadataRegistry;
 
 import org.jdbi.v3.core.Jdbi;
+import su.onno.types.InfrastructureTime;
+
+import java.time.Clock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -35,7 +38,7 @@ public class SchemaUpgrader {
     private final SchemaMode mode;
     private final boolean allowDestructive;
     private final SearchIndexMode searchIndexes;
-    private final SchemaHistoryRepository history = new SchemaHistoryRepository();
+    private final SchemaHistoryRepository history;
 
     public SchemaUpgrader(MetadataRegistry registry, SchemaMode mode, boolean allowDestructive) {
         this(registry, mode, allowDestructive, SearchIndexMode.AUTO);
@@ -43,7 +46,13 @@ public class SchemaUpgrader {
 
     public SchemaUpgrader(MetadataRegistry registry, SchemaMode mode, boolean allowDestructive,
                           SearchIndexMode searchIndexes) {
+        this(registry, mode, allowDestructive, searchIndexes, InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    public SchemaUpgrader(MetadataRegistry registry, SchemaMode mode, boolean allowDestructive,
+                          SearchIndexMode searchIndexes, Clock clock) {
         this.registry = registry;
+        this.history = new SchemaHistoryRepository(clock);
         this.mode = mode;
         this.allowDestructive = allowDestructive;
         this.searchIndexes = searchIndexes;

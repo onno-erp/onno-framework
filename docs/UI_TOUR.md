@@ -59,7 +59,8 @@ Both in `onno-web-starter/src/main/java/su/onno/web/`.
   `ViewDescriptors.java` builds list and register descriptors; `ResolvedMetadataService.java` the
   field metadata forms use.
 - Commands answer `{refresh, feedback}`; feedback is meaning only (`severity`, `title`, `message`,
-  `details`, plus `fieldErrors`/`formErrors` on a 422 rejection). `lib/command-feedback.tsx` decides
+  `details`, plus `fieldErrors`/`formErrors` on a 422 rejection, carried in the problem's `feedback`
+  extension and decoded by `lib/api-error.ts`). `lib/command-feedback.tsx` decides
   display: short success/info/warning → toast, errors and details → the dialog
   `CommandFeedbackProvider` holds (components reach it with `useCommandFeedback()`), a rejection in
   an open input form → inline in that form.
@@ -316,6 +317,16 @@ The public SDK exposes the same `useRecordForm` controller used by the default r
 select-all callbacks in addition to the existing feed/pagination props. See [UI_SDK.md](UI_SDK.md)
 for the supported replacement boundaries. New extension work should share controllers between
 standard and custom views rather than duplicate business or lifecycle behavior.
+
+The form descriptor marks protected columns and header attributes with `readOnly: true` for the
+viewer. Built-in editors disable these inputs. A tabular section offers **Add row** only when
+the form is editable and at least one visible column is editable. **Undo remove** stays available
+after a failed save and disappears when you successfully save or reload the record.
+For a relation, adding a link also requires an editable owner reference (`via`).
+On a stored tabular row matched by ID, leaving a secret input blank keeps the stored value.
+When you duplicate a record, sections with all columns protected for your role start empty.
+Custom controls can bind to the field's `disabled` property, which includes both field and
+record write access.
 
 ### Table sort priority
 

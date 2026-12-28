@@ -50,7 +50,15 @@ class CursorProperties {
         assertThat(decoded).isNotNull();
         assertThat(decoded.values()).hasSize(values.size());
         for (int i = 0; i < values.size(); i++) {
-            assertBindsEqual(decoded.values().get(i), values.get(i));
+            Object value = values.get(i);
+            Object actual = decoded.values().get(i);
+            if (value instanceof Instant instant) {
+                assertThat(actual).isEqualTo(instant.atOffset(java.time.ZoneOffset.UTC));
+            } else if (value instanceof LocalDateTime) {
+                assertThat(actual).isEqualTo(value);
+            } else {
+                assertBindsEqual(actual, value);
+            }
         }
     }
 
@@ -103,16 +111,11 @@ class CursorProperties {
     }
 
     /**
-     * Minimal counterexample (JVM zone America/New_York): {@code 2026-11-01T05:30:00Z} (01:30 EDT)
-     * encodes as the wall-clock {@code 2026-11-01T01:30} and decodes to {@code 06:30:00Z} (01:30 EST),
-     * one hour later. An {@code Instant} attribute ({@code TIMESTAMP WITH TIME ZONE}) sorted feed
-     * therefore skips (ascending) or repeats (descending) rows in the repeated autumn hour whenever
-     * the JVM runs in a zone with daylight saving time. UTC servers are unaffected.
+     * The two occurrences of 01:30 in the autumn in America/New_York must remain distinct in
+     * a feed sorted by an Instant column.
      */
     @Property(tries = 100)
     @Label("v2: an Instant position survives a JVM zone with a daylight-saving fall-back")
-    @net.jqwik.api.Disabled("bug: Instant/OffsetDateTime positions are encoded as JVM-zone wall-clock time; "
-            + "ambiguous in the DST fall-back hour. Fix needs an offset-carrying tag in the v2 wire format")
     void instantSurvivesDaylightSavingFallBack(@ForAll @IntRange(min = 2000, max = 2100) int year,
                                                @ForAll @IntRange(min = 0, max = 7_199) int secondOfWindow) {
         java.time.ZoneId zone = java.time.ZoneId.of("America/New_York");
@@ -123,7 +126,7 @@ class CursorProperties {
             java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(zone));
             Object decoded = Cursor.decodeWindow(Cursor.encodeWindow("c", List.of(instant)), "c", 1)
                     .values().getFirst();
-            assertThat(((Timestamp) decoded).toInstant()).isEqualTo(instant);
+            assertThat(((java.time.OffsetDateTime) decoded).toInstant()).isEqualTo(instant);
         } finally {
             java.util.TimeZone.setDefault(previous);
         }
@@ -181,6 +184,7 @@ class CursorProperties {
         assertThat(decoded.values()).allSatisfy(v -> assertThat(v == null
                 || v instanceof String || v instanceof Long || v instanceof BigDecimal
                 || v instanceof Boolean || v instanceof UUID || v instanceof java.sql.Date
+                || v instanceof LocalDateTime || v instanceof java.time.OffsetDateTime
                 || v instanceof Timestamp || v instanceof java.sql.Time).isTrue());
     }
 

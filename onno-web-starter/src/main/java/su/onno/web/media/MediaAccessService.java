@@ -10,10 +10,10 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.jdbi.v3.core.Jdbi;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 import su.onno.access.AccessMode;
 import su.onno.access.AccessSubject;
+import su.onno.error.AccessDeniedException;
+import su.onno.error.NotFoundException;
 import su.onno.metadata.MetadataRegistry;
 import su.onno.service.RecordAccess;
 import su.onno.service.WebProperties;
@@ -37,7 +37,7 @@ public class MediaAccessService {
     }
 
     public void requireUpload(MediaOwner owner, AccessSubject subject, Principal principal) {
-        if (web.isReadOnly()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Application is in read-only mode");
+        if (web.isReadOnly()) throw new AccessDeniedException("The application is in read-only mode");
         if (!canAccess(owner, subject, principal, AccessMode.WRITE)) throw missing();
     }
 
@@ -184,5 +184,5 @@ public class MediaAccessService {
         return subject instanceof AccessSubject.User user && user.username() != null && !user.username().isBlank();
     }
 
-    private static ResponseStatusException missing() { return new ResponseStatusException(HttpStatus.NOT_FOUND, "Media not found"); }
+    private static NotFoundException missing() { return new NotFoundException("Media not found"); }
 }

@@ -58,6 +58,18 @@ public final class EntityNames {
         return null;
     }
 
+    /** The route segment of a logical name, as links and {@code /api/ui/model} spell it: "Bank Accounts" → "bank_accounts". */
+    public static String routeName(String logicalName) {
+        String name = logicalName.replace(" ", "");
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (Character.isUpperCase(c) && i > 0) out.append('_');
+            out.append(Character.toLowerCase(c));
+        }
+        return out.toString();
+    }
+
     private static String key(String name) {
         return name.replace(" ", "").replace("_", "").toLowerCase(Locale.ROOT);
     }

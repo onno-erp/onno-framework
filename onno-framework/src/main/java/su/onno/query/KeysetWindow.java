@@ -2,10 +2,12 @@ package su.onno.query;
 
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
-import org.jdbi.v3.core.mapper.MapMapper;
+import org.jdbi.v3.core.argument.Argument;
 import org.jdbi.v3.core.mapper.RowMapper;
 import org.jdbi.v3.core.statement.Query;
 
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -47,7 +49,12 @@ public final class KeysetWindow {
         public void bind(Query query) {
             if (values == null) return;
             for (int i = 0; i < values.size(); i++) {
-                if (values.get(i) != null) query.bind(bindPrefix + i, values.get(i));
+                Object value = values.get(i);
+                if (value instanceof LocalDateTime || value instanceof OffsetDateTime) {
+                    query.bind(bindPrefix + i, (Argument) (index, statement, context) -> statement.setObject(index, value));
+                } else if (value != null) {
+                    query.bind(bindPrefix + i, value);
+                }
             }
         }
     }
@@ -93,7 +100,7 @@ public final class KeysetWindow {
             String where, Consumer<Query> binder, List<Order> order, Map<String, String> collations,
             String token, int limit, String context) {
         return jdbi.withHandle(h -> fetch(h, source, projection, where, binder, order, collations, token, limit,
-                context, new MapMapper()));
+                context, TemporalRowMapper.INSTANCE));
     }
 
     /** Fetch on the caller's handle, allowing authorization and mapping in the same transaction. */
@@ -125,7 +132,9 @@ public final class KeysetWindow {
             List<Object> values = new ArrayList<>();
             for (Order key : order) {
                 String col = key.column();
-                values.add(rs.getObject(col.substring(col.lastIndexOf('.') + 1)));
+                int index = rs.findColumn(col.substring(col.lastIndexOf('.') + 1));
+                Class<?> type = TemporalRowMapper.timestampType(rs.getMetaData(), index);
+                values.add(type == null ? rs.getObject(index) : rs.getObject(index, type));
             }
             return new Positioned<>(mapper.map(rs, ctx), values);
         }).list();
@@ -163,8 +172,10 @@ public final class KeysetWindow {
                              java.sql.Types.TINYINT, java.sql.Types.NUMERIC, java.sql.Types.DECIMAL,
                              java.sql.Types.REAL, java.sql.Types.FLOAT, java.sql.Types.DOUBLE -> value instanceof Number;
                         case java.sql.Types.DATE -> value instanceof java.sql.Date || value instanceof java.time.LocalDate;
-                        case java.sql.Types.TIMESTAMP, java.sql.Types.TIMESTAMP_WITH_TIMEZONE ->
-                                value instanceof java.sql.Timestamp || value instanceof java.time.LocalDateTime;
+                        case java.sql.Types.TIMESTAMP, java.sql.Types.TIMESTAMP_WITH_TIMEZONE -> {
+                            Class<?> timestampType = TemporalRowMapper.timestampType(metadata, column);
+                            yield value instanceof java.sql.Timestamp || timestampType.isInstance(value);
+                        }
                         case java.sql.Types.TIME, java.sql.Types.TIME_WITH_TIMEZONE ->
                                 value instanceof java.sql.Time || value instanceof java.time.LocalTime;
                         case java.sql.Types.BOOLEAN, java.sql.Types.BIT -> value instanceof Boolean;

@@ -4,11 +4,12 @@ import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.AccessTarget;
 import com.tngtech.archunit.core.domain.JavaAnnotation;
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaConstructorCall;
 import com.tngtech.archunit.core.domain.JavaEnumConstant;
 import com.tngtech.archunit.core.domain.JavaField;
 import com.tngtech.archunit.core.domain.JavaMethod;
-import com.tngtech.archunit.core.domain.JavaMethodCall;
+import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.JavaParameterizedType;
 import com.tngtech.archunit.core.domain.JavaType;
 import com.tngtech.archunit.lang.ArchCondition;
@@ -17,6 +18,7 @@ import com.tngtech.archunit.lang.CompositeArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -94,11 +96,15 @@ public final class OnnoRules {
             "javax.transaction.Transactional");
 
     static final String CONTROLLER = "org.springframework.stereotype.Controller";
+    static final String CONTROLLER_ADVICE = "org.springframework.web.bind.annotation.ControllerAdvice";
+    static final String RESPONSE_STATUS_EXCEPTION = "org.springframework.web.server.ResponseStatusException";
     static final String GET_MAPPING = "org.springframework.web.bind.annotation.GetMapping";
     static final String REQUEST_MAPPING = "org.springframework.web.bind.annotation.RequestMapping";
     static final String RESPONSE_ENTITY = "org.springframework.http.ResponseEntity";
     static final String KEYSET_PAGE = "su.onno.query.KeysetWindow$Page";
     static final String KEYSET_WINDOW = "su.onno.query.KeysetWindow";
+    private static final String KEYSET_SERVICE = "su.onno.service.KeysetWindow";
+    private static final DescribedPredicate<JavaClass> POSTING_OWNER = isAnyOf(POSTING_OWNERS);
     static final String PROCESS_ACTOR = "su.onno.process.ProcessActor";
 
     private OnnoRules() {
@@ -223,6 +229,21 @@ public final class OnnoRules {
                     + "ProcessActor.system() for trusted background work")
             .allowEmptyShould(true);
 
+    /**
+     * Core, service, repository and SPI classes must stay transport-independent: throw a typed
+     * {@code su.onno.error.OnnoException} subclass instead of Spring's
+     * {@code ResponseStatusException}. Adapters may still catch {@code ResponseStatusException};
+     * only constructing it outside a controller or controller advice fails.
+     */
+    public static final ArchRule NO_HTTP_EXCEPTIONS_OUTSIDE_CONTROLLERS = classes()
+            .that(DescribedPredicate.not(areControllersOrAdvices()))
+            .should(notConstructResponseStatusException())
+            .because("service, SPI and domain code must stay transport-independent: throw a typed "
+                    + "su.onno.error exception (NotFoundException, AccessDeniedException, "
+                    + "InvalidRequestException, ConflictException, OperationRejectedException, ...) "
+                    + "instead of ResponseStatusException; onno-error-starter maps it to HTTP")
+            .allowEmptyShould(true);
+
     /** Every rule recommended for an onno application. */
     public static ArchRule all() {
         return CompositeArchRule.of(POSTING_RUNS_OUTSIDE_SPRING_TRANSACTIONS)
@@ -231,6 +252,7 @@ public final class OnnoRules {
                 .and(RECORDS_REFERENCE_RECORDS_BY_REF)
                 .and(FULL_LISTS_DRAIN_KEYSET_WINDOWS)
                 .and(PROCESS_ACTORS_COME_FROM_SUBJECT)
+                .and(NO_HTTP_EXCEPTIONS_OUTSIDE_CONTROLLERS)
                 .allowEmptyShould(true);
     }
 
@@ -258,13 +280,14 @@ public final class OnnoRules {
         return new DescribedPredicate<>("are @Transactional") {
             @Override
             public boolean test(JavaMethod method) {
-                Optional<JavaAnnotation<?>> annotation = transactionalAnnotation(method.getAnnotations());
-                if (annotation.isEmpty()) {
-                    annotation = transactionalAnnotation(method.getOwner().getAnnotations());
-                }
-                return annotation.isPresent() && joinsOrStartsTransaction(annotation.get());
+                return transactionalAnnotation(method).filter(OnnoRules::joinsOrStartsTransaction).isPresent();
             }
         };
+    }
+
+    private static Optional<JavaAnnotation<?>> transactionalAnnotation(JavaMethod method) {
+        return transactionalAnnotation(method.getAnnotations())
+                .or(() -> transactionalAnnotation(method.getOwner().getAnnotations()));
     }
 
     private static Optional<JavaAnnotation<?>> transactionalAnnotation(
@@ -291,17 +314,47 @@ public final class OnnoRules {
 
     private static ArchCondition<JavaMethod> notCallPosting() {
         return new ArchCondition<>("not post, repost or unpost documents") {
+            private final ThreadLocal<MethodCalls> calls = new ThreadLocal<>();
+
+            @Override
+            public void init(Collection<JavaMethod> methods) {
+                calls.set(new MethodCalls());
+            }
+
             @Override
             public void check(JavaMethod method, ConditionEvents events) {
-                for (JavaMethodCall call : method.getMethodCallsFromSelf()) {
-                    AccessTarget.MethodCallTarget target = call.getTarget();
-                    if (POSTING_METHODS.contains(target.getName()) && isAnyOf(POSTING_OWNERS).test(target.getOwner())) {
-                        events.add(SimpleConditionEvent.violated(call,
-                                "@Transactional " + method.getFullName() + " posts: " + call.getDescription()));
-                    }
+                MethodCalls graph = calls.get();
+                for (var call : graph.reachable(method, edge -> true, OnnoRules::isPostingCall,
+                        (edge, target) -> !crossesSuspensionBoundary(graph.bytecode, edge, target))) {
+                    events.add(SimpleConditionEvent.violated(call,
+                            "@Transactional " + method.getFullName() + " posts: " + call.getDescription()));
                 }
             }
+
+            @Override
+            public void finish(ConditionEvents events) {
+                calls.remove();
+            }
         };
+    }
+
+    private static boolean isPostingCall(JavaCodeUnitAccess<?> call) {
+        return POSTING_METHODS.contains(call.getName()) && POSTING_OWNER.test(call.getTargetOwner());
+    }
+
+    private static boolean crossesSuspensionBoundary(MethodBytecode bytecode, JavaCodeUnitAccess<?> call,
+            JavaMethod target) {
+        Set<JavaModifier> modifiers = target.getModifiers();
+        if (!modifiers.contains(JavaModifier.PUBLIC) || modifiers.contains(JavaModifier.STATIC)
+                || modifiers.contains(JavaModifier.FINAL) || target.getOwner().getModifiers().contains(JavaModifier.FINAL)) {
+            return false;
+        }
+        return transactionalAnnotation(target)
+                .or(() -> call.getTarget().resolveMember()
+                        .filter(JavaMethod.class::isInstance).map(JavaMethod.class::cast)
+                        .flatMap(OnnoRules::transactionalAnnotation))
+                .filter(annotation -> !joinsOrStartsTransaction(annotation)).isPresent()
+                && bytecode.hasInjectedReceiver(call);
     }
 
     private static ArchCondition<JavaField> notHoldRecordObjects() {
@@ -334,25 +387,40 @@ public final class OnnoRules {
 
     private static ArchCondition<JavaMethod> notTruncateToOneKeysetWindow() {
         return new ArchCondition<>("not return a single keyset window's rows") {
+            private final ThreadLocal<MethodCalls> calls = new ThreadLocal<>();
+
+            @Override
+            public void init(Collection<JavaMethod> methods) {
+                calls.set(new MethodCalls());
+            }
+
             @Override
             public void check(JavaMethod method, ConditionEvents events) {
-                if (method.getOwner().getName().equals(KEYSET_WINDOW)) return;
-                // Draining, or following nextCursor/hasMore by hand, reads every window.
-                boolean followsCursor = method.getMethodCallsFromSelf().stream().anyMatch(call ->
-                        (call.getTarget().getOwner().getName().equals(KEYSET_WINDOW)
-                                && call.getTarget().getName().equals("drain"))
-                                || (call.getTarget().getOwner().getName().equals(KEYSET_PAGE)
-                                && Set.of("nextCursor", "hasMore").contains(call.getTarget().getName())));
-                if (followsCursor) return;
-                for (JavaMethodCall call : method.getMethodCallsFromSelf()) {
-                    if (call.getTarget().getOwner().getName().equals(KEYSET_PAGE)
-                            && call.getTarget().getName().equals("rows")) {
-                        events.add(SimpleConditionEvent.violated(call, method.getFullName()
-                                + " returns a List but reads one window: " + call.getDescription()));
-                    }
+                if (isDrain(method)) return;
+                MethodCalls graph = calls.get();
+                for (var call : graph.reachable(method, graph.bytecode::mayRunInline,
+                        edge -> readsOneWindow(edge, graph.bytecode),
+                        (edge, target) -> !isDrain(target) && !target.getRawReturnType().getName().equals(KEYSET_PAGE))) {
+                    events.add(SimpleConditionEvent.violated(call, method.getFullName()
+                            + " returns a List but reads one window: " + call.getDescription()));
                 }
             }
+
+            @Override
+            public void finish(ConditionEvents events) {
+                calls.remove();
+            }
         };
+    }
+
+    private static boolean isDrain(JavaMethod method) {
+        return method.getOwner().getName().equals(KEYSET_WINDOW) && method.getName().equals("drain");
+    }
+
+    private static boolean readsOneWindow(JavaCodeUnitAccess<?> edge, MethodBytecode bytecode) {
+        String owner = edge.getTargetOwner().getName();
+        return owner.equals(KEYSET_PAGE) && edge.getName().equals("rows") && !bytecode.readsRowsInCursorLoop(edge)
+                || owner.equals(KEYSET_SERVICE) && edge.getName().equals("envelope");
     }
 
     private static DescribedPredicate<JavaMethod> areGetHandlers() {
@@ -409,6 +477,37 @@ public final class OnnoRules {
                             && target.getRawParameterTypes().get(1).getName().equals(Set.class.getName())) {
                         events.add(SimpleConditionEvent.violated(call, javaClass.getName()
                                 + " calls deprecated ProcessActor(String, Set): " + call.getDescription()));
+                    }
+                }
+            }
+        };
+    }
+
+    private static DescribedPredicate<JavaClass> areControllersOrAdvices() {
+        return new DescribedPredicate<>("are controllers or controller advices") {
+            @Override
+            public boolean test(JavaClass javaClass) {
+                for (JavaClass current = javaClass; current != null;
+                     current = current.getEnclosingClass().orElse(null)) {
+                    if (current.isMetaAnnotatedWith(CONTROLLER)
+                            || current.isMetaAnnotatedWith(CONTROLLER_ADVICE)) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        };
+    }
+
+    private static ArchCondition<JavaClass> notConstructResponseStatusException() {
+        return new ArchCondition<>("not construct ResponseStatusException") {
+            @Override
+            public void check(JavaClass javaClass, ConditionEvents events) {
+                for (JavaConstructorCall call : javaClass.getConstructorCallsFromSelf()) {
+                    if (call.getTarget().getOwner().isAssignableTo(RESPONSE_STATUS_EXCEPTION)) {
+                        events.add(SimpleConditionEvent.violated(call, javaClass.getName()
+                                + " constructs ResponseStatusException outside a controller: "
+                                + call.getDescription()));
                     }
                 }
             }

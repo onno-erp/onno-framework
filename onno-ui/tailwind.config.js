@@ -33,6 +33,8 @@ export default {
         "2xl": ["24px", { lineHeight: "30px" }],
         "3xl": ["24px", { lineHeight: "30px" }],
         "4xl": ["24px", { lineHeight: "30px" }],
+        // The one size above a page title: a figure or time the whole page or card is about.
+        display: ["32px", { lineHeight: "36px", letterSpacing: "-0.6px" }],
       },
       fontWeight: {
         normal: "400",

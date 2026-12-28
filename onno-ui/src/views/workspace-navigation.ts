@@ -163,8 +163,12 @@ function findSurface(ws: Workspace, path: string): { pane: Pane; tab: WorkspaceT
   return undefined;
 }
 
-// Show an existing tab; a record reopened with another query takes the new path in place.
-function activateExisting(ws: Workspace, paneId: string, tab: WorkspaceTab, path: string): Workspace {
+// Show an existing tab; a record reopened with another query takes the new path in place, unless that
+// would throw away unsaved edits.
+function activateExisting(
+  ws: Workspace, paneId: string, tab: WorkspaceTab, requested: string, isDirty: IsDirty = () => false,
+): Workspace {
+  const path = isDirty(tab.path) ? tab.path : requested;
   return replacePane(ws, paneId, (pane) => ({
     ...pane,
     tabs: pane.tabs.map((t) => (t === tab ? { ...t, path, touched: nextUse() } : t)),
@@ -194,7 +198,7 @@ export function enforceSoftLimit(pane: Pane, isDirty: IsDirty, limit = SOFT_TAB_
  */
 export function openInNewTab(ws: Workspace, paneId: string, path: string, isDirty: IsDirty): Workspace {
   const existing = findSurface(ws, path);
-  if (existing) return activateExisting(ws, existing.pane.id, existing.tab, path);
+  if (existing) return activateExisting(ws, existing.pane.id, existing.tab, path, isDirty);
   return replacePane(ws, paneId, (pane) => {
     const at = pane.tabs.findIndex((t) => t.path === pane.activePath);
     const tabs = [...pane.tabs];
@@ -219,9 +223,9 @@ export function normalizeSizes(sizes: number[]): number[] {
  * (a browser's "open in new window", kept inside the workspace). A surface that is already open
  * anywhere is activated instead of being duplicated. `newPaneId` names the island when one is made.
  */
-export function openInNewIsland(ws: Workspace, besidePaneId: string, path: string, newPaneId: string): Workspace {
+export function openInNewIsland(ws: Workspace, besidePaneId: string, path: string, newPaneId: string, isDirty: IsDirty): Workspace {
   const existing = findSurface(ws, path);
-  if (existing) return activateExisting(ws, existing.pane.id, existing.tab, path);
+  if (existing) return activateExisting(ws, existing.pane.id, existing.tab, path, isDirty);
   const found = ws.panes.findIndex((p) => p.id === besidePaneId);
   const at = found < 0 ? ws.panes.length - 1 : found;
   const neighbour = ws.panes[at];
@@ -249,7 +253,7 @@ export function openInNewIsland(ws: Workspace, besidePaneId: string, path: strin
  */
 export function navigateInTab(ws: Workspace, paneId: string, path: string, isDirty: IsDirty): Workspace {
   const existing = findSurface(ws, path);
-  if (existing) return activateExisting(ws, existing.pane.id, existing.tab, path);
+  if (existing) return activateExisting(ws, existing.pane.id, existing.tab, path, isDirty);
   const pane = ws.panes.find((p) => p.id === paneId);
   if (!pane) return ws;
   const current = activeTab(pane);
@@ -262,6 +266,11 @@ export function navigateInTab(ws: Workspace, paneId: string, path: string, isDir
     tabs: p.tabs.map((t) => (t === current ? tab : t)),
     activePath: path,
   }));
+}
+
+/** The path of the open tab holding this surface: a prefilled New form's tab keeps its query. */
+export function openPathOf(ws: Workspace, path: string): string | undefined {
+  return findSurface(ws, path)?.tab.path;
 }
 
 /** Edit the route of the owning tab without touching another tab or moving focus. */
@@ -365,7 +374,7 @@ export function followBrowserHistory(ws: Workspace, path: string, isDirty: IsDir
   // The browser has already moved to this exact URL. Show its open tab instead of skipping
   // the history entry as the workspace's own Back / Forward buttons do.
   const existing = findSurface(ws, path);
-  if (existing) return activateExisting(ws, existing.pane.id, existing.tab, path);
+  if (existing) return activateExisting(ws, existing.pane.id, existing.tab, path, isDirty);
   if (current?.back?.length && current.back[current.back.length - 1] === path) return tabBack(ws, pane.id);
   if (current?.forward?.length && current.forward[0] === path) return tabForward(ws, pane.id);
   return navigateInTab(ws, pane.id, path, isDirty);

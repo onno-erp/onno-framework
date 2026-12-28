@@ -12,6 +12,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import su.onno.access.AccessSubject;
+import su.onno.error.http.OnnoExceptionHandler;
+import su.onno.error.http.OnnoFrameworkExceptionHandler;
 import su.onno.service.CatalogQueryService;
 import su.onno.service.RegisterQueryService;
 import su.onno.service.InformationRegisterQueryService;
@@ -418,7 +420,7 @@ class EntityListExportTest {
                 new UiMessages(Map.of()), properties, journal, new DataSourceTransactionManager(dataSource));
         var list = new InformationRegisterListController(registry, information, access,
                 org.mockito.Mockito.mock(ResolvedMetadataService.class), new UiMessages(Map.of()));
-        return MockMvcBuilders.standaloneSetup(controller, list).setControllerAdvice(new ServiceExceptionHandler())
+        return MockMvcBuilders.standaloneSetup(controller, list).setControllerAdvice(new OnnoExceptionHandler(), new OnnoFrameworkExceptionHandler(new OnnoExceptionHandler()))
                 .setCustomArgumentResolvers(AccessSubjectArgumentResolver.fixed(READER)).build();
     }
 
@@ -471,7 +473,7 @@ class EntityListExportTest {
         var controller = new ListExportController(query, null, null, null, access, new UiMessages(java.util.Map.of()),
                 properties, journal, new DataSourceTransactionManager(dataSource));
         MockMvc mvc = MockMvcBuilders.standaloneSetup(controller)
-                .setControllerAdvice(new ServiceExceptionHandler())
+                .setControllerAdvice(new OnnoExceptionHandler(), new OnnoFrameworkExceptionHandler(new OnnoExceptionHandler()))
                 .setCustomArgumentResolvers(AccessSubjectArgumentResolver.fixed(READER)).build();
         String body = """
                 {"format":"csv","columns":[{"key":"_code","label":"Code"}],
@@ -530,7 +532,7 @@ class EntityListExportTest {
         var controller = new ListExportController(query, null, null, null, access, new UiMessages(java.util.Map.of()),
                 properties, journal, new DataSourceTransactionManager(dataSource));
         MockMvc mvc = MockMvcBuilders.standaloneSetup(controller)
-                .setControllerAdvice(new ServiceExceptionHandler())
+                .setControllerAdvice(new OnnoExceptionHandler(), new OnnoFrameworkExceptionHandler(new OnnoExceptionHandler()))
                 .setCustomArgumentResolvers(AccessSubjectArgumentResolver.fixed(READER)).build();
         var response = mvc.perform(post("/api/list/export/catalogs/{name}", client.logicalName())
                 .contentType(MediaType.APPLICATION_JSON).content("""
@@ -554,7 +556,7 @@ class EntityListExportTest {
         var controller = new ListExportController(query, null, null, null, access,
                 new UiMessages(java.util.Map.of()), properties, journal, new DataSourceTransactionManager(dataSource));
         MockMvc mvc = MockMvcBuilders.standaloneSetup(controller)
-                .setControllerAdvice(new ServiceExceptionHandler())
+                .setControllerAdvice(new OnnoExceptionHandler(), new OnnoFrameworkExceptionHandler(new OnnoExceptionHandler()))
                 .setCustomArgumentResolvers(AccessSubjectArgumentResolver.fixed(READER)).build();
         for (String body : List.of(
                 "{}",

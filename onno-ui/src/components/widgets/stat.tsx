@@ -1,15 +1,16 @@
-import { useMemo } from "react";
-import { format } from "date-fns";
+import { useContext, useMemo } from "react";
 import { ArrowDownRight, ArrowRight, ArrowUpRight } from "lucide-react";
-import { formatCompact, formatNumber } from "../../lib/format";
+import { useFormatters } from "../../hooks/use-formatters";
 import { resolveColor } from "../../lib/chart-colors";
 import {
   seriesFromBuckets,
   useAggregateBuckets,
   type GroupByDate,
+  type LoadStatus,
   type Metric,
   type SeriesData,
 } from "../../lib/aggregate-data";
+import { StatRowContext } from "../../lib/stat-row";
 import { rangeSpanDays, resolveRange } from "../../lib/time-range";
 import { useTimeRange } from "../../providers/time-range-provider";
 import { useEntitySource, type EntitySource } from "../../lib/entity-source";
@@ -18,11 +19,12 @@ import { Boundary } from "../pages/boundary";
 import { Card, CardContent } from "../ui/card";
 import { HintIcon } from "../ui/hint-icon";
 import { TrendLine } from "./trend-line";
+import { WidgetError, WidgetSkeleton } from "./widget-state";
+import { toServerWallTime } from "../../lib/time-axis";
 import { cn } from "../../lib/utils";
 import { AnimatedNumber } from "../ui/animated-number";
 import { useMessages } from "../../providers/messages-provider";
 
-const toLocalIso = (ms: number) => format(new Date(ms), "yyyy-MM-dd'T'HH:mm:ss");
 const EMPTY_BUCKETS = { buckets: [], truncated: false };
 
 /** A time window in epoch ms; an open side is ±Infinity. */
@@ -40,8 +42,8 @@ export function measureParams(
   const { dateField, window } = options;
   if (dateField && window && (window.from !== -Infinity || window.to !== Infinity)) {
     params.dateField = dateField;
-    if (window.from !== -Infinity) params.from = toLocalIso(window.from);
-    if (window.to !== Infinity) params.to = toLocalIso(window.to);
+    if (window.from !== -Infinity) params.from = toServerWallTime(window.from);
+    if (window.to !== Infinity) params.to = toServerWallTime(window.to);
   }
   return params;
 }
@@ -71,7 +73,7 @@ export function granularityForSpan(spanDays: number): DateBucket {
 export function useMeasureSeries(
   measure: MeasureSpec | null | undefined,
   options: { by?: GroupSpec; dateBucket?: DateBucket; window?: MeasureWindow | null } = {}
-): { source: EntitySource | null; series: SeriesData } {
+): { source: EntitySource | null; series: SeriesData; status: LoadStatus; retry?: () => void } {
   const source = useEntitySource(measure?.entity, { dateField: measure?.dateField, where: measure?.where });
   const isRegister = source?.entityType === "register";
   // Catalogs have no date system field: without an explicit dateField they neither window nor
@@ -108,7 +110,9 @@ export function useMeasureSeries(
       metricField,
     });
   }, [resp, byKey, metric, metricField]);
-  return { source, series };
+  // `null` buckets are a read still on its way (see useAggregateBuckets); no params is no read.
+  const status: LoadStatus = params == null ? "idle" : resp == null ? "loading" : resp.failed ? "error" : "ready";
+  return { source, series, status, retry: resp?.retry };
 }
 
 /** Props of {@link Stat}. */
@@ -159,7 +163,7 @@ export interface StatProps {
   unitPosition?: "prefix" | "suffix";
   /** Number style (default `integer` for `count`). */
   format?: "integer" | "decimal";
-  /** BCP 47 locale for number formatting (default: the browser's). */
+  /** BCP 47 locale for number formatting (default: the app locale). */
   locale?: string;
 }
 
@@ -228,9 +232,16 @@ function StatBody(props: StatProps & { measure: MeasureSpec }) {
   const delta = previous && headlineValue != null && previousValue != null && previousValue !== 0
     ? (headlineValue - previousValue) / previousValue : null;
 
+  // The tile is as loaded as its slowest read, and failed if any of them failed.
+  const reads = [current, before, ratio, ratioBefore];
+  const failed = reads.find((r) => r.status === "error");
+  const status: LoadStatus = failed ? "error" : reads.some((r) => r.status === "loading") ? "loading" : "ready";
+
   return (
     <StatCard
       props={props}
+      status={status}
+      retry={() => reads.forEach((r) => r.status === "error" && r.retry?.())}
       headline={current.source ? headlineValue : null}
       percent={!!ratioTo}
       delta={previous ? delta : null}
@@ -243,8 +254,11 @@ function StatBody(props: StatProps & { measure: MeasureSpec }) {
 }
 
 /** The stat tile itself, for both a measured and a given figure. */
-function StatCard({ props, headline, delta, points, showTrend, showComparison, integer, percent = false }: {
+function StatCard({ props, headline, delta, points, showTrend, showComparison, integer, percent = false, status = "ready", retry }: {
   props: StatProps;
+  /** The state of the tile's reads: a skeleton while loading, the error with retry on failure. */
+  status?: LoadStatus;
+  retry?: () => void;
   headline: number | null;
   /** The headline is a percentage (a `ratioTo` tile): shown as "92.3%" unless a unit/format is authored. */
   percent?: boolean;
@@ -255,11 +269,13 @@ function StatCard({ props, headline, delta, points, showTrend, showComparison, i
   integer: boolean;
 }) {
   const t = useMessages();
+  const inRow = useContext(StatRowContext);
+  const { number, compact, percentage } = useFormatters();
   const { title, hint, compareLabel } = props;
   const color = resolveColor(props.colors?.join(","));
   const fmtNum = (n: number) => {
     if (percent && !props.unit && !props.currency && !props.format) {
-      return new Intl.NumberFormat(props.locale || undefined, { style: "percent", maximumFractionDigits: 1 }).format(n / 100);
+      return percentage(n / 100, props.locale);
     }
     const options = {
       currency: props.currency,
@@ -270,7 +286,7 @@ function StatCard({ props, headline, delta, points, showTrend, showComparison, i
     } as const;
     // A trend card needs a compact headline to leave room for its delta and sparkline; a
     // headline-only KPI has the space to show the exact value.
-    return showTrend ? formatCompact(n, options) : formatNumber(n, options);
+    return showTrend ? compact(n, options) : number(n, options);
   };
 
   const Arrow = delta == null || delta === 0 ? ArrowRight : delta > 0 ? ArrowUpRight : ArrowDownRight;
@@ -278,44 +294,53 @@ function StatCard({ props, headline, delta, points, showTrend, showComparison, i
     delta == null || delta === 0 ? "text-muted-foreground" : delta > 0 ? "text-success" : "text-destructive";
 
   return (
-    <Card className="overflow-hidden">
+    <Card className={cn("overflow-hidden", inRow && "h-full")}>
       <CardContent
         className={cn(
           "p-4",
-          !showTrend && "grid min-h-[128px] grid-rows-[auto_1fr] gap-2"
+          !showTrend && (inRow ? "flex h-full flex-col justify-between gap-2" : "grid min-h-[128px] grid-rows-[auto_1fr] gap-2")
         )}
       >
         <div className="flex items-center gap-1.5">
           <span className="text-[13px] font-medium text-muted-foreground">{title}</span>
           <HintIcon text={hint} size={13} />
         </div>
-        <div className={cn("mt-1 flex items-baseline gap-2", !showTrend && "mt-0 flex-col items-center justify-center gap-2 text-center")}>
+        <div className={cn("mt-1 flex items-baseline gap-2", !showTrend && (inRow ? "mt-0 flex-wrap gap-x-3" : "mt-0 flex-col items-center justify-center gap-2 text-center"))}>
           <div className="flex items-baseline gap-2">
-            <AnimatedNumber
-              value={headline != null ? fmtNum(headline) : "—"}
-              className={cn("font-medium leading-none tabular-nums", showTrend ? "text-[28px]" : "text-[46px] tracking-normal")}
-            />
-            {showTrend && delta != null && (
+            {status === "loading" ? (
+              <WidgetSkeleton className={showTrend || inRow ? "h-7 w-24" : "h-[46px] w-32"} />
+            ) : status === "error" ? (
+              <WidgetError onRetry={retry} />
+            ) : (
+              <AnimatedNumber
+                value={headline != null ? fmtNum(headline) : "—"}
+                className={cn("font-medium leading-none tabular-nums", showTrend || inRow ? "text-[28px]" : "text-[46px] tracking-normal")}
+              />
+            )}
+            {status === "ready" && showTrend && delta != null && (
               <span className={`flex items-center gap-0.5 text-xs font-medium ${deltaClass}`}>
                 <Arrow size={13} />
-                {Math.abs(delta * 100).toFixed(1)}%
+                {percentage(Math.abs(delta), props.locale, 1)}
               </span>
             )}
           </div>
-          {!showTrend && showComparison && delta != null && (
+          {status === "ready" && !showTrend && showComparison && delta != null && (
             <span className={`flex items-center gap-1 rounded-control border border-border/70 bg-muted/30 px-2 py-0.5 text-[11px] font-medium tabular-nums ${deltaClass}`}>
               <Arrow size={12} />
-              {delta > 0 ? "+" : delta < 0 ? "−" : ""}{Math.abs(delta * 100).toFixed(1)}%
+              {delta > 0 ? "+" : delta < 0 ? "−" : ""}{percentage(Math.abs(delta), props.locale, 1)}
               <span className="text-muted-foreground">{compareLabel ?? t("widget.stat.comparison")}</span>
             </span>
           )}
         </div>
         {showTrend ? (
           <div className="mt-2.5">
-            <TrendLine data={points} color={color} kind={props.type === "line" ? "line" : "area"} height={44} />
+            {status === "loading"
+              ? <WidgetSkeleton className="h-11 w-full" />
+              : status === "error" ? <div className="h-11" />
+              : <TrendLine data={points} color={color} kind={props.type === "line" ? "line" : "area"} height={44} />}
           </div>
         ) : null}
-        {showTrend && delta != null && (
+        {status === "ready" && showTrend && delta != null && (
           <div className="mt-1 text-[11px] text-muted-foreground">
             {compareLabel ?? t("widget.stat.comparison")}
           </div>

@@ -14,12 +14,18 @@ import { DialogShell } from "../ui/dialog-shell";
 import { HintIcon } from "../ui/hint-icon";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
+import { useAppLocale, useMessages } from "../../providers/messages-provider";
 import { ChangePasswordForm } from "./change-password-form";
 
 const parseRoles = (text: string) =>
   Array.from(new Set(text.split(/[\s,]+/).map((r) => r.trim()).filter(Boolean)));
 
-const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString() : "—");
+/** A timestamp in the app's language, or a dash. */
+function useWhen() {
+  const locale = useAppLocale();
+  return (iso?: string | null) =>
+    iso ? new Date(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) : "—";
+}
 
 /**
  * Account administration for onno.auth.mode=database — `<UserAccounts />`. Lists
@@ -29,8 +35,9 @@ const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString() : "�
  * `users.manage` and the last-manager guard server-side.
  */
 export function UserAccounts({ title, hint }: UserAccountsProps) {
+  const t = useMessages();
   return (
-    <Boundary label={title || "Users"}>
+    <Boundary label={title || t("users.title")}>
       <UserAccountsBody title={title} hint={hint} />
     </Boundary>
   );
@@ -45,6 +52,8 @@ export interface UserAccountsProps {
 }
 
 function UserAccountsBody({ title, hint }: UserAccountsProps) {
+  const t = useMessages();
+  const when = useWhen();
   const [accounts, setAccounts] = useState<UserAccountView[] | null>(null);
   const [unavailable, setUnavailable] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -59,15 +68,15 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
         const status = e instanceof ApiError ? e.status : 0;
         setUnavailable(
           status === 404
-            ? "Account management needs onno.auth.mode=database."
+            ? t("users.unavailable.mode")
             : status === 403
-              ? "Managing accounts needs the users.manage permission."
+              ? t("users.unavailable.permission")
               : e instanceof Error
                 ? e.message
                 : String(e)
         );
       });
-  }, []);
+  }, [t]);
 
   useEffect(load, [load]);
 
@@ -105,12 +114,12 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
       <CardContent className="p-5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
-            <h3 className="text-sm font-medium text-foreground">{title || "Users"}</h3>
+            <h3 className="text-sm font-medium text-foreground">{title || t("users.title")}</h3>
             {hint ? <HintIcon text={hint} /> : null}
           </div>
           {accounts ? (
-            <Button size="toolbar" variant="outline" tooltip="Create an account with a one-time password to hand over" onClick={() => setCreating(true)}>
-              <Plus /> New user
+            <Button size="toolbar" variant="outline" tooltip={t("users.new.hint")} onClick={() => setCreating(true)}>
+              <Plus /> {t("users.new")}
             </Button>
           ) : null}
         </div>
@@ -124,10 +133,10 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-xs text-muted-foreground">
-                  <th className="py-2 pr-3 font-medium">Username</th>
-                  <th className="py-2 pr-3 font-medium">Roles</th>
-                  <th className="py-2 pr-3 font-medium">Status</th>
-                  <th className="py-2 pr-3 font-medium">Last sign-in</th>
+                  <th className="py-2 pr-3 font-medium">{t("users.username")}</th>
+                  <th className="py-2 pr-3 font-medium">{t("users.roles")}</th>
+                  <th className="py-2 pr-3 font-medium">{t("users.status")}</th>
+                  <th className="py-2 pr-3 font-medium">{t("users.lastSignIn")}</th>
                   <th className="py-2 font-medium" />
                 </tr>
               </thead>
@@ -158,11 +167,11 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
                     </td>
                     <td className="py-2 pr-3 text-xs">
                       {!a.enabled ? (
-                        <span className="text-muted-foreground">Disabled</span>
+                        <span className="text-muted-foreground">{t("users.status.disabled")}</span>
                       ) : a.passwordChangeRequired ? (
-                        <span className="text-warning-text">Must set password</span>
+                        <span className="text-warning-text">{t("users.status.mustSetPassword")}</span>
                       ) : (
-                        <span>Active</span>
+                        <span>{t("users.status.active")}</span>
                       )}
                     </td>
                     <td className="py-2 pr-3 text-xs text-muted-foreground">{when(a.lastLoginAt)}</td>
@@ -172,8 +181,8 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
                           size="icon"
                           variant="ghost"
                           className="h-8 w-8"
-                          tooltip="Issue a new one-time password; the current one stops working"
-                          aria-label={`Reset password for ${a.username}`}
+                          tooltip={t("users.reset.hint")}
+                          aria-label={t("users.reset", { name: a.username })}
                           onClick={() => void reset(a)}
                         >
                           <KeyRound />
@@ -182,9 +191,9 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
                           size="icon"
                           variant="ghost"
                           className="h-8 w-8"
-                          tooltip="End every session of this user, on all devices"
-                          aria-label={`Sign out ${a.username} everywhere`}
-                          onClick={() => void run("Signed out everywhere", () => api.signOutUserAccount(a.id))}
+                          tooltip={t("users.signOut.hint")}
+                          aria-label={t("users.signOut", { name: a.username })}
+                          onClick={() => void run(t("users.signedOut"), () => api.signOutUserAccount(a.id))}
                         >
                           <LogOut />
                         </Button>
@@ -192,10 +201,10 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
                           size="icon"
                           variant="ghost"
                           className="h-8 w-8"
-                          tooltip={a.enabled ? "Block sign-in for this account (its data stays)" : "Allow this account to sign in again"}
-                          aria-label={`${a.enabled ? "Disable" : "Enable"} ${a.username}`}
+                          tooltip={t(a.enabled ? "users.disable.hint" : "users.enable.hint")}
+                          aria-label={t(a.enabled ? "users.disable" : "users.enable", { name: a.username })}
                           onClick={() =>
-                            void run(a.enabled ? "Account disabled" : "Account enabled", () =>
+                            void run(t(a.enabled ? "users.disabled" : "users.enabled"), () =>
                               api.updateUserAccount(a.id, { enabled: !a.enabled })
                             )
                           }
@@ -219,7 +228,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
           onCreated={(username, password) => {
             setCreating(false);
             if (password) setSecret({ username, password });
-            else toast.success("User created");
+            else toast.success(t("users.created"));
             load();
           }}
         />
@@ -232,7 +241,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
-            toast.success("Roles updated");
+            toast.success(t("users.roles.updated"));
             load();
           }}
         />
@@ -240,11 +249,11 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
 
       {secret ? (
         <DialogShell
-          title="One-time password"
-          description={`Give this to ${secret.username}. It is shown only now and must be changed at first sign-in.`}
+          title={t("users.secret.title")}
+          description={t("users.secret.description", { name: secret.username })}
           onOpenChange={(open) => !open && setSecret(null)}
           size="sm"
-          footer={<Button tooltip="Close: the password is not shown again" onClick={() => setSecret(null)}>Done</Button>}
+          footer={<Button tooltip={t("users.secret.done.hint")} onClick={() => setSecret(null)}>{t("users.secret.done")}</Button>}
         >
           <div className="flex items-center gap-2">
             <code className="flex-1 select-all rounded-field border border-input bg-muted px-3 py-2 font-mono text-sm">
@@ -253,10 +262,10 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
             <Button
               size="icon"
               variant="outline"
-              tooltip="Copy the password to the clipboard"
-              aria-label="Copy password"
+              tooltip={t("users.secret.copy")}
+              aria-label={t("users.secret.copy")}
               onClick={() =>
-                navigator.clipboard?.writeText(secret.password).then(() => toast.success("Copied"), () => {})
+                navigator.clipboard?.writeText(secret.password).then(() => toast.success(t("users.secret.copied")), () => {})
               }
             >
               <Copy />
@@ -292,6 +301,7 @@ function CreateUserDialog({
   onClose: () => void;
   onCreated: (username: string, temporaryPassword: string | null) => void;
 }) {
+  const t = useMessages();
   const [username, setUsername] = useState("");
   const [roles, setRoles] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -313,25 +323,25 @@ function CreateUserDialog({
 
   return (
     <DialogShell
-      title="New user"
-      description="A one-time password is generated; the user sets their own at first sign-in."
+      title={t("users.new")}
+      description={t("users.new.description")}
       onOpenChange={(open) => !open && onClose()}
       size="sm"
       footer={
         <>
           <Button variant="outline" tooltip={false} onClick={onClose}>
-            Cancel
+            {t("action.cancel")}
           </Button>
-          <Button tooltip={username.trim() ? "Create the account and show its one-time password" : "Enter a username first"}
+          <Button tooltip={t(username.trim() ? "users.create.hint" : "users.new.needsName")}
             disabled={saving || !username.trim()} onClick={() => void submit()}>
-            Create
+            {t("users.create")}
           </Button>
         </>
       }
     >
       <form className="flex flex-col gap-3" onSubmit={submit}>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="new-user-name">Username</Label>
+          <Label htmlFor="new-user-name">{t("users.username")}</Label>
           <Input
             id="new-user-name"
             autoFocus
@@ -342,7 +352,7 @@ function CreateUserDialog({
           />
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="new-user-roles">Roles</Label>
+          <Label htmlFor="new-user-roles">{t("users.roles")}</Label>
           <Input
             id="new-user-roles"
             placeholder="MANAGER, CLERK"
@@ -368,6 +378,8 @@ function RolesDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const t = useMessages();
+  const when = useWhen();
   const [roles, setRoles] = useState(account.roles.join(", "));
   const [error, setError] = useState<string | null>(null);
 
@@ -384,20 +396,20 @@ function RolesDialog({
   return (
     <DialogShell
       title={account.username}
-      description={`Created ${when(account.createdAt)} · password set ${when(account.passwordChangedAt)}. Changing roles signs the user out.`}
+      description={t("users.roles.description", { created: when(account.createdAt), password: when(account.passwordChangedAt) })}
       onOpenChange={(open) => !open && onClose()}
       size="sm"
       footer={
         <>
           <Button variant="outline" tooltip={false} onClick={onClose}>
-            Cancel
+            {t("action.cancel")}
           </Button>
-          <Button tooltip="Replace this user's roles; it applies from their next request" onClick={() => void save()}>Save</Button>
+          <Button tooltip={t("users.roles.hint")} onClick={() => void save()}>{t("users.roles.save")}</Button>
         </>
       }
     >
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="edit-user-roles">Roles</Label>
+        <Label htmlFor="edit-user-roles">{t("users.roles")}</Label>
         <Input id="edit-user-roles" value={roles} onChange={(e) => setRoles(e.target.value)} />
         <RoleHints roles={knownRoles} onPick={(r) => setRoles((t) => addRole(t, r))} />
         {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
@@ -411,8 +423,9 @@ function RolesDialog({
  * Database mode only; other modes show a short note instead of a form that cannot work.
  */
 export function ChangePassword({ title, hint }: ChangePasswordProps) {
+  const t = useMessages();
   return (
-    <Boundary label={title || "Change password"}>
+    <Boundary label={title || t("password.change")}>
       <ChangePasswordBody title={title} hint={hint} />
     </Boundary>
   );
@@ -427,6 +440,7 @@ export interface ChangePasswordProps {
 }
 
 function ChangePasswordBody({ title, hint }: ChangePasswordProps) {
+  const t = useMessages();
   const [supported, setSupported] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -440,16 +454,16 @@ function ChangePasswordBody({ title, hint }: ChangePasswordProps) {
     <Card className="pointer-events-auto w-full">
       <CardContent className="p-5">
         <div className="flex items-center gap-1.5">
-          <h3 className="text-sm font-medium text-foreground">{title || "Change password"}</h3>
+          <h3 className="text-sm font-medium text-foreground">{title || t("password.change")}</h3>
           {hint ? <HintIcon text={hint} /> : null}
         </div>
         <div className="mt-3 max-w-sm">
           {supported === null ? (
             <div className="h-24 animate-pulse rounded-control bg-muted/40" />
           ) : supported ? (
-            <ChangePasswordForm onChanged={() => { toast.success("Password changed"); }} />
+            <ChangePasswordForm onChanged={() => { toast.success(t("password.changed")); }} />
           ) : (
-            <p className="text-sm text-muted-foreground">Passwords are managed by your identity provider.</p>
+            <p className="text-sm text-muted-foreground">{t("password.external")}</p>
           )}
         </div>
       </CardContent>

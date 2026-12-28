@@ -11,6 +11,9 @@ import org.slf4j.LoggerFactory;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import su.onno.types.InfrastructureTime;
+
+import java.time.Clock;
 import java.util.List;
 import java.util.Set;
 
@@ -25,10 +28,15 @@ public class MigrationRunner {
     private static final Logger log = LoggerFactory.getLogger(MigrationRunner.class);
 
     private final MetadataRegistry registry;
-    private final SchemaHistoryRepository history = new SchemaHistoryRepository();
+    private final SchemaHistoryRepository history;
 
     public MigrationRunner(MetadataRegistry registry) {
+        this(registry, InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    public MigrationRunner(MetadataRegistry registry, Clock clock) {
         this.registry = registry;
+        this.history = new SchemaHistoryRepository(clock);
     }
 
     /** Runs all unapplied migrations; returns the versions executed by this call. */

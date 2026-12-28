@@ -186,8 +186,9 @@ const ordersCustomization = {
 defineAppTyped({ entities: { Orders: ordersCustomization } });
 // @ts-expect-error form fields are the entity's own (header) fields
 const badFormField: EntityCustomization<"Orders"> = { form: { fields: ["email"] } };
-// @ts-expect-error a document's number/date sit in the form header, not among its fields
-const headerInForm: EntityCustomization<"Orders"> = { form: { fields: ["date"] } };
+void ({ form: { fields: ["date", "customer"] } } satisfies EntityCustomization<"Orders">);
+// @ts-expect-error a document's number sits in the form header, not among its fields
+const headerInForm: EntityCustomization<"Orders"> = { form: { fields: ["number"] } };
 // @ts-expect-error a tabular section renders below the fields, not among them
 const sectionInForm: EntityCustomization<"Orders"> = { form: { fields: ["items"] } };
 // @ts-expect-error a line column is not a header field

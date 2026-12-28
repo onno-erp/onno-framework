@@ -4,10 +4,13 @@ import { ListSelectionCheckbox, selectLoaded } from "./list-selection-checkbox";
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type Ref, type SetStateAction } from "react";
 import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { cn, enumPillStyle, rowStyleClass } from "../../lib/utils";
+import { useFormatters } from "../../hooks/use-formatters";
+import { SHORT_DATE, type Formatters } from "../../lib/format";
 import { formatValue } from "../../lib/cell-format";
 import type { EntityRecord } from "../../lib/types";
 import type { RowTone } from "../../lib/entity-customizations";
 import { useMessages } from "../../providers/messages-provider";
+import { parseApiError } from "../../lib/api-error";
 import {
   ListCell,
   PickRowBadge,
@@ -18,6 +21,20 @@ import {
   type ListColumn,
   type ListSelectMode,
 } from "./entity-list";
+
+// Only localize the header. Live updates match groups by the original server label.
+function groupLabel(label: string, granularity: string, date: Formatters["date"]): string {
+  if (granularity === "month" && /^\d{4}-\d{2}$/.test(label)) {
+    return date(label, { month: "long", year: "numeric" }) || label;
+  }
+  if (granularity === "day" && /^\d{4}-\d{2}-\d{2}$/.test(label)) {
+    return date(label, SHORT_DATE) || label;
+  }
+  if (granularity === "year" && /^\d{4}$/.test(label)) {
+    return date(label, { year: "numeric" }) || label;
+  }
+  return label;
+}
 
 /** One expand filter param a group header carries; the flat feed replays it to load the group's rows. */
 type ExpandParam = { op: string; column: string; value: string };
@@ -109,6 +126,7 @@ export function GroupedList({
   selectMode?: ListSelectMode;
 }) {
   const t = useMessages();
+  const { date } = useFormatters();
   const [groups, setGroups] = useState<GroupHeader[] | null>(null);
   const [capped, setCapped] = useState(false);
   // Set when a fresh set of headers lands and groupsExpanded is on; cleared once opened.
@@ -129,7 +147,7 @@ export function GroupedList({
     if (granularity) p.set("granularity", granularity);
     for (const a of aggregates) p.append("agg", `${a.fn},${a.columnName}`);
     fetch(`${feedBase}/groups?${p.toString()}`, { credentials: "include" })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((r) => (r.ok ? r.json() : parseApiError(r).then((error) => Promise.reject(error))))
       .then((data: { groups: GroupHeader[]; capped: boolean }) => {
         if (!alive) return;
         setGroups(data.groups ?? []);
@@ -172,7 +190,7 @@ export function GroupedList({
       p.set("limit", String(pageSize));
       if (cursor) p.set("cursor", cursor);
       fetch(`${feedBase}?${p.toString()}`, { credentials: "include" })
-        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+        .then((r) => (r.ok ? r.json() : parseApiError(r).then((error) => Promise.reject(error))))
         .then((data: { rows: EntityRecord[]; nextCursor: string | null; hasMore: boolean }) => {
           if (data.rows?.length) selectModeRef.current?.onRowsLoaded?.(data.rows);
           setExpanded((prev) => {
@@ -227,7 +245,7 @@ export function GroupedList({
     if (granularity) p.set("granularity", granularity);
     for (const a of aggregates) p.append("agg", `${a.fn},${a.columnName}`);
     fetch(`${feedBase}/groups?${p.toString()}`, { credentials: "include" })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((r) => (r.ok ? r.json() : parseApiError(r).then((error) => Promise.reject(error))))
       .then((data: { groups: GroupHeader[]; capped: boolean }) => {
         if (!alive) return;
         const fresh = data.groups ?? [];
@@ -348,6 +366,7 @@ export function GroupedList({
               const open = !!state;
               const expandable = g.expand.length > 0;
               const pill = enumPillStyle(g.color);
+              const label = groupLabel(g.label, granularity, date);
               return (
                 // Each group is its own block so the sticky band's containing block ends with the
                 // group — the band un-sticks (gets pushed out by the next band) when its rows
@@ -381,12 +400,12 @@ export function GroupedList({
                     ) : (
                       <span className="size-4 shrink-0" />
                     )}
-                    {pill && g.label ? (
+                    {pill && label ? (
                       <span className="truncate rounded-control px-2 py-0.5 text-xs font-medium" style={pill}>
-                        {g.label}
+                        {label}
                       </span>
                     ) : (
-                      <span className="truncate font-medium text-foreground">{g.label || t("list.all")}</span>
+                      <span className="truncate font-medium text-foreground">{label || t("list.all")}</span>
                     )}
                     <span className="shrink-0 rounded-control bg-background px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
                       {g.count}

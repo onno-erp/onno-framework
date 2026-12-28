@@ -4,7 +4,10 @@ import org.jdbi.v3.core.Jdbi;
 
 import java.sql.SQLException;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
+import su.onno.types.InfrastructureTime;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,7 +26,14 @@ public class PrintTemplateStore {
 
     private final Jdbi jdbi;
 
+    private final Clock clock;
+
     public PrintTemplateStore(Jdbi jdbi) {
+        this(jdbi, InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    public PrintTemplateStore(Jdbi jdbi, Clock clock) {
+        this.clock = clock;
         this.jdbi = jdbi;
         jdbi.useHandle(h -> {
             String product;
@@ -45,7 +55,7 @@ public class PrintTemplateStore {
                         + "FROM onno_print_templates WHERE scope = :scope AND form_key = :key")
                 .bind("scope", scope).bind("key", formKey)
                 .map((rs, ctx) -> new StoredTemplate(rs.getString(1), rs.getString(2), rs.getString(3),
-                        rs.getBytes(4), rs.getString(5), rs.getTimestamp(6).toInstant()))
+                        rs.getBytes(4), rs.getString(5), InfrastructureTime.fromStorage(rs.getObject(6, LocalDateTime.class))))
                 .findOne());
     }
 
@@ -54,12 +64,12 @@ public class PrintTemplateStore {
         return jdbi.withHandle(h -> h.createQuery("SELECT scope, form_key, file_name, uploaded_by, uploaded_at "
                         + "FROM onno_print_templates")
                 .map((rs, ctx) -> new StoredTemplate(rs.getString(1), rs.getString(2), rs.getString(3),
-                        null, rs.getString(4), rs.getTimestamp(5).toInstant()))
+                        null, rs.getString(4), InfrastructureTime.fromStorage(rs.getObject(5, LocalDateTime.class))))
                 .list());
     }
 
     public void save(String scope, String formKey, String fileName, byte[] content, String uploadedBy) {
-        java.sql.Timestamp now = java.sql.Timestamp.from(Instant.now().truncatedTo(ChronoUnit.MILLIS));
+        var now = InfrastructureTime.bind(InfrastructureTime.now(clock));
         jdbi.useTransaction(h -> {
             h.createUpdate("DELETE FROM onno_print_templates WHERE scope = :scope AND form_key = :key")
                     .bind("scope", scope).bind("key", formKey).execute();

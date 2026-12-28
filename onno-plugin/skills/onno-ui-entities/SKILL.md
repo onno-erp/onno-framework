@@ -104,7 +104,8 @@ starter's selection downloads; a `selection` component does its own batch work a
 
 `form: { fields: ["customer", "status", "note"] }` — the header fields the record form shows, in
 order (tabular sections render below them). Omitted: every visible field in model order. A
-document's `number`, `date` and `posted` live in the form header, so the type rejects them here.
+document's `date` is an ordinary field here (blank = the time of saving); its `number` and `posted`
+live in the form header, so the type rejects them.
 
 ## `fields`
 
@@ -116,7 +117,7 @@ neither shows it nor orders it.
 | `label` | Display label on form and list. The only way to relabel system columns `code`/`description`/`number`/`date`/`posted`. |
 | `hidden` / `hideInList` / `hideInForm` | Suppress everywhere / in the list / in the form (`code: { hideInForm: true }` hides a catalog's code). |
 | `group` | Fields sharing a `group` render as their own card. |
-| `width` | `"full"` (default) or `"half"`; two half fields share a row. Form layout only. |
+| `width` | `"full"` or `"half"`; two half fields share a row. References, choices, dates and numbers are half by default, text is full. Form layout only. |
 | `input` | Edit control: `"textarea"`, `"switch"`, `"image"`, `"images"`, `"file"`, `"avatar"`, `"color"`, `"map"`. Media/colour inputs also drive the list cell. |
 | `format` | Display in lists and subtotals: `{ money: "USD" }`, `{ number: { decimals: 0 } }`, `{ percent: { decimals: 1 } }`, `{ date: "medium" }` or `Intl.DateTimeFormatOptions`. |
 | `render` | `(value, record) => ReactNode` — the list cell drawn by the app; wins over `format`/`input`. |
@@ -125,6 +126,12 @@ neither shows it nor orders it.
 | `filterBy` | Reference picker cascade: `{ supplier: "supplier" }` = offer only targets whose `supplier` equals this form's `supplier` (a row column reads its own row first). Changing the source clears the pick. |
 | `openButton`, `clearButton` | Picker's "open record" / "clear" buttons (a required reference is never clearable). |
 | `uniqueWithinSection` | Tabular column: a value may appear in one row only. |
+
+For business fields that users can see but cannot change, declare `@Attribute(readOnly = true)`
+or a Java `FieldWritePolicy` bean. Use `fields.field(Order::getDiscount).editableBy(AppRole.MANAGER)`
+or `fields.field("items.price").readOnly()`. The server emits per-caller `readOnly` metadata and the
+record form disables the corresponding input. The generic write path enforces the same rule for
+REST, CSV and MCP. The visibility options in the table control presentation.
 
 Every reference picker searches all text columns of the target, leads an empty query with the
 user's recent picks, and ends with "Show all…" — the target's own list (its customization's

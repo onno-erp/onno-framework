@@ -400,7 +400,8 @@ public class MetadataScanner {
                         attr.secret(),
                         List.of(attr.previousNames()),
                         attr.searchIndex(),
-                        constraints.notNull()
+                        constraints.notNull(),
+                        attr.readOnly()
                 ));
             }
             current = current.getSuperclass();

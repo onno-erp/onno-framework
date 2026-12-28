@@ -118,7 +118,8 @@ that matters to an integrator:
   (the shell and static assets) is served anonymously so the login screen can load. The public API
   paths are `/api/theme`, `/api/config`, `/api/branding`, `/api/ui/login` (the login screen's
   methods and demo accounts), `/api/auth/login`, `/api/auth/me` and `/api/auth/csrf`.
-  Unauthenticated `/api/**` calls get `401` with `{"error":"unauthenticated"}` — not an HTTP Basic
+  Unauthenticated `/api/**` calls get `401` with a problem body (`"code": "unauthenticated"`, see
+  [HTTP errors](../docs/HEADLESS_READ_API.md#http-errors-and-domain-exceptions)) — not an HTTP Basic
   challenge.
 - **Auth is a session cookie, established by a JSON login** (or a bearer JWT in the auth starter's
   `resource-server` mode).
@@ -223,7 +224,7 @@ specified in [docs/HEADLESS_READ_API.md](../docs/HEADLESS_READ_API.md).
 | GET | `/{name}/tree` | Full nested tree (hierarchical only). `ids=a,b` returns only the paths from the roots to those records. |
 | POST | `/{name}` | Create. Body: `code`/`description`/`folder`/`parent` plus attribute fields; the code is generated when omitted. |
 | PUT | `/{name}/{id}` | Partial update. Send `version` for optimistic locking — a stale version is `409`. |
-| POST | `/{name}/{id}/duplicate` | Server-side copy with a fresh id and code; secret attributes and uploaded-file references start unset. |
+| POST | `/{name}/{id}/duplicate` | Server-side copy with a fresh id and code; secret attributes, uploaded-file references and protected fields start unset (fully protected sections start empty). |
 | POST | `/{name}/batch-delete` | Soft-delete `{ids: […]}` (≤500); per-id failures don't abort; returns `{ok, failed, total}`. |
 | DELETE | `/{name}/{id}` | Soft delete (sets the deletion mark). `BeforeDeleteHandler.beforeDelete()` runs first and may veto. |
 | POST | `/{name}/validate`, `/{name}/{id}/validate` | Dry run of the write path (hooks, rules) on unsaved values; nothing persists. |
@@ -238,7 +239,7 @@ specified in [docs/HEADLESS_READ_API.md](../docs/HEADLESS_READ_API.md).
 | POST | `/{name}/{id}/post` | Post a draft, or atomically reverse and recalculate a posted one. Needs the `post` grant (which implies write). |
 | POST | `/{name}/{id}/unpost` | Reverse a posted document. Needs the `unpost` grant; `BeforeUnpostHandler` may veto. |
 | GET | `/{name}/{id}/posting-preview` | The movements a post would write, without writing them. |
-| POST | `/{name}/{id}/duplicate` | Server-side copy: attributes and lines, fresh id and number, dated now, unposted; secret attributes and uploaded-file references start unset. |
+| POST | `/{name}/{id}/duplicate` | Server-side copy: attributes and lines, fresh id and number, dated now, unposted; secret attributes, uploaded-file references and protected fields start unset (fully protected sections start empty). |
 | POST | `/{name}/batch-delete` | Soft-delete `{ids: […]}` (≤500); posted ones fail (unpost first). |
 | DELETE | `/{name}/{id}` | Soft delete (`BeforeDeleteHandler`, no `beforeWrite`/validation); a posted document answers `409` — unpost it first. |
 | POST | `/{name}/validate`, `/{name}/{id}/validate` | Dry run of the write path; nothing persists. |
@@ -257,6 +258,9 @@ specified in [docs/HEADLESS_READ_API.md](../docs/HEADLESS_READ_API.md).
 |--------|------|-------|
 | GET | `/{name}/records?from=&to=&where=&cursor=&limit=` | Stored records, newest first, in the `{rows, nextCursor, hasMore}` envelope. |
 | GET | `/{name}/slice-last?at=&where=` | Per dimension tuple, the record in force at `at` (default now). |
+
+Register periods use offset-free ISO local date-time. Temporal dimensions and resources use the
+same ISO representations as catalog and document fields, including UTC with `Z` for `Instant`.
 
 ### Settings — `/api/settings`
 
@@ -340,7 +344,7 @@ The server describes what exists and what the caller may do; it never describes 
 |--------|------|-------|
 | GET | `/api/ui/model` | Every catalog, document and register the caller can read (`kind`, `logicalName`, `title`, `context`, `route`, `canWrite`, posting rights), the readable information registers, the `@Constant` settings (holders of `settings.edit` only), the signed-in user (`roles`, granted `permissions`, `unrestricted` — true without `RoleGrants`) and the declared role names (`roles`). The UI builds navigation and permissions from it. |
 | GET | `/api/ui/view/{catalogs\|documents}/{name}` | The entity's default list descriptor: columns, filters, the commands it offers and selection downloads. |
-| GET | `/api/ui/view/{catalogs\|documents}/{name}/{id}`, `/new`, `/{id}/duplicate` | The record form descriptor: field metadata (names, types, references, constraints), the record, the record's actions and their state, `canPost`. |
+| GET | `/api/ui/view/{catalogs\|documents}/{name}/{id}`, `/new`, `/{id}/duplicate` | The record form descriptor with field metadata (including per-caller `readOnly: true`), the record, action state and `canPost`. Duplicate drafts start with an empty section if all its columns are protected for the caller. |
 | GET | `/api/ui/view/registers/{name}` | The register report descriptor. |
 | GET | `/api/ui/record-refresh/{kind}/{name}/{id}` | The saved record and its action state, re-read after a command. |
 | GET | `/api/ui/pickers/{kind}/{name}` | The list descriptor behind a reference field's "Show all…" dialog. |
@@ -348,6 +352,18 @@ The server describes what exists and what the caller may do; it never describes 
 
 Descriptors carry data only — no icons, widths, widgets or English titles. Presentation is the React
 client's, customized by the application in `src/main/ui` (see [onno-ui](../onno-ui/README.md)).
+
+Generic writes honor `@Attribute(readOnly = true)` and `FieldWritePolicy` on header and tabular
+fields. Create ignores protected inputs. Update accepts unchanged values and returns HTTP 400
+with `fieldErrors` when a caller changes a protected field.
+For `@relations`, creating a link through a protected `via` field rejects the entire write
+with HTTP 400. Existing links remain subject to the usual update and delete permissions.
+When updating a stored section that already contains rows and has columns protected for the
+caller, send each retained row's `id` and use an explicit `id: null` for a new row. Each supplied
+section must be an array of row objects. Omit a section to keep it or supply `[]` to clear it.
+Writes report null required tabular values after the write hooks. Live validation leaves this
+check to Save when a new record has a `beforeWrite` hook and still needs an autogenerated code
+or number.
 
 ## Commands, checks and picker options
 
@@ -588,3 +604,20 @@ the list feed still receives the existing end-of-day timestamp `at` parameter.
 
 Media uploads require a persisted owner (`ownerKind`, `ownerName`, `ownerId`); reads recheck its ACL
 and send `Cache-Control: no-store`. See [ownership and migration](../docs/MEDIA_UPLOADS.md#record-ownership-and-migration).
+
+### Agent chat window
+
+With an agent configured in the auth starter ([guide](../onno-auth-starter/README.md#agent-chat-experimental)),
+the shell shows a chat bar under the workspace. It is desktop-only: phones and touch tablets have the
+bottom navigation there. A UI on its own `backend` has no agent chat.
+
+**New chat** opens a fresh draft with the composer focused, after signing in if the provider needs
+it. The first message opens a tab named after it, with a spinner while the reply is pending and a dot
+when a background reply is unread. **Hide** (or Escape in the composer) keeps the tab; **Close chat**,
+the tab's ×, a middle click or Delete closes it. Arrow keys move between tabs. The history button
+searches, reopens and deletes the session's chats. Replies render as Markdown, without images or HTML.
+
+The assistant's tools come from the `WorkspaceAgent` bean: it looks records up with the user's own rights
+and links to them, a line shows what it is reading, and **Stop** ends a reply. Asked to open or create
+something, it moves the workspace to that list, record or prefilled New form; an unsaved form stays open in its
+tab. It never saves, posts or deletes.

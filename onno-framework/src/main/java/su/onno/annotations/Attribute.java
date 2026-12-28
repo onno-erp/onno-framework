@@ -51,6 +51,12 @@ public @interface Attribute {
     @Deprecated(since = "5.0")
     boolean required() default false;
 
+    /**
+     * System-owned on generic catalog and document writes, including tabular-section columns.
+     * Typed repository saves and lifecycle hooks can still assign the value.
+     */
+    boolean readOnly() default false;
+
     int precision() default 15;
 
     int scale() default 2;

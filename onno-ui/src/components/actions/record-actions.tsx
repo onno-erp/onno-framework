@@ -1,3 +1,5 @@
+import { useMessages } from "../../providers/messages-provider";
+import type { Translate } from "../../lib/messages";
 import type { IconSource } from "../../lib/icons";
 import { openRoute } from "../../lib/navigation";
 import { useCallback, useRef, useState, type ReactNode } from "react";
@@ -68,14 +70,14 @@ function commandSource(url: string): { kind: string; name: string; key: string; 
 // Run a post/unpost/command url and apply its result. A failure rejects; the caller reports it
 // once (the cluster, or the command dialog). `inputs` carries a command dialog's submitted values
 // (commands only).
-async function runAsync(url: string, inputs: CommandFormValues | undefined, feedback: CommandFeedbackHandlers): Promise<void> {
+async function runAsync(url: string, inputs: CommandFormValues | undefined, feedback: CommandFeedbackHandlers, t: Translate): Promise<void> {
   const r = url.replace("onno://", "");
   if (r.startsWith("post/") || r.startsWith("unpost/")) {
     const unpost = r.startsWith("unpost/");
     const [, name, id] = r.split("/"); // [post|unpost, name, id]
     if (unpost) await api.unpostDocument(name, id);
     else await api.postDocument(name, id);
-    toast.success(unpost ? "Document unposted" : "Document posted");
+    toast.success(t(unpost ? "toast.unposted" : "toast.posted"));
     return;
   }
   const [, kind, name, key, id] = r.split("/"); // [command, kind, name, key, id]
@@ -86,6 +88,7 @@ async function runAsync(url: string, inputs: CommandFormValues | undefined, feed
 // Exported so the combined record surface (RecordForm) can render the same cluster
 // inline — the form is already React, so it needs no custom-element mount.
 export function RecordActions({ items, beforeMenu }: { items: RecordAction[]; beforeMenu?: ReactNode }) {
+  const t = useMessages();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState<Set<string>>(new Set());
   const skipReturnFocus = useRef(false);
@@ -108,7 +111,7 @@ export function RecordActions({ items, beforeMenu }: { items: RecordAction[]; be
       n.add(it.url);
       return n;
     });
-    return runAsync(it.url, inputs, feedback)
+    return runAsync(it.url, inputs, feedback, t)
       .catch((error) => {
         feedback.notifyError(error);
       })
@@ -120,7 +123,7 @@ export function RecordActions({ items, beforeMenu }: { items: RecordAction[]; be
           return n;
         })
       );
-  }, [feedback]);
+  }, [feedback, t]);
 
   if (items.length === 0 && !beforeMenu) return null;
   const inline = items.filter((a) => a.placement !== "menu");
@@ -171,7 +174,7 @@ export function RecordActions({ items, beforeMenu }: { items: RecordAction[]; be
           <PopoverTrigger asChild>
             <button
               type="button"
-              aria-label="More actions"
+              aria-label={t("action.moreActions")}
               className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control border border-border bg-secondary text-foreground transition-colors hover:bg-accent"
             >
               <Ellipsis className="size-4" aria-hidden="true" />
@@ -238,7 +241,7 @@ export function RecordActions({ items, beforeMenu }: { items: RecordAction[]; be
           description={formFor.description}
           defaultsSource={formFor.dynamicForm ? commandSource(formFor.url) : undefined}
           onClose={() => setFormFor(null)}
-          onSubmit={(values) => runAsync(formFor.url, values, feedback).then(() => setOpen(false))}
+          onSubmit={(values) => runAsync(formFor.url, values, feedback, t).then(() => setOpen(false))}
         />
       ) : null}
     </div>

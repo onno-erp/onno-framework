@@ -4,7 +4,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 
 import javax.sql.DataSource;
-import java.sql.Timestamp;
+import su.onno.types.InfrastructureTime;
+
+import java.time.LocalDateTime;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -80,7 +82,7 @@ public class JdbcUserStore implements UserStore {
                         + "password_change_required, created_at, password_changed_at, last_login_at, security_stamp) "
                         + "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 a.id(), a.username().trim(), key(a.username()), passwordHash, joinRoles(a.roles()), a.enabled(),
-                a.passwordChangeRequired(), ts(a.createdAt()), ts(a.passwordChangedAt()), ts(a.lastLoginAt()),
+                a.passwordChangeRequired(), InfrastructureTime.toStorage(a.createdAt()), InfrastructureTime.toStorage(a.passwordChangedAt()), InfrastructureTime.toStorage(a.lastLoginAt()),
                 a.securityStamp());
     }
 
@@ -96,20 +98,12 @@ public class JdbcUserStore implements UserStore {
                                long securityStamp) {
         jdbc.update("UPDATE " + TABLE + " SET password_hash = ?, password_change_required = ?, "
                         + "password_changed_at = ?, security_stamp = ? WHERE id = ?",
-                passwordHash, changeRequired, ts(changedAt), securityStamp, id);
+                passwordHash, changeRequired, InfrastructureTime.toStorage(changedAt), securityStamp, id);
     }
 
     @Override
     public void recordLogin(UUID id, Instant at) {
-        jdbc.update("UPDATE " + TABLE + " SET last_login_at = ? WHERE id = ?", ts(at), id);
-    }
-
-    private static Timestamp ts(Instant instant) {
-        return instant == null ? null : Timestamp.from(instant);
-    }
-
-    private static Instant instant(Timestamp ts) {
-        return ts == null ? null : ts.toInstant();
+        jdbc.update("UPDATE " + TABLE + " SET last_login_at = ? WHERE id = ?", InfrastructureTime.toStorage(at), id);
     }
 
     private static String joinRoles(Set<String> roles) {
@@ -133,9 +127,9 @@ public class JdbcUserStore implements UserStore {
                     splitRoles(rs.getString("roles")),
                     rs.getBoolean("enabled"),
                     rs.getBoolean("password_change_required"),
-                    instant(rs.getTimestamp("created_at")),
-                    instant(rs.getTimestamp("password_changed_at")),
-                    instant(rs.getTimestamp("last_login_at")),
+                    InfrastructureTime.fromStorage(rs.getObject("created_at", LocalDateTime.class)),
+                    InfrastructureTime.fromStorage(rs.getObject("password_changed_at", LocalDateTime.class)),
+                    InfrastructureTime.fromStorage(rs.getObject("last_login_at", LocalDateTime.class)),
                     rs.getLong("security_stamp")),
             rs.getString("password_hash"));
 }

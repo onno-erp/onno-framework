@@ -13,6 +13,9 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import su.onno.types.InfrastructureTime;
+
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.Executors;
@@ -44,7 +47,14 @@ public class UpdateChecker {
 
     private volatile UpdateStatus status;
 
+    private final Clock clock;
+
     public UpdateChecker(UpdateProperties props, String currentVersion, ObjectMapper mapper) {
+        this(props, currentVersion, mapper, InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    UpdateChecker(UpdateProperties props, String currentVersion, ObjectMapper mapper, Clock clock) {
+        this.clock = clock;
         this.props = props;
         this.currentVersion = currentVersion == null ? "" : currentVersion.trim();
         this.mapper = mapper;
@@ -103,7 +113,7 @@ public class UpdateChecker {
             }
             String releaseUrl = text(body, "notesUrl");
             boolean newer = isNewer(latest, currentVersion);
-            status = new UpdateStatus(newer, currentVersion, latest.trim(), releaseUrl, Instant.now());
+            status = new UpdateStatus(newer, currentVersion, latest.trim(), releaseUrl, InfrastructureTime.now(clock));
             if (newer) {
                 log.info("A newer onno-framework version is available: {} (running {})",
                         latest.trim(), currentVersion);

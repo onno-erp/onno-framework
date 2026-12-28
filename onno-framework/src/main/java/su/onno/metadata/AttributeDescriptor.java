@@ -31,8 +31,18 @@ public record AttributeDescriptor(
         boolean secret,
         List<String> previousNames,
         boolean searchIndex,
-        boolean notNull
+        boolean notNull,
+        boolean readOnly
 ) {
+
+    public AttributeDescriptor(
+            String fieldName, String displayName, String columnName, Class<?> javaType,
+            int length, boolean required, boolean isRef, String refTarget,
+            List<ReferenceTargetDescriptor> refTargets, int precision, int scale, Constraints constraints,
+            boolean secret, List<String> previousNames, boolean searchIndex, boolean notNull) {
+        this(fieldName, displayName, columnName, javaType, length, required, isRef, refTarget, refTargets,
+                precision, scale, constraints, secret, previousNames, searchIndex, notNull, false);
+    }
 
     /** An attribute whose column is {@code NOT NULL} exactly when it is {@code required}. */
     public AttributeDescriptor(

@@ -1,10 +1,11 @@
 package su.onno.crm.channels.gmail;
 
+import su.onno.types.InfrastructureTime;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import jakarta.annotation.PreDestroy;
 import java.security.Principal;
-import java.sql.Timestamp;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -83,10 +84,26 @@ public class GmailBridge implements CrmMessageTransport,CrmChannelConnection {
         su.onno.crm.service.CrmAttachments attachments,CrmConnectionAccounts connectionAccounts) {
         this(client,jdbc,transactions,inboxes,conversations,messages,contacts,workspace,identities,statuses,attachments,connectionAccounts,new CrmChannelsProperties());
     }
-    @org.springframework.beans.factory.annotation.Autowired
+    private final Clock clock;
+
     public GmailBridge(GmailClient client,JdbcTemplate jdbc,PlatformTransactionManager transactions,InboxRepository inboxes,
         ConversationRepository conversations,ConversationMessageRepository messages,CrmContactService contacts,CrmWorkspaceService workspace,ContactIdentityRepository identities, su.onno.crm.service.CrmConversationStatuses statuses,
         su.onno.crm.service.CrmAttachments attachments,CrmConnectionAccounts connectionAccounts,CrmChannelsProperties properties) {
+        this(client,jdbc,transactions,inboxes,conversations,messages,contacts,workspace,identities,statuses,attachments,connectionAccounts,properties, InfrastructureTime.SYSTEM_CLOCK);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public GmailBridge(GmailClient client,JdbcTemplate jdbc,PlatformTransactionManager transactions,InboxRepository inboxes,
+        ConversationRepository conversations,ConversationMessageRepository messages,CrmContactService contacts,CrmWorkspaceService workspace,ContactIdentityRepository identities, su.onno.crm.service.CrmConversationStatuses statuses,
+        su.onno.crm.service.CrmAttachments attachments,CrmConnectionAccounts connectionAccounts,CrmChannelsProperties properties,
+        java.util.Optional<Clock> clock) {
+        this(client,jdbc,transactions,inboxes,conversations,messages,contacts,workspace,identities,statuses,attachments,connectionAccounts,properties, clock.orElse(InfrastructureTime.SYSTEM_CLOCK));
+    }
+
+    public GmailBridge(GmailClient client,JdbcTemplate jdbc,PlatformTransactionManager transactions,InboxRepository inboxes,
+        ConversationRepository conversations,ConversationMessageRepository messages,CrmContactService contacts,CrmWorkspaceService workspace,ContactIdentityRepository identities, su.onno.crm.service.CrmConversationStatuses statuses,
+        su.onno.crm.service.CrmAttachments attachments,CrmConnectionAccounts connectionAccounts,CrmChannelsProperties properties, Clock clock) {
+        this.clock=clock;
         this.settings=properties.getGmail();
         this.statuses=statuses;this.attachments=attachments;
         this.connectionAccounts=connectionAccounts;
@@ -154,7 +171,7 @@ public class GmailBridge implements CrmMessageTransport,CrmChannelConnection {
         if(a==null || !client(a).authorized())return "";
         var text=new StringBuilder();
         var pause=backoffs.get(key(a));
-        if(pause!=null && Instant.now().isBefore(pause.until()))
+        if(pause!=null && clock.instant().isBefore(pause.until()))
             text.append(" Gmail asked the CRM to slow down; syncing resumes at ").append(pause.until().truncatedTo(java.time.temporal.ChronoUnit.MINUTES)).append('.');
         if(!client(a).canModify())text.append(" Reconnect to let the CRM mark mail read and move it back to the Inbox in Gmail.");
         if(settings.getHistoryImport().isEnabled())historyProgress(a).ifPresent(progress->text.append(progress.finishedAt()==null
@@ -293,13 +310,13 @@ public class GmailBridge implements CrmMessageTransport,CrmChannelConnection {
     private static String describe(Exception e) { return e instanceof GmailClient.ApiFailure failure ? failure.describe() : e.getClass().getSimpleName(); }
     private static String key(Account a) { return a.email.toLowerCase(Locale.ROOT); }
     /** Whether Gmail asked this mailbox to wait and the wait is not over. */
-    boolean paused(Account a) { var pause=backoffs.get(key(a));return pause!=null && Instant.now().isBefore(pause.until()); }
+    boolean paused(Account a) { var pause=backoffs.get(key(a));return pause!=null && clock.instant().isBefore(pause.until()); }
     /** Pause one mailbox: until Gmail's Retry-After when it gave one, else 1, 2, 4… minutes, at most an hour. */
     void pause(Account a,GmailClient.ApiFailure failure) {
         var previous=backoffs.get(key(a));
         int strikes=previous==null?1:previous.strikes()+1;
         Duration wait=failure.retryAfter!=null?failure.retryAfter:backoff(strikes);
-        var until=Instant.now().plus(wait);
+        var until=clock.instant().plus(wait);
         backoffs.put(key(a),new Backoff(until,strikes));
         log.warn("Gmail rate limit for {}: synchronization paused until {} ({})",a.email,until,failure.describe());
     }
@@ -337,10 +354,10 @@ public class GmailBridge implements CrmMessageTransport,CrmChannelConnection {
      */
     private void rescan(Account a) throws Exception {
         String checkpoint=client(a).get("profile").path("historyId").asText();
-        var latest=jdbc.query("SELECT MAX(last_received) FROM onno_crm_gmail_thread WHERE account=?",(rs,n)->rs.getTimestamp(1),a.email);
+        var latest=jdbc.query("SELECT MAX(last_received) FROM onno_crm_gmail_thread WHERE account=?",(rs,n)->InfrastructureTime.fromStorage(rs.getObject(1, LocalDateTime.class)),a.email);
         Instant since=latest.isEmpty()||latest.getFirst()==null
-            ? settings.getInitialImportDays()>0?Instant.now().minus(Duration.ofDays(settings.getInitialImportDays())):null
-            : latest.getFirst().toInstant().minus(Duration.ofDays(1));
+            ? settings.getInitialImportDays()>0?clock.instant().minus(Duration.ofDays(settings.getInitialImportDays())):null
+            : latest.getFirst().minus(Duration.ofDays(1));
         String query=since==null?"":"after:"+since.getEpochSecond();
         log.info("Gmail history expired for {}; re-scanning mail {}",a.email,since==null?"without an age limit":"since "+since);
         scan(a,"INBOX",query);
@@ -377,13 +394,13 @@ public class GmailBridge implements CrmMessageTransport,CrmChannelConnection {
             if(mailboxFailure(e))throw e;
             failed(a,id,e.describe());return;
         }
-        try{save(a,id,raw,GmailMail.read(raw.path("raw").asText()),backfill?Mode.SCAN:Mode.LIVE);}
+        try{save(a,id,raw,GmailMail.read(raw.path("raw").asText(), clock.instant()),backfill?Mode.SCAN:Mode.LIVE);}
         catch(Exception e){failed(a,id,e.getClass().getSimpleName());}
     }
     /** Retry messages whose earlier attempts failed, once their wait is over. */
     private void retryFailed(Account a) throws Exception {
         for(String id:jdbc.query("SELECT external_id FROM onno_crm_gmail_failed WHERE account=? AND attempts<? AND (retry_at IS NULL OR retry_at<=?)",
-                (rs,n)->rs.getString(1),a.email,MAX_ATTEMPTS,Timestamp.from(Instant.now())))
+                (rs,n)->rs.getString(1),a.email,MAX_ATTEMPTS,InfrastructureTime.toStorage(clock.instant())))
             ingest(a,id,true);
     }
     /** Count a failed attempt; at {@link #MAX_ATTEMPTS} the message is recorded as seen and skipped. */
@@ -392,7 +409,7 @@ public class GmailBridge implements CrmMessageTransport,CrmChannelConnection {
         var known=jdbc.query("SELECT attempts FROM onno_crm_gmail_failed WHERE account=? AND external_id=?",(rs,n)->rs.getInt(1),a.email,id);
         int attempts=(known.isEmpty()?0:known.getFirst())+1;
         boolean skip=attempts>=MAX_ATTEMPTS;
-        var retryAt=Timestamp.from(Instant.now().plus(attempts==1?Duration.ofMinutes(1):Duration.ofMinutes(10)));
+        var retryAt=InfrastructureTime.toStorage(clock.instant().plus(attempts==1?Duration.ofMinutes(1):Duration.ofMinutes(10)));
         tx.executeWithoutResult(s->{
             if(known.isEmpty())jdbc.update("INSERT INTO onno_crm_gmail_failed (account,external_id,attempts,last_failure,retry_at) VALUES (?,?,?,?,?)",a.email,id,attempts,reason,retryAt);
             else jdbc.update("UPDATE onno_crm_gmail_failed SET attempts=?,last_failure=?,retry_at=? WHERE account=? AND external_id=?",attempts,reason,retryAt,a.email,id);
@@ -410,7 +427,7 @@ public class GmailBridge implements CrmMessageTransport,CrmChannelConnection {
      */
     private boolean save(Account a,String id,JsonNode meta,GmailMail.Incoming mail,Mode mode) {
         String thread=meta.path("threadId").asText();
-        var receivedAt=LocalDateTime.ofInstant(meta.hasNonNull("internalDate")?Instant.ofEpochMilli(meta.path("internalDate").asLong()):mail.sentAt(),ZoneId.systemDefault());
+        var receivedAt=InfrastructureTime.toStorage(meta.hasNonNull("internalDate")?Instant.ofEpochMilli(meta.path("internalDate").asLong()):mail.sentAt());
         boolean unreadInGmail=labelled(meta,"UNREAD");
         return Boolean.TRUE.equals(tx.execute(s->{workspace.lock();if(seen(a,id))return false;
             boolean outbound=labelled(meta,"SENT");
@@ -480,7 +497,7 @@ public class GmailBridge implements CrmMessageTransport,CrmChannelConnection {
                 var existing=messages.findByConversationAndDeletionMarkFalseOrderBySentAtAsc(Ref.of(Conversation.class,ids.getFirst())).stream()
                         .filter(m->Objects.equals(m.getExternalMessageId(),"gmail:"+a.email+":"+id)).findFirst();
                 if(existing.isEmpty())continue;
-                var mail=GmailMail.read(raw.path("raw").asText());
+                var mail=GmailMail.read(raw.path("raw").asText(), clock.instant());
                 if(mail.files().isEmpty())continue;
                 tx.executeWithoutResult(status->{workspace.lock();var message=messages.findActiveById(existing.get().getId()).orElse(null);
                     if(message!=null){
@@ -514,7 +531,7 @@ public class GmailBridge implements CrmMessageTransport,CrmChannelConnection {
                 var existing=messages.findByConversationAndDeletionMarkFalseOrderBySentAtAsc(Ref.of(Conversation.class,ids.getFirst())).stream()
                         .filter(m->Objects.equals(m.getExternalMessageId(),"gmail:"+a.email+":"+id)&&m.getBodyHtml()==null).findFirst();
                 if(existing.isEmpty())continue;
-                var mail=GmailMail.read(raw.path("raw").asText());
+                var mail=GmailMail.read(raw.path("raw").asText(), clock.instant());
                 if(mail.html()==null)continue;
                 tx.executeWithoutResult(status->{workspace.lock();var message=messages.findActiveById(existing.get().getId()).orElse(null);
                     if(message!=null){
@@ -537,7 +554,7 @@ public class GmailBridge implements CrmMessageTransport,CrmChannelConnection {
     record HistoryProgress(String label,String pageToken,int threads,int messages,Instant finishedAt) {}
     Optional<HistoryProgress> historyProgress(Account a) {
         return jdbc.query("SELECT label,page_token,threads,messages,finished_at FROM onno_crm_gmail_history_import WHERE account=?",
-            (rs,n)->new HistoryProgress(rs.getString(1),rs.getString(2),rs.getInt(3),rs.getInt(4),rs.getTimestamp(5)==null?null:rs.getTimestamp(5).toInstant()),a.email).stream().findFirst();
+            (rs,n)->new HistoryProgress(rs.getString(1),rs.getString(2),rs.getInt(3),rs.getInt(4),InfrastructureTime.fromStorage(rs.getObject(5, LocalDateTime.class))),a.email).stream().findFirst();
     }
     /**
      * One step of a mailbox's history import: the next page of threads under the current label,
@@ -552,7 +569,7 @@ public class GmailBridge implements CrmMessageTransport,CrmChannelConnection {
         var progress=historyProgress(a).orElse(null);
         if(progress==null) {
             jdbc.update("INSERT INTO onno_crm_gmail_history_import (account,label,page_token,threads,messages,started_at) VALUES (?,?,NULL,0,0,?)",
-                a.email,options.getLabels().getFirst(),Timestamp.from(Instant.now()));
+                a.email,options.getLabels().getFirst(),InfrastructureTime.toStorage(clock.instant()));
             log.info("Gmail history import started for {} ({})",a.email,String.join(", ",options.getLabels()));
             progress=historyProgress(a).orElseThrow();
         }
@@ -577,11 +594,11 @@ public class GmailBridge implements CrmMessageTransport,CrmChannelConnection {
         } finally {
             if(stored>0 && uiEvents!=null)uiEvents.publish("UPDATED","page","crm-inbox-workspaces",null);
         }
-        String label=progress.label();Timestamp finished=null;
+        String label=progress.label();LocalDateTime finished=null;
         if(next.isBlank()) {
             int at=options.getLabels().indexOf(label);
             if(at>=0 && at+1<options.getLabels().size())label=options.getLabels().get(at+1);
-            else finished=Timestamp.from(Instant.now());
+            else finished=InfrastructureTime.toStorage(clock.instant());
         }
         jdbc.update("UPDATE onno_crm_gmail_history_import SET label=?,page_token=?,threads=threads+?,messages=messages+?,finished_at=? WHERE account=?",
             label,next.isBlank()?null:next,threads,stored,finished,a.email);
@@ -616,7 +633,7 @@ public class GmailBridge implements CrmMessageTransport,CrmChannelConnection {
         for(var list:List.of(received,sent))for(var message:list) {
             String id=message.path("id").asText();
             try {
-                var mail=GmailMail.readFull(message);
+                var mail=GmailMail.readFull(message, clock.instant());
                 boolean[] done={false};
                 CrmHistoryImport.run(()->done[0]=save(a,id,message,mail,Mode.HISTORY));
                 if(done[0])stored++;
@@ -800,9 +817,10 @@ public class GmailBridge implements CrmMessageTransport,CrmChannelConnection {
         String html=message.getBodyHtml();
         // The Cc chosen when the reply was queued, on a new thread as on an existing one, and again on a retry.
         var cc=EmailAddresses.split(message.getCopyTo());
+        Instant sentAt = clock.instant();
         String raw=newThread
-            ? GmailMail.compose(from.email,recipient,outgoingSubject,"",body,html,files,id,signature,cc)
-            : GmailMail.reply(from.email,recipient,Objects.toString(route.get("subject"),""),Objects.toString(route.get("reference_id"),""),body,html,files,id,signature,cc);
+            ? GmailMail.compose(from.email,recipient,outgoingSubject,"",body,html,files,id,signature,cc,sentAt)
+            : GmailMail.reply(from.email,recipient,Objects.toString(route.get("subject"),""),Objects.toString(route.get("reference_id"),""),body,html,files,id,signature,cc,sentAt);
         var sent=client(from).send(raw,newThread?null:route.get("thread_id").toString());
         tx.executeWithoutResult(s->{
             if(newThread&&!sent.path("threadId").asText().isBlank()) {
@@ -928,8 +946,8 @@ public class GmailBridge implements CrmMessageTransport,CrmChannelConnection {
     }
     private void requireNotPaused(Account a) {
         var pause=backoffs.get(key(a));
-        if(pause!=null && Instant.now().isBefore(pause.until()))
-            throw new GmailClient.ApiFailure(429,"paused",Duration.between(Instant.now(),pause.until()),null);
+        if(pause!=null && clock.instant().isBefore(pause.until()))
+            throw new GmailClient.ApiFailure(429,"paused",Duration.between(clock.instant(),pause.until()),null);
     }
     /** A rate-limit answer to an interactive request pauses the mailbox's sync too, then is rethrown. */
     private <T> T interactive(Account a,java.util.concurrent.Callable<T> call) throws Exception {

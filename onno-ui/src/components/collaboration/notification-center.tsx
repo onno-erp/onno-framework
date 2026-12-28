@@ -1,3 +1,4 @@
+import { useFormatters } from "../../hooks/use-formatters";
 import { openRoute } from "../../lib/navigation";
 import { ArrowUpRight, AtSign, Bell, CheckCheck, Inbox, Reply, UserPlus, X } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
@@ -61,26 +62,6 @@ function typeLabelOf(type: string, t: Translate): string {
   return localized === key ? humanizeType(type) : localized; // t() echoes the key when undefined
 }
 
-/** A short, locale-aware "5m / 3h / 2d ago" from an ISO timestamp. */
-function timeAgo(iso: string): string {
-  const then = new Date(iso).getTime();
-  if (Number.isNaN(then)) return "";
-  const secs = Math.round((Date.now() - then) / 1000);
-  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto", style: "narrow" });
-  const table: [Intl.RelativeTimeFormatUnit, number][] = [
-    ["year", 31_536_000],
-    ["month", 2_592_000],
-    ["week", 604_800],
-    ["day", 86_400],
-    ["hour", 3_600],
-    ["minute", 60],
-  ];
-  for (const [unit, size] of table) {
-    if (secs >= size) return rtf.format(-Math.floor(secs / size), unit);
-  }
-  return rtf.format(-Math.max(1, secs), "second");
-}
-
 /** Bucket a timestamp into a section for the grouped timeline. */
 type Bucket = "today" | "week" | "older";
 function bucketOf(iso: string): Bucket {
@@ -94,6 +75,7 @@ function bucketOf(iso: string): Bucket {
 }
 
 function NotificationItem({ item, onOpen }: { item: NotificationView; onOpen: (n: NotificationView) => void }) {
+  const { relativeTime } = useFormatters();
   const t = useMessages();
   const Icon = typeIcon(item.type);
   return (
@@ -121,7 +103,7 @@ function NotificationItem({ item, onOpen }: { item: NotificationView; onOpen: (n
           </span>
           {/* Keep the timestamp and unread dot in the flow so they never overlap the title. */}
           <span className="flex shrink-0 items-center gap-1.5 pt-0.5">
-            <span className="text-xs tabular-nums text-muted-foreground/70">{timeAgo(item.createdAt)}</span>
+            <span className="text-xs tabular-nums text-muted-foreground/70">{relativeTime(item.createdAt)}</span>
             {item.unread ? <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden /> : null}
           </span>
         </span>

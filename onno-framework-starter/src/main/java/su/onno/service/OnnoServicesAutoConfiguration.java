@@ -1,6 +1,13 @@
 package su.onno.service;
 
+import su.onno.types.InfrastructureTime;
+import java.time.Clock;
+import org.springframework.beans.factory.ObjectProvider;
+
 import su.onno.command.CommandRegistry;
+import su.onno.access.FieldWriteAccess;
+import su.onno.access.FieldWritePolicy;
+import su.onno.access.RoleGrants;
 import su.onno.metadata.MetadataRegistry;
 import su.onno.numbering.NumberGenerator;
 import su.onno.posting.PostingService;
@@ -12,6 +19,7 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
+import org.springframework.beans.factory.ObjectProvider;
 
 /**
  * The transport-neutral service layer over the business model: generic catalog/document/register
@@ -83,6 +91,12 @@ public class OnnoServicesAutoConfiguration {
     }
 
     @Bean
+    public FieldWriteAccess fieldWriteAccess(MetadataRegistry registry, RoleGrants grants,
+                                             ObjectProvider<FieldWritePolicy<?>> policies) {
+        return new FieldWriteAccess(registry, policies.orderedStream().toList(), grants);
+    }
+
+    @Bean
     public RecordAccess recordAccess(RecordScopeCompiler recordScopeCompiler, AccessService access, Jdbi jdbi,
                                      RecordAccessProperties properties) {
         return new RecordAccess(recordScopeCompiler, access, jdbi, properties.isLogDenials());
@@ -125,8 +139,9 @@ public class OnnoServicesAutoConfiguration {
     @Bean
     public InformationRegisterQueryService informationRegisterQueryService(MetadataRegistry registry, Jdbi jdbi,
                                                                            RecordScopeCompiler recordScopeCompiler,
-                                                                           AccessService access) {
-        return new InformationRegisterQueryService(registry, jdbi, recordScopeCompiler, access);
+                                                                           AccessService access, ObjectProvider<Clock> clocks) {
+        return new InformationRegisterQueryService(registry, jdbi, recordScopeCompiler, access,
+                clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
     }
 
     /**
@@ -145,8 +160,9 @@ public class OnnoServicesAutoConfiguration {
                                                        WebProperties properties,
                                                        CatalogQueryService catalogQueryService,
                                                        AccessService access,
-                                                       EntityStore entityStore) {
-        return new CatalogCommandService(registry, jdbi, properties, catalogQueryService, access, entityStore);
+                                                       EntityStore entityStore, FieldWriteAccess fieldWrites) {
+        return new CatalogCommandService(registry, jdbi, properties, catalogQueryService, access, entityStore,
+                fieldWrites);
     }
 
     @Bean
@@ -156,9 +172,12 @@ public class OnnoServicesAutoConfiguration {
                                                          DocumentQueryService documentQueryService,
                                                          AccessService access,
                                                          EntityStore entityStore,
-                                                         org.springframework.beans.factory.ObjectProvider<su.onno.period.PeriodCloseService> periodClose) {
+                                                         FieldWriteAccess fieldWrites,
+                                                         ObjectProvider<su.onno.period.PeriodCloseService> periodClose,
+                                                         ObjectProvider<Clock> clocks) {
         DocumentCommandService service = new DocumentCommandService(registry, jdbi, properties,
-                postingService, documentQueryService, access, entityStore);
+                postingService, documentQueryService, access, entityStore, fieldWrites,
+                clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
         service.setPeriodCloseService(periodClose.getIfAvailable());
         return service;
     }

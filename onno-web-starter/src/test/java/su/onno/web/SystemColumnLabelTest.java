@@ -72,6 +72,18 @@ class SystemColumnLabelTest {
     }
 
     @Test
+    void systemColumnsAreLabelledInTheDeploymentLanguage() {
+        MetadataRegistry registry = new MetadataRegistry();
+        ResolvedMetadataService svc = new ResolvedMetadataService(registry, new CheckRegistry(List.of()),
+                new su.onno.access.FieldWriteAccess(registry, List.of(), su.onno.access.RoleGrants.open()),
+                new UiMessages(UiMessageBundles.load("ru")));
+        Map<String, Object> document = svc.describeDocument(
+                new MetadataScanner(new DefaultNamingStrategy()).scanDocument(Order.class));
+        assertThat(systemColumn(document, "date").get("displayName")).isEqualTo("Дата");
+        assertThat(systemColumn(document, "posted").get("displayName")).isEqualTo("Статус");
+    }
+
+    @Test
     void noLabelHint_keepsAttributeDisplayName() {
         ResolvedMetadataService svc = serviceWith();
         MetadataScanner scanner = new MetadataScanner(new DefaultNamingStrategy());

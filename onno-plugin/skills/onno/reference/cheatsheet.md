@@ -37,10 +37,16 @@ reuse across documents/sections. Share implementation through a base row class.
 | `displayName` | String | `""` | UI label. |
 | `previousNames` | String[] | `{}` | Former field/column names for rename. |
 | `length` | int | `255` | Column (storage) length; validate a shorter limit with `@Size(max)`. |
+| `readOnly` | boolean | `false` | System-owned on generic writes. Initializers and lifecycle hooks can set it, and forms render it disabled. |
 | `precision` / `scale` | int | `15` / `2` | Decimal precision/scale. |
 | `required`, `min`, `max`, `minLength`, `pattern`, `email` | — | — | **Deprecated** validation flags: use the Jakarta annotations below. A flag contradicting a Jakarta annotation on the same field fails startup. `required = true` is still the only way to a `NOT NULL` column. |
 | `secret` | boolean | `false` | Encrypted at rest (needs `onno.security.secret-key`), masked as `__SECRET_SET__` on read. |
 | `searchIndex` | boolean | `false` | PostgreSQL trigram index for substring search on this String attribute. Opt in only for fields users search by on large tables. |
+
+For role-specific write access register a `FieldWritePolicy.of(Order.class, fields -> ...)` bean.
+Use `fields.field(Order::getDiscount).editableBy(AppRole.MANAGER)` with a `RoleKey` enum constant,
+or `fields.field("items.price").readOnly()` for a protected column. Create takes server defaults
+for protected values. Update accepts the stored value and rejects changes with a field error.
 
 ### Field constraints: Jakarta Bean Validation (on attribute and row fields)
 
@@ -278,7 +284,7 @@ validation exception/payload.
 - Soft close (default) admits `@PeriodAdjustment` document types (audited `ADJUSTMENT`) and
   overrides; hard close admits nothing. Turning hard into soft is a `reopen` at the same date.
 - Rejects create/update/delete/post/repost/unpost of documents dated on or before the close date
-  with `PeriodClosedException` (HTTP 409 `period-closed`) — in `PostingEngine` (incl. later
+  with `PeriodClosedException` (HTTP 409 `period_closed`) — in `PostingEngine` (incl. later
   documents of a `CHRONOLOGICAL` restoration), repository saves, and the generic command path.
 - `@PeriodCloseExempt` on a `@Document` class opts a non-accounting document out.
 - Permissions: `periodClose.manage` closes/reopens; an explicit `periodClose.override` grant
@@ -333,7 +339,12 @@ because they are not Java field references.
 - `RegisterRepository` also exposes admin/diagnostic `rebuildTotals()` (recompute cached BALANCE
   totals from raw movements) and `verifyTotals()` (consistency check) — reach for them after a bulk
   migration or to debug a drifted balance.
-- Optimistic locking: `@Version` mismatch on save throws `OptimisticLockException` (`409` via API).
+- Optimistic locking: scoped command services (`CatalogCommandService` / `DocumentCommandService`)
+  translate stale-version updates and deletes to `su.onno.repository.OptimisticLockException`
+  (HTTP 409 `optimistic_lock` everywhere). Direct Spring Data JDBC repository saves throw Spring's
+  `OptimisticLockingFailureException` (sometimes wrapped in `DbActionExecutionException`) — mapped
+  to HTTP 409 on framework controllers; custom application controllers calling a repository directly
+  handle Spring Data exceptions themselves (or go through the scoped command service).
 
 ## Commands, checks, pickers, identity (packages `su.onno.command`, `su.onno.validation`, `su.onno.picker`, `su.onno.identity`)
 
@@ -570,3 +581,14 @@ selectors and CRM callback limits.
 `csrfIgnoredPaths()` separately. Public access does not imply a CSRF exemption or vice versa.
 Use `onno.auth.additional-csrf-ignored-paths` for app configuration; the legacy CSRF list is merged
 and cannot remove the mandatory `/api/auth/login` exemption. Custom login methods remain protected.
+
+### Typed errors
+
+Throw `su.onno.error.NotFoundException`, `AccessDeniedException`, `ConflictException`,
+`DocumentStateException`, `InvalidRequestException` or `FrameworkException` (a programming error, 500)
+for expected failures; keep HTTP types and `@ExceptionHandler`s out of services, SPIs and controllers.
+`ValidationException` keeps field/form errors; `InsufficientBalanceException` exposes the register and
+resource, plus the dimension key and positive shortfall to a caller who may read the whole register
+(`BalanceDisclosure`). Every `/api/**` failure is an RFC 9457 problem: read
+`detail`, `code`, `fieldErrors`, `formErrors`; a 422 command rejection carries `feedback`. In React,
+`parseApiError(response)` from `@onno/ui` decodes one.

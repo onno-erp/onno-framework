@@ -30,6 +30,8 @@ export interface AttributeMeta {
   javaType: string;
   length: number;
   required: boolean;
+  /** This viewer may display the field, but cannot supply a different value. */
+  readOnly?: boolean;
   isRef: boolean;
   refTarget?: string;
   isPolymorphicRef?: boolean;
@@ -78,7 +80,7 @@ export interface AttributeMeta {
   visibleInDetail?: boolean;
   order?: number;
   group?: string;
-  /** The field's share of the form row (an app customization; default full). */
+  /** The field's share of the form row (an app customization; by default half for short values). */
   width?: FieldWidth;
   /** The control the field edits with (an app customization; default by type). */
   input?: FieldInput;

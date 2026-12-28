@@ -1,3 +1,4 @@
+import { createFormatters } from "@/lib/format";
 import { describe, expect, it } from "vitest";
 import { calendarEvent, calendarMoveValues, catalogWindowParams, formatDuration, timedMinutes, weekTitle, windowStart } from "@/components/widgets/calendar";
 
@@ -109,8 +110,12 @@ describe("smooth scrolling windows", () => {
   });
 
   it("titles the seven visible days across month and year boundaries", () => {
-    expect(weekTitle(new Date(2026, 9, 12))).toBe("Oct 12 – 18, 2026");
-    expect(weekTitle(new Date(2026, 8, 28))).toBe("Sep 28 – Oct 4, 2026");
-    expect(weekTitle(new Date(2026, 11, 28))).toBe("Dec 28, 2026 – Jan 3, 2027");
+    const en = createFormatters("en-US").dateRange;
+    const ru = createFormatters("ru-RU").dateRange;
+    const normalizeSpaces = (title: string) => title.replace(/\s/g, " ");
+    expect(normalizeSpaces(weekTitle(new Date(2026, 9, 12), en))).toBe("Oct 12 – 18, 2026");
+    expect(normalizeSpaces(weekTitle(new Date(2026, 8, 28), en))).toBe("Sep 28 – Oct 4, 2026");
+    expect(normalizeSpaces(weekTitle(new Date(2026, 11, 28), en))).toBe("Dec 28, 2026 – Jan 3, 2027");
+    expect(normalizeSpaces(weekTitle(new Date(2026, 9, 12), ru))).toBe("12–18 окт. 2026 г.");
   });
 });

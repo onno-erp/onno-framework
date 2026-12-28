@@ -162,7 +162,8 @@ for the wire contract, [ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit
   `/ui/documents/reservations/new?room=<uuid>&startsAt=2026-07-16T19:00`, or build it with
   `links.newRecord("Reservations", { room, startsAt })`. `Ref` values are UUID strings, enum values
   UUID strings or constant names,
-  temporals ISO, everything else verbatim; unknown keys and bad values are skipped silently. Prefill applies after `OnFillingHandler` and
+  temporals ISO, booleans `true`/`false`, `description` and `code` for those system fields of a catalog,
+  everything else verbatim; the form ignores image and file fields; unknown keys and bad values are skipped silently. Prefill applies after `OnFillingHandler` and
   field initializers. This is the way to seed a `Ref` default (a `Ref` can't be a literal field
   initializer).
 

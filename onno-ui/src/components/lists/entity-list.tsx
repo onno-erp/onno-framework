@@ -50,7 +50,7 @@ import {
   ContextMenuSub,
 } from "../ui/context-menu";
 import { Icon } from "../../lib/icons";
-import { api, ApiError, downloadJson, downloadSelection, handleUnauthorized, isSessionLapse } from "../../lib/api";
+import { api, ApiError, downloadJson, downloadSelection, handleUnauthorized, isSessionLapse, parseApiError } from "../../lib/api";
 import { useAuthUser } from "../../providers/auth-provider";
 import { useCommandFeedback } from "../../lib/command-feedback";
 import { errorMessage } from "../../lib/notify-error";
@@ -183,6 +183,10 @@ export type ListRendererProps = {
   selectingAll?: boolean;
   allSelected?: boolean | "indeterminate";
   loading?: boolean;
+  /** The initial window failed to load; custom renderers that embed the toolbar should show an error with retry. */
+  loadFailed?: boolean;
+  /** Retry the initial window load when `loadFailed` is true. */
+  retryLoad?: () => void;
   toolbar?: ReactNode;
   /** More keyset windows remain. Renderers with an inner scroll pane should request them there. */
   hasMore?: boolean;
@@ -403,6 +407,20 @@ function hoveredRowId(kind: string, name: string): string | null {
   return url.slice(url.lastIndexOf("/") + 1);
 }
 
+/**
+ * One window of a list feed. The feed is read with `fetch` (its URL is the descriptor's), so the
+ * session recovery the api layer does for every other read is done here: a 401 hands over to
+ * {@link handleUnauthorized} (re-auth or the login screen) instead of looking like an empty list.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- each caller types the window it asked for
+function fetchFeed(url: string): Promise<any> {
+  return fetch(url, { credentials: "include" }).then((r) => {
+    if (r.ok) return r.json();
+    if (r.status === 401) handleUnauthorized();
+    return parseApiError(r).then((error) => Promise.reject(error));
+  });
+}
+
 /** The underlying cell string: a resolved ref/enum label, the posted badge, or the raw value. */
 function rawCellValue(row: EntityRecord, col: ListColumn, t: Translate): string {
   const key = responseKey(col);
@@ -425,6 +443,17 @@ function displayCellValue(raw: string, col: ListColumn): string {
   const key = responseKey(col);
   if (key === "code" || key === "number" || key === "_code" || key === "_number") return shortRecordNumber(raw);
   return formatTimestampDefault(raw) ?? raw;
+}
+
+/** The list body when its first window could not be loaded: the reason is unknown, the way out is a retry. */
+export function ListLoadError({ onRetry }: { onRetry: () => void }) {
+  const t = useMessages();
+  return (
+    <div role="alert" className="flex flex-col items-center gap-2 px-4 py-10 text-center text-sm text-muted-foreground">
+      <span>{t("list.loadError")}</span>
+      <Button variant="outline" size="toolbar" tooltip={false} onClick={onRetry}>{t("error.retry")}</Button>
+    </div>
+  );
 }
 
 /** One list cell: an image thumbnail for image/avatar columns, otherwise formatted text. */
@@ -1717,6 +1746,8 @@ export function EntityListView({
   const [loadingMore, setLoadingMore] = useState(false);
   const loadingMoreRef = useRef(false);
   const [loadMoreFailed, setLoadMoreFailed] = useState(false);
+  // The first window failed: the body says so with a retry, instead of "No records".
+  const [loadFailed, setLoadFailed] = useState(false);
   // "Open in list" (#410). A window opened on a record does not start at the top of the list: the
   // feed's prevCursor loads the rows above it as the body scrolls up (prepended, scroll position
   // kept). `pendingFocus` is consumed by the first full load only; `focusedId` is the highlighted row.
@@ -2210,6 +2241,7 @@ export function EntityListView({
       setLoadingMore(false);
       setLoadMoreFailed(false);
       if (!soft) {
+        setLoadFailed(false);
         cursorRef.current = null;
         prevCursorRef.current = null;
         setHasPrevious(false);
@@ -2253,10 +2285,10 @@ export function EntityListView({
       const want = soft ? Math.min(MAX_WINDOW, Math.max(pageSize, loaded)) : pageSize;
       params.set("limit", String(want));
       params.set("count", "exact"); // real total for the header — an estimate drifts (and is absent on H2)
-      fetch(`${feedBase}?${params.toString()}`, { credentials: "include" })
-        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      fetchFeed(`${feedBase}?${params.toString()}`)
         .then((data: FeedWindow) => {
           if (myGen !== gen.current) return;
+          setLoadFailed(false);
           setTotal(typeof data.total === "number" ? data.total : null);
           cursorRef.current = data.nextCursor ?? null;
           setHasMore(data.hasMore);
@@ -2278,7 +2310,13 @@ export function EntityListView({
           if (!soft && !data.focus && scrollRef.current) scrollRef.current.scrollTop = 0;
         })
         .catch(() => {
-          if (myGen === gen.current && !soft) setPageRows([]);
+          // A failed live refresh keeps the rows on screen. A failed first load has nothing to
+          // show: say so (with the count gone), never an empty list that reads as "no records".
+          if (myGen !== gen.current || soft) return;
+          setPageRows([]);
+          setTotal(null);
+          setHasMore(false);
+          setLoadFailed(true);
         })
         .finally(() => finishWindow(myGen));
     },
@@ -2310,8 +2348,7 @@ export function EntityListView({
     const params = buildParams();
     params.set("limit", String(pageSize));
     params.set("before", prevCursorRef.current);
-    fetch(`${feedBase}?${params.toString()}`, { credentials: "include" })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+    fetchFeed(`${feedBase}?${params.toString()}`)
       .then((data: FeedWindow) => {
         if (myGen !== gen.current) return;
         prevCursorRef.current = data.prevCursor ?? null;
@@ -2355,8 +2392,7 @@ export function EntityListView({
     const params = buildParams();
     params.set("limit", String(pageSize));
     params.set("cursor", cursorRef.current);
-    fetch(`${feedBase}?${params.toString()}`, { credentials: "include" })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+    fetchFeed(`${feedBase}?${params.toString()}`)
       .then((data: { rows: EntityRecord[]; nextCursor: string | null; hasMore: boolean }) => {
         if (myGen !== gen.current) return; // a newer query superseded this window
         cursorRef.current = data.nextCursor ?? null;
@@ -2601,7 +2637,7 @@ export function EntityListView({
         const response = await fetch(`${feedBase}?${params}`, { credentials: "include", signal: controller.signal });
         if (!response.ok) {
           if (response.status === 401) handleUnauthorized();
-          throw new ApiError(`HTTP ${response.status}`, response.status);
+          throw await parseApiError(response);
         }
         const data: FeedWindow = await response.json();
         if (controller.signal.aborted) return;
@@ -2819,7 +2855,7 @@ export function EntityListView({
         if (!current || !current.some((r) => r && entityRowId(r) === id)) return current;
         // Fetch just this row (same decorated shape as a keyset row) and splice it in place.
         fetch(`${feedBase}?ids=${encodeURIComponent(id)}`, { credentials: "include" })
-          .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+          .then((r) => (r.ok ? r.json() : parseApiError(r).then((error) => Promise.reject(error))))
           .then((data: { rows: EntityRecord[] }) => {
             const fresh = data.rows?.find((row) => entityRowId(row) === id);
             if (fresh) {
@@ -3280,7 +3316,7 @@ export function EntityListView({
                 <ContextMenuItem
                   onSelect={() => {
                     void copyToClipboard(rowShareableUrl(rowMenu.url)).then((ok) =>
-                      ok ? toast.success("Link copied") : toast.error("Couldn't copy link")
+                      ok ? toast.success(t("clipboard.linkCopied")) : toast.error(t("clipboard.linkFailed"))
                     );
                     close();
                   }}
@@ -3348,10 +3384,10 @@ export function EntityListView({
             Balance/Movements toggle) sits between the fixed title and the count, so a changing
             count (or the "…" while it loads) never shifts the control the user is clicking. */}
         <div className="mr-1 flex min-h-8 min-w-0 items-center gap-2">
-          {showControl("title") && toolbarOptions?.title !== false && <h1 className="max-w-40 truncate whitespace-nowrap text-base font-medium text-foreground">{list.title}</h1>}
+          {showControl("title") && toolbarOptions?.title !== false && <h1 className="max-w-40 shrink-0 truncate whitespace-nowrap text-base font-medium text-foreground">{list.title}</h1>}
           {headerExtra}
           {selected.size > 0 && <ExtensionSlot name="entity.list.selection" className="flex items-center gap-2" context={{execute:async(key,input)=>{const c=allCommands.find(c=>c.key===key&&c.target!=="collection");if(!c)throw new Error("Unknown selection command");await runBatchCommand(c,[...selected],input as CommandFormValues,true);},surface:"entity-list",kind,name,selectedIds:[...selected],permissions:{canWrite},refresh:reload,openRecord:(kind,name,id)=>openRoute(`onno://${kind}/${name}/${id}`)}} />}
-          {showControl("count") && toolbarOptions?.count !== false && <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+          {showControl("count") && toolbarOptions?.count !== false && <span className="min-w-0 truncate text-xs tabular-nums text-muted-foreground">
             {countValue == null ? "…" : t("list.count", { count: countValue })}
           </span>}
           {selectingAll ? <span role="status" className="text-xs text-muted-foreground">{t("list.selectingAll")}</span> : null}
@@ -3587,7 +3623,7 @@ export function EntityListView({
             <Popover open={exportOpen} onOpenChange={setExportOpen}>
               <PopoverTrigger asChild>
                 <Button type="button" size="toolbar" variant="subtle" disabled={exportBusy}
-                  title={t("list.export")} aria-label={t("list.export")} aria-haspopup="menu">
+                  tooltip={t("tooltip.list.export")} aria-label={t("list.export")} aria-haspopup="menu">
                   {exportBusy ? <Loader2 className="animate-spin" /> : <Icon name="download" size={16} />}
                   {!compact && t("list.export")}
                 </Button>
@@ -3695,6 +3731,8 @@ export function EntityListView({
                 <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />
                 {t("loading.generic")}
               </div>
+            ) : loadFailed && !relocateToolbar ? (
+              <ListLoadError onRetry={() => loadInitial(false)} />
             ) : loadedRows.length === 0 && !relocateToolbar ? (
               <div className="px-4 py-10 text-center text-sm text-muted-foreground">
                 {debounced ? t("empty.noMatches") : t("empty.noRecords")}
@@ -3703,7 +3741,7 @@ export function EntityListView({
               <CustomRenderer selectedIds={rendererSelectedIds}
                 setSelection={openable && !picking ? setRendererSelection : undefined}
                 selectAll={openable && !picking ? selectAllMatching : undefined} clearSelection={openable && !picking ? clearSelection : undefined}
-                selectingAll={selectingAll} allSelected={allSelectionState} loading={pageRows == null} toolbar={relocateToolbar ? presentedToolbar : undefined} rows={loadedRows} total={total} list={rendererList} open={rendererOpen} openUrl={rendererOpenUrl}
+                selectingAll={selectingAll} allSelected={allSelectionState} loading={pageRows == null} loadFailed={loadFailed} retryLoad={() => loadInitial(false)} toolbar={relocateToolbar ? presentedToolbar : undefined} rows={loadedRows} total={total} list={rendererList} open={rendererOpen} openUrl={rendererOpenUrl}
                 hasMore={hasMore} loadingMore={loadingMore} loadMoreFailed={loadMoreFailed} loadMore={loadMore} />
             )}
             {loadingMore && !ownsLoadingMore ? (
@@ -3794,7 +3832,9 @@ export function EntityListView({
             </div>
 
             {/* body — a virtual window, with spacers standing in for off-screen rows. */}
-            {pageRows != null && loadedRows.length === 0 ? (
+            {loadFailed ? (
+              <ListLoadError onRetry={() => loadInitial(false)} />
+            ) : pageRows != null && loadedRows.length === 0 ? (
               <div className="px-4 py-10 text-center text-sm text-muted-foreground">
                 {debounced ? t("empty.noMatches") : t("empty.noRecords")}
               </div>

@@ -51,9 +51,9 @@ public class CrmAttachments {
      * An inbound file refused by the operator's media policy — {@code onno.media.max-file-size} or
      * {@code onno.media.allowed-content-types} — or an empty one. Thrown by {@link #ingest}; channel
      * adapters catch it to skip that file and keep the rest of the message. It extends
-     * {@link IllegalArgumentException}, so a handler written for the earlier behaviour still catches it.
+     * {@link su.onno.error.OperationRejectedException}; HTTP adapters preserve the 422 rejection status.
      */
-    public static final class RejectedAttachment extends IllegalArgumentException {
+    public static final class RejectedAttachment extends su.onno.error.OperationRejectedException {
         public enum Reason { EMPTY, TOO_LARGE, TYPE_NOT_ALLOWED }
         private final Reason reason;
 

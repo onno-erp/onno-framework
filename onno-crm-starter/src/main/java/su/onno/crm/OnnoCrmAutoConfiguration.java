@@ -17,7 +17,7 @@ import su.onno.service.EntityAccessPolicy;
 @AutoConfiguration(before = {OnnoAutoConfiguration.class, OnnoRepositoriesAutoConfiguration.class})
 @ConditionalOnBean(CrmCustomerBinding.class)
 @AutoConfigurationPackage(basePackages = "su.onno.crm")
-@Import({ConversationService.class, CrmConversationStatuses.class, CrmWorkspaceEvents.class,
+@Import({CrmRepositoryConfiguration.class, ConversationService.class, CrmConversationStatuses.class, CrmWorkspaceEvents.class,
         CrmInboxWorkspaceService.class, CrmInboxWorkspaceController.class, CrmFeedQuery.class,
         CrmWorkspaceService.class, CrmChatGroupService.class, CrmChatGroupController.class,
         CrmContactService.class, CrmContactController.class, CrmInboxController.class,
