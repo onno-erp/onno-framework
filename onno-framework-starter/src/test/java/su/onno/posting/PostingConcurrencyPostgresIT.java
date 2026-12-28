@@ -1,0 +1,410 @@
+package su.onno.posting;
+
+import su.onno.access.AccessSubject;
+import su.onno.annotations.AccumulationRegister;
+import su.onno.annotations.Attribute;
+import su.onno.annotations.Dimension;
+import su.onno.annotations.Document;
+import su.onno.annotations.Resource;
+import su.onno.annotations.TabularSection;
+import su.onno.lifecycle.Postable;
+import su.onno.metadata.DefaultNamingStrategy;
+import su.onno.metadata.DocumentDescriptor;
+import su.onno.metadata.MetadataRegistry;
+import su.onno.metadata.MetadataScanner;
+import su.onno.model.AccumulationRecord;
+import su.onno.model.AccumulationType;
+import su.onno.model.DocumentObject;
+import su.onno.model.PostingOrder;
+import su.onno.model.TabularSectionRow;
+import su.onno.repository.OptimisticLockException;
+import su.onno.repository.RegisterRepositoryImpl;
+import su.onno.schema.SchemaGenerator;
+import su.onno.service.AccessService;
+import su.onno.service.DocumentCommandService;
+import su.onno.service.DocumentQueryService;
+import su.onno.service.TestEntityStore;
+import su.onno.service.WebProperties;
+
+import org.jdbi.v3.core.Jdbi;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * Saves, posts, reposts and unposts of the same documents by several callers, through the real
+ * Spring Data write path and {@link PostingEngine} on PostgreSQL. Interleavings are controlled:
+ * either one caller holds an instance loaded earlier, or a posting pauses inside its transaction
+ * until the other caller is seen waiting for its row lock. Skipped without Docker.
+ */
+@Testcontainers(disabledWithoutDocker = true)
+@Timeout(60)
+class PostingConcurrencyPostgresIT {
+
+    @Container
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+
+    @AccumulationRegister(name = "RaceStock", type = AccumulationType.BALANCE)
+    public static class Stock extends AccumulationRecord {
+        @Dimension private UUID product;
+        @Resource(precision = 15, scale = 3) private BigDecimal quantity;
+    }
+
+    @AccumulationRegister(name = "RaceCost", type = AccumulationType.BALANCE,
+            postingOrder = PostingOrder.CHRONOLOGICAL)
+    public static class Cost extends AccumulationRecord {
+        @Dimension private UUID product;
+        @Resource(precision = 15, scale = 3) private BigDecimal quantity;
+        @Resource(precision = 15, scale = 2) private BigDecimal amount;
+    }
+
+    public static class DeliveryLine extends TabularSectionRow {
+        @Attribute private UUID product;
+        @Attribute(precision = 15, scale = 3) private BigDecimal quantity;
+    }
+
+    @Document(name = "Race Deliveries")
+    public static class Delivery extends DocumentObject implements Postable {
+        @TabularSection(name = "lines") private List<DeliveryLine> lines = new ArrayList<>();
+
+        @Override
+        public void handlePosting(PostingContext context) {
+            for (DeliveryLine line : lines) {
+                context.movements(Stock.class).addReceipt(r -> {
+                    r.product = line.product;
+                    r.quantity = line.quantity;
+                });
+            }
+        }
+    }
+
+    @Document(name = "Race Cost Receipts")
+    public static class CostReceipt extends DocumentObject implements Postable {
+        @Attribute private UUID product;
+        @Attribute(precision = 15, scale = 3) private BigDecimal quantity;
+        @Attribute(precision = 15, scale = 2) private BigDecimal amount;
+
+        @Override
+        public void handlePosting(PostingContext context) {
+            pauseInsidePostingTransaction(getId());
+            context.movements(Cost.class).addReceipt(r -> {
+                r.product = product;
+                r.quantity = quantity;
+                r.amount = amount;
+            });
+        }
+    }
+
+    /** Costed at the moving average of the balance it is posted against. */
+    @Document(name = "Race Cost Issues")
+    public static class CostIssue extends DocumentObject implements Postable {
+        @Attribute private UUID product;
+        @Attribute(precision = 15, scale = 3) private BigDecimal quantity;
+
+        @Override
+        public void handlePosting(PostingContext context) {
+            var cost = context.movements(Cost.class);
+            Cost balance = cost.getBalance(Map.of("product", product)).getFirst();
+            BigDecimal issued = balance.amount.multiply(quantity)
+                    .divide(balance.quantity, 2, RoundingMode.HALF_UP);
+            cost.addExpense(r -> {
+                r.product = product;
+                r.quantity = quantity;
+                r.amount = issued;
+            });
+        }
+    }
+
+    /**
+     * Holds one chronological posting open. Its {@code handlePosting} runs twice: before the
+     * transaction, and again inside it after the document row is claimed, where it pauses.
+     */
+    private static final class Pause {
+        final UUID document;
+        final CountDownLatch reached = new CountDownLatch(1);
+        final CountDownLatch resume = new CountDownLatch(1);
+        int calls;
+
+        Pause(UUID document) {
+            this.document = document;
+        }
+    }
+
+    private static volatile Pause pause;
+
+    private static void pauseInsidePostingTransaction(UUID document) {
+        Pause current = pause;
+        if (current == null || !current.document.equals(document) || ++current.calls != 2) return;
+        current.reached.countDown();
+        try {
+            if (!current.resume.await(30, TimeUnit.SECONDS)) throw new IllegalStateException("never resumed");
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static MetadataRegistry registry;
+    private static TestEntityStore.Stack stack;
+    private static PostingService posting;
+    private static RegisterPersistence<Stock> stock;
+    private static RegisterPersistence<Cost> cost;
+    private static DocumentCommandService commands;
+
+    private final AccessSubject admin = AccessSubject.user("admin", java.util.Set.of("ADMIN"));
+    private final UUID product = UUID.randomUUID();
+
+    @BeforeAll
+    static void setUp() {
+        var dataSource = new DriverManagerDataSource(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+        MetadataScanner scanner = new MetadataScanner(new DefaultNamingStrategy());
+        registry = new MetadataRegistry();
+        registry.registerDocument(scanner.scanDocument(Delivery.class));
+        registry.registerDocument(scanner.scanDocument(CostReceipt.class));
+        registry.registerDocument(scanner.scanDocument(CostIssue.class));
+        registry.registerAccumulation(scanner.scanRegister(Stock.class));
+        registry.registerAccumulation(scanner.scanRegister(Cost.class));
+        new SchemaGenerator(registry).execute(Jdbi.create(dataSource));
+
+        stack = TestEntityStore.builder(dataSource, registry).build();
+        Jdbi jdbi = stack.jdbi();
+        stock = new RegisterPersistence<>(jdbi, registry.getRegisterDescriptor(Stock.class));
+        cost = new RegisterPersistence<>(jdbi, registry.getRegisterDescriptor(Cost.class));
+        Map<Class<?>, RegisterRepositoryImpl<?>> repositories = new HashMap<>();
+        repositories.put(Stock.class, new RegisterRepositoryImpl<>(stock, Stock.class));
+        repositories.put(Cost.class, new RegisterRepositoryImpl<>(cost, Cost.class));
+        posting = new PostingService(new PostingEngine(jdbi, registry, repositories, null, null,
+                ids -> ids.stream()
+                        .<DocumentObject>mapMulti((id, found) -> {
+                            for (DocumentDescriptor type : registry.allDocuments()) {
+                                Object document = stack.store().find(type.javaClass(), id);
+                                if (document != null) found.accept((DocumentObject) document);
+                            }
+                        })
+                        .toList()));
+        commands = new DocumentCommandService(registry, jdbi, new WebProperties(), posting,
+                new DocumentQueryService(registry, jdbi), new AccessService(registry), stack.store());
+    }
+
+    @AfterAll
+    static void close() {
+        stack.close();
+    }
+
+    @AfterEach
+    void releasePause() {
+        if (pause != null) pause.resume.countDown();
+        pause = null;
+    }
+
+    // --- a save against a change of the posting state
+
+    @Test
+    void aStaleSaveCannotUndoAnUnpost() {
+        UUID id = posted(delivery("10")).getId();
+        Delivery stale = load(Delivery.class, id);
+        posting.unpost(load(Delivery.class, id));
+
+        stale.lines.getFirst().quantity = new BigDecimal("5");
+
+        assertThatThrownBy(() -> save(stale)).isInstanceOf(OptimisticLockingFailureException.class);
+        assertThat(load(Delivery.class, id).isPosted()).isFalse();
+        assertThat(load(Delivery.class, id).lines.getFirst().quantity).isEqualByComparingTo("10");
+        assertThat(activeStock(id)).isEmpty();
+    }
+
+    @Test
+    void aStaleSaveCannotUndoAPost() {
+        UUID id = save(delivery("10")).getId();
+        Delivery staleDraft = load(Delivery.class, id);
+        posting.post(load(Delivery.class, id));
+
+        staleDraft.lines.getFirst().quantity = new BigDecimal("5");
+
+        assertThatThrownBy(() -> save(staleDraft)).isInstanceOf(OptimisticLockingFailureException.class);
+        assertThat(load(Delivery.class, id).isPosted()).isTrue();
+        assertThat(load(Delivery.class, id).lines.getFirst().quantity).isEqualByComparingTo("10");
+        assertThat(activeStock(id)).singleElement()
+                .satisfies(m -> assertThat(m.quantity).isEqualByComparingTo("10"));
+    }
+
+    @Test
+    void aSaveThatWaitsForAPostInProgressIsRefused() throws Exception {
+        UUID id = save(costReceipt(1, "10", "100")).getId();
+        CostReceipt draft = load(CostReceipt.class, id);
+        draft.amount = new BigDecimal("999");
+
+        CompletableFuture<Void> post = startPausedPost(id);
+        CompletableFuture<Void> save = CompletableFuture.runAsync(() -> save(draft));
+        awaitLockWait();
+        pause.resume.countDown();
+
+        post.get(30, TimeUnit.SECONDS);
+        assertThatThrownBy(() -> save.get(30, TimeUnit.SECONDS))
+                .hasCauseInstanceOf(OptimisticLockingFailureException.class);
+        assertThat(load(CostReceipt.class, id).isPosted()).isTrue();
+        assertThat(load(CostReceipt.class, id).amount).isEqualByComparingTo("100");
+        assertThat(issuedAmount(id)).isEqualByComparingTo("100");
+    }
+
+    // --- content that changed between loading a document and posting it
+
+    @Test
+    void postingContentThatIsNoLongerStoredIsRefused() {
+        UUID id = save(delivery("10")).getId();
+        Delivery stale = load(Delivery.class, id);
+        edit(id, "5");
+
+        assertThatThrownBy(() -> posting.post(stale)).isInstanceOf(OptimisticLockException.class);
+        assertThat(stale.isPosted()).isFalse();
+        assertThat(load(Delivery.class, id).isPosted()).isFalse();
+        assertThat(activeStock(id)).isEmpty();
+
+        posting.post(load(Delivery.class, id));
+        assertThat(activeStock(id)).singleElement()
+                .satisfies(m -> assertThat(m.quantity).isEqualByComparingTo("5"));
+    }
+
+    @Test
+    void repostingContentThatIsNoLongerStoredIsRefusedAndKeepsTheMovements() {
+        UUID id = posted(delivery("10")).getId();
+        Delivery stale = load(Delivery.class, id);
+        edit(id, "5");
+
+        assertThatThrownBy(() -> posting.repost(stale)).isInstanceOf(OptimisticLockException.class);
+        assertThat(activeStock(id)).singleElement()
+                .satisfies(m -> assertThat(m.quantity).isEqualByComparingTo("10"));
+
+        posting.repost(load(Delivery.class, id));
+        assertThat(activeStock(id)).singleElement()
+                .satisfies(m -> assertThat(m.quantity).isEqualByComparingTo("5"));
+    }
+
+    // --- one user at a time: nothing gets in the way
+
+    @Test
+    void oneInstanceCanBeSavedAndPostedRepeatedly() {
+        Delivery document = save(delivery("10"));
+        posting.post(document);
+        document.lines.getFirst().quantity = new BigDecimal("7");
+        document = save(document);
+        posting.repost(document);
+        document = save(document);
+        posting.unpost(document);
+        document.lines.getFirst().quantity = new BigDecimal("3");
+        document = save(document);
+        posting.post(document);
+
+        assertThat(load(Delivery.class, document.getId()).isPosted()).isTrue();
+        assertThat(activeStock(document.getId())).singleElement()
+                .satisfies(m -> assertThat(m.quantity).isEqualByComparingTo("3"));
+    }
+
+    @Test
+    void aVersionReadBeforePostingStaysValidForTheRestApi() {
+        UUID id = save(delivery("10")).getId();
+        DocumentDescriptor type = registry.getDocumentDescriptor(Delivery.class);
+        Object version = commands.update(type, id, Map.of("number", "D-1"), admin).get("_version");
+
+        commands.post(type, id, admin);
+        commands.update(type, id, Map.of("number", "D-2", "version", version), admin);
+
+        Delivery stored = load(Delivery.class, id);
+        assertThat(stored.isPosted()).isTrue();
+        assertThat(stored.getNumber()).isEqualTo("D-2");
+        assertThat(activeStock(id)).hasSize(1);
+    }
+
+    // --- helpers
+
+    private <T extends DocumentObject> T save(T document) {
+        return stack.store().inTransaction(() -> stack.store().save(document));
+    }
+
+    private <T extends DocumentObject> T load(Class<T> type, UUID id) {
+        return stack.store().find(type, id);
+    }
+
+    private <T extends DocumentObject> T posted(T document) {
+        T saved = save(document);
+        posting.post(saved);
+        return saved;
+    }
+
+    private void edit(UUID id, String quantity) {
+        Delivery current = load(Delivery.class, id);
+        current.lines.getFirst().quantity = new BigDecimal(quantity);
+        save(current);
+    }
+
+    private Delivery delivery(String quantity) {
+        Delivery document = new Delivery();
+        document.setDate(LocalDateTime.of(2026, 1, 1, 10, 0));
+        DeliveryLine line = new DeliveryLine();
+        line.product = product;
+        line.quantity = new BigDecimal(quantity);
+        document.lines.add(line);
+        return document;
+    }
+
+    private CostReceipt costReceipt(int day, String quantity, String amount) {
+        CostReceipt document = new CostReceipt();
+        document.setDate(LocalDateTime.of(2026, 1, day, 10, 0));
+        document.product = product;
+        document.quantity = new BigDecimal(quantity);
+        document.amount = new BigDecimal(amount);
+        return document;
+    }
+
+    private List<Stock> activeStock(UUID document) {
+        return stock.getRecordsByDocument(document).stream().filter(AccumulationRecord::isActive).toList();
+    }
+
+    private BigDecimal issuedAmount(UUID document) {
+        return cost.getRecordsByDocument(document).stream().filter(AccumulationRecord::isActive)
+                .map(movement -> Objects.requireNonNull(movement.amount))
+                .reduce((a, b) -> { throw new AssertionError("more than one active movement"); })
+                .orElseThrow();
+    }
+
+    /** Starts posting a chronological receipt and returns once it holds the document's row lock. */
+    private CompletableFuture<Void> startPausedPost(UUID receipt) throws InterruptedException {
+        CostReceipt document = load(CostReceipt.class, receipt);
+        pause = new Pause(receipt);
+        CompletableFuture<Void> post = CompletableFuture.runAsync(() -> posting.post(document));
+        assertThat(pause.reached.await(30, TimeUnit.SECONDS)).as("the post reached its transaction").isTrue();
+        return post;
+    }
+
+    private void awaitLockWait() throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        while (stack.jdbi().withHandle(h -> h.createQuery("SELECT COUNT(*) FROM pg_stat_activity"
+                + " WHERE datname = current_database() AND wait_event_type = 'Lock'").mapTo(Integer.class).one()) == 0) {
+            assertThat(System.nanoTime()).as("the other caller waits for the row lock").isLessThan(deadline);
+            Thread.sleep(10);
+        }
+    }
+}

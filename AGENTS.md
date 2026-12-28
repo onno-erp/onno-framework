@@ -428,7 +428,11 @@ restoring transaction. Documents with identical timestamps are not re-sequenced 
 external side effects.
 Posting atomically claims an existing live, unposted document before writing movements. Core
 `post(...)` rejects an already-posted document; use the atomic `repost(...)` operation when an
-intentional recalculation is required. A posting `@DomainEvent` outbox row is written on the same
+intentional recalculation is required. Posting does not raise the document's version. Instead, a
+save of a document that was posted or unposted after it was loaded is refused as stale
+(`OptimisticLockingFailureException`, HTTP 409), and `post`/`repost` refuse an instance whose content
+was changed by a later save (`OptimisticLockException`, HTTP 409): load the document again and retry.
+Never set `posted` yourself on a stored document. A posting `@DomainEvent` outbox row is written on the same
 JDBI handle as the posting mutation, so both commit or roll back together. Repository save/delete
 outbox rows likewise join the active Spring JDBC transaction. Unposting a draft or deleted
 document is rejected.

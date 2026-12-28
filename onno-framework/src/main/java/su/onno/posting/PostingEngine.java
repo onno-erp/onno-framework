@@ -22,6 +22,7 @@ import su.onno.model.PostingOrder;
 import su.onno.performance.OnnoPerformance;
 import su.onno.period.PeriodCloseService;
 import su.onno.period.PeriodOperation;
+import su.onno.repository.OptimisticLockException;
 import su.onno.repository.RegisterRepositoryImpl;
 import su.onno.rules.BusinessRuleValidator;
 import su.onno.types.Ref;
@@ -59,13 +60,16 @@ import java.util.UUID;
  * <h2>Transaction boundary — important</h2>
  * Posting runs inside its <em>own</em> JDBI transaction ({@link Jdbi#useTransaction}) on a connection
  * obtained directly from the {@code DataSource}. It is <strong>not</strong> enlisted in any ambient
- * Spring {@code @Transactional} that the caller may have opened. Two consequences follow:
+ * Spring {@code @Transactional} that the caller may have opened. Three consequences follow:
  * <ul>
  *   <li>Do <strong>not</strong> wrap "save the document, then post it" in a single
  *       {@code @Transactional} method. The {@code save()} row is not yet committed, so JDBI — on a
  *       separate connection — cannot see it, the {@code UPDATE ... SET _posted = TRUE} matches zero
  *       rows, and you silently get register movements with {@code _posted} still {@code false}.
  *       Save (and let it commit) first, then call {@link PostingService}/{@code post(...)}.</li>
+ *   <li>Post and repost require the stored version to be the one the instance carries, and throw
+ *       {@link OptimisticLockException} when another save committed after it was loaded: the movements
+ *       must match the stored document. Load the document again and retry.</li>
  *   <li>Posting is atomic in itself (movements, totals, balance checks and the {@code _posted} flag
  *       all commit or roll back together), but it is a distinct transaction from the document write.</li>
  * </ul>
@@ -187,7 +191,7 @@ public class PostingEngine {
         }
 
         OnnoPerformance.record("onno.document.post.transaction", 1, () -> jdbi.useTransaction(handle -> {
-            claimUnpostedDocument(handle, docDescriptor, document.getId());
+            claimUnpostedDocument(handle, docDescriptor, document);
             requirePeriodOpen(handle, document, context, PeriodOperation.POST);
             persistPosting(handle, document, context);
             publishDomainEvents(handle, document, EventTiming.AFTER_POST);
@@ -209,7 +213,7 @@ public class PostingEngine {
 
         DocumentDescriptor descriptor = registry.getDocumentDescriptor(document.getClass());
         OnnoPerformance.record("onno.document.repost.transaction", 1, () -> jdbi.useTransaction(handle -> {
-            claimPostedDocument(handle, descriptor, document.getId(), false);
+            claimPostedDocument(handle, descriptor, document, false);
             requirePeriodOpen(handle, document, context, PeriodOperation.REPOST);
             unpostMovements(handle, document.getId());
             persistPosting(handle, document, context);
@@ -284,7 +288,7 @@ public class PostingEngine {
         }
 
         OnnoPerformance.record("onno.document.unpost.transaction", 1, () -> jdbi.useTransaction(handle -> {
-            unpostInTransaction(handle, docDescriptor, document.getId());
+            unpostInTransaction(handle, docDescriptor, document);
         }));
 
         afterSuccessfulUnpost(document);
@@ -359,11 +363,11 @@ public class PostingEngine {
                                     registry.getDocumentDescriptor(requested.getClass());
                             switch (mutation) {
                                 case POST -> claimUnpostedDocument(
-                                        handle, requestedDescriptor, requested.getId());
+                                        handle, requestedDescriptor, requested);
                                 case REPOST -> claimPostedDocument(
-                                        handle, requestedDescriptor, requested.getId(), false);
+                                        handle, requestedDescriptor, requested, false);
                                 case UNPOST -> claimPostedDocument(
-                                        handle, requestedDescriptor, requested.getId(), true);
+                                        handle, requestedDescriptor, requested, true);
                             }
                             requirePeriodOpen(handle, requested, requestedContext, switch (mutation) {
                                 case POST -> PeriodOperation.POST;
@@ -437,13 +441,9 @@ public class PostingEngine {
 
     private void claimUnpostedDocument(Handle handle,
                                        DocumentDescriptor descriptor,
-                                       UUID documentId) {
-        int updated = handle.createUpdate("UPDATE " + descriptor.tableName() +
-                        " SET _posted = TRUE WHERE _id = :id AND _posted = FALSE" +
-                        " AND _deletion_mark = FALSE")
-                .bind("id", documentId)
-                .execute();
-        if (updated != 1) {
+                                       DocumentObject document) {
+        UUID documentId = document.getId();
+        if (!claim(handle, descriptor, document, false, true, true)) {
             throw new DocumentStateException(
                     "Document " + documentId +
                             " does not exist, is deleted, or is already posted");
@@ -453,15 +453,11 @@ public class PostingEngine {
 
     private void claimPostedDocument(Handle handle,
                                      DocumentDescriptor descriptor,
-                                     UUID documentId,
+                                     DocumentObject document,
                                      boolean clearPosted) {
-        int updated = handle.createUpdate("UPDATE " + descriptor.tableName() +
-                        " SET _posted = :posted WHERE _id = :id AND _posted = TRUE" +
-                        " AND _deletion_mark = FALSE")
-                .bind("posted", !clearPosted)
-                .bind("id", documentId)
-                .execute();
-        if (updated != 1) {
+        UUID documentId = document.getId();
+        // Unposting writes nothing derived from the content, so it accepts an older instance.
+        if (!claim(handle, descriptor, document, true, !clearPosted, !clearPosted)) {
             throw new DocumentStateException(
                     "Document " + documentId +
                             " does not exist, is deleted, or is not posted");
@@ -471,10 +467,40 @@ public class PostingEngine {
                 clearPosted ? su.onno.history.RecordHistory.UNPOSTED : su.onno.history.RecordHistory.POSTED, null);
     }
 
+    /**
+     * Locks the live document row in the expected posting state and sets the new one. With
+     * {@code matchContent} the stored version must still be the instance's own: the movements were
+     * computed from that instance, so a save that committed after it was loaded would otherwise leave
+     * movements that do not match the stored document. An instance without a version is not checked.
+     * The version itself stays as it is; a save re-checks {@code _posted} instead.
+     */
+    private boolean claim(Handle handle, DocumentDescriptor descriptor, DocumentObject document,
+                          boolean from, boolean to, boolean matchContent) {
+        String live = " WHERE _id = :id AND _posted = :from AND _deletion_mark = FALSE";
+        Integer version = matchContent ? document.getVersion() : null;
+        var update = handle.createUpdate("UPDATE " + descriptor.tableName() + " SET _posted = :to" + live
+                        + (version == null ? "" : " AND _version = :version"))
+                .bind("to", to)
+                .bind("from", from)
+                .bind("id", document.getId());
+        if (version != null) update.bind("version", version);
+        if (update.execute() == 1) return true;
+        if (version != null && handle.createQuery("SELECT COUNT(*) FROM " + descriptor.tableName() + live)
+                .bind("from", from)
+                .bind("id", document.getId())
+                .mapTo(Integer.class)
+                .one() == 1) {
+            throw new OptimisticLockException(
+                    "Document was changed by another transaction: " + document.getId());
+        }
+        return false;
+    }
+
     private void unpostInTransaction(Handle handle,
                                      DocumentDescriptor descriptor,
-                                     UUID documentId) {
-        claimPostedDocument(handle, descriptor, documentId, true);
+                                     DocumentObject document) {
+        UUID documentId = document.getId();
+        claimPostedDocument(handle, descriptor, document, true);
         if (periodClose != null) {
             periodClose.requirePostingOpen(handle, descriptor, documentId, null, List.of(),
                     PeriodOperation.UNPOST, true);

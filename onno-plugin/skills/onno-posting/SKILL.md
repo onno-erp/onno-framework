@@ -23,6 +23,9 @@ Posting is typed Java. There is no string-mapped posting rule or validation expr
   receive the same instance and hooks may replay.
 - Posting atomically claims an existing live, unposted document. A repeated core `post(...)` is
   rejected before movements are persisted; use atomic `repost(...)` for an intentional recalculation.
+- Post the version you loaded: `post`/`repost` throw `OptimisticLockException` if another save
+  committed since, and saving an instance loaded before a post/unpost throws
+  `OptimisticLockingFailureException`. Reload and retry; never set `posted` on a stored document.
 - Who may post is its own right: `RoleGrants` grants `post(Doc.class)` (post and re-post) and
   `unpost(Doc.class)` separately (each implies write; `write` alone allows neither) on the REST/MCP/UI command path (`403` otherwise;
   a posted document must be unposted before it can be deleted). Direct `PostingService` calls are trusted code.

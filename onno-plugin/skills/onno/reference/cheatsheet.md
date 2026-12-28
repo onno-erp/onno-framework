@@ -270,6 +270,9 @@ validation exception/payload.
   Core `post` rejects an already-posted document; `repost` reverses old movements and writes the
   recalculated set in one transaction, preserving the old posting if recalculation fails. Unpost
   rejects drafts and deleted documents.
+  Post/repost throw `OptimisticLockException` when the document was saved after the instance was
+  loaded. Posting keeps the version, but a repository save of an instance loaded before a
+  post/unpost throws `OptimisticLockingFailureException`. Reload and retry in both cases.
   Preview stages/returns movements without claiming the document, checking negative balances, or
   simulating chronological restoration, so it is not a guarantee that post succeeds. Save and
   commit before posting.

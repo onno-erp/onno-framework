@@ -201,6 +201,7 @@ public final class TestEntityStore {
             OnnoBeforeConvertCallback callback =
                     new OnnoBeforeConvertCallback(options.registry(), options.numbers(), options.cipher());
             callback.setPeriodCloseService(options.periodClose());
+            callback.setJdbi(jdbi);
             callback.setCatalogHierarchyValidator(new CatalogHierarchyValidator(jdbi));
             return callback;
         }
