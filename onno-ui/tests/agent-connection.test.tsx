@@ -48,6 +48,10 @@ async function toBrowserStep() {
 it("explains the connection, then waits in the same dialog while the browser tab is open", async () => {
   const first = await openSignIn();
   expect(first.textContent).toContain("Your messages are sent to Acme AI.");
+  // Every step is on screen before anything starts.
+  expect(steps()).toEqual(["upcoming", "upcoming", "upcoming"]);
+  expect(screen.getAllByRole("heading", { level: 3 }).map(heading => heading.textContent))
+    .toEqual(["Approve access", "Copy the address", "Paste it here"]);
   fireEvent.click(screen.getByRole("button", { name: "Continue in browser" }));
   await screen.findByText("Waiting for you in the browser…");
   expect(tab.location.replace).toHaveBeenCalledWith(authorizeUrl);
@@ -98,7 +102,7 @@ it("connects as soon as the address is pasted, confirms, and opens a chat with t
 it("reads the address from the clipboard when the browser allows it", async () => {
   const finish = vi.spyOn(api, "finishAgentConnection").mockResolvedValue({ ready: true, ...provider });
   const readText = vi.fn().mockResolvedValueOnce("meeting notes").mockResolvedValueOnce(address);
-  vi.stubGlobal("navigator", { ...navigator, clipboard: { readText } });
+  vi.stubGlobal("navigator", { ...navigator, userAgent: navigator.userAgent, clipboard: { readText } });
   await toBrowserStep();
   fireEvent.click(screen.getByRole("button", { name: "Paste from clipboard" }));
   // Something else was on the clipboard: it is shown, with what to copy instead.

@@ -485,7 +485,7 @@ function ConfirmOutcomeDialog({
       dismissable={!submitting}
       footer={
         <>
-          <Button variant="outline" tooltip={false} onClick={onClose} disabled={submitting}>{t("action.cancel")}</Button>
+          <Button variant="ghost" tooltip={false} onClick={onClose} disabled={submitting}>{t("action.cancel")}</Button>
           <Button tooltip={t("task.confirmHint")} onClick={onConfirm} disabled={submitting}>
             {submitting ? <Loader2 className="animate-spin" /> : null}
             {t("task.confirm", { outcome: humanize(outcome) })}
@@ -526,7 +526,7 @@ function TaskHistoryDialog({
       description={task.title}
       onOpenChange={(open) => { if (!open) onClose(); }}
       footer={<>{hasMore && <Button variant="outline" tooltip={false} disabled={loading} onClick={onLoadMore}>{t("task.historyMore")}</Button>}
-        <Button variant="outline" tooltip={false} onClick={onClose}>{t("action.close")}</Button></>}
+        <Button variant="ghost" tooltip={false} onClick={onClose}>{t("action.close")}</Button></>}
     >
       {loading ? (
         <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
@@ -615,7 +615,7 @@ function DelegateTaskDialog({
       dismissable={!submitting}
       footer={
         <>
-          <Button variant="outline" tooltip={false} onClick={onClose} disabled={submitting}>{t("action.cancel")}</Button>
+          <Button variant="ghost" tooltip={false} onClick={onClose} disabled={submitting}>{t("action.cancel")}</Button>
           <Button
             tooltip={t(!target ? "task.delegateChoose" : !reason.trim() ? "task.delegateReason" : "task.delegateConfirm")}
             onClick={() => void submit()} disabled={!target || !reason.trim() || submitting}>

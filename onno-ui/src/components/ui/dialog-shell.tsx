@@ -1,5 +1,5 @@
 import { SectionVariantContext } from "../../lib/section-variant";
-import { useId, useState, type ReactNode } from "react";
+import { useCallback, useId, useState, type ReactNode } from "react";
 import { CheckCircle2, CircleX, Info, TriangleAlert, X } from "lucide-react";
 import {
   Dialog,
@@ -9,23 +9,23 @@ import {
 } from "react-aria-components";
 import { cn } from "../../lib/utils";
 import { Button } from "./button";
-import { DialogPortalContext, useOutsidePressGuard } from "./dialog-portal";
+import { dialogBackdropClass, DialogPortalContext, useOutsidePressGuard } from "./dialog-portal";
 import type { FeedbackSeverity } from "../../lib/types";
 import { useMessages } from "../../providers/messages-provider";
 
 export type DialogShellSize = "sm" | "md" | "lg";
 
 const sizeClass: Record<DialogShellSize, string> = {
-  sm: "sm:max-w-sm",
+  sm: "sm:max-w-md",
   md: "sm:max-w-xl",
   lg: "sm:max-w-3xl",
 };
 
 const toneClass: Record<FeedbackSeverity, string> = {
-  info: "border-primary/30 bg-primary/10 text-primary",
-  success: "border-success/30 bg-success/10 text-success-text",
-  warning: "border-warning/30 bg-warning/10 text-warning-text",
-  error: "border-destructive/30 bg-destructive/10 text-destructive",
+  info: "text-muted-foreground",
+  success: "text-success-text",
+  warning: "text-warning-text",
+  error: "text-destructive-text",
 };
 
 const toneIcon = {
@@ -36,8 +36,40 @@ const toneIcon = {
 };
 
 /**
+ * Whether content is scrolled out of view above or below. The header and the footer draw their
+ * hairline only then: a dialog whose content fits is one uninterrupted surface.
+ */
+function useHiddenEdges() {
+  const [edges, setEdges] = useState({ above: false, below: false });
+  const ref = useCallback((element: HTMLDivElement | null) => {
+    if (!element) return;
+    const measure = () => {
+      const above = element.scrollTop > 0;
+      const below = element.scrollTop + element.clientHeight < element.scrollHeight - 1;
+      setEdges((prev) => prev.above === above && prev.below === below ? prev : { above, below });
+    };
+    measure();
+    element.addEventListener("scroll", measure, { passive: true });
+    // The body changes size with the window, its content with what is loaded or typed.
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(element);
+    if (element.firstElementChild) observer?.observe(element.firstElementChild);
+    return () => {
+      element.removeEventListener("scroll", measure);
+      observer?.disconnect();
+      setEdges({ above: false, below: false });
+    };
+  }, []);
+  return [ref, edges] as const;
+}
+
+/**
  * Canonical accessible modal shell for action forms, confirmations, and action feedback.
  * React Aria owns focus containment, focus restoration, Escape and backdrop dismissal.
+ *
+ * One flat surface: an optional glyph, the title and its description, the content, then the actions
+ * at the bottom right. The glyph shows for a success, warning or error `tone`, or when `icon` is
+ * given; a plain form has none. Give the secondary action `variant="ghost"`.
  */
 export function DialogShell({
   open = true,
@@ -68,6 +100,8 @@ export function DialogShell({
   const titleId = useId();
   const descriptionId = useId();
   const ToneIcon = toneIcon[tone];
+  const glyph = icon ?? (tone === "info" ? null : <ToneIcon aria-hidden="true" />);
+  const [bodyRef, hidden] = useHiddenEdges();
   const [portalContainer, setPortalContainer] = useState<HTMLDivElement | null>(null);
   const shouldCloseOnInteractOutside = useOutsidePressGuard(open, portalContainer);
 
@@ -79,7 +113,8 @@ export function DialogShell({
       shouldCloseOnInteractOutside={shouldCloseOnInteractOutside}
       className={({ isEntering, isExiting }) =>
         cn(
-          "fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]",
+          "fixed inset-0 z-[70] flex items-center justify-center p-4",
+          dialogBackdropClass,
           "motion-reduce:transition-none",
           isEntering && "animate-in fade-in duration-150 motion-reduce:animate-none",
           isExiting && "animate-out fade-out duration-100 motion-reduce:animate-none"
@@ -108,20 +143,23 @@ export function DialogShell({
           >
             {({ close }) => (
               <>
-              <header className="flex shrink-0 items-start gap-3 border-b border-border px-5 py-4">
-                <div className={cn("mt-0.5 grid size-9 shrink-0 place-items-center rounded-field border", toneClass[tone])}>
-                  {icon ?? <ToneIcon className="size-5" aria-hidden="true" />}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <Heading id={titleId} slot="title" className="text-base font-medium text-foreground">
-                    {title}
-                  </Heading>
-                  {description ? (
-                    <p id={descriptionId} className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                      {description}
-                    </p>
-                  ) : null}
-                </div>
+              <header className={cn(
+                "relative shrink-0 border-b px-6 pt-6 transition-colors",
+                children || footer ? "pb-4" : "pb-6",
+                hidden.above ? "border-border" : "border-transparent"
+              )}>
+                {glyph ? (
+                  <div className={cn("mb-4 flex [&_svg]:size-6 [&_svg]:stroke-[1.75]", toneClass[tone])}>{glyph}</div>
+                ) : null}
+                <Heading id={titleId} slot="title"
+                  className={`break-words text-dialog font-medium text-foreground ${dismissable && !glyph ? "pr-8" : ""}`}>
+                  {title}
+                </Heading>
+                {description ? (
+                  <p id={descriptionId} className="mt-1.5 break-words text-sm leading-relaxed text-muted-foreground">
+                    {description}
+                  </p>
+                ) : null}
                 {dismissable ? (
                   <Button
                     type="button"
@@ -130,14 +168,25 @@ export function DialogShell({
                     onClick={close}
                     tooltip={t("action.close")}
                     aria-label={t("action.close")}
-                    className="size-8 shrink-0 text-muted-foreground hover:text-foreground"
+                    className="absolute right-4 top-5 size-8 text-muted-foreground hover:text-foreground"
                   >
                     <X className="size-4" aria-hidden="true" />
                   </Button>
                 ) : null}
               </header>
-              {children ? <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div> : null}
-              {footer ? <footer className="sticky bottom-0 flex shrink-0 justify-end gap-2 border-t border-border bg-popover px-5 py-4">{footer}</footer> : null}
+              {children ? (
+                <div ref={bodyRef} className={cn("min-h-0 flex-1 overflow-y-auto px-6 pt-1", footer ? "pb-3" : "pb-6")}>
+                  <div>{children}</div>
+                </div>
+              ) : null}
+              {footer ? (
+                <footer className={cn(
+                  "flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-6 pb-5 pt-3 transition-colors",
+                  hidden.below ? "border-border" : "border-transparent"
+                )}>
+                  {footer}
+                </footer>
+              ) : null}
               </>
             )}
           </Dialog>

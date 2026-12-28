@@ -332,7 +332,7 @@ function CreateUserDialog({
       size="sm"
       footer={
         <>
-          <Button variant="outline" tooltip={false} onClick={onClose}>
+          <Button variant="ghost" tooltip={false} onClick={onClose}>
             {t("action.cancel")}
           </Button>
           <Button tooltip={t(username.trim() ? "users.create.hint" : "users.new.needsName")}
@@ -404,7 +404,7 @@ function RolesDialog({
       size="sm"
       footer={
         <>
-          <Button variant="outline" tooltip={false} onClick={onClose}>
+          <Button variant="ghost" tooltip={false} onClick={onClose}>
             {t("action.cancel")}
           </Button>
           <Button tooltip={t("users.roles.hint")} onClick={() => void save()}>{t("users.roles.save")}</Button>

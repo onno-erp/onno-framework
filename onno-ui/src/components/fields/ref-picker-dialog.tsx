@@ -6,7 +6,7 @@ import { cn } from "../../lib/utils";
 import type { EntityRecord, RefOptionDecorations, RefOptionSearch } from "../../lib/types";
 import type { WhereClause } from "../../lib/measure";
 import { Button } from "../ui/button";
-import { DialogPortalContext, useOutsidePressGuard } from "../ui/dialog-portal";
+import { dialogBackdropClass, DialogPortalContext, useOutsidePressGuard } from "../ui/dialog-portal";
 import { useTouchLayout } from "../ui/facet-sheet";
 import {
   EntityListView,
@@ -80,7 +80,8 @@ export function RefPickerDialog(props: RefPickerDialogProps) {
       shouldCloseOnInteractOutside={shouldCloseOnInteractOutside}
       onOpenChange={(next) => { if (!next) onClose(); }}
       className={cn(
-        "fixed inset-0 z-[70] flex items-center justify-center bg-black/50 backdrop-blur-[1px]",
+        "fixed inset-0 z-[70] flex items-center justify-center",
+        dialogBackdropClass,
         touch ? "p-0" : "p-4"
       )}
     >
@@ -325,7 +326,7 @@ function PickerBody({
       )}
     >
       <header className="flex shrink-0 items-center gap-3 border-b border-border px-5 py-3">
-        <Heading slot="title" className="min-w-0 flex-1 truncate text-base font-medium text-foreground">{title}</Heading>
+        <Heading slot="title" className="min-w-0 flex-1 truncate text-dialog font-medium text-foreground">{title}</Heading>
         <Button type="button" variant="ghost" size="icon" tooltip={t("action.close")} onClick={onClose} aria-label={t("action.close")}
           className="size-8 shrink-0 text-muted-foreground hover:text-foreground">
           <X className="size-4" aria-hidden="true" />
@@ -393,7 +394,7 @@ function PickerBody({
       </div>
 
       <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-border px-5 py-3">
-        <Button type="button" variant="outline" tooltip={false} onClick={onClose}>{t("action.cancel")}</Button>
+        <Button type="button" variant="ghost" tooltip={false} onClick={onClose}>{t("action.cancel")}</Button>
         <Button type="button" tooltip={t(canPick ? "tooltip.ref.pick" : "tooltip.ref.pickBlocked")} disabled={!canPick} onClick={() => { if (highlighted) pick(highlighted); }}>
           {t("ref.pick")}
         </Button>

@@ -5,7 +5,7 @@ import { Drawer } from "vaul";
 import { cn } from "../../lib/utils";
 import { useFacetOverlay } from "./facet-sheet";
 import { useMessages } from "../../providers/messages-provider";
-import { useDialogPortal } from "./dialog-portal";
+import { dialogBackdropClass, useDialogPortal } from "./dialog-portal";
 
 const SelectOpenContext = React.createContext<{
   drawerOpen: boolean;
@@ -127,7 +127,7 @@ const SelectContent = React.forwardRef<
     return (
       <Drawer.Root open={drawerOpen} onOpenChange={setOpen} direction="bottom" closeThreshold={0.32}>
         <Drawer.Portal container={dialogPortal ?? undefined}>
-          <Drawer.Overlay className="fixed inset-0 z-50 bg-black/50" />
+          <Drawer.Overlay className={cn("fixed inset-0 z-50", dialogBackdropClass)} />
           <Drawer.Content asChild>
             <SelectPrimitive.Content
               ref={ref}
@@ -163,7 +163,7 @@ const SelectContent = React.forwardRef<
             <button
               type="button"
               aria-label={t("action.close")}
-              className="fixed inset-0 z-50 bg-black/50"
+              className={cn("fixed inset-0 z-50", dialogBackdropClass)}
               onClick={() => setOpen(false)}
             />
           ) : null}
