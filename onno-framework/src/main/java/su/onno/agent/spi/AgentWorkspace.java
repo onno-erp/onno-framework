@@ -1,5 +1,7 @@
 package su.onno.agent.spi;
 
+import su.onno.error.UnsupportedCapabilityException;
+
 import java.security.Principal;
 import java.util.List;
 
@@ -33,7 +35,7 @@ public interface AgentWorkspace {
      * What the model gets to work with for one message.
      *
      * @param instructions the application's map and how to use the tools, added to the system prompt
-     * @param tools        tools that read as this user, and can change nothing
+     * @param tools        tools that act as this user; to change something, one returns {@link AgentTool.Result#changes()}
      */
     record Session(String instructions, List<AgentTool> tools) {
         public Session {
@@ -42,4 +44,27 @@ public interface AgentWorkspace {
     }
 
     Session open(Principal user, Screen screen);
+
+    /**
+     * The same for a user who chose what the model may do. A workspace that does not override this
+     * proposes everything it wants changed.
+     */
+    default Session open(Principal user, Screen screen, AgentPermissions permissions) {
+        return open(user, screen);
+    }
+
+    /**
+     * Carries out what a tool proposed after the user agreed to it, or an {@linkplain AgentChange#undo undo},
+     * in the given order. The user's rights are checked now, not when the changes were proposed. Changes that can
+     * share a transaction are done together or not at all; the others one by one, and one that is refused does not
+     * stop the rest.
+     *
+     * @return the same changes in the same order: {@linkplain AgentChange#done done}, or
+     *         {@linkplain AgentChange#refused refused} with the reason
+     * @throws su.onno.error.OnnoException when the first of them is refused together with those it shares a
+     *         transaction with; nothing has been done then
+     */
+    default List<AgentChange> apply(Principal user, List<AgentChange> changes) {
+        throw new UnsupportedCapabilityException("This workspace cannot change records");
+    }
 }

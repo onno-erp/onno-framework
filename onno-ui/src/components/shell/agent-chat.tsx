@@ -1,6 +1,6 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type FormEvent } from "react";
 import { ArrowUp, Ellipsis, LoaderCircle, MessageCircle, Paperclip, Square, Trash2 } from "lucide-react";
-import { agentErrorKey, api, type AgentConversation, type AgentConversationSummary, type AgentFile, type AgentModel, type AgentMode, type AgentReplyEvent } from "../../lib/api";
+import { agentErrorKey, api, type AgentConversation, type AgentConversationSummary, type AgentFile, type AgentModel, type AgentMode, type AgentPermissions, type AgentReplyEvent } from "../../lib/api";
 import { ApiError } from "../../lib/api-error";
 import { describeActivity, useAgentWorkspace, type AgentWorkspaceView } from "../../lib/agent-workspace";
 import type { Translate } from "../../lib/messages";
@@ -13,7 +13,10 @@ import { cn } from "../../lib/utils";
 import { FloatingWindow, windows } from "../ui/window-manager";
 import { AgentBar, AgentTabs, chatTabId, type AgentTab } from "./agent-bar";
 import { ACCEPTED_FILES, AgentFileList, EMPTY_DRAFT, filesProblem, isEmptyDraft, joinDrafts, pastedFiles, readDraftFile, type Draft } from "./agent-files";
+import { AgentChanges } from "./agent-changes";
 import { AgentHistory } from "./agent-history";
+import { AgentPermissionSettings } from "./agent-permissions";
+import { storedPermissions, storePermissions } from "../../lib/agent-permissions";
 import { TWO_COLUMN_WIDTH } from "../../lib/side-panel";
 import { AgentComposerOptions, offersModelChoice } from "./agent-composer-options";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
@@ -43,6 +46,8 @@ interface Props {
   account?: AgentAccount;
   /** The assistant can look things up in the application; without it, it only writes. */
   workspace?: boolean;
+  /** The most the user can let the assistant do in the application. */
+  permissions?: AgentPermissions;
   /** For the first new chat's composer. */
   initialDraft?: Draft;
   /** How much of the workspace's width the chat takes: it sits beside the page when the screen has room. */
@@ -138,7 +143,7 @@ function withoutEntry<T>(entries: Record<string, T>, id: string) {
   return next;
 }
 
-export function AgentChat({ open, onOpenChange, account, workspace, initialDraft, onReserve, columns = 1 }: Props) {
+export function AgentChat({ open, onOpenChange, account, workspace, permissions: limit, initialDraft, onReserve, columns = 1 }: Props) {
   const translate = useMessages();
   const t: Translate = (key, params) => translate(key, { provider: account?.provider ?? "", ...params });
   // The model list loads once; a session that ended meanwhile sends the user back to sign-in.
@@ -183,6 +188,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
   const [model, setModel] = useState("");
   const [effort, setEffort] = useState("");
   const [mode, setMode] = useState<AgentMode>("guided");
+  const [permissions, setPermissions] = useState(() => limit && storedPermissions(limit));
   const [modelsUnavailable, setModelsUnavailable] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const following = useRef(true);
@@ -497,7 +503,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
     try {
       const chat = await api.sendAgentMessage(local ? "" : id, {
         text, model: selectedModel?.id, mode: workspace ? undefined : mode, effort: effort || undefined,
-        screen: workspace ? view.screen : undefined,
+        screen: workspace ? view.screen : undefined, permissions: workspace ? permissions : undefined,
         files: files.length ? files.map(({ name, data }) => ({ name, data })) : undefined,
       }, event => {
         if (event.type === "started") serverId = event.id;
@@ -566,6 +572,22 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
     }
   }
 
+  /** Carries out what the assistant proposed, or takes it back; the answer is what went wrong, in words. */
+  async function settle(id: string, changesId: string, undo: boolean): Promise<string | undefined> {
+    try {
+      const chat = await (undo ? api.undoAgentChanges : api.applyAgentChanges)(id, changesId);
+      remember(chat);
+      const changes = chat.messages.find(message => message.changes?.id === changesId)?.changes;
+      return changes && (undo ? changes.undoable > 0 : !changes.applied) ? t("agent.changes.partial") : undefined;
+    } catch (reason) {
+      const key = agentErrorKey(reason);
+      // Another browser tab did it, or went on with the chat: show what is there now.
+      if (key === "agent.error.changes") await api.getAgentConversation(id).then(remember, () => undefined);
+      return key === "agent.error.generic" && reason instanceof ApiError && reason.detail ? reason.detail : t(key);
+    }
+  }
+
+  const lastChanges = selected?.messages.flatMap(({ changes }) => changes?.id ?? []).pop();
   const draft = drafts[activeId] ?? EMPTY_DRAFT;
   // With nothing to choose, Send sits beside the text instead of under it.
   const hasOptions = !workspace || offersModelChoice(models, selectedModel);
@@ -643,6 +665,10 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
                   <AgentMarkdown text={message.text} destination={view.destination} onFollow={makeWay} />
                 </Suspense>
                 {message.error && <p className="text-xs text-muted-foreground">{t(message.error)}</p>}
+                {message.changes && <AgentChanges key={message.changes.id} changes={message.changes} view={view}
+                  replaced={message.changes.id !== lastChanges} disabled={!!pending} onFollow={makeWay}
+                  onApply={() => settle(selected.id, message.changes!.id, false)}
+                  onUndo={() => settle(selected.id, message.changes!.id, true)} />}
               </div>)}
             {pending && <>
               <UserMessage text={pending.message} files={pending.files} />
@@ -693,6 +719,8 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
                 tooltip={t("agent.attach.tooltip")} aria-label={t("agent.attach")} onClick={() => filePicker.current?.click()}>
                 <Paperclip />
               </Button>
+              {workspace && limit && permissions && <AgentPermissionSettings limit={limit} value={permissions}
+                onChange={value => { setPermissions(value); storePermissions(value); }} />}
               <AgentComposerOptions modes={!workspace} mode={mode} onMode={setMode} models={models} selected={selectedModel}
                 onModel={id => { setModel(id); setEffort(""); }} effort={effort} onEffort={setEffort}
                 modelsUnavailable={modelsUnavailable} />

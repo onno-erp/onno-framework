@@ -82,7 +82,7 @@ export function AgentConnection({ onReserve, columns }: { onReserve?: (width: nu
 
   if (!status || !desktop) return null;
   // A server key answers for everyone: there is no account to connect or disconnect.
-  if (status.authentication === "api-key") return <AgentChat open={open} onOpenChange={setOpen} onReserve={onReserve} columns={columns} workspace={status.workspace} />;
+  if (status.authentication === "api-key") return <AgentChat open={open} onOpenChange={setOpen} onReserve={onReserve} columns={columns} workspace={status.workspace} permissions={status.permissions} />;
   // The provider is the server's choice; its name and the address it returns to fill the copy.
   const t: Translate = (key, params) =>
     translate(key, { provider: status.provider ?? "", address: status.redirectUri ?? "", ...params });
@@ -206,7 +206,7 @@ export function AgentConnection({ onReserve, columns }: { onReserve?: (width: nu
     }
   }
 
-  if (status.ready) return <AgentChat open={open} onOpenChange={setOpen} onReserve={onReserve} columns={columns} workspace={status.workspace} initialDraft={unsent}
+  if (status.ready) return <AgentChat open={open} onOpenChange={setOpen} onReserve={onReserve} columns={columns} workspace={status.workspace} permissions={status.permissions} initialDraft={unsent}
     account={{
       provider: status.provider ?? "", email: status.email, onDisconnect: disconnect, disconnecting: busy, error,
       onReconnect: message => {

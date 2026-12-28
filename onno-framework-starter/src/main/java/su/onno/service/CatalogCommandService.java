@@ -85,6 +85,14 @@ public class CatalogCommandService {
         HistoryActors.runAs(HistoryActor.of(subject), () -> deleteRecord(desc, id, subject));
     }
 
+    /**
+     * Takes back a delete. This is an ordinary save without the deletion mark, so hooks and rules apply,
+     * among them that the parent folder is not deleted. An item that is not deleted stays as it is.
+     */
+    public Map<String, Object> restore(CatalogDescriptor desc, UUID id, AccessSubject subject) {
+        return HistoryActors.callAs(HistoryActor.of(subject), () -> restoreRecord(desc, id, subject));
+    }
+
     private Map<String, Object> createRecord(CatalogDescriptor desc, Map<String, Object> requestBody, AccessSubject subject) {
         properties.requireWritable();
         access.requireWrite(subject, desc);
@@ -244,6 +252,22 @@ public class CatalogCommandService {
         } catch (OptimisticLockingFailureException stale) {
             throw new OptimisticLockException("Catalog item was changed by another transaction: " + id, stale);
         }
+    }
+
+    private Map<String, Object> restoreRecord(CatalogDescriptor desc, UUID id, AccessSubject subject) {
+        properties.requireWritable();
+        access.requireWrite(subject, desc);
+        guard.requireInScope(desc.javaClass(), desc.tableName(), id, subject, AccessMode.WRITE);
+        CatalogObject entity = load(desc, id);
+        if (entity.isDeletionMark()) {
+            entity.setDeletionMark(false);
+            try {
+                save(desc, entity, subject);
+            } catch (OptimisticLockingFailureException stale) {
+                throw new OptimisticLockException("Catalog item was changed by another transaction: " + id, stale);
+            }
+        }
+        return query.get(subject, desc, id);
     }
 
     /**

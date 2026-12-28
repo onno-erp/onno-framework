@@ -6,10 +6,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import su.onno.agent.spi.AgentChange;
 import su.onno.agent.spi.AgentTool;
 import su.onno.auth.agent.AgentProvider.ToolCall;
 import su.onno.error.OnnoException;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -23,7 +25,9 @@ import static su.onno.auth.agent.AgentHttp.failure;
 final class AgentRun {
     private static final Logger log = LoggerFactory.getLogger(AgentRun.class);
     /** Enough to look a few things up one after another; the last turn has to answer. */
-    private static final int MAX_TURNS = 8;
+    private static final int MAX_TURNS = 16;
+    /** What a user can still look over. */
+    private static final int MAX_CHANGES = 300;
     private static final ObjectMapper JSON = new ObjectMapper();
 
     /** What the user may watch while the reply is being written. */
@@ -38,8 +42,11 @@ final class AgentRun {
         default void working() {}
     }
 
-    /** @param error why the reply breaks off, or {@code null} when it is all there */
-    record Reply(String text, String error) {}
+    /**
+     * @param error   why the reply breaks off, or {@code null} when it is all there
+     * @param changes what the model proposes to do and what it has done; empty when nothing
+     */
+    record Reply(String text, String error, List<AgentChange> changes) {}
 
     private Thread waiting;
     private boolean stopped;
@@ -57,6 +64,7 @@ final class AgentRun {
     Reply reply(AgentProvider.Exchange exchange, List<AgentTool> tools, Listener listener) {
         var answer = new StringBuilder();
         var opened = new String[1];
+        var changes = new ArrayList<AgentChange>();
         String error = null;
         try {
             for (int turn = 1; ; turn++) {
@@ -76,23 +84,32 @@ final class AgentRun {
                 for (ToolCall call : calls) {
                     throwIfStopped();
                     var result = call(tools, call, listener);
+                    // Kept even if the user stops the reply right now: it has happened.
+                    boolean done = result.changes().stream().anyMatch(change -> change.state() == AgentChange.State.DONE);
+                    if (done) changes.addAll(result.changes());
                     throwIfStopped();
                     if (result.openLink() != null) {
                         opened[0] = result.openLink();
                         listener.open(result.openLink());
                     }
+                    if (!done && changes.size() + result.changes().size() > MAX_CHANGES) {
+                        result = error("Not prepared: one reply can propose up to " + MAX_CHANGES
+                                + " records. Tell the user which ones are left for the next message.");
+                    }
+                    if (!done) changes.addAll(result.changes());
                     exchange.answer(call, result.content());
                 }
             }
         } catch (Stopped stop) {
-            if (answer.toString().isBlank()) throw failure(HttpStatus.CONFLICT, "agent.error.stopped");
+            if (answer.toString().isBlank() && !acted(changes)) throw failure(HttpStatus.CONFLICT, "agent.error.stopped");
         } catch (RuntimeException e) {
-            if (answer.toString().isBlank()) throw e;
+            if (answer.toString().isBlank() && !acted(changes)) throw e;
             if (!(e instanceof AgentHttp.Failure)) log.error("The agent reply failed", e);
             error = AgentHttp.code(e);
         }
         if (opened[0] == null) {
-            if (answer.toString().isBlank()) throw failure(HttpStatus.BAD_GATEWAY, "agent.error.reply");
+            // A proposal speaks for itself.
+            if (answer.toString().isBlank() && changes.isEmpty()) throw failure(HttpStatus.BAD_GATEWAY, "agent.error.reply");
         } else if (!linksTo(answer, opened[0])) {
             // The reply leads back to what it opened, also for a user who was looking elsewhere at that
             // moment. Some models even consider opening the screen the whole answer.
@@ -101,7 +118,12 @@ final class AgentRun {
             answer.append("[↗](<").append(opened[0]
                     .replace("<", "%3C").replace(">", "%3E").replaceAll("\\R", "%0A")).append(">)");
         }
-        return new Reply(answer.toString(), error);
+        return new Reply(answer.toString(), error, List.copyOf(changes));
+    }
+
+    /** Such a reply has to reach the user, whatever became of its text. */
+    private static boolean acted(List<AgentChange> changes) {
+        return changes.stream().anyMatch(change -> change.state() == AgentChange.State.DONE);
     }
 
     private static boolean linksTo(CharSequence markdown, String link) {
@@ -147,6 +169,9 @@ final class AgentRun {
     private static String subject(Map<String, Object> arguments) {
         if (arguments.get("entity") instanceof String entity) return entity;
         if (arguments.get("entities") instanceof List<?> entities && !entities.isEmpty()) return String.valueOf(entities.getFirst());
+        if (arguments.get("changes") instanceof List<?> changes && !changes.isEmpty()
+                && changes.getFirst() instanceof Map<?, ?> change && change.get("entity") instanceof String entity) return entity;
+        if (arguments.get("links") instanceof List<?> links && !links.isEmpty()) arguments = Map.of("link", String.valueOf(links.getFirst()));
         if (arguments.get("register") instanceof String register) return register;
         if (!(arguments.get("link") instanceof String link)) return null;
         String[] parts = link.replaceFirst("^onno://", "").split("[/?]");

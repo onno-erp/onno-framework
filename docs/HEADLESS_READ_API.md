@@ -1096,6 +1096,19 @@ With an agent configured, signed-in users have `/api/agent`. A pending password 
   the conversation or `error` `{code}`. A request refused before `started` is an ordinary problem.
   While the provider reports progress without text, a comment line (`: working`) keeps the connection
   open. Disconnecting does not end the reply. A reply that fails before its first word is not saved.
+- `permissions` `{save, post, delete, commands}` in a message says what the assistant may do, each `OFF`, `ASK` (default) or
+  `AUTOMATIC` (at once, without asking). `GET /api/agent/status` has the application's limit under the same name; more
+  than that counts as the limit.
+- An assistant's message may have `changes` `{id, applied, undoable, records: [{action, state, entity, title, link, label, message, fields: [{label, value, before}]}]}`.
+  `action` is `SAVE` (creates when `link` is null), `POST`, `UNPOST`, `DELETE`, `RESTORE` or `COMMAND` (`label` is its title);
+  `state` is `PROPOSED`, `DONE` or `UNDONE`. Nothing proposed happens until
+  `POST /api/agent/conversations/{id}/changes/{changesId}/apply`, which acts as the signed-in user
+  and answers with the conversation. Show the user every value first. Saves and deletes in a row are done together or not at
+  all; a refused posting or command stays `PROPOSED` with the reason in `message` (`applied` stays false), and the same request
+  tries it again. 409 `agent.error.changes`: nothing left to do, or
+  replaced by a later proposal. 422: records were refused and nothing was done, `detail` says which and why.
+- `POST /api/agent/conversations/{id}/changes/{changesId}/undo` takes back the `undoable` records, with the same answers;
+  one that could not be stays `DONE` with a `message`.
 - `POST /api/agent/conversations/{id}/stop`: 204; ends the reply and keeps what was said. A reply
   stopped before its first word ends with `agent.error.stopped` and is not saved.
   409 `agent.error.stop` means another application instance is writing it, so it was not stopped.

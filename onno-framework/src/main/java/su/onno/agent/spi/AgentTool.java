@@ -1,5 +1,6 @@
 package su.onno.agent.spi;
 
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
@@ -20,8 +21,18 @@ public record AgentTool(String name, String description, Map<String, Object> par
      *
      * @param content  text for the model, usually JSON
      * @param openLink an {@code onno://} link the user's screen should now show, or {@code null}
+     * @param changes  what to do once the user agrees, or what the call has done because the user's
+     *                 {@link AgentPermissions} let it
      */
-    public record Result(String content, String openLink) {
+    public record Result(String content, String openLink, List<AgentChange> changes) {
+        public Result {
+            changes = List.copyOf(changes);
+        }
+
+        public Result(String content, String openLink) {
+            this(content, openLink, List.of());
+        }
+
         public static Result of(String content) {
             return new Result(content, null);
         }

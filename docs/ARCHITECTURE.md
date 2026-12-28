@@ -1527,19 +1527,37 @@ history. A new conversation is saved with its first reply.
 `AgentFiles` checks the files attached to a message by their content and keeps them in the instance's memory
 (bounded, for an hour after the last use), never in the session, which only holds their name, type and size. Text files are written
 into the message; images and PDFs go to the provider as content parts, again with every later message while they
-are kept and fit into one request. For a file that is gone the model is told to ask again.
+are kept and fit into one request. An `AgentFileReader` bean makes text of other formats;
+`onno-web-starter`'s `WorkbookText` reads `.xlsx` as CSV, and only that text is kept. For a file that is gone the model is told to ask again.
 
 The model works with the application through `AgentWorkspace` (`su.onno.agent.spi`, core): per message it
 returns instructions and a list of `AgentTool`s for the signed-in user and the screen they are on.
 `onno-web-starter` implements it as `WorkspaceAgent`: a map of the entities, balance registers and
 pages the user may open, and the tools `describe_entity`, `find_records`, `get_record`,
-`summarize_records`, `read_balance` and `open_in_app`. They call the same record-scoped services as the
-lists and forms, so `RoleGrants` and `RecordAccessPolicy` apply, and **none of them writes**: to create a
-record the model opens the New form with fields filled in, and the user saves it. What a tool reads is
+`summarize_records`, `read_balance`, `open_in_app`, `propose_changes` (create and change records) and
+`propose_actions` (post, unpost, delete, restore, run a `Commands` command). They call the same record-scoped services as the
+lists and forms, so `RoleGrants` and `RecordAccessPolicy` apply.
+
+The two `propose_` tools check what they are asked for and return it as `AgentChange`s. `AgentPermissions` decides what
+happens then, separately for saving, posting, deleting and commands: `OFF` leaves the action out of the tools,
+`ASK` (the default) waits for the user, `AUTOMATIC` carries it out during the reply. The user chooses in the chat, the browser
+sends the choice with each message, and the server cuts it down to `onno.agent.permissions.*`, whose default is `ask`.
+With `ASK` **no tool writes**: the reply carries the changes, the chat shows every value, and only the user's click
+(`POST …/changes/{changesId}/apply`) has `AgentWorkspace.apply` carry them out through the ordinary commands, with
+the user's rights at that moment. So text in a file or a record that misleads the model changes nothing by itself;
+`AUTOMATIC` gives that protection up. Consecutive saves, deletes and restores share one transaction and are done together
+or not at all. Posting has its own transaction and a command may do anything, so those run one by one, and one that
+is refused keeps its reason and can be tried again. An edit made to a record in the meantime refuses a save or a delete.
+
+Each finished change carries its undo (`POST …/changes/{changesId}/undo`, latest first): a created record is deleted, a
+changed one gets its previous values back unless it was edited since, a deletion is restored
+(`CatalogCommandService`/`DocumentCommandService.restore`), posting and unposting reverse each other. Commands and
+re-posting have none. Undo lasts as long as the conversation, that is the HTTP session.
+Neither tool exists under `onno.web.read-only` or for users who may change nothing. What a tool reads is
 sent to the AI provider; `onno.agent.workspace-access=false` leaves a plain text chat. An application
 replaces the tools with its own `AgentWorkspace` bean; without `onno-web-starter` there are none.
 
-`AgentRun` alternates between model turns and tool calls, at most eight turns, and streams the reply as
+`AgentRun` alternates between model turns and tool calls, at most sixteen turns, and streams the reply as
 server-sent events. Replies link to the application with `onno://` addresses. Because that scheme also
 carries actions (post, delete, sign out), the shell follows a reply's link only when it is a list, a
 record, a New form or a page the user has (`agentDestination` in `onno-ui/src/lib/agent-workspace.ts`).
