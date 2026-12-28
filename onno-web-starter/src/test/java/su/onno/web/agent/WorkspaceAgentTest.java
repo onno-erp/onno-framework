@@ -98,6 +98,27 @@ class WorkspaceAgentTest {
     }
 
     @Test
+    void theMapSaysWhoTheUserIs() {
+        assertThat(workspace.open(user("STAFF"), HOME).instructions()).contains("The user is ");
+    }
+
+    @Test
+    void aRecordWithTooManyLinesKeepsTheOnesThatFit() {
+        var lines = java.util.stream.IntStream.range(0, 60).mapToObj(i -> Map.of("minutes", (Object) "1", "note", "x".repeat(590))).toList();
+        var big = id(documentCommands.create(documents.require("LkBuildJobs"), Map.of("tenant", south, "lines", lines), AccessSubject.system()));
+        var record = call("get_record", Map.of("link", "onno://documents/lk_build_jobs/" + big));
+        assertThat(record.get("lines").size()).isPositive().isLessThan(60);
+        assertThat(record.get("linesOmitted").asInt()).isEqualTo(60 - record.get("lines").size());
+    }
+
+    @Test
+    void aNewFormLinkFillsInTheRecordsName() {
+        var draft = catalogs.newDraft(AccessSubject.system(), catalogs.require("LkTenants"), Map.of("description", "East", "note", "n"));
+        assertThat(su.onno.service.EntityJsonRepresentation.catalog(catalogs.require("LkTenants"), draft,
+                su.onno.service.EntityJsonRepresentation.Mode.LOGICAL)).containsEntry("description", "East").containsEntry("note", "n");
+    }
+
+    @Test
     void readsOneRecordWithItsLines() {
         var record = call("get_record", Map.of("link", "onno://documents/lk_build_jobs/" + job));
         assertThat(record.get("lines").get(0).get("minutes").decimalValue()).isEqualByComparingTo("5");
@@ -120,7 +141,7 @@ class WorkspaceAgentTest {
                 .isEqualByComparingTo("5");
         var fields = call("describe_entity", Map.of("entities", List.of("documents/lk_build_jobs")))
                 .get("documents/lk_build_jobs");
-        assertThat(fields.get("tenant").asText()).contains("reference to LkTenants");
+        assertThat(fields.get("tenant").asText()).contains("reference to catalogs/lk_tenants");
         assertThat(fields.at("/lines/lines/minutes").asText()).contains("number");
     }
 

@@ -58,6 +58,9 @@ final class OpenAiResponses {
                         "store", false, "stream", true));
                 if (maxOutputTokens != null) payload.put("max_output_tokens", maxOutputTokens);
                 if (effort != null && !effort.isBlank()) payload.put("reasoning", Map.of("effort", effort));
+                // Without it the model would lose its train of thought between tool calls. A model that
+                // does not reason rejects the option.
+                if (!model.efforts().isEmpty()) payload.put("include", List.of("reasoning.encrypted_content"));
                 if (!functions.isEmpty()) {
                     payload.put("tools", functions);
                     if (!toolsAllowed) payload.put("tool_choice", "none");
@@ -165,6 +168,7 @@ final class OpenAiResponses {
                 case "response.output_text.delta", "response.refusal.delta" -> {
                     String piece = event.path("delta").asText();
                     if (!piece.isEmpty()) text.accept(piece);
+                    return false;
                 }
                 case "response.output_item.done" -> items.add(event.path("item"));
                 case "response.completed" -> { return true; }
@@ -177,6 +181,7 @@ final class OpenAiResponses {
                         throw failure(HttpStatus.BAD_GATEWAY, "agent.error.reply");
                 default -> { }
             }
+            text.accept("");
             return false;
         });
         if (!completed) throw failure(HttpStatus.BAD_GATEWAY, "agent.error.reply");

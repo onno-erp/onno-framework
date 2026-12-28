@@ -80,11 +80,11 @@ it("switches chat tabs, distinguishes minimize and close, and can delete a chat 
 
     fireEvent.click(agent);
     await waitFor(() => expect(history).toHaveProperty("disabled", false));
-    fireEvent.click(screen.getByRole("button", { name: "Model" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Model:/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Listed Model" }));
-    fireEvent.click(screen.getByRole("button", { name: "Model" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Model:/ }));
     fireEvent.click(await screen.findByRole("button", { name: "High" }));
-    fireEvent.click(screen.getByRole("button", { name: "Mode" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Mode:/ }));
     fireEvent.click(screen.getByRole("button", { name: /^Plan/ }));
     fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "Hello from chat two" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -222,6 +222,12 @@ async function openFromHistory(title: string) {
 
 const composer = () => screen.getByRole("textbox", { name: "Write a message" });
 
+function narrowScreen() {
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    media, matches: false, addEventListener: () => undefined, removeEventListener: () => undefined,
+  }));
+}
+
 it("keeps the window on the bar's corner whichever tab is active", async () => {
   stubChats("Alpha", "Beta");
   // Every tab sits somewhere else along the bar; the window must follow the bar, not the tab.
@@ -229,6 +235,7 @@ it("keeps the window on the bar's corner whichever tab is active", async () => {
     if (this.tagName === "FOOTER") return new DOMRect(8, 728, 1008, 32);
     return new DOMRect(this.id.includes("Alpha") ? 300 : 500, 731, 160, 24);
   });
+  narrowScreen();
   render(<ChatHarness />);
   await openFromHistory("Alpha chat");
   const place = () => {
@@ -277,7 +284,6 @@ it("returns focus to the composer when the reply arrives", async () => {
   fireEvent.change(composer(), { target: { value: "Question" } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   expect(screen.getByRole("tab", { name: "Question" }).getAttribute("aria-busy")).toBe("true");
-  screen.getByRole("button", { name: "Mode" }).focus();
   reply({ id: "saved", title: "Saved title", messages: [{ role: "assistant", text: "Answer" }] });
   await screen.findByText("Answer");
   await waitFor(() => expect(document.activeElement).toBe(composer()));
@@ -294,6 +300,20 @@ it("hands an undelivered message back to the composer", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await screen.findByRole("alert");
   expect(composer()).toHaveProperty("value", "Lost message");
+});
+
+it("keeps an undelivered message ahead of what was typed since", async () => {
+  stubChats();
+  let fail!: (reason: unknown) => void;
+  vi.spyOn(api, "sendAgentMessage").mockImplementation(() => new Promise((_resolve, reject) => { fail = reject; }));
+  render(<ChatHarness />);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Chat history" })).toHaveProperty("disabled", false));
+  fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+  fireEvent.change(composer(), { target: { value: "First" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  fireEvent.change(composer(), { target: { value: "Second" } });
+  fail(new ApiError("x", 502, undefined, undefined, [], "agent.error.reply", undefined));
+  await waitFor(() => expect(composer()).toHaveProperty("value", "First\n\nSecond"));
 });
 
 it("walks the tab strip with the arrow keys and closes tabs with Delete or a middle click", async () => {
@@ -403,6 +423,58 @@ it("follows the reply as it is written, and opens what the assistant opens", asy
   }
 });
 
+it("fetches the reply the server saved when only the connection was lost", async () => {
+  const { emit, fail } = await converse("/");
+  emit({ type: "started", id: "saved" });
+  emit({ type: "text", text: "Half" });
+  vi.mocked(api.getAgentConversation).mockResolvedValue({ id: "saved", title: "Newest", replying: false, messages: [
+    { role: "user", text: "Open the newest order" }, { role: "assistant", text: "The whole reply" },
+  ] });
+  fail(new TypeError("network error"));
+  expect(await screen.findByText("The whole reply")).toBeTruthy();
+  expect(composer()).toHaveProperty("value", "");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("says why a saved reply breaks off", async () => {
+  const { finish } = await converse("/");
+  finish({ id: "saved", title: "Newest", messages: [
+    { role: "user", text: "Open the newest order" }, { role: "assistant", text: "The first half", error: "agent.error.outputLimit" },
+  ] });
+  expect(await screen.findByText("The first half")).toBeTruthy();
+  expect(screen.getByText("The reply was too long to finish. Try a shorter request.")).toBeTruthy();
+});
+
+it("takes room beside the page on a wide screen, and gives way to what it opens on a narrow one", async () => {
+  setModel(model);
+  stubChats();
+  const reserve = vi.fn();
+  const change = vi.fn();
+  const chat = <MemoryRouter><AgentChat open onOpenChange={change} onReserve={reserve} workspace /></MemoryRouter>;
+  const { unmount } = render(chat);
+  expect(reserve).toHaveBeenLastCalledWith(408);
+  unmount();
+  expect(reserve).toHaveBeenLastCalledWith(0);
+
+  narrowScreen();
+  const stopListening = listenForNavigation({ open: () => undefined, close: () => undefined });
+  const { emit } = await converse("/");
+  expect(screen.getByRole("dialog", { name: "Open the newest order" })).toBeTruthy();
+  emit({ type: "open", link: `onno://documents/orders/${ORDER}` });
+  expect(screen.queryByRole("dialog", { name: "Open the newest order" })).toBeNull();
+  expect(screen.getByRole("tab", { name: "Open the newest order" })).toBeTruthy();
+  stopListening();
+});
+
+it("offers no writing modes to an assistant that works in the application, and says where data goes", async () => {
+  setModel(model);
+  stubChats();
+  render(<ChatHarness path="/" />);
+  fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+  expect(screen.queryByRole("button", { name: /^Mode:/ })).toBeNull();
+  expect(screen.getByText("Your messages and the records it looks up are sent to the AI provider.")).toBeTruthy();
+});
+
 it("stops a reply; one that had said nothing hands the message back without an error", async () => {
   const stop = vi.spyOn(api, "stopAgentReply").mockResolvedValue(undefined);
   const { emit, fail } = await converse("/");
@@ -456,5 +528,7 @@ it("formats the assistant's Markdown, without loading images or running HTML, an
   expect(panel.getByText("Use **bold**")).toBeTruthy();
   expect(screen.getByRole("tabpanel").querySelector("img")).toBeNull();
   expect(panel.getByRole("link", { name: "good" }).getAttribute("rel")).toContain("noreferrer");
+  // Whatever the text of an outside link claims, its address is on screen.
+  expect(panel.getByText("(example.com)")).toBeTruthy();
   expect(panel.queryByRole("link", { name: "bad" })).toBeNull();
 });

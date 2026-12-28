@@ -350,6 +350,7 @@ public final class UiMessages {
         d.put("agent.empty", "What can I help you with?");
         d.put("agent.thinking", "Thinking…");
         d.put("agent.empty.workspace", "Ask about your data, or say what to open.");
+        d.put("agent.disclosure", "Your messages and the records it looks up are sent to the AI provider.");
         d.put("agent.activity.search", "Looking through {subject}…");
         d.put("agent.activity.read", "Reading {subject}…");
         d.put("agent.activity.open", "Opening {subject}…");
@@ -361,6 +362,7 @@ public final class UiMessages {
         d.put("agent.prompt.count", "How many {entity} this month?");
         d.put("agent.prompt.overview", "What can I do here?");
         d.put("agent.error.connection", "The connection was lost before the reply arrived. Try again.");
+        d.put("agent.error.stop", "The reply could not be stopped. It will finish on its own.");
         d.put("agent.error.reconnect", "Connect {provider} again to send a message.");
         d.put("agent.error.reply", "The assistant could not complete the reply. Try sending again.");
         d.put("agent.error.rate", "Too many requests right now. Try again shortly.");
@@ -417,6 +419,7 @@ public final class UiMessages {
         d.put("agent.hide", "Hide");
         d.put("agent.closeChat", "Close chat");
         d.put("agent.connect.description", "Chat with an assistant right here, on your own {provider} plan. Your messages are sent to {provider}.");
+        d.put("agent.connect.description.workspace", "Chat with an assistant right here, on your own {provider} plan. It can look things up in this application: your messages and the records it reads are sent to {provider}.");
         d.put("agent.step.approve", "Approve access in the tab that just opened.");
         d.put("agent.step.copy", "You will land on a page that does not load. That is expected. Copy its address.");
         d.put("agent.step.paste", "Paste the address here.");

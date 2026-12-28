@@ -1074,14 +1074,19 @@ With an agent configured, signed-in users have `/api/agent`. A pending password 
 - `GET /api/agent/status`: `authentication` (`api-key` or `sign-in`), `ready` and `workspace`. For `sign-in` also
   `provider` (its display name), `redirectUri` and, once connected, `email`.
 - `GET /api/agent/models` and `GET /api/agent/conversations`: the standard collection envelope.
-- `GET /api/agent/conversations/{id}`: one conversation of the current session with its `messages`.
+- `GET /api/agent/conversations/{id}`: one conversation of the current session with its `messages`
+  (`role`, `text`) and `replying`: whether a reply is being written. A client that lost the event stream
+  polls this until `replying` is false. A message whose reply broke off keeps what was written and has
+  `error`, a code such as `agent.error.incomplete`.
 - `POST /api/agent/conversations[/{id}]/messages`: sends a message and answers with the conversation.
   With `Accept: text/event-stream` it answers with events instead: `started` `{id}`, any number of
   `text` `{text}` (append it), `activity` `{tool, subject}` and `open` `{link}`, and finally `done` with
   the conversation or `error` `{code}`. A request refused before `started` is an ordinary problem.
-  Disconnecting does not end the reply.
+  A comment line (`: working`) keeps the connection open while the model thinks. Disconnecting does
+  not end the reply. A reply that fails before its first word is not saved.
 - `POST /api/agent/conversations/{id}/stop`: 204; ends the reply and keeps what was said. A reply
   stopped before its first word ends with `agent.error.stopped` and is not saved.
+  409 `agent.error.stop` means another application instance is writing it, so it was not stopped.
 
 `workspace` in the status says whether the model can look things up in the application. A message may
 carry `screen` (`{path, pages: [{path, title}]}`), so that "this order" means the record on screen. It is

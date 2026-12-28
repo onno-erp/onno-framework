@@ -35,7 +35,8 @@ function Step({ index, state, children }: { index: number; state: StepState; chi
 
 const signedOut = (status: AgentStatus | null) => status && { ...status, ready: false, email: undefined };
 
-export function AgentConnection() {
+/** @param onReserve told how much of the workspace's width an open chat takes */
+export function AgentConnection({ onReserve }: { onReserve?: (width: number) => void }) {
   const translate = useMessages();
   // Phones and touch tablets already have the bottom navigation; the chat is a desktop surface.
   const desktop = useShellLayout() === "desktop";
@@ -51,6 +52,8 @@ export function AgentConnection() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
+  // A message the provider refused because the sign-in had ended; it waits for the next one.
+  const [unsent, setUnsent] = useState("");
   // Closing the dialog abandons the sign-in: a reply that arrives afterwards must not reopen a step.
   const attempt = useRef(0);
   const canReadClipboard = typeof navigator !== "undefined" && typeof navigator.clipboard?.readText === "function";
@@ -77,7 +80,7 @@ export function AgentConnection() {
 
   if (!status || !desktop) return null;
   // A server key answers for everyone: there is no account to connect or disconnect.
-  if (status.authentication === "api-key") return <AgentChat open={open} onOpenChange={setOpen} workspace={status.workspace} />;
+  if (status.authentication === "api-key") return <AgentChat open={open} onOpenChange={setOpen} onReserve={onReserve} workspace={status.workspace} />;
   // The provider is the server's choice; its name and the address it returns to fill the copy.
   const t: Translate = (key, params) =>
     translate(key, { provider: status.provider ?? "", address: status.redirectUri ?? "", ...params });
@@ -201,10 +204,11 @@ export function AgentConnection() {
     }
   }
 
-  if (status.ready) return <AgentChat open={open} onOpenChange={setOpen} workspace={status.workspace}
+  if (status.ready) return <AgentChat open={open} onOpenChange={setOpen} onReserve={onReserve} workspace={status.workspace} initialDraft={unsent}
     account={{
       provider: status.provider ?? "", email: status.email, onDisconnect: disconnect, disconnecting: busy, error,
-      onReconnect: () => {
+      onReconnect: message => {
+        setUnsent(message ?? "");
         setError(t("agent.error.reconnect"));
         setStatus(signedOut);
       },
@@ -278,7 +282,7 @@ export function AgentConnection() {
           </form>
         </DialogShell>
         : <DialogShell size="sm" icon={icon} title={t("agent.connect")}
-          description={t("agent.connect.description")} onOpenChange={changeOpen}
+          description={t(status.workspace ? "agent.connect.description.workspace" : "agent.connect.description")} onOpenChange={changeOpen}
           footer={<>
             {cancel}
             <Button type="button" tooltip={false} autoFocus disabled={busy} aria-busy={busy || undefined}

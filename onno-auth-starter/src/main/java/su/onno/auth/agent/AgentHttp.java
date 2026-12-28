@@ -25,6 +25,11 @@ final class AgentHttp {
         return new Failure(status, code);
     }
 
+    /** The message key for the user; an unexpected failure says no more than that it happened. */
+    static String code(RuntimeException e) {
+        return e instanceof Failure failure ? failure.code() : "agent.error.generic";
+    }
+
     /**
      * An expected failure, answered as problem+json. Its {@code code} is also the key of the
      * message the UI shows; there is no {@code detail}, so other clients get the status title.

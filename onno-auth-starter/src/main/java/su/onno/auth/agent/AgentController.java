@@ -1,5 +1,6 @@
 package su.onno.auth.agent;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -147,10 +148,13 @@ final class AgentController {
     ResponseEntity<Void> stop(Principal principal, HttpServletRequest request, @PathVariable UUID id) {
         String owner = owner(principal);
         HttpSession session = session(request);
+        AgentRun run;
         synchronized (WebUtils.getSessionMutex(session)) {
-            find(history(session, owner), id);
+            boolean sending = find(history(session, owner), id).sending();
+            run = running.get(id);
+            // Another instance of the application is writing it.
+            if (sending && run == null) throw failure(HttpStatus.CONFLICT, "agent.error.stop");
         }
-        var run = running.get(id);
         if (run != null) run.stop();
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
@@ -170,6 +174,7 @@ final class AgentController {
 
         String behavior = behavior(input.mode());
         Conversation pending;
+        var run = new AgentRun();
         synchronized (WebUtils.getSessionMutex(session)) {
             History history = history(session, owner);
             Conversation current = id == null ? newConversation(history) : find(history, id);
@@ -179,25 +184,24 @@ final class AgentController {
             }
             pending = new Conversation(current.id(), current.title(), current.updatedAt(), current.messages(), true);
             save(session, history, pending);
+            running.put(pending.id(), run);
         }
 
-        var run = new AgentRun();
-        running.put(pending.id(), run);
         AgentStream stream = null;
         try {
             var messages = new ArrayList<>(pending.messages());
-            messages.add(new Message("user", text));
+            messages.add(new Message("user", text, null));
             List<Message> context = messages.subList(Math.max(0, pending.messages().size() - CONTEXT_MESSAGES), messages.size());
             var view = workspace == null ? PLAIN : workspace.open(principal, screen(input.screen()));
             if (provider.usesServerKey()) quota.acquire(owner, Instant.now());
-            var exchange = provider.open(session, owner, context, input, behavior + "\n\n" + view.instructions(), view.tools());
+            var exchange = provider.open(session, owner, context, input, (behavior + "\n\n").stripLeading() + view.instructions(), view.tools());
             // Everything that can be refused was; from here on the outcome is an event of the stream.
             if (streamTo != null) {
                 stream = new AgentStream(streamTo, json);
                 stream.send("started", Map.of("id", pending.id()));
             }
-            String answer = run.reply(exchange, view.tools(), stream == null ? AgentRun.Listener.SILENT : stream);
-            messages.add(new Message("assistant", answer));
+            var reply = run.reply(exchange, view.tools(), stream == null ? AgentRun.Listener.SILENT : stream);
+            messages.add(new Message("assistant", reply.text(), reply.error()));
             String title = pending.title().isEmpty() ? title(text) : pending.title();
             var completed = new Conversation(pending.id(), title, Instant.now(), List.copyOf(messages), false);
             synchronized (WebUtils.getSessionMutex(session)) {
@@ -213,17 +217,26 @@ final class AgentController {
         } catch (RuntimeException e) {
             if (stream == null) throw e;
             if (!(e instanceof AgentHttp.Failure)) log.error("The agent reply failed", e);
-            stream.send("error", Map.of("code", e instanceof AgentHttp.Failure failure ? failure.code() : "agent.error.generic"));
+            stream.send("error", Map.of("code", AgentHttp.code(e)));
             return null;
         } finally {
-            running.remove(pending.id());
+            release(session, owner, pending, id == null);
+        }
+    }
+
+    /** The conversation accepts messages again. A first message that got no reply leaves none behind. */
+    private void release(HttpSession session, String owner, Conversation pending, boolean first) {
+        try {
             synchronized (WebUtils.getSessionMutex(session)) {
+                running.remove(pending.id());
                 History history = history(session, owner);
-                if (pending.equals(history.conversations().get(pending.id()))) {
-                    if (id == null) remove(session, history, pending.id());
-                    else save(session, history, new Conversation(id, pending.title(), pending.updatedAt(), pending.messages(), false));
-                }
+                if (!pending.equals(history.conversations().get(pending.id()))) return;
+                if (first) remove(session, history, pending.id());
+                else save(session, history, new Conversation(pending.id(), pending.title(), pending.updatedAt(), pending.messages(), false));
             }
+        } catch (IllegalStateException signedOut) {
+            // The user signed out while the reply was being written; the conversations went with the session.
+            running.remove(pending.id());
         }
     }
 
@@ -277,16 +290,17 @@ final class AgentController {
 
     private record History(String owner, LinkedHashMap<UUID, Conversation> conversations) implements Serializable {}
     private record Conversation(UUID id, String title, Instant updatedAt, List<Message> messages, boolean sending) implements Serializable {
-        Details details() { return new Details(id, title, updatedAt, messages); }
+        Details details() { return new Details(id, title, updatedAt, messages, sending); }
     }
 
     private static String behavior(String mode) {
-        return switch (mode == null ? "guided" : mode) {
+        return switch (mode == null ? "" : mode) {
+            case "" -> "";
             case "guided" -> "Guide the user step by step and ask concise clarifying questions when they would change the answer.";
             case "plan" -> "Propose a plan with concrete steps and verification. Keep the answer focused on planning.";
             case "builder" -> "Provide the requested concrete deliverable directly, such as a draft, instructions, or code.";
             default -> throw failure(HttpStatus.BAD_REQUEST, "agent.error.mode");
-        } + " Answer in the language the user writes in. Format replies in Markdown when structure helps.";
+        } + "\nAnswer in the language the user writes in. Format replies in Markdown when structure helps.";
     }
 
     /** The browser's hint, cut to a size that cannot crowd out the conversation. */
@@ -307,7 +321,10 @@ final class AgentController {
     record Send(String text, String model, String mode, String effort, Screen screen) {}
     record Screen(String path, List<Page> pages) {}
     record Page(String path, String title) {}
-    record Message(String role, String text) implements Serializable {}
+    /** @param error for a reply that breaks off: the message key saying why */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Message(String role, String text, String error) implements Serializable {}
     record Summary(UUID id, String title, Instant updatedAt) {}
-    record Details(UUID id, String title, Instant updatedAt, List<Message> messages) {}
+    /** @param replying whether a reply is still being written; it is not among the messages yet */
+    record Details(UUID id, String title, Instant updatedAt, List<Message> messages, boolean replying) {}
 }

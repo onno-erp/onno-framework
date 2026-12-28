@@ -142,13 +142,14 @@ class AgentToolsTest {
         var broken = new AgentTool("broken", "", Map.of(), arguments -> { throw new IllegalStateException("jdbc:secret"); });
         var exchange = new Script(results,
                 List.of(new ToolCall("1", "find_records", "{\"bad\":1}"), new ToolCall("2", "nope", "{}"),
-                        new ToolCall("3", "find_records", "{oops"), new ToolCall("4", "broken", "")),
+                        new ToolCall("3", "find_records", "{oops"), new ToolCall("4", "broken", ""), new ToolCall("5", "find_records", "null")),
                 List.of());
-        assertEquals("said 2", new AgentRun().reply(exchange, List.of(find, broken), AgentRun.Listener.SILENT));
+        assertEquals("said 2", new AgentRun().reply(exchange, List.of(find, broken), AgentRun.Listener.SILENT).text());
         assertTrue(results.get(0).contains("Unknown field bad"));
         assertTrue(results.get(1).contains("no tool named nope"));
         assertTrue(results.get(2).contains("not valid JSON"));
         assertFalse(results.get(3).contains("secret"));
+        assertEquals("{\"total\":1}", results.get(4));
     }
 
     @Test
@@ -165,7 +166,7 @@ class AgentToolsTest {
             @Override
             public void answer(ToolCall call, String content) {}
         };
-        assertEquals("Enough.", new AgentRun().reply(exchange, List.of(find), AgentRun.Listener.SILENT));
+        assertEquals("Enough.", new AgentRun().reply(exchange, List.of(find), AgentRun.Listener.SILENT).text());
         assertEquals(8, allowed.size());
         assertEquals(1, allowed.stream().filter(each -> !each).count());
     }
@@ -205,6 +206,76 @@ class AgentToolsTest {
         assertFalse(Thread.interrupted());
     }
 
+    @Test
+    void whatWasAlreadyReadSurvivesAFailure() throws Exception {
+        var client = RestClient.builder();
+        var upstream = MockRestServiceServer.bindTo(client).build();
+        upstream.expect(requestTo(CHAT)).andRespond(withSuccess("""
+                data: {"choices":[{"delta":{"content":"The first half"},"finish_reason":"length"}]}
+
+                """, MediaType.TEXT_EVENT_STREAM));
+        var body = mvc(new ChatCompletionsProvider(CHAT, "k", "m", client.build()))
+                .perform(post(SEND).principal(() -> "alice").accept(MediaType.TEXT_EVENT_STREAM)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"Everything\"}"))
+                .andReturn().getResponse().getContentAsString();
+        assertEquals(List.of("started", "text", "done"), events(body));
+        assertTrue(body.contains("{\"role\":\"assistant\",\"text\":\"The first half\",\"error\":\"agent.error.outputLimit\"}"), body);
+    }
+
+    @Test
+    void aStopDuringALookupKeepsTheScreenWhereItIs() {
+        var run = new AgentRun();
+        var opened = new ArrayList<String>();
+        var slow = new AgentTool("open_in_app", "", Map.of(), arguments -> {
+            run.stop();
+            return new AgentTool.Result("{}", "onno://ops");
+        });
+        var failure = assertThrows(AgentHttp.Failure.class, () -> run.reply(
+                new Script(new ArrayList<>(), List.of(new ToolCall("1", "open_in_app", "{}")), List.of()), List.of(slow),
+                new AgentRun.Listener() {
+                    @Override
+                    public void open(String link) { opened.add(link); }
+                }));
+        assertEquals("agent.error.stopped", failure.code());
+        assertEquals(List.of(), opened);
+    }
+
+    @Test
+    void toolCallsWithoutAnIndexAreToldApartByTheirIds() throws Exception {
+        var client = RestClient.builder();
+        var upstream = MockRestServiceServer.bindTo(client).build();
+        upstream.expect(requestTo(CHAT)).andRespond(withSuccess("""
+                data: {"choices":[{"delta":{"tool_calls":[{"id":"a","function":{"name":"find_records","arguments":"{\\"entity\\":"}}]}}]}
+
+                data: {"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"\\"one\\"}"}}]}}]}
+
+                data: {"choices":[{"delta":{"tool_calls":[{"id":"b","function":{"name":"find_records","arguments":"{\\"entity\\":\\"two\\"}"}}]},"finish_reason":"tool_calls"}]}
+
+                """, MediaType.TEXT_EVENT_STREAM));
+        upstream.expect(requestTo(CHAT)).andRespond(withSuccess("""
+                data: {"choices":[{"delta":{"content":"Done"},"finish_reason":"stop"}]}
+
+                """, MediaType.TEXT_EVENT_STREAM));
+        mvc(new ChatCompletionsProvider(CHAT, "k", "m", client.build())).perform(post(SEND).principal(() -> "alice")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"Both\"}")).andExpect(status().isOk());
+        assertEquals(List.of(Map.of("entity", "one"), Map.of("entity", "two")), looked);
+    }
+
+    @Test
+    void signingOutWhileAReplyIsWrittenIsNotAnError() throws Exception {
+        var session = new MockHttpSession();
+        var provider = new StuckProvider("Half", new CountDownLatch(1)) {
+            @Override
+            public Exchange open(jakarta.servlet.http.HttpSession s, String owner, List<AgentController.Message> context,
+                                 AgentController.Send input, String instructions, List<AgentTool> tools) {
+                s.invalidate();
+                throw AgentHttp.failure(org.springframework.http.HttpStatus.CONFLICT, "agent.error.reconnect");
+            }
+        };
+        mvc(provider).perform(post(SEND).session(session).principal(() -> "alice")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"Hello\"}")).andExpect(status().isConflict());
+    }
+
     private static List<String> events(String body) {
         return body.lines().filter(line -> line.startsWith("event: ")).map(line -> line.substring(7)).toList();
     }
@@ -233,7 +304,7 @@ class AgentToolsTest {
     }
 
     /** Says something and then waits forever, like a provider in the middle of a long answer. */
-    private static final class StuckProvider implements AgentProvider {
+    private static class StuckProvider implements AgentProvider {
         private final String said;
         private final CountDownLatch speaking;
 

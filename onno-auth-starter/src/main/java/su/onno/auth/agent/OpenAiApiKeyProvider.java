@@ -10,7 +10,8 @@ import java.util.function.Function;
 import static su.onno.auth.agent.AgentHttp.failure;
 
 final class OpenAiApiKeyProvider implements AgentProvider {
-    private static final int MAX_OUTPUT_TOKENS = 4096;
+    /** Reasoning counts too: a tighter cap would cut a thoughtful answer short. */
+    private static final int MAX_OUTPUT_TOKENS = 16_384;
 
     private final String apiKey;
     private final List<Model> models;

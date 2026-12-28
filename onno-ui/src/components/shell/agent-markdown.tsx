@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import Markdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { AgentWorkspaceView } from "../../lib/agent-workspace";
@@ -31,31 +31,46 @@ const components: Components = {
   td: ({ children, style }) => <td style={style} className="border-b border-border px-2.5 py-1.5 align-top">{children}</td>,
 };
 
+/** Where a web link leads, in plain sight: its text and address are both the model's choice. */
+function addressOf(href: string): string {
+  try {
+    const url = new URL(href);
+    return url.host || url.pathname;
+  } catch {
+    return href;
+  }
+}
+
 /** A link the model has only half written would show as its raw Markdown; until it closes, show its text. */
 const withoutOpenLink = (text: string) => text.replace(/\[([^\][]*)(\]\([^)\s]*)?\]?$/, "$1");
 
 /** An assistant reply. Loaded on demand: most sessions never open the chat. */
-export default function AgentMarkdown({ text, writing, destination }: {
+function AgentMarkdown({ text, writing, destination, onFollow }: {
   text: string;
   /** More of it is still coming. */
   writing?: boolean;
   destination?: AgentWorkspaceView["destination"];
+  /** A link into the app was clicked and opens here (not in a new browser tab). */
+  onFollow?: () => void;
 }) {
   const all = useMemo<Components>(() => ({
     ...components,
     a: ({ href = "", children }) => {
       const place = destination?.(href);
       if (place) return <RouteLink to={place.link}
+        onClick={event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onFollow?.(); }}
         className="inline-flex max-w-full items-baseline gap-1 rounded-control border border-border bg-background px-1.5 font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3 [&_svg]:shrink-0 [&_svg]:translate-y-px [&_svg]:text-muted-foreground [&:hover_svg]:text-primary">
         {place.icon && <Icon name={place.icon} />}
         <span className="min-w-0 break-words">{children}</span>
       </RouteLink>;
       // An app link that leads nowhere the user can go, or an address Markdown refused.
       if (!href || href.startsWith("onno:")) return <>{children}</>;
-      // The address is the model's choice, so where it leads is in plain sight.
-      return <a href={href} title={href} target="_blank" rel="noreferrer noopener" className="text-primary underline underline-offset-2">{children}</a>;
+      return <>
+        <a href={href} title={href} target="_blank" rel="noreferrer noopener" className="text-primary underline underline-offset-2">{children}</a>
+        {children !== href && <span className="text-muted-foreground"> ({addressOf(href)})</span>}
+      </>;
     },
-  }), [destination]);
+  }), [destination, onFollow]);
 
   return <div className="space-y-2.5 break-words text-sm leading-relaxed">
     <Markdown remarkPlugins={[remarkGfm]} disallowedElements={["img"]} components={all}
@@ -64,3 +79,6 @@ export default function AgentMarkdown({ text, writing, destination }: {
     </Markdown>
   </div>;
 }
+
+/** Memoized: while one reply is being written, the earlier ones are not parsed again for every word. */
+export default memo(AgentMarkdown);

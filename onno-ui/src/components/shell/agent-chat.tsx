@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { ArrowUp, Ellipsis, LoaderCircle, MessageCircle, Square } from "lucide-react";
 import { agentErrorKey, api, type AgentConversation, type AgentConversationSummary, type AgentModel, type AgentMode, type AgentReplyEvent } from "../../lib/api";
+import { ApiError } from "../../lib/api-error";
 import { describeActivity, useAgentWorkspace, type AgentWorkspaceView } from "../../lib/agent-workspace";
 import type { Translate } from "../../lib/messages";
 import { openRoute } from "../../lib/navigation";
@@ -8,14 +9,16 @@ import { useMessages } from "../../providers/messages-provider";
 import { Button } from "../ui/button";
 import { DialogShell } from "../ui/dialog-shell";
 import { Textarea } from "../ui/textarea";
-import { FloatingWindow } from "../ui/window-manager";
+import { cn } from "../../lib/utils";
+import { FloatingWindow, windows } from "../ui/window-manager";
 import { AgentBar, AgentTabs, chatTabId, type AgentTab } from "./agent-bar";
 import { AgentHistory } from "./agent-history";
-import { AgentComposerOptions } from "./agent-composer-options";
+import { AgentComposerOptions, offersModelChoice } from "./agent-composer-options";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 
-const PlainReply = ({ text }: { text: string; writing?: boolean; destination?: AgentWorkspaceView["destination"] }) =>
-  <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{text}</p>;
+const PlainReply = memo(({ text }: { text: string; writing?: boolean; destination?: AgentWorkspaceView["destination"]; onFollow?: () => void }) =>
+  <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{text}</p>);
+PlainReply.displayName = "PlainReply";
 /** The renderer is its own chunk; if it cannot load (offline, a new deploy), replies stay readable as text. */
 const loadMarkdown = () => import("./agent-markdown").catch(() => ({ default: PlainReply }));
 const AgentMarkdown = lazy(loadMarkdown);
@@ -24,7 +27,8 @@ const AgentMarkdown = lazy(loadMarkdown);
 export interface AgentAccount {
   provider: string;
   email?: string;
-  onReconnect: () => void;
+  /** The sign-in ended; `message` is what could not be sent. */
+  onReconnect: (message?: string) => void;
   onDisconnect: () => Promise<void>;
   disconnecting: boolean;
   /** Why the last disconnect failed, already translated. */
@@ -37,6 +41,48 @@ interface Props {
   account?: AgentAccount;
   /** The assistant can look things up in the application; without it, it only writes. */
   workspace?: boolean;
+  /** Text for the first new chat's composer. */
+  initialDraft?: string;
+  /** How much of the workspace's width the chat takes: it sits beside the page when the screen has room. */
+  onReserve?: (width: number) => void;
+}
+
+const WINDOW_ID = "agent-chat";
+const WIDTH = 400;
+/** The gap between the chat and the workspace is the shell's own. */
+const RESERVED = WIDTH + 8;
+/** Below this the page needs the whole screen, and the chat floats over its corner. */
+const BESIDE_QUERY = "(min-width: 1200px)";
+const besideQuery = () => typeof window === "undefined" || !window.matchMedia ? null : window.matchMedia(BESIDE_QUERY);
+function subscribeBeside(listener: () => void) {
+  const query = besideQuery();
+  query?.addEventListener("change", listener);
+  return () => query?.removeEventListener("change", listener);
+}
+const hasRoomBeside = () => besideQuery()?.matches ?? true;
+
+/** How often and how long to ask for a reply whose connection was lost: as long as the server may take. */
+const RECOVER_EVERY_MS = 2000;
+const RECOVER_TRIES = 120;
+/** Without a connection there is nothing to wait for that long. */
+const RECOVER_OFFLINE_TRIES = 15;
+const connectionLost = () => new ApiError("agent.error.connection", 0, undefined, undefined, [], "agent.error.connection", undefined);
+
+/** The reply as the server saved it, or null when it failed there. */
+async function recoverReply(id: string, before: number): Promise<AgentConversation | null> {
+  let offline = 0;
+  for (let attempt = 0; attempt < RECOVER_TRIES && offline < RECOVER_OFFLINE_TRIES; attempt++) {
+    try {
+      const chat = await api.getAgentConversation(id);
+      if (!chat.replying) return chat.messages.length > before ? chat : null;
+    } catch (reason) {
+      // Answered, so the connection is back: the chat is gone, or the session is.
+      if (reason instanceof ApiError && reason.status >= 400 && reason.status < 500) return null;
+      offline++;
+    }
+    await new Promise(resolve => window.setTimeout(resolve, RECOVER_EVERY_MS));
+  }
+  return null;
 }
 
 /** A reply being written. */
@@ -72,7 +118,7 @@ function withoutEntry<T>(entries: Record<string, T>, id: string) {
   return next;
 }
 
-export function AgentChat({ open, onOpenChange, account, workspace }: Props) {
+export function AgentChat({ open, onOpenChange, account, workspace, initialDraft, onReserve }: Props) {
   const translate = useMessages();
   const t: Translate = (key, params) => translate(key, { provider: account?.provider ?? "", ...params });
   // The model list loads once; a session that ended meanwhile sends the user back to sign-in.
@@ -88,7 +134,7 @@ export function AgentChat({ open, onOpenChange, account, workspace }: Props) {
   const [localTitles, setLocalTitles] = useState<Record<string, string>>({});
   const [chats, setChats] = useState<AgentConversationSummary[]>([]);
   const [details, setDetails] = useState<Record<string, AgentConversation>>({});
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = useState<Record<string, string>>(initialDraft ? { "": initialDraft } : {});
   const [tabIds, setTabIds] = useState<string[]>([]);
   const [activeId, setActiveId] = useState("");
   const [ready, setReady] = useState(false);
@@ -108,8 +154,26 @@ export function AgentChat({ open, onOpenChange, account, workspace }: Props) {
   const following = useRef(true);
   const view = useAgentWorkspace();
   const latestView = useRef(view);
+  const latestMakeWay = useRef(() => {});
+  const beside = useSyncExternalStore(subscribeBeside, hasRoomBeside, () => true);
+  // A list read before a chat was saved or deleted here is out of date when it arrives.
+  const chatsVersion = useRef(0);
+  // Chats this page is already waiting on.
+  const inFlight = useRef(new Set<string>());
 
-  useLayoutEffect(() => { reconnect.current = account?.onReconnect; latestView.current = view; });
+  /** A screen was opened from the chat: it must not stay under the chat. */
+  const makeWay = useCallback(() => {
+    if (windows.list().some(({ id, state }) => id === WINDOW_ID && state === "maximized")) windows.setState(WINDOW_ID, "floating");
+    if (!beside) onOpenChange(false);
+  }, [beside, onOpenChange]);
+
+  useLayoutEffect(() => { reconnect.current = account?.onReconnect; latestView.current = view; latestMakeWay.current = makeWay; });
+  useLayoutEffect(() => {
+    if (!open || !beside) return;
+    onReserve?.(RESERVED);
+    return () => onReserve?.(0);
+  }, [open, beside, onReserve]);
+
   useEffect(() => {
     let living = true;
     api.listAgentModels().then(({ rows }) => {
@@ -124,16 +188,17 @@ export function AgentChat({ open, onOpenChange, account, workspace }: Props) {
 
   useEffect(() => {
     let living = true;
+    const version = chatsVersion.current;
     api.listAgentConversations().then(({ rows }) => {
-      if (!living) return;
-      setChats(rows);
+      if (living && version === chatsVersion.current) setChats(rows);
     }).catch(() => {
       if (living) setErrors(previous => ({ ...previous, "": "agent.error.conversation" }));
     }).finally(() => {
       if (living) setReady(true);
     });
     return () => { living = false; };
-  }, []);
+    // Read again on opening: another browser tab may have added a chat.
+  }, [open]);
 
   useEffect(() => {
     if (!open || !activeId || isLocalChat(activeId)) return;
@@ -146,10 +211,13 @@ export function AgentChat({ open, onOpenChange, account, workspace }: Props) {
         ? previous : { ...previous, [chat.id]: chat });
       setErrors(previous => previous[chat.id] === "agent.error.conversation"
         ? withoutEntry(previous, chat.id) : previous);
+      if (chat.replying && !inFlight.current.has(chat.id)) void follow(chat);
     }).catch(() => {
       if (living) setErrors(previous => ({ ...previous, [activeId]: "agent.error.conversation" }));
     });
     return () => { living = false; };
+    // `follow` only touches state setters and refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- see above
   }, [activeId, open]);
 
   const selectedModel = models.find(option => option.id === model) ?? models.find(option => option.preferred) ?? models[0];
@@ -196,13 +264,14 @@ export function AgentChat({ open, onOpenChange, account, workspace }: Props) {
   function remember(chat: AgentConversation) {
     setDetails(previous => ({ ...previous, [chat.id]: chat }));
     const { id, title, updatedAt } = chat;
+    chatsVersion.current++;
     setChats(previous => [{ id, title, updatedAt }, ...previous.filter(item => item.id !== id)]);
   }
 
   function showError(reason: unknown, id: string) {
     const key = agentErrorKey(reason);
     if (key === "agent.error.reconnect" && account) {
-      account.onReconnect();
+      account.onReconnect(drafts[id]);
     } else {
       setErrors(previous => ({ ...previous, [id]: key }));
     }
@@ -222,6 +291,19 @@ export function AgentChat({ open, onOpenChange, account, workspace }: Props) {
     }
     setActiveId(id);
     onOpenChange(true);
+  }
+
+  /** Waits for a reply this page did not ask for, such as one it was reloaded in the middle of. */
+  async function follow(chat: AgentConversation) {
+    inFlight.current.add(chat.id);
+    setReplies(previous => ({ ...previous, [chat.id]: { message: "", text: "", serverId: chat.id } }));
+    try {
+      const saved = await recoverReply(chat.id, chat.messages.length);
+      if (saved) remember(saved);
+    } finally {
+      inFlight.current.delete(chat.id);
+      setReplies(previous => withoutEntry(previous, chat.id));
+    }
   }
 
   /** Hides the window and leaves focus on the control that brings it back. */
@@ -254,6 +336,7 @@ export function AgentChat({ open, onOpenChange, account, workspace }: Props) {
     setDeleting(true);
     try {
       await api.deleteAgentConversation(id);
+      chatsVersion.current++;
       setChats(previous => previous.filter(chat => chat.id !== id));
       closeTab(id);
       setDetails(previous => withoutEntry(previous, id));
@@ -278,7 +361,9 @@ export function AgentChat({ open, onOpenChange, account, workspace }: Props) {
     // Moving the screen is an answer to someone who is watching; in a hidden chat the link is enough.
     else if (event.type === "open" && visibleId.current === id) {
       const place = latestView.current.destination(event.link);
-      if (place) openRoute(place.link);
+      if (!place) return;
+      openRoute(place.link);
+      latestMakeWay.current();
     }
   }
 
@@ -295,10 +380,23 @@ export function AgentChat({ open, onOpenChange, account, workspace }: Props) {
     setErrors(previous => withoutEntry(previous, id));
     setReplies(previous => ({ ...previous, [id]: { message: text, text: "", serverId: local ? undefined : id } }));
     following.current = true;
+    const before = selected?.messages.length ?? 0;
+    let serverId = local ? "" : id;
+    inFlight.current.add(id);
     try {
       const chat = await api.sendAgentMessage(local ? "" : id, {
-        text, model: selectedModel?.id, mode, effort: effort || undefined, screen: workspace ? view.screen : undefined,
-      }, event => onReplyEvent(id, event));
+        text, model: selectedModel?.id, mode: workspace ? undefined : mode, effort: effort || undefined,
+        screen: workspace ? view.screen : undefined,
+      }, event => {
+        if (event.type === "started") serverId = event.id;
+        onReplyEvent(id, event);
+      }).catch(async reason => {
+        // The server goes on without the browser; only the connection to it was lost.
+        const lost = !(reason instanceof ApiError) || reason.code === "agent.error.connection";
+        const saved = lost && serverId ? await recoverReply(serverId, before) : null;
+        if (!saved) throw lost ? connectionLost() : reason;
+        return saved;
+      });
       remember(chat);
       if (visibleId.current !== id) setUnreadIds(previous => new Set(previous).add(chat.id));
       if (local) {
@@ -311,16 +409,19 @@ export function AgentChat({ open, onOpenChange, account, workspace }: Props) {
       if (visibleId.current === id) {
         const field = composer.current;
         const focused = document.activeElement;
-        if (field && (!focused || focused === document.body || field.closest("[data-onno-window]")?.contains(focused))) {
+        // The button that had it is gone (Send, Stop). A reader on a link in the reply stays there.
+        if (field && (!focused || focused === document.body || focused === field.closest("[data-onno-window]"))) {
           field.focus({ preventScroll: true });
         }
       }
     } catch (reason) {
-      // The message was not answered: hand it back, unless the user has typed the next one.
-      setDrafts(previous => previous[id] ? previous : { ...previous, [id]: text });
+      // The message was not answered: hand it back, ahead of whatever the user has typed since.
+      setDrafts(previous => ({ ...previous, [id]: previous[id] ? `${text}\n\n${previous[id]}` : text }));
+      if (agentErrorKey(reason) === "agent.error.reconnect" && account) account.onReconnect(text);
       // Stopped before it said anything: the user did that, so there is nothing to report.
-      if (agentErrorKey(reason) !== "agent.error.stopped") showError(reason, id);
+      else if (agentErrorKey(reason) !== "agent.error.stopped") showError(reason, id);
     } finally {
+      inFlight.current.delete(id);
       setReplies(previous => withoutEntry(previous, id));
     }
   }
@@ -337,6 +438,8 @@ export function AgentChat({ open, onOpenChange, account, workspace }: Props) {
     }
   }
 
+  // With nothing to choose, Send sits beside the text instead of under it.
+  const hasOptions = !workspace || offersModelChoice(models, selectedModel);
   const labelOf = (id: string) => chats.find(chat => chat.id === id)?.title || localTitles[id] || t("agent.newChat");
   const title = labelOf(activeId);
   const tabs: AgentTab[] = tabIds.map(id => ({ id, label: labelOf(id), loading: busyIds.has(id), unread: unreadIds.has(id) }));
@@ -363,9 +466,9 @@ export function AgentChat({ open, onOpenChange, account, workspace }: Props) {
       tabs={tabs.length > 0 && <AgentTabs tabs={tabs} activeId={activeId} selectedId={open ? activeId : ""}
         idPrefix={idPrefix} panelId={panelId} onSelect={id => openChat(id, false)} onToggle={toggleChat} onClose={closeTab} />} />
     <FloatingWindow open={open} onOpenChange={() => closeTab(activeId)} onMinimize={hide}
-      minimizeLabel={t("agent.hide")} closeLabel={t("agent.closeChat")}
+      id={WINDOW_ID} minimizeLabel={t("agent.hide")} closeLabel={t("agent.closeChat")}
       title={title} headerActions={actions}
-      width={400} height={540} minWidth={330} anchorRef={barRef} persist="agent-chat-height"
+      width={WIDTH} height={540} minWidth={330} anchorRef={barRef} fillHeight={beside} persist="agent-chat-height"
       padded={false} bodyClassName="relative overflow-hidden">
       <div role="tabpanel" id={panelId} aria-labelledby={hasTab ? chatTabId(idPrefix, activeId) : undefined}
         aria-label={hasTab ? undefined : title} className="flex min-h-0 flex-1 flex-col">
@@ -379,6 +482,7 @@ export function AgentChat({ open, onOpenChange, account, workspace }: Props) {
             </span>
             <p className="text-sm font-medium">{t("agent.empty")}</p>
             <p className="text-sm text-muted-foreground">{t(workspace ? "agent.empty.workspace" : "agent.empty.hint")}</p>
+            {workspace && <p className="mt-1 max-w-72 text-xs text-muted-foreground">{t("agent.disclosure")}</p>}
             <div role="group" aria-label={t("agent.examples")} className="mt-3 flex flex-wrap justify-center gap-1.5">
               {examples(t, workspace ? view : undefined).map(prompt => <Button key={prompt} type="button" variant="outline" size="toolbar"
                 tooltip={false} disabled={!canSend} className="h-7 font-normal text-muted-foreground hover:text-foreground"
@@ -388,14 +492,18 @@ export function AgentChat({ open, onOpenChange, account, workspace }: Props) {
           <div className="space-y-4">
             {selected?.messages.map((message, index) => message.role === "user"
               ? <p key={index} className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-panel bg-accent px-3 py-2 text-sm leading-relaxed">{message.text}</p>
-              : <Suspense key={index} fallback={<PlainReply text={message.text} />}>
-                <AgentMarkdown text={message.text} destination={view.destination} />
-              </Suspense>)}
+              : <div key={index} className="space-y-1.5">
+                <Suspense fallback={<PlainReply text={message.text} />}>
+                  <AgentMarkdown text={message.text} destination={view.destination} onFollow={makeWay} />
+                </Suspense>
+                {message.error && <p className="text-xs text-muted-foreground">{t(message.error)}</p>}
+              </div>)}
             {pending && <>
-              <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-panel bg-accent px-3 py-2 text-sm leading-relaxed">{pending.message}</p>
-              {pending.text && <Suspense fallback={<PlainReply text={pending.text} />}>
-                <AgentMarkdown text={pending.text} writing destination={view.destination} />
-              </Suspense>}
+              {pending.message && <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-panel bg-accent px-3 py-2 text-sm leading-relaxed">{pending.message}</p>}
+              {/* Read out once, when it is finished, not word by word. */}
+              {pending.text && <div aria-live="off"><Suspense fallback={<PlainReply text={pending.text} />}>
+                <AgentMarkdown text={pending.text} writing destination={view.destination} onFollow={makeWay} />
+              </Suspense></div>}
               {(!pending.text || pending.activity) && <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
                 <LoaderCircle aria-hidden className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" />
                 <span className="min-w-0 truncate">{describeActivity(pending.activity, view.titleOf, t)}</span>
@@ -406,7 +514,7 @@ export function AgentChat({ open, onOpenChange, account, workspace }: Props) {
         {/* Concentric corners: the window's radius less this 8px inset (border included) is the composer's. */}
         <form onSubmit={(event: FormEvent) => { event.preventDefault(); void send(drafts[activeId] ?? ""); }} className="shrink-0 space-y-2 p-[7px] pt-0">
           {(error || account?.error) && <p role="alert" className="px-2 text-sm text-destructive">{error ? t(error) : account?.error}</p>}
-          <div className="rounded-[calc(var(--radius-card)-0.5rem)] border border-border bg-background p-1 focus-within:border-ring/60">
+          <div className={cn("rounded-[calc(var(--radius-card)-0.5rem)] border border-border bg-background p-1 focus-within:border-ring/60", !hasOptions && "flex items-end")}>
             <Textarea ref={composer} aria-label={t("agent.message")} placeholder={t("agent.message")} value={drafts[activeId] ?? ""}
               className="min-h-9 max-h-36 resize-none border-0 bg-transparent px-2 py-1.5 text-sm shadow-none [field-sizing:content] focus-visible:ring-0 focus-visible:ring-offset-0"
               rows={1} maxLength={8000}
@@ -421,8 +529,8 @@ export function AgentChat({ open, onOpenChange, account, workspace }: Props) {
                   hide();
                 }
               }} />
-            <div className="flex min-w-0 items-center gap-1">
-              <AgentComposerOptions mode={mode} onMode={setMode} models={models} selected={selectedModel}
+            <div className={cn("flex items-center gap-1", hasOptions ? "min-w-0" : "shrink-0 p-1")}>
+              <AgentComposerOptions modes={!workspace} mode={mode} onMode={setMode} models={models} selected={selectedModel}
                 onModel={id => { setModel(id); setEffort(""); }} effort={effort} onEffort={setEffort}
                 modelsUnavailable={modelsUnavailable} />
               {pending

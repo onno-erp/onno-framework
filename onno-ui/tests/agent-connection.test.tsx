@@ -170,6 +170,12 @@ it("asks to sign in again when the server lost the session", async () => {
   fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "Hello" } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(within(dialog()).getByRole("alert").textContent).toBe("Connect Acme AI again to send a message."));
+  // After signing in again the message is still there to send.
+  vi.spyOn(api, "finishAgentConnection").mockResolvedValue({ ready: true, ...provider });
+  fireEvent.click(screen.getByRole("button", { name: "Continue in browser" }));
+  await screen.findByText("Waiting for you in the browser…");
+  paste(address);
+  expect(await screen.findByRole("textbox", { name: "Write a message" }, { timeout: 3000 })).toHaveProperty("value", "Hello");
 });
 
 async function disconnect() {

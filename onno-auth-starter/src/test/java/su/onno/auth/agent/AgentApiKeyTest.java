@@ -91,7 +91,7 @@ class AgentApiKeyTest {
                         HttpHeaders.AUTHORIZATION, "Bearer server-test-key"))
                 .andExpect(content().string(containsString("\"model\":\"configured-model\"")))
                 .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers
-                        .jsonPath("$.max_output_tokens").value(4096))
+                        .jsonPath("$.max_output_tokens").value(16_384))
                 .andRespond(withSuccess("""
                         data: {"type":"response.output_text.delta","delta":"Hi"}
 

@@ -60,15 +60,15 @@ class ChatCompletionsProviderTest {
     }
 
     @Test
-    void aBrokenOffStreamIsNotSavedAsAnAnswer() throws Exception {
+    void aBrokenOffStreamIsSavedAsSuch() throws Exception {
         upstream.expect(requestTo(ENDPOINT)).andRespond(withSuccess("""
                 data: {"choices":[{"delta":{"content":"Half an ans"}}]}
 
                 """, MediaType.TEXT_EVENT_STREAM));
         mvc.perform(post(SEND_PATH).principal(() -> "alice").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"text\":\"Hello\"}"))
-                .andExpect(status().isBadGateway())
-                .andExpect(content().json("{\"code\":\"agent.error.incomplete\"}"));
+                .andExpect(status().isOk())
+                .andExpect(content().json("{\"messages\":[{},{\"text\":\"Half an ans\",\"error\":\"agent.error.incomplete\"}]}"));
     }
 
     @Test

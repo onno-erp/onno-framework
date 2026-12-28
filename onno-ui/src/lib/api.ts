@@ -608,7 +608,10 @@ export interface AgentConversationSummary {
 }
 
 export interface AgentConversation extends AgentConversationSummary {
-  messages: { role: "user" | "assistant"; text: string }[];
+  /** `error`: the reply breaks off, and this message key says why. */
+  messages: { role: "user" | "assistant"; text: string; error?: string }[];
+  /** A reply is still being written on the server; it is not among the messages yet. */
+  replying?: boolean;
 }
 
 export interface AgentStatus {

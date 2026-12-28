@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
-import { LoaderCircle, MousePointer2, X } from "lucide-react";
+import { LoaderCircle, MessageCirclePlus, X } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { useMessages } from "../../providers/messages-provider";
 import { Button } from "../ui/button";
@@ -24,7 +24,7 @@ export function AgentBar({ tabs, history, newChatActive, onNewChat, barRef, newC
       aria-pressed={newChatActive}
       className={cn(barItem, "gap-1.5 px-2 font-normal text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground")}
       onClick={onNewChat}>
-      <MousePointer2 aria-hidden />{t("agent.newChat")}
+      <MessageCirclePlus aria-hidden />{t("agent.newChat")}
     </Button>
     {history}
   </footer>;

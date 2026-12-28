@@ -60,6 +60,8 @@ export interface WindowSpec {
   y?: number;
   /** Pin the window above this element; only its top edge can resize it. */
   anchorRef?: RefObject<HTMLElement | null>;
+  /** With `anchorRef`: take all the height above the anchor, as a panel the page makes room for. */
+  fillHeight?: boolean;
   /** Drag the edges to resize a floating window (default true). */
   resizable?: boolean;
   /** Offer minimise / dock-to-corner / maximise in the title bar (each default true). */
@@ -381,6 +383,7 @@ function layout(entry: Entry, spec: WindowSpec, all: Entry[], view: { width: num
       Math.max(0, view.width - 2 * GAP));
     const right = clamp(anchor?.right ?? view.width - ANCHOR_GAP, GAP + width, view.width);
     const bottom = clamp((anchor?.top ?? view.height - 40) - ANCHOR_GAP, GAP, view.height - GAP);
+    if (spec.fillHeight) return { left: right - width, top: ANCHOR_GAP, width, height: bottom - ANCHOR_GAP };
     const maxHeight = bottom - GAP;
     const boxHeight = clamp(entry.geometry?.height ?? height, spec.minHeight ?? DEFAULT_MIN_HEIGHT, maxHeight);
     return { left: right - width, top: bottom - boxHeight, width, height: boxHeight };
@@ -560,7 +563,7 @@ function WindowFrame({ id, spec, onClose, children }: {
   if (!entry || !box) return null;
   const { state } = entry;
   const minimized = state === "minimized";
-  const resizable = spec.resizable !== false && state === "floating" && !phone;
+  const resizable = spec.resizable !== false && !spec.fillHeight && state === "floating" && !phone;
   const toggleMaximize = () => setWindowState(id, state === "maximized" ? entry.restore : "maximized");
   const onKeyDown = (event: ReactKeyboardEvent) => {
     // Escape belongs to whatever is inside (a menu, a picker); it never leaks to the page below.
@@ -585,6 +588,8 @@ function WindowFrame({ id, spec, onClose, children }: {
         style={{ left: box.left, top: box.top, width: box.width, height: box.height, zIndex: entry.z }}
         className={cn(
           "pointer-events-auto fixed flex flex-col overflow-hidden border border-border bg-card text-card-foreground shadow-2xl outline-none",
+          // Beside the page, not above it.
+          spec.fillHeight && state === "floating" && "shadow-none",
           phone && !minimized ? "rounded-none border-0" : state === "docked" || minimized ? "rounded-t-panel rounded-b-none" : "rounded-panel",
         )}
       >

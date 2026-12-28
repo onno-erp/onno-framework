@@ -10,7 +10,13 @@ const EFFORT_NAMES = ["none", "minimal", "low", "medium", "high", "xhigh", "max"
 const trigger = "inline-flex h-7 min-w-0 items-center gap-1.5 rounded-md px-2 text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const item = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
+/** One model without settings is no choice. */
+export const offersModelChoice = (models: AgentModel[], selected?: AgentModel) =>
+  models.length !== 1 || !!selected?.efforts.length;
+
 interface Props {
+  /** The writing modes of a plain text chat; an assistant that works in the application has none. */
+  modes: boolean;
   mode: AgentMode;
   onMode: (mode: AgentMode) => void;
   models: AgentModel[];
@@ -21,17 +27,18 @@ interface Props {
   modelsUnavailable: boolean;
 }
 
-export function AgentComposerOptions({ mode, onMode, models, selected, onModel, effort, onEffort, modelsUnavailable }: Props) {
+export function AgentComposerOptions({ modes, mode, onMode, models, selected, onModel, effort, onEffort, modelsUnavailable }: Props) {
   const t = useMessages();
   const [modeOpen, setModeOpen] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
   const effortLabel = (value: string) => EFFORT_NAMES.includes(value) ? t(`agent.effort.${value}`) : value;
   const levels = selected?.efforts ?? [];
   const displayEffort = levels.length ? effort || selected?.defaultEffort : "";
+  const modelName = selected?.label || t("agent.autoModel");
   return <>
-    <Popover open={modeOpen} onOpenChange={setModeOpen}>
+    {modes && <Popover open={modeOpen} onOpenChange={setModeOpen}>
       <PopoverTrigger asChild>
-        <button type="button" className={cn(trigger, "shrink-0")} aria-label={t("agent.mode")}>
+        <button type="button" className={cn(trigger, "shrink-0")} aria-label={`${t("agent.mode")}: ${t(`agent.mode.${mode}`)}`}>
           {t(`agent.mode.${mode}`)}
           <ChevronDown aria-hidden className="size-3" />
         </button>
@@ -46,11 +53,12 @@ export function AgentComposerOptions({ mode, onMode, models, selected, onModel, 
           {value === mode && <Check aria-hidden className="size-4 shrink-0" />}
         </button>)}
       </PopoverContent>
-    </Popover>
-    <Popover open={modelOpen} onOpenChange={setModelOpen}>
+    </Popover>}
+    {offersModelChoice(models, selected) && <Popover open={modelOpen} onOpenChange={setModelOpen}>
       <PopoverTrigger asChild>
-        <button type="button" className={trigger} aria-label={t("agent.model")}>
-          <span className="truncate">{selected?.label || t("agent.autoModel")}</span>
+        <button type="button" className={trigger}
+          aria-label={`${t("agent.model")}: ${[modelName, displayEffort && effortLabel(displayEffort)].filter(Boolean).join(", ")}`}>
+          <span className="truncate">{modelName}</span>
           {displayEffort && <span className="shrink-0 border-l border-border pl-1.5">{effortLabel(displayEffort)}</span>}
           <ChevronDown aria-hidden className="size-3 shrink-0" />
         </button>
@@ -75,6 +83,6 @@ export function AgentComposerOptions({ mode, onMode, models, selected, onModel, 
           </button>)}
         </div>}
       </PopoverContent>
-    </Popover>
+    </Popover>}
   </>;
 }

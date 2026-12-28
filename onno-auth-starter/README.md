@@ -286,7 +286,7 @@ onno:
 - **Immediate effect.** Each change bumps the account's security stamp. A guard filter re-reads the
   account on every request and signs out sessions issued under an older stamp (`401
   session_revoked`); remember-me cookies are bound to the stamp too.
-- **Forced change.** While a one-time password is pending, every API call including chat (both route prefixes) other than non-chat `/api/auth/**`
+- **Forced change.** While a one-time password is pending, every API call including the agent chat, other than non-chat `/api/auth/**`
   and the public paths answers `403 password_change_required`, and the SPA shows a change-password
   screen.
 - **Policy.** Minimum length (`onno.auth.database.password-min-length`), at most 72 bytes (bcrypt),

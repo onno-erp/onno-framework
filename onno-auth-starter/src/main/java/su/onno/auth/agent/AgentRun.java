@@ -34,7 +34,12 @@ final class AgentRun {
         /** @param subject what the tool looks at ({@code documents/orders}, a register name), or {@code null} */
         default void activity(String tool, String subject) {}
         default void open(String link) {}
+        /** The provider is still at it but has nothing to show yet. */
+        default void working() {}
     }
+
+    /** @param error why the reply breaks off, or {@code null} when it is all there */
+    record Reply(String text, String error) {}
 
     private Thread waiting;
     private boolean stopped;
@@ -45,15 +50,23 @@ final class AgentRun {
         if (waiting != null) waiting.interrupt();
     }
 
-    /** The finished reply, or as much of it as there was when the user stopped it. */
-    String reply(AgentProvider.Exchange exchange, List<AgentTool> tools, Listener listener) {
+    /**
+     * The finished reply, or as much of it as there was when the user stopped it or the provider
+     * failed: what the user has already read is not taken away again.
+     */
+    Reply reply(AgentProvider.Exchange exchange, List<AgentTool> tools, Listener listener) {
         var answer = new StringBuilder();
         var opened = new String[1];
+        String error = null;
         try {
             for (int turn = 1; ; turn++) {
                 boolean toolsAllowed = turn < MAX_TURNS;
                 int before = answer.length();
                 var calls = whileWaiting(() -> exchange.next(toolsAllowed, piece -> outsideWaiting(() -> {
+                    if (piece.isEmpty()) {
+                        listener.working();
+                        return;
+                    }
                     // What the model said before a tool call and after it are separate paragraphs.
                     String text = before > 0 && answer.length() == before ? "\n\n" + piece : piece;
                     answer.append(text);
@@ -63,6 +76,7 @@ final class AgentRun {
                 for (ToolCall call : calls) {
                     throwIfStopped();
                     var result = call(tools, call, listener);
+                    throwIfStopped();
                     if (result.openLink() != null) {
                         opened[0] = result.openLink();
                         listener.open(result.openLink());
@@ -72,13 +86,17 @@ final class AgentRun {
             }
         } catch (Stopped stop) {
             if (answer.toString().isBlank()) throw failure(HttpStatus.CONFLICT, "agent.error.stopped");
+        } catch (RuntimeException e) {
+            if (answer.toString().isBlank()) throw e;
+            if (!(e instanceof AgentHttp.Failure)) log.error("The agent reply failed", e);
+            error = AgentHttp.code(e);
         }
         if (answer.toString().isBlank()) {
             // Some models open the screen and consider that an answer. It is one.
             if (opened[0] == null) throw failure(HttpStatus.BAD_GATEWAY, "agent.error.reply");
             answer.append("[↗](").append(opened[0]).append(')');
         }
-        return answer.toString();
+        return new Reply(answer.toString(), error);
     }
 
     private static AgentTool.Result call(List<AgentTool> tools, ToolCall call, Listener listener) {
@@ -91,6 +109,7 @@ final class AgentRun {
         } catch (JsonProcessingException e) {
             return error("The arguments are not valid JSON");
         }
+        if (arguments == null) arguments = Map.of(); // the JSON text "null"
         listener.activity(tool.name(), subject(arguments));
         try {
             return tool.handler().apply(arguments);

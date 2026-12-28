@@ -4,12 +4,18 @@ import jakarta.servlet.http.HttpSession;
 import org.springframework.http.HttpStatus;
 import su.onno.agent.spi.AgentTool;
 
+import java.io.Serializable;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.function.Function;
 
 import static su.onno.auth.agent.AgentHttp.failure;
 
 final class ChatGptPlanProvider implements AgentProvider {
+    private static final String OFFERED = ChatGptPlanProvider.class.getName() + ".models";
+    private static final Duration OFFERED_FOR = Duration.ofMinutes(5);
+
     private final OpenAiChatGptOAuth oauth;
     private final OpenAiResponses responses;
 
@@ -28,13 +34,27 @@ final class ChatGptPlanProvider implements AgentProvider {
 
     @Override
     public List<Model> models(HttpSession session, String owner) {
-        return withAccess(session, owner, responses::planModels);
+        var models = withAccess(session, owner, responses::planModels);
+        session.setAttribute(OFFERED, new Offered(oauth.status(session, owner).email(), Instant.now(), models));
+        return models;
     }
+
+    /** The plan's models as last listed, so that not every message waits for the list first. */
+    private List<Model> offered(HttpSession session, String owner) {
+        if (session != null && session.getAttribute(OFFERED) instanceof Offered offered && offered.account() != null
+                && offered.account().equals(oauth.status(session, owner).email())
+                && offered.at().plus(OFFERED_FOR).isAfter(Instant.now())) {
+            return offered.models();
+        }
+        return models(session, owner);
+    }
+
+    private record Offered(String account, Instant at, List<Model> models) implements Serializable {}
 
     @Override
     public Exchange open(HttpSession session, String owner, List<AgentController.Message> context,
                          AgentController.Send input, String instructions, List<AgentTool> tools) {
-        var model = AgentProvider.chooseModel(models(session, owner), input.model());
+        var model = AgentProvider.chooseModel(offered(session, owner), input.model());
         var access = new OpenAiResponses.Access() {
             @Override
             public <T> T with(Function<String, T> request) {

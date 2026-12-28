@@ -8,14 +8,19 @@ import org.springframework.http.MediaType;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** Writes a reply to the browser as server-sent events while it is being made. */
 final class AgentStream implements AgentRun.Listener {
+    /** Well under the minute after which proxies give up on a silent response. */
+    private static final long SILENCE_NANOS = Duration.ofSeconds(10).toNanos();
+
     private final HttpServletResponse response;
     private final ObjectMapper json;
     private boolean gone;
+    private long lastWrite = System.nanoTime();
 
     AgentStream(HttpServletResponse response, ObjectMapper json) {
         this.response = response;
@@ -45,18 +50,29 @@ final class AgentStream implements AgentRun.Listener {
         send("open", Map.of("link", link));
     }
 
+    /** A comment, which the browser ignores, so that nothing in between takes a thinking model for a dead one. */
+    @Override
+    public void working() {
+        if (System.nanoTime() - lastWrite > SILENCE_NANOS) write(": working\n\n");
+    }
+
     /** A browser that went away does not end the reply: it is saved, and there when the user returns. */
     void send(String event, Object data) {
-        if (gone) return;
         String body;
         try {
             body = json.writeValueAsString(data);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException(e);
         }
+        write("event: " + event + "\ndata: " + body + "\n\n");
+    }
+
+    private void write(String text) {
+        if (gone) return;
+        lastWrite = System.nanoTime();
         try {
             var out = response.getOutputStream();
-            out.write(("event: " + event + "\ndata: " + body + "\n\n").getBytes(StandardCharsets.UTF_8));
+            out.write(text.getBytes(StandardCharsets.UTF_8));
             out.flush();
         } catch (IOException e) {
             gone = true;

@@ -109,9 +109,8 @@ class AgentConnectionControllerTest {
         String second = newConversation();
         expectModels("access");
         expectReply("access", "first question", "first answer");
-        expectModels("access");
+        // The models are listed once, not before every message.
         expectReply("access", "second question", "second answer");
-        expectModels("access");
         upstream.expect(requestTo(OpenAiResponses.RESOURCE + "/responses"))
                 .andRespond(withSuccess("""
                         data: {"type":"response.failed"}
@@ -157,15 +156,14 @@ class AgentConnectionControllerTest {
                             "supported_reasoning_levels":[{"effort":"medium"},{"effort":"high"}],"default_reasoning_level":"medium"},
                            {"slug":"hidden","visibility":"none"}]}
                 """;
-        for (int request = 0; request < 2; request++) {
-            upstream.expect(requestTo(OpenAiResponses.RESOURCE + "/models"))
-                    .andRespond(withSuccess(catalogue, MediaType.APPLICATION_JSON));
-        }
+        upstream.expect(requestTo(OpenAiResponses.RESOURCE + "/models"))
+                .andRespond(withSuccess(catalogue, MediaType.APPLICATION_JSON));
         upstream.expect(requestTo(OpenAiResponses.RESOURCE + "/responses"))
                 .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath("$.model").value("pick-me"))
                 .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath("$.instructions")
                         .value(containsString("Propose a plan")))
                 .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath("$.reasoning.effort").value("high"))
+                .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath("$.include[0]").value("reasoning.encrypted_content"))
                 .andRespond(withSuccess("""
                         data: {"type":"response.output_text.delta","delta":"A plan"}
 
@@ -196,7 +194,6 @@ class AgentConnectionControllerTest {
                         data: {"type":"response.failed"}
 
                         """, MediaType.TEXT_EVENT_STREAM));
-        expectModels("access");
         expectReply("access", "first question", "first answer");
 
         var send = post(API + "/conversations/messages").session(session).principal(() -> "alice")

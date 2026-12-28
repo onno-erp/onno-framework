@@ -2,7 +2,8 @@ import { navigationLinks } from "../lib/navigation-tree";
 import { NavigationHost } from "../components/shell/navigation";
 import type { IconSource } from "../lib/icons";
 import { isAppRoute, listenForNavigation } from "../lib/navigation";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { SidePanelWidth, TWO_COLUMN_WIDTH } from "../lib/side-panel";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router";
 import { ArrowLeft, ArrowRight, Copy, ExternalLink, Link2, SquarePlus, Trash2, X, type LucideIcon } from "lucide-react";
 import { toast } from "../components/ui/toast";
@@ -539,9 +540,11 @@ function Shell() {
   // panes. If it's already open anywhere, focus it; if a second column already exists, the
   // record replaces what its active tab shows (Back returns to it); otherwise spawn the detail
   // column to the right. `newTab` adds a tab to the detail column instead of replacing.
-  const MAX_AUTO_COLUMNS = 2;
+  const sidePanel = useContext(SidePanelWidth);
   const openDetailRight = useCallback(
     (path: string, newTab = false) => {
+      // Beside an open chat there is often room for one column only: the record takes the list's place.
+      const maxAutoColumns = sidePanel && window.innerWidth - sidePanel < TWO_COLUMN_WIDTH ? 1 : 2;
       updateWorkspace((ws) => {
         const holder = ws.panes.find((p) =>
           p.tabs.some((t) => t.path === path || sameRecordTab(t.path, path))
@@ -550,7 +553,7 @@ function Shell() {
         const idx = Math.max(0, ws.panes.findIndex((p) => p.id === ws.focused));
         // Already at the column cap → reuse the rightmost pane (the detail column) rather than
         // splitting a new one.
-        if (ws.panes.length >= MAX_AUTO_COLUMNS) {
+        if (ws.panes.length >= maxAutoColumns) {
           const target = ws.panes[ws.panes.length - 1];
           return newTab
             ? openInNewTab(ws, target.id, path, dirtyForms.isDirty)
@@ -570,7 +573,7 @@ function Shell() {
       });
       if (path !== routePath) navigate(path);
     },
-    [routePath, navigate, updateWorkspace, dirtyForms]
+    [routePath, navigate, updateWorkspace, dirtyForms, sidePanel]
   );
 
   // "Open in list" (#410): behaves like a navigation click on the list — see workspaceWithFocusedList.

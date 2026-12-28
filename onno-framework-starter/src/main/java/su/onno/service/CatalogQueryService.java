@@ -154,8 +154,14 @@ public class CatalogQueryService {
      */
     public Map<String, Object> newDraft(AccessSubject subject, CatalogDescriptor desc, Map<String, String> prefill) {
         Map<String, Object> row = NewEntityDefaults.columnValues(desc.javaClass(), desc.attributes(), registry);
-        NewEntityDefaults.applyPrefill(row, desc.attributes(), EntityQuerySupport.withDefaults(prefill,
-                EntityQuerySupport.policyDefaults(scopes, desc.javaClass(), subject)));
+        Map<String, String> values = EntityQuerySupport.withDefaults(prefill,
+                EntityQuerySupport.policyDefaults(scopes, desc.javaClass(), subject));
+        NewEntityDefaults.applyPrefill(row, desc.attributes(), values);
+        // The record's own name and code are not declared attributes, but they are form fields.
+        for (String system : List.of("description", "code")) {
+            String value = values == null ? null : values.get(system);
+            if (value != null && !value.isBlank()) row.put("_" + system, value.strip());
+        }
         refResolver.resolveAttributes(List.of(row), desc.attributes(), subject);
         return row;
     }

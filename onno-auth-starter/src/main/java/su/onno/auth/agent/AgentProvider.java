@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpSession;
 import org.springframework.http.HttpStatus;
 import su.onno.agent.spi.AgentTool;
 
+import java.io.Serializable;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -27,6 +28,7 @@ interface AgentProvider {
         /**
          * Runs the model once, handing over its text as it arrives.
          *
+         * @param text receives each piece of text; an empty one means the model is still working
          * @param toolsAllowed false to make the model answer with what it already knows
          * @return the tools it wants called before it goes on; empty when it is done
          */
@@ -48,7 +50,7 @@ interface AgentProvider {
         return models.stream().filter(Model::preferred).findFirst().orElse(models.getFirst());
     }
 
-    record Model(String id, String label, List<String> efforts, String defaultEffort, boolean preferred) {}
+    record Model(String id, String label, List<String> efforts, String defaultEffort, boolean preferred) implements Serializable {}
 
     /**
      * What the browser needs to offer the chat. With a server key the chat is ready for everyone. A

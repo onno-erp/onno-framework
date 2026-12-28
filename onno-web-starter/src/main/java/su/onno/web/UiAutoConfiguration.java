@@ -155,9 +155,10 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
     @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean(su.onno.agent.spi.AgentWorkspace.class)
     public su.onno.web.agent.WorkspaceAgent workspaceAgent(MetadataRegistry registry, AccessService access,
             AccessSubjectResolver subjects, CatalogQueryService catalogs, DocumentQueryService documents,
-            RegisterQueryService registers, com.fasterxml.jackson.databind.ObjectMapper objectMapper,
+            RegisterQueryService registers, su.onno.service.IdentityBinding identity,
+            com.fasterxml.jackson.databind.ObjectMapper objectMapper,
             org.springframework.beans.factory.ObjectProvider<Clock> clocks) {
-        return new su.onno.web.agent.WorkspaceAgent(registry, access, subjects, catalogs, documents, registers,
+        return new su.onno.web.agent.WorkspaceAgent(registry, access, subjects, catalogs, documents, registers, identity,
                 objectMapper, clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
     }
 

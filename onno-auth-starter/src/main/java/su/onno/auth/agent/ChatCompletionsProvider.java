@@ -115,20 +115,27 @@ final class ChatCompletionsProvider implements AgentProvider {
             if (event.hasNonNull("error")) throw failure(HttpStatus.BAD_GATEWAY, "agent.error.reply");
             JsonNode choice = event.at("/choices/0");
             String piece = choice.at("/delta/content").asText("");
-            if (!piece.isEmpty()) {
-                said.append(piece);
-                text.accept(piece);
-            }
+            if (piece.isEmpty()) piece = choice.at("/delta/refusal").asText("");
+            said.append(piece);
+            text.accept(piece);
             for (JsonNode call : choice.at("/delta/tool_calls")) {
-                parts.computeIfAbsent(call.path("index").asInt(), index -> new CallParts()).add(call);
+                parts.computeIfAbsent(index(call, parts), index -> new CallParts()).add(call);
             }
             if (choice.hasNonNull("finish_reason")) finish[0] = choice.path("finish_reason").asText();
             return false;
         });
         if ("length".equals(finish[0])) throw failure(HttpStatus.BAD_GATEWAY, "agent.error.outputLimit");
-        // A stream that breaks off without saying why is not a finished answer.
-        if (finish[0] == null) throw failure(HttpStatus.BAD_GATEWAY, "agent.error.incomplete");
+        // A stream that breaks off, or is cut off by a filter, is not a finished answer.
+        if (finish[0] == null || "content_filter".equals(finish[0])) throw failure(HttpStatus.BAD_GATEWAY, "agent.error.incomplete");
         return new Turn(said.toString(), parts.values().stream().map(CallParts::call).toList());
+    }
+
+    /** Which call a fragment belongs to. Some gateways leave the index out; a new id then starts a new call. */
+    private static int index(JsonNode piece, TreeMap<Integer, CallParts> parts) {
+        if (piece.hasNonNull("index")) return piece.path("index").asInt();
+        if (parts.isEmpty()) return 0;
+        String id = piece.path("id").asText("");
+        return id.isEmpty() || parts.lastEntry().getValue().id.toString().equals(id) ? parts.lastKey() : parts.lastKey() + 1;
     }
 
     private static final class CallParts {
