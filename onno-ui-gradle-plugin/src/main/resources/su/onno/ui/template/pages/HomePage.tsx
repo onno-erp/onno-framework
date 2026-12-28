@@ -2,14 +2,12 @@ import { DefaultHome } from "@onno/ui";
 
 /**
  * The home page. It starts as the framework's default (entity cards grouped by context);
- * replace it with your own, e.g.
+ * replace it with your own. Start from a finished page, not an empty file:
  *
- *   <Page title="Overview">
- *     <Stat title="Open orders" measure={count("Orders", { open: true })} />
- *     <EntityList entity="Orders" where={{ open: true }} />
- *   </Page>
+ *   cp node_modules/@onno/ui/recipes/OverviewPage.tsx pages/HomePage.tsx
  *
- * and read data with useRecords("Orders", { where: { open: true } }) or useQuery.
+ * then swap its constants for `useRecords("Orders", { where: { open: true } })`, `useQuery` or
+ * `<Stat measure={count("Orders", { open: true })} />`.
  */
 export function HomePage() {
   return <DefaultHome />;

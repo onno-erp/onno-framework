@@ -151,7 +151,7 @@ Everything an app can import is in [`src/index.ts`](src/index.ts); the types are
 | Navigation UI | `Navigation`, `NavigationSection`, `NavigationGroup`, `NavigationLink`, `DefaultNavigation`; section `actions`, nested `items`, optional `navigationComponent`. |
 | Navigation | `openRecord(entity, id?, prefill?)`, `openRoute(link \| path, { newWorkspaceTab?, newTab? })` (an open replaces the active tab's screen and its Back returns; `newWorkspaceTab` opens a new workspace tab, `newTab` a browser tab), `RouteLink` (an anchor that opens in the workspace), `links.record` / `newRecord` / `list` / `page` (typed `onno://` links). A command result's `navigateTo` is applied after its feedback and refresh. |
 | Model | `useModel()`, `useHasRole(...roles)`, `useHasPermission(permission)`. |
-| Page blocks | `Page`, `Row`, `RecordPage`, `RecordFields`, `RecordLines`, `PageHeader`, `DefaultView`, `DefaultHome`, `EntityList` (an entity's full list; controllable: `where`, `defaultGroupBy`/`groupBy`, `sort`, `view`, `search`, `selection` with `on…Change`; `calendar`/`timeline` views). `RecordPage` takes `history` (default: when the entity records history). |
+| Page blocks | `Page`, `Row`, `RecordPage`, `RecordFields`, `RecordLines`, `PageHeader`, `useTabTitle` (a page's own tab name; `PageHeader` and records set it themselves), `DefaultView`, `DefaultHome`, `EntityList` (an entity's full list; controllable: `where`, `defaultGroupBy`/`groupBy`, `sort`, `view`, `search`, `selection` with `on…Change`; `calendar`/`timeline` views). `RecordPage` takes `history` (default: when the entity records history). |
 | Widgets | `Stat`, `Sparkline`, `Gauge`, `Chart`, `TimeRange`, `RecentRecords`, `Kanban`, `Calendar`, `EntityMap`, `Setting`, `TaskInbox`, `UserAccounts`, `ChangePassword`, `PeriodClose` (period-close administration), `RecordHistory` (one record's change history). Typed per entity; they read data themselves and follow the page's time range. `Chart`, `Stat` and `Sparkline` also plot data the page already has: `<Chart data={rows} x="day" value="reach" />`, `<Stat value={n} previous={m} points={[…]} />`, `<Sparkline points={[…]} />`; a dated `data` chart follows and zooms the page's time range too, and `useTimeRange()` with `rangeDays(range)` gives a page the window to load. |
 | Controls | `Button`, `Badge`, `Input`, `Label`, `Textarea`, `Checkbox`, `Switch`, `Segmented`, `Card…`, `Popover…`, `Select…`, `ContextMenu…`, `DialogShell`, `ResponsiveActionPanel`, `WorkspaceToolbar`, `DatePicker`, `DateTimePicker`, `TimePicker`, `InstantPicker`, `ColorPicker`, `RefSelect`, `EntityTags`, `EntityTagMenu`, `CommentComposer`, `CommentBody`, `EntityListView`, `OptionsFacet`, `toast`, `HintIcon`. |
 | Data | `useRecords(entity, { where, sort, limit })`, `useRecord`, `useAggregate(measure, by)`, `useBalance`, `useTurnover`, `useMovements` (every window of the register feed), `useInformationRegister`, `useConstant`, `useSetConstants`, `useCreateRecord`, `useUpdateRecord`, `useDeleteRecord`, `usePostDocument`, `useUnpostDocument`, `useCommand(entity, key)`, `useCommandPresentations(kind, name)` (the entity's `commands` customization, merged, for a surface that lists commands itself); `api` (register reads `getMovements`/`getBalance`/`getTurnover` return one `{ rows, nextCursor, hasMore }` window; `allRegisterRows` follows the cursor), `queryClient` and TanStack Query's `useQuery`/`useMutation`. |
@@ -379,6 +379,13 @@ means implementing it here, then one line in `src/index.ts` (and its types in `p
 
 List selection: the header checkbox and ⌘A/Ctrl+A select every record matching the current search, filters and workspace constraints, including unloaded rows and collapsed groups. Selection loads through the scoped feed without changing the visible window. A failed request preserves the previous selection; changing the query or clearing the selection cancels a pending select-all. Shift-range selection follows loaded rows.
 
+## Building pages: recipes and the app design guide
+
+The package ships [`APP_DESIGN.md`](APP_DESIGN.md) (which component does what, and the few layout
+rules) and finished pages in [`recipes/`](recipes): `OverviewPage`, `WorklistPage`, `WorkspacePage`.
+Copy the nearest recipe into the app's `pages/` and replace its constants with queries. The recipes
+are type-checked, linted with the app rules and shown in Storybook under Recipes/Pages.
+
 ## Linting
 
 `eslint.config.js` lints this package with `@eslint/js` and `typescript-eslint` recommended,
@@ -392,10 +399,12 @@ rules in `eslint-plugin/`. Each onno rule's message states the fix:
 | `onno/no-raw-api-fetch` | `fetch("/api/...")`: use the typed hooks or `api` from `@onno/ui`. |
 | `onno/notify-caught-error` | `toast.error(caught)` in a `catch`: report it with `notifyError` (one failed request, one toast). Package-internal. |
 | `onno/button-tooltip` | A `<Button>` from `@onno/ui` with no `tooltip`: say what it does (`tooltip="Post the order and write its movements"`), or opt out with `tooltip={false}` when the label says everything. A warning, in `configs.app` too. |
-| `onno/design-tokens` | Fixed Tailwind palette colours (`text-amber-700`) and `font-semibold`/`font-bold` in class names: use semantic tokens (`text-warning-text`, `bg-success/15`) and `font-medium`. Package-internal. |
+| `onno/no-native-controls` | `<select>`, `<table>`, `<textarea>`, `<input>`, `type="date"`/`"checkbox"`…, `confirm()`/`prompt()`/`alert()`: the message names the `@onno/ui` component. For apps. |
+| `onno/app-surface` | In class names: shadows, raw radii (`rounded-lg`), sizes off the type scale (`text-[11px]`), gradients, hex colours, `uppercase`. For apps. |
+| `onno/design-tokens` | Fixed Tailwind palette colours (`text-amber-700`) and `font-semibold`/`font-bold` in class names: use semantic tokens (`text-warning-text`, `bg-success/15`) and `font-medium`. |
 
-An app on `@onno/ui` gets the app-facing rules from `@onno/ui/eslint`. ESLint is an optional peer
-dependency; the export imports nothing, and it does not configure a parser, so pair it with
+An app seeded by `onnoUiInit` runs these rules in `npm run build` (`npm run check` alone is faster).
+An older app adds them from `@onno/ui/eslint`. ESLint is an optional peer dependency; the export imports nothing, and it does not configure a parser, so pair it with
 `typescript-eslint`:
 
 ```js
