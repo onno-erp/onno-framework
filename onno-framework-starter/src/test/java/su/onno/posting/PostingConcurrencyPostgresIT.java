@@ -40,6 +40,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -57,8 +59,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * Saves, posts, reposts and unposts of the same documents by several callers, through the real
  * Spring Data write path and {@link PostingEngine} on PostgreSQL. Interleavings are controlled:
- * either one caller holds an instance loaded earlier, or a posting pauses inside its transaction
- * until the other caller is seen waiting for its row lock. Skipped without Docker.
+ * one caller holds an instance loaded earlier, a posting pauses inside its transaction until the
+ * other caller is seen waiting for its row lock, or another caller's work runs between two steps. Skipped without Docker.
  */
 @Testcontainers(disabledWithoutDocker = true)
 @Timeout(60)
@@ -166,6 +168,21 @@ class PostingConcurrencyPostgresIT {
         }
     }
 
+    /** Runs another caller's work right before this thread opens its n-th connection. */
+    private static final class ConnectionHook {
+        int remaining;
+        Runnable action;
+    }
+
+    private static final ThreadLocal<ConnectionHook> CONNECTION_HOOK = new ThreadLocal<>();
+
+    private static void beforeConnection(int number, Runnable action) {
+        ConnectionHook hook = new ConnectionHook();
+        hook.remaining = number;
+        hook.action = action;
+        CONNECTION_HOOK.set(hook);
+    }
+
     private static MetadataRegistry registry;
     private static TestEntityStore.Stack stack;
     private static PostingService posting;
@@ -179,7 +196,17 @@ class PostingConcurrencyPostgresIT {
     @BeforeAll
     static void setUp() {
         var dataSource = new DriverManagerDataSource(
-                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()) {
+            @Override
+            public Connection getConnection() throws SQLException {
+                ConnectionHook hook = CONNECTION_HOOK.get();
+                if (hook != null && --hook.remaining == 0) {
+                    CONNECTION_HOOK.remove();
+                    hook.action.run();
+                }
+                return super.getConnection();
+            }
+        };
         MetadataScanner scanner = new MetadataScanner(new DefaultNamingStrategy());
         registry = new MetadataRegistry();
         registry.registerDocument(scanner.scanDocument(Delivery.class));
@@ -218,6 +245,7 @@ class PostingConcurrencyPostgresIT {
     void releasePause() {
         if (pause != null) pause.resume.countDown();
         pause = null;
+        CONNECTION_HOOK.remove();
     }
 
     // --- a save against a change of the posting state
@@ -338,6 +366,77 @@ class PostingConcurrencyPostgresIT {
         assertThat(activeStock(id)).hasSize(1);
     }
 
+    // --- a chronological register keeps costs that follow from the document dates
+
+    @Test
+    void aRepostThatMovesADocumentLaterRestoresTheDocumentsItLeaves() {
+        UUID moved = posted(costReceipt(1, "10", "100")).getId();
+        UUID between = posted(costIssue(3, "4")).getId();
+        UUID after = posted(costIssue(5, "5")).getId();
+        posted(costReceipt(2, "10", "300"));
+        assertThat(issuedAmount(between)).isEqualByComparingTo("80"); // 4 of 20 at 400
+
+        CostReceipt receipt = load(CostReceipt.class, moved);
+        receipt.setDate(LocalDateTime.of(2026, 1, 4, 10, 0));
+        posting.repost(save(receipt));
+
+        assertThat(issuedAmount(between)).as("only the receipt of day 2 precedes it").isEqualByComparingTo("120");
+        assertThat(issuedAmount(after)).as("5 of 16 at 280").isEqualByComparingTo("87.50");
+        assertThat(cost.verifyTotals()).isTrue();
+    }
+
+    @Test
+    void aRepostThatMovesADocumentEarlierRestoresTheDocumentsItPasses() {
+        posted(costReceipt(1, "10", "100"));
+        UUID passed = posted(costIssue(3, "4")).getId();
+        UUID moved = posted(costReceipt(4, "10", "300")).getId();
+        assertThat(issuedAmount(passed)).isEqualByComparingTo("40");
+
+        CostReceipt receipt = load(CostReceipt.class, moved);
+        receipt.setDate(LocalDateTime.of(2026, 1, 2, 10, 0));
+        posting.repost(save(receipt));
+
+        assertThat(issuedAmount(passed)).isEqualByComparingTo("80");
+    }
+
+    @Test
+    void unpostingAfterAnUnpostedDateChangeRestoresFromTheOldDate() {
+        posted(costReceipt(1, "10", "100"));
+        UUID moved = posted(costReceipt(2, "10", "300")).getId();
+        UUID issue = posted(costIssue(3, "4")).getId();
+        CostReceipt receipt = load(CostReceipt.class, moved);
+        receipt.setDate(LocalDateTime.of(2026, 1, 5, 10, 0));
+        save(receipt); // its movements still stand on day 2
+
+        posting.unpost(load(CostReceipt.class, moved));
+
+        assertThat(issuedAmount(issue)).isEqualByComparingTo("40");
+    }
+
+    /**
+     * The unpost has looked for chronological movements and found none, the post commits, and only
+     * then does the unpost claim the document. It must still restore the later documents.
+     */
+    @Test
+    void anUnpostOvertakenByAPostRestoresLaterDocuments() {
+        posted(costReceipt(1, "10", "100"));
+        UUID issue = posted(costIssue(3, "4")).getId();
+        UUID racing = save(costReceipt(2, "10", "300")).getId();
+        CostReceipt draft = load(CostReceipt.class, racing);
+
+        // Connection 1 looks for movements, connection 2 is the unposting transaction.
+        beforeConnection(2, () -> {
+            posting.post(load(CostReceipt.class, racing));
+            assertThat(issuedAmount(issue)).isEqualByComparingTo("80");
+        });
+        posting.unpost(draft);
+
+        assertThat(CONNECTION_HOOK.get()).as("the post ran in between").isNull();
+        assertThat(load(CostReceipt.class, racing).isPosted()).isFalse();
+        assertThat(issuedAmount(issue)).as("the receipt of day 2 is gone again").isEqualByComparingTo("40");
+        assertThat(cost.verifyTotals()).isTrue();
+    }
+
     // --- helpers
 
     private <T extends DocumentObject> T save(T document) {
@@ -376,6 +475,14 @@ class PostingConcurrencyPostgresIT {
         document.product = product;
         document.quantity = new BigDecimal(quantity);
         document.amount = new BigDecimal(amount);
+        return document;
+    }
+
+    private CostIssue costIssue(int day, String quantity) {
+        CostIssue document = new CostIssue();
+        document.setDate(LocalDateTime.of(2026, 1, day, 10, 0));
+        document.product = product;
+        document.quantity = new BigDecimal(quantity);
         return document;
     }
 

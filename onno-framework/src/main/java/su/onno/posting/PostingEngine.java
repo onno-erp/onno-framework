@@ -36,6 +36,7 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -80,6 +81,16 @@ public class PostingEngine {
         POST,
         REPOST,
         UNPOST
+    }
+
+    /** Rolls a plain unpost back so that it runs again as a chronological restoration. */
+    private static final class ChronologicalMovementsFound extends RuntimeException {
+        private final transient Set<Class<?>> registers;
+
+        private ChronologicalMovementsFound(Set<Class<?>> registers) {
+            super(null, null, false, false);
+            this.registers = registers;
+        }
     }
 
     private static final Logger log = LoggerFactory.getLogger(PostingEngine.class);
@@ -287,9 +298,13 @@ public class PostingEngine {
             return;
         }
 
-        OnnoPerformance.record("onno.document.unpost.transaction", 1, () -> jdbi.useTransaction(handle -> {
-            unpostInTransaction(handle, docDescriptor, document);
-        }));
+        try {
+            OnnoPerformance.record("onno.document.unpost.transaction", 1, () -> jdbi.useTransaction(handle -> {
+                unpostInTransaction(handle, docDescriptor, document);
+            }));
+        } catch (ChronologicalMovementsFound overtaken) {
+            restoreChronologically(document, null, overtaken.registers, PostingMutation.UNPOST);
+        }
 
         afterSuccessfulUnpost(document);
     }
@@ -374,8 +389,9 @@ public class PostingEngine {
                                 case REPOST -> PeriodOperation.REPOST;
                                 case UNPOST -> PeriodOperation.UNPOST;
                             });
-                            List<DocumentObject> laterDocuments =
-                                    loadLaterDocuments(handle, requested, chronologicalRegisters);
+                            List<DocumentObject> laterDocuments = loadLaterDocuments(handle, requested,
+                                    earliestPosition(handle, requested, chronologicalRegisters),
+                                    chronologicalRegisters);
                             for (DocumentObject later : laterDocuments) {
                                 requirePeriodOpen(handle, later, null, PeriodOperation.RESTORE);
                             }
@@ -385,26 +401,28 @@ public class PostingEngine {
                                 unpostMovements(handle, later.getId());
                             }
 
-                            if (mutation == PostingMutation.UNPOST) {
+                            List<DocumentObject> replay = new ArrayList<>(laterDocuments);
+                            if (mutation != PostingMutation.POST) {
                                 unpostMovements(handle, requested.getId());
-                            } else {
-                                if (mutation == PostingMutation.REPOST) {
-                                    unpostMovements(handle, requested.getId());
-                                }
+                            }
+                            if (mutation != PostingMutation.UNPOST) {
                                 // The caller staged these movements before this transaction, from
                                 // balances that still included every later-dated document. With
-                                // those reversed the register now stands exactly as of the
-                                // requested date, so recompute: a backdated post must see what a
-                                // date-ordered post would have seen.
+                                // those reversed they are recomputed in date order: a backdated
+                                // post must see what a date-ordered post would have seen.
                                 clearPending(requestedContext);
-                                PostingContext asOfDate = buildPostingContext(requested);
-                                persistPosting(handle, requested, asOfDate);
+                                replay.add(requested);
+                                replay.sort(documentOrder());
                             }
 
-                            for (DocumentObject later : laterDocuments) {
-                                PostingContext context = preparePosting(later);
-                                persistPosting(handle, later, context);
-                                later.setPosted(true);
+                            for (DocumentObject document : replay) {
+                                if (document == requested) {
+                                    persistPosting(handle, requested, buildPostingContext(requested));
+                                    continue;
+                                }
+                                PostingContext context = preparePosting(document);
+                                persistPosting(handle, document, context);
+                                document.setPosted(true);
                             }
                             if (mutation != PostingMutation.UNPOST) {
                                 publishDomainEvents(
@@ -501,6 +519,9 @@ public class PostingEngine {
                                      DocumentObject document) {
         UUID documentId = document.getId();
         claimPostedDocument(handle, descriptor, document, true);
+        // A post may have committed after doUnpost looked. The row is locked now, so this is final.
+        Set<Class<?>> chronologicalRegisters = chronologicalRegistersForDocument(handle, documentId);
+        if (!chronologicalRegisters.isEmpty()) throw new ChronologicalMovementsFound(chronologicalRegisters);
         if (periodClose != null) {
             periodClose.requirePostingOpen(handle, descriptor, documentId, null, List.of(),
                     PeriodOperation.UNPOST, true);
@@ -567,22 +588,48 @@ public class PostingEngine {
     }
 
     private Set<Class<?>> chronologicalRegistersForDocument(UUID documentId) {
+        return jdbi.withHandle(handle -> chronologicalRegistersForDocument(handle, documentId));
+    }
+
+    private Set<Class<?>> chronologicalRegistersForDocument(Handle handle, UUID documentId) {
         Set<Class<?>> result = new LinkedHashSet<>();
         for (AccumulationRegisterDescriptor descriptor : registry.allRegisters()) {
             if (descriptor.postingOrder() != PostingOrder.CHRONOLOGICAL) continue;
-            boolean touched = jdbi.withHandle(handle -> handle.createQuery(
+            boolean touched = handle.createQuery(
                             "SELECT COUNT(*) FROM " + descriptor.tableName() +
                                     " WHERE _document_ref = :documentId AND _active = TRUE")
                     .bind("documentId", documentId)
                     .mapTo(Integer.class)
-                    .one() > 0);
+                    .one() > 0;
             if (touched) result.add(descriptor.javaClass());
         }
         return result;
     }
 
+    /**
+     * Where the restoration starts: the document's date or, when a repost or unpost follows a date
+     * change, the earlier date its movements still stand on. Documents between the two were costed
+     * with those movements before them, so they are affected as well.
+     */
+    private LocalDateTime earliestPosition(Handle handle, DocumentObject requested,
+                                           Set<Class<?>> chronologicalRegisters) {
+        LocalDateTime earliest = requested.getDate();
+        for (Class<?> registerClass : chronologicalRegisters) {
+            LocalDateTime period = handle.createQuery("SELECT MIN(_period) FROM "
+                            + registry.getRegisterDescriptor(registerClass).tableName()
+                            + " WHERE _document_ref = :documentId AND _active = TRUE")
+                    .bind("documentId", requested.getId())
+                    .mapTo(LocalDateTime.class)
+                    .findOne()
+                    .orElse(null);
+            if (period != null && (earliest == null || period.isBefore(earliest))) earliest = period;
+        }
+        return earliest;
+    }
+
     private List<DocumentObject> loadLaterDocuments(Handle handle,
                                                      DocumentObject requested,
+                                                     LocalDateTime cutoff,
                                                      Set<Class<?>> initialRegisters) {
         if (initialRegisters.isEmpty()) return List.of();
         Set<Class<?>> affectedRegisters = new LinkedHashSet<>(initialRegisters);
@@ -598,7 +645,7 @@ public class PostingEngine {
                                 "SELECT DISTINCT _document_ref FROM " + descriptor.tableName()
                                         + " WHERE _active = TRUE AND _period > :cutoff"
                                         + " AND _document_ref <> :requestedId")
-                        .bind("cutoff", requested.getDate())
+                        .bind("cutoff", cutoff)
                         .bind("requestedId", requested.getId())
                         .mapTo(UUID.class)
                         .list();
@@ -632,7 +679,7 @@ public class PostingEngine {
                 .filter(doc -> documentIds.contains(doc.getId()))
                 .filter(DocumentObject::isPosted)
                 .filter(doc -> !doc.isDeletionMark())
-                .filter(doc -> doc.getDate() != null && doc.getDate().isAfter(requested.getDate()))
+                .filter(doc -> doc.getDate() != null && doc.getDate().isAfter(cutoff))
                 .sorted(documentOrder())
                 .peek(doc -> loadedIds.add(doc.getId()))
                 .toList();

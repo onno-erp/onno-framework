@@ -423,7 +423,8 @@ public class InventoryCostRegister extends AccumulationRecord {
 A backdated post/repost/unpost reverses later affected documents and reposts them in date order in one
 serializable transaction. The backdated document's own movements are computed against the register
 as of its date: later documents are reversed first, then its `handlePosting` runs again inside the
-restoring transaction. Documents with identical timestamps are not re-sequenced among themselves
+restoring transaction. When a repost or unpost follows a date change, the restoration starts at the
+earlier of the document's date and the date its movements stand on. Documents with identical timestamps are not re-sequenced among themselves
 (known gap, see `ChronologicalPostingProperties`). Keep `handlePosting` deterministic and free of
 external side effects.
 Posting atomically claims an existing live, unposted document before writing movements. Core

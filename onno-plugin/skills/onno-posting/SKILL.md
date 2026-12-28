@@ -137,7 +137,8 @@ class InventoryCost extends AccumulationRecord {
 ```
 
 A backdated post/repost/unpost then reverses later affected documents newest-first and reposts them
-oldest-first in one serializable transaction. Balance queries performed from `handlePosting` see the
+oldest-first in one serializable transaction. A repost that moves the document to another date also
+recalculates the documents between the old and the new date. Balance queries performed from `handlePosting` see the
 restoration transaction. The dependency closure crosses other chronological registers touched by
 those documents. Keep posting deterministic and free of external side effects; restored documents
 do not re-emit `DocumentPostedEvent`.

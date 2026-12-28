@@ -394,7 +394,9 @@ change, and reposts them oldest-first. The restoration uses one serializable JDB
 register balance reads made by `handlePosting` see that same transaction. The requested document's own
 movements are computed after the later documents are reversed (its `handlePosting` runs again
 inside the restoring transaction), so a backdated issue is costed at the balance as of its own
-date. Documents with identical timestamps are not re-sequenced among themselves. Restored documents do not
+date. The restoration starts at the document's date or, when a repost or unpost follows a date change,
+at the earlier date its movements still stand on, so documents between the two dates are recalculated
+as well. Documents with identical timestamps are not re-sequenced among themselves. Restored documents do not
 emit duplicate external post events; only the requested command does.
 
 Two semantics that bite every integration:
