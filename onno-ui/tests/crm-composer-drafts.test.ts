@@ -112,3 +112,18 @@ it("works in memory when storage is unavailable or full", () => {
   quota.write(key, draft({ body: "Not persisted" }));
   expect(quota.read(key)?.body).toBe("Not persisted");
 });
+
+it("keeps a page left over from the previous user away from the next one's storage", () => {
+  localStorage.setItem("onno.session.owner", "anna");
+  const annas = store();
+  annas.write("w|1", { ...EMPTY_DRAFT, body: "from anna" });
+  const saved = localStorage.getItem("onno.crm.draft.v1|w|1")!;
+  localStorage.clear();
+  localStorage.setItem("onno.session.owner", "boris");
+  annas.write("w|1", { ...EMPTY_DRAFT, body: "late" });
+  expect(localStorage.getItem("onno.crm.draft.v1|w|1")).toBeNull();
+  // Even one that slipped in between is not read as the next user's own.
+  localStorage.setItem("onno.crm.draft.v1|w|1", saved);
+  expect(store().read("w|1")).toBeNull();
+  expect(localStorage.getItem("onno.crm.draft.v1|w|1")).toBeNull();
+});

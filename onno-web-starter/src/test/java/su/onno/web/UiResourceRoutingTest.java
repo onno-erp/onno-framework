@@ -104,8 +104,9 @@ class UiResourceRoutingTest {
 
     @Test
     void theShellIsNeverStored() throws Exception {
-        for (String page : new String[]{"/ui", "/ui/documents/orders/123"}) {
+        for (String page : new String[]{"/ui", "/ui/documents/orders/123", "/ui/index.html"}) {
             var response = mvc.perform(get(page).accept(TEXT_HTML)).andReturn().getResponse();
+            assertThat(response.getContentAsString()).contains("__onnoShellVersion");
             assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         }
     }
@@ -146,6 +147,10 @@ class UiResourceRoutingTest {
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-cache");
         // A jar's constant timestamp would answer 304 for a file the deployment changed.
         assertThat(response.getHeader("Last-Modified")).isNull();
+        mvc.perform(get("/assets/routing-test.css").header("If-None-Match", response.getHeader("ETag")))
+                .andExpect(status().isNotModified());
+        mvc.perform(get("/assets/routing-test.css").header("If-None-Match", "\"another build\""))
+                .andExpect(status().isOk());
     }
 
     @Test

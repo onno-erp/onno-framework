@@ -117,7 +117,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const sessionChannel = useRef<BroadcastChannel | null>(null);
-  const refreshRef = useRef<() => Promise<void>>(async () => {});
+  const recheckRef = useRef(() => {});
   const tellTabs = useCallback((message: SessionMessage) => sessionChannel.current?.postMessage(message), []);
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return;
@@ -127,17 +127,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (leavingRef.current) return;
       if (data?.type === "signed-out") {
         // Unlike an expired session this is on purpose: no tab keeps a form.
-        if (!wasAuthenticatedRef.current) return;
-        forgetUser();
-        leave(withBasePath("/login"));
-      } else if (data?.type === "signed-in") {
-        if (pageUser !== null && userMark(pageUser) !== data.user) {
-          // The session now belongs to someone else, whose requests this page would be making.
+        if (wasAuthenticatedRef.current) {
           forgetUser();
-          leave(withBasePath("/"));
-        } else if (!wasAuthenticatedRef.current || expiredRef.current) {
-          void refreshRef.current();
-        }
+          leave(withBasePath("/login"));
+        } else recheckRef.current();
+      } else if (data?.type === "signed-in") {
+        // Perhaps someone else, whose requests this page would now be making. The server says who:
+        // an app's own backend may keep a session per tab, and then nothing has changed here.
+        const other = pageUser !== null && userMark(pageUser) !== data.user;
+        if (other || !wasAuthenticatedRef.current || expiredRef.current) recheckRef.current();
       }
     };
     return () => {
@@ -161,6 +159,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // A fresh session clears the re-auth guard so a later lapse can redirect again.
     try { sessionStorage.removeItem(REAUTH_GUARD_KEY); } catch { /* ignore */ }
     setUser(next);
+    // A sign-in may overtake the page's first check, whose answer then no longer counts.
+    setUnreachable(false);
+    setLoading(false);
     if (expiredRef.current) {
       expiredRef.current = false;
       setExpired(false);
@@ -220,10 +221,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   /** One check at a time: a burst of 401s asks once. */
   const refresh = useCallback((): Promise<void> => {
-    checkRef.current ??= check().finally(() => { checkRef.current = null; });
-    return checkRef.current;
+    if (checkRef.current) return checkRef.current;
+    const running = check().finally(() => { if (checkRef.current === running) checkRef.current = null; });
+    checkRef.current = running;
+    return running;
   }, [check]);
-  refreshRef.current = refresh;
+  /** Ask anew: the answer to a check already under way may be about the session before. */
+  recheckRef.current = () => {
+    epochRef.current += 1;
+    checkRef.current = null;
+    void refresh();
+  };
 
   useEffect(() => {
     refresh();
@@ -264,12 +272,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (username: string, password: string, remember?: boolean) => {
     const next = await shellBackend().auth.login(username, password, remember);
     epochRef.current += 1;
+    checkRef.current = null;
     signedIn(next);
   }, [signedIn]);
 
   const loginWith = useCallback(async (method: string, credentials: Record<string, unknown>) => {
     const next = await shellBackend().auth.loginWith(method, credentials);
     epochRef.current += 1;
+    checkRef.current = null;
     signedIn(next);
   }, [signedIn]);
 

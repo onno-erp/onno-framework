@@ -41,7 +41,16 @@ export function holdPage(owner: object, held: boolean): void {
  */
 export function hasUnsavedEdits(): boolean {
   if (unsaved.size > 0) return true;
-  return !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  // Only a real BeforeUnloadEvent hears guards that return or set a text instead of cancelling.
+  let event: Event;
+  try {
+    event = document.createEvent("BeforeUnloadEvent");
+    event.initEvent("beforeunload", false, true);
+  } catch {
+    event = new Event("beforeunload", { cancelable: true });
+  }
+  window.dispatchEvent(event);
+  return event.defaultPrevented || (typeof event.returnValue === "string" && event.returnValue !== "");
 }
 
 /** Load `url` in place of this page without asking about unsaved edits. */

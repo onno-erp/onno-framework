@@ -23,6 +23,8 @@ const RECONNECT_MS = 1000;
 const RECONNECT_MAX_MS = 30_000;
 /** The server sends a keep-alive every 20 s. A stream silent for longer is dead, whatever the socket says. */
 const SILENCE_MS = 50_000;
+/** A free leadership is granted at once; waiting longer than this means another tab held it. */
+const QUEUED_MS = 500;
 
 type Listener = (event: UiEvent) => void;
 
@@ -125,13 +127,13 @@ function deliver(event: UiEvent) {
  * Hold the single SSE stream and reconnect on drop. The leader also fans every event out over the
  * BroadcastChannel; the fallback (no cross-tab primitives) keeps the event purely local.
  */
-function startStream(broadcast: boolean) {
+function startStream(broadcast: boolean, inherited = false) {
   const stream = shellBackend().events;
   if (!stream) return;
   let stopped = false;
   let paused = false; // by a lapsed session, until wakeStream
   let failures = 0;
-  let missed = !connected; // events went by since the last `ready`; a new leader may inherit a gap
+  let missed = inherited || !connected; // events may have gone by since the last `ready`
   let retry: number | undefined;
   let attempt: AbortController | null = null;
   let lastActivity = 0;
@@ -242,7 +244,8 @@ function start() {
 
   // Become leader as soon as the lock is free. request() queues behind the current holder; its
   // callback holds the lock (and thus leadership) until we resolve `released`. A leader tab that
-  // closes releases the lock automatically, so a queued follower takes over with no gap to manage.
+  // closes releases the lock automatically, so a queued follower takes over.
+  const joined = Date.now();
   navigator.locks
     .request(LEADER_LOCK, () =>
       new Promise<void>((resolve) => {
@@ -251,7 +254,8 @@ function start() {
           return;
         }
         releaseLock = resolve;
-        startStream(true);
+        // Queued behind another tab: what happened since its stream ended reached nobody.
+        startStream(true, Date.now() - joined > QUEUED_MS);
       })
     )
     .catch(() => {

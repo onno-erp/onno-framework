@@ -90,6 +90,13 @@ describe("a session that ends under the user", () => {
     otherTab.postMessage({ type: "signed-in", user: userMark("anna") });
     await state("anna");
     expect(leavePage).not.toHaveBeenCalled();
+    // A backend that keeps a session per tab still answers this tab's own user.
+    me.mockClear();
+    otherTab.postMessage({ type: "signed-in", user: userMark("boris") });
+    await waitFor(() => expect(me).toHaveBeenCalled());
+    await state("anna");
+    expect(leavePage).not.toHaveBeenCalled();
+    me.mockResolvedValue({ ...anna, username: "boris" });
     otherTab.postMessage({ type: "signed-in", user: userMark("boris") });
     await waitFor(() => expect(leavePage).toHaveBeenCalledWith("/"));
     otherTab.close();
@@ -101,6 +108,27 @@ describe("a session that ends under the user", () => {
     window.addEventListener("beforeunload", guard);
     expect(hasUnsavedEdits()).toBe(true);
     window.removeEventListener("beforeunload", guard);
+    expect(hasUnsavedEdits()).toBe(false);
+  });
+
+  it("an answer from before a sign-out or sign-in does not count", async () => {
+    cleanup();
+    let first = (_: unknown) => {};
+    me.mockReturnValueOnce(new Promise((resolve) => { first = resolve; })).mockResolvedValue(nobody);
+    render(<AuthProvider><Probe /></AuthProvider>);
+    await state("loading");
+    const otherTab = new BroadcastChannel("onno-session");
+    otherTab.postMessage({ type: "signed-out" });
+    await state("signed out");
+    await act(async () => first(anna));
+    await state("signed out");
+    otherTab.close();
+
+    cleanup();
+    me.mockReturnValueOnce(new Promise(() => {}));
+    render(<AuthProvider><Probe /></AuthProvider>);
+    await press("sign in");
+    await state("anna");
   });
 
   it("keeps stored drafts for their author only, across page loads", () => {

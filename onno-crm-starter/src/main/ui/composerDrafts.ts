@@ -37,6 +37,8 @@ export type ComposerDraft = {
 
 export const EMPTY_DRAFT: ComposerDraft = Object.freeze({ mode: "reply", body: "", html: null, subject: null, recipient: null, cc: null, from: null, note: "", noteBody: "" });
 const STORAGE_PREFIX = "onno.crm.draft.v1|";
+/** Whose session this browser holds, kept by the shell (`private-storage.ts` in @onno/ui). */
+const OWNER_KEY = "onno.session.owner";
 /** Drafts untouched for this long are dropped from storage. */
 export const DRAFT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 /** At most this many drafts are kept in storage; the oldest go first. */
@@ -82,12 +84,18 @@ export function createDraftStore({ storage = defaultStorage, now = Date.now, deb
   let version = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let pruned = false;
+  /** The user this store's drafts belong to; `undefined` until storage is first used. */
+  let owner: string | null | undefined;
 
   const emit = () => { version++; listeners.forEach(listener => listener()); };
   const guarded = <T,>(work: (store: Storage) => T): T | undefined => {
     try {
       const store = storage();
-      return store ? work(store) : undefined;
+      if (!store) return undefined;
+      const current = store.getItem(OWNER_KEY);
+      if (owner === undefined) owner = current;
+      // Another tab signed out or signed in as someone else: storage is no longer this user's.
+      return owner === current ? work(store) : undefined;
     } catch {
       return undefined;
     }
@@ -101,8 +109,9 @@ export function createDraftStore({ storage = defaultStorage, now = Date.now, deb
       const key = store.key(index);
       if (!key?.startsWith(STORAGE_PREFIX)) continue;
       try {
-        const savedAt = Number(JSON.parse(store.getItem(key) ?? "null")?.savedAt);
-        if (Number.isFinite(savedAt) && now() - savedAt <= DRAFT_TTL_MS) found.push({ key, savedAt });
+        const saved = JSON.parse(store.getItem(key) ?? "null");
+        const savedAt = Number(saved?.savedAt);
+        if ((saved?.owner ?? null) === owner && Number.isFinite(savedAt) && now() - savedAt <= DRAFT_TTL_MS) found.push({ key, savedAt });
         else stale.push(key);
       } catch {
         stale.push(key);
@@ -119,7 +128,7 @@ export function createDraftStore({ storage = defaultStorage, now = Date.now, deb
     if (!raw) return null;
     try {
       const parsed = JSON.parse(raw);
-      if (!Number.isFinite(Number(parsed?.savedAt)) || now() - Number(parsed.savedAt) > DRAFT_TTL_MS) {
+      if ((parsed?.owner ?? null) !== owner || !Number.isFinite(Number(parsed?.savedAt)) || now() - Number(parsed.savedAt) > DRAFT_TTL_MS) {
         store.removeItem(STORAGE_PREFIX + key);
         return null;
       }
@@ -145,7 +154,7 @@ export function createDraftStore({ storage = defaultStorage, now = Date.now, deb
     const draft = memory.get(key)?.draft;
     const storageKey = STORAGE_PREFIX + key;
     if (!draft || !hasDraftText(draft)) { store.removeItem(storageKey); return; }
-    const raw = JSON.stringify({ savedAt: now(), draft });
+    const raw = JSON.stringify({ savedAt: now(), owner: owner ?? undefined, draft });
     // Too large for a fair share of the origin's storage: keep it for this session only, and make
     // sure an older, shorter copy cannot come back after a reload.
     if (raw.length > MAX_DRAFT_CHARS) { store.removeItem(storageKey); return; }
@@ -208,7 +217,7 @@ export function createDraftStore({ storage = defaultStorage, now = Date.now, deb
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     version: () => version,
     /** Forgets the session's drafts (storage is left alone). */
-    reset: () => { if (timer) clearTimeout(timer); timer = null; dirty.clear(); memory.clear(); pruned = false; emit(); },
+    reset: () => { if (timer) clearTimeout(timer); timer = null; dirty.clear(); memory.clear(); pruned = false; owner = undefined; emit(); },
   };
 }
 

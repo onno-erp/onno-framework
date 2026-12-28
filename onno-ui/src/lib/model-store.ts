@@ -19,7 +19,11 @@ function fetchModel(): Promise<AppModel> {
 
 /** Loads the model for the signed-in user (the shell calls this once it is authenticated). */
 export function useModelLoader(): AppModel | null {
-  const { data } = useQuery({ queryKey: LOADED, queryFn: fetchModel, staleTime: Infinity }, queryClient);
+  const { data } = useQuery({
+    queryKey: LOADED, queryFn: fetchModel, staleTime: Infinity,
+    // Nothing works without the model, so a failed load is tried again until it answers.
+    refetchInterval: (query) => query.state.status === "error" ? 5_000 : false,
+  }, queryClient);
   useEffect(() => {
     if (data) queryClient.setQueryData(CURRENT, data);
   }, [data]);

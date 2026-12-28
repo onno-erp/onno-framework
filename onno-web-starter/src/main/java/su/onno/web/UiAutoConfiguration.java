@@ -100,6 +100,7 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
                 // a constant timestamp, so Last-Modified would answer 304 for a file a deployment changed.
                 .setCacheControl(CacheControl.noCache())
                 .setUseLastModified(false)
+                .setEtagGenerator(UiAutoConfiguration::contentTag)
                 // No server-side resolver cache: it does not tell the encodings a client refuses apart.
                 .resourceChain(false)
                 .addResolver(new BundledAssets(SpaIndexHtml.APP_LOCATION, SpaIndexHtml.DEFAULT_LOCATION));
@@ -112,6 +113,8 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
         // As for /assets/: the locations name the directory, since the pattern's prefix is stripped.
         registry.addResourceHandler("/app-icons/**")
                 .addResourceLocations(app + "app-icons/", shell + "app-icons/")
+                .setUseLastModified(false)
+                .setEtagGenerator(UiAutoConfiguration::contentTag)
                 .resourceChain(true);
 
         String[] navigationPatterns = base.isEmpty()
@@ -129,6 +132,15 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
                 .setUseLastModified(false)
                 .resourceChain(true)
                 .addResolver(new SpaResourceResolver(spaIndexHtml, base));
+    }
+
+    /** A file's content as its ETag, so that one a deployment did not change is not sent again. */
+    private static String contentTag(org.springframework.core.io.Resource resource) {
+        try (var content = resource.getInputStream()) {
+            return org.springframework.util.DigestUtils.md5DigestAsHex(content);
+        } catch (java.io.IOException e) {
+            return null;
+        }
     }
 
     @Bean

@@ -1,6 +1,7 @@
 /**
  * What a user typed and left in this browser (unsent CRM replies), and whose it is. It must reach
- * nobody else: a sign-out drops it, and so does the next sign-in when that is another user.
+ * nobody else: a sign-out drops it, and so does the next sign-in when that is another user. The CRM's
+ * draft store reads the owner key too, so that a page left over from the previous user writes nothing.
  */
 const DRAFT_PREFIXES = ["onno.crm.draft."];
 const OWNER_KEY = "onno.session.owner";

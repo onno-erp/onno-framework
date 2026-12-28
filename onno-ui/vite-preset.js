@@ -14,7 +14,7 @@ import theme from "./tailwind.config.js";
 const packageDir = path.dirname(fileURLToPath(import.meta.url));
 
 /** Backend paths the dev server forwards (everything the app calls outside its own pages). */
-const BACKEND_PATHS = ["/api", "/branding", "/ui/branding", "/oauth2", "/login/oauth2", "/manifest.webmanifest"];
+const BACKEND_PATHS = ["/api", "/branding", "/ui/branding", "/oauth2", "/login/oauth2"];
 
 /** The real directory of an installed package, walking up from `from` like Node does. */
 function packageRoot(name, from) {
@@ -133,6 +133,14 @@ export function onno(options = {}) {
           build: { outDir: process.env.ONNO_UI_OUT_DIR ?? "dist", emptyOutDir: true },
           server: { proxy: Object.fromEntries(BACKEND_PATHS.map((p) => [p, backend])) },
         };
+      },
+      configureServer(server) {
+        // The backend's manifest opens the backend's mount; the dev server serves the app at its own
+        // base. An app's own manifest in its public directory is served before this.
+        return () => server.middlewares.use("/manifest.webmanifest", (_request, response) => {
+          response.setHeader("Content-Type", "application/manifest+json");
+          response.end(JSON.stringify({ name: "onno dev", id: "/onno-dev", start_url: server.config.base, scope: "/", display: "standalone" }));
+        });
       },
       transformIndexHtml(html, { server }) {
         if (!server) return;

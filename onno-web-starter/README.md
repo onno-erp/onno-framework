@@ -563,7 +563,7 @@ query-cache invalidation, so every list, form, chart and `useRecords` over that 
   working outside the mount.
 - **Caching.** `index.html` is `no-store`, so a deployment reaches users on their next load. Files
   the build fingerprinted (listed in its `fingerprinted-assets.txt`) are `private, immutable` for a
-  year; every other asset is revalidated. The build also writes `.br` and `.gz` beside each text
+  year; every other asset is revalidated by its content (`ETag`). The build also writes `.br` and `.gz` beside each text
   asset, and the server sends the best one the browser accepts, so no compression filter is needed
   for them. There is no service worker: nothing under `/api/**` is ever stored by the UI.
 - **Installing.** The page links a generated `/manifest.webmanifest` (name, base path, colours) and
