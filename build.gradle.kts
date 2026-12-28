@@ -5,7 +5,7 @@ plugins {
     // Publishes the open-source modules to Maven Central (Central Portal). Applied only to the
     // published subprojects below; the host (CENTRAL_PORTAL) and signing are driven by the
     // SONATYPE_HOST / RELEASE_SIGNING_ENABLED properties in gradle.properties.
-    id("com.vanniktech.maven.publish") version "0.30.0" apply false
+    id("com.vanniktech.maven.publish") version "0.37.0" apply false
 }
 
 // The version a build publishes. Release pipelines pass an explicit version via the
