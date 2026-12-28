@@ -136,8 +136,9 @@ export function onno(options = {}) {
       },
       configureServer(server) {
         // The backend's manifest opens the backend's mount; the dev server serves the app at its own
-        // base. An app's own manifest in its public directory is served before this.
-        return () => server.middlewares.use("/manifest.webmanifest", (_request, response) => {
+        // base. Registered ahead of Vite's own handlers, whose fallback would answer with the page.
+        if (fs.existsSync(path.join(server.config.publicDir, "manifest.webmanifest"))) return;
+        server.middlewares.use("/manifest.webmanifest", (_request, response) => {
           response.setHeader("Content-Type", "application/manifest+json");
           response.end(JSON.stringify({ name: "onno dev", id: "/onno-dev", start_url: server.config.base, scope: "/", display: "standalone" }));
         });
