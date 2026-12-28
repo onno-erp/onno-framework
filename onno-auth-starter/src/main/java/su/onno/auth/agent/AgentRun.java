@@ -91,9 +91,12 @@ final class AgentRun {
             if (!(e instanceof AgentHttp.Failure)) log.error("The agent reply failed", e);
             error = AgentHttp.code(e);
         }
-        if (answer.toString().isBlank()) {
-            // Some models open the screen and consider that an answer. It is one.
-            if (opened[0] == null) throw failure(HttpStatus.BAD_GATEWAY, "agent.error.reply");
+        if (opened[0] == null) {
+            if (answer.toString().isBlank()) throw failure(HttpStatus.BAD_GATEWAY, "agent.error.reply");
+        } else if (answer.indexOf(opened[0]) < 0) {
+            // The reply leads back to what it opened, also for a user who was looking elsewhere at that
+            // moment. Some models even consider opening the screen the whole answer.
+            if (!answer.isEmpty()) answer.append("\n\n");
             answer.append("[↗](").append(opened[0]).append(')');
         }
         return new Reply(answer.toString(), error);

@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { ArrowUp, Ellipsis, LoaderCircle, MessageCircle, Square } from "lucide-react";
 import { agentErrorKey, api, type AgentConversation, type AgentConversationSummary, type AgentModel, type AgentMode, type AgentReplyEvent } from "../../lib/api";
 import { ApiError } from "../../lib/api-error";
@@ -13,6 +13,7 @@ import { cn } from "../../lib/utils";
 import { FloatingWindow, windows } from "../ui/window-manager";
 import { AgentBar, AgentTabs, chatTabId, type AgentTab } from "./agent-bar";
 import { AgentHistory } from "./agent-history";
+import { TWO_COLUMN_WIDTH } from "../../lib/side-panel";
 import { AgentComposerOptions, offersModelChoice } from "./agent-composer-options";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 
@@ -45,6 +46,8 @@ interface Props {
   initialDraft?: string;
   /** How much of the workspace's width the chat takes: it sits beside the page when the screen has room. */
   onReserve?: (width: number) => void;
+  /** How many columns the workspace shows. */
+  columns?: number;
 }
 
 const WINDOW_ID = "agent-chat";
@@ -53,13 +56,21 @@ const WIDTH = 400;
 const RESERVED = WIDTH + 8;
 /** Below this the page needs the whole screen, and the chat floats over its corner. */
 const BESIDE_QUERY = "(min-width: 1200px)";
-const besideQuery = () => typeof window === "undefined" || !window.matchMedia ? null : window.matchMedia(BESIDE_QUERY);
-function subscribeBeside(listener: () => void) {
-  const query = besideQuery();
-  query?.addEventListener("change", listener);
-  return () => query?.removeEventListener("change", listener);
+/** The same for a workspace that already shows two columns. */
+const BESIDE_TWO_QUERY = `(min-width: ${TWO_COLUMN_WIDTH + RESERVED}px)`;
+function useMediaQuery(media: string): boolean {
+  const [subscribe, matches] = useMemo(() => {
+    const query = typeof window === "undefined" || !window.matchMedia ? null : window.matchMedia(media);
+    return [
+      (listener: () => void) => {
+        query?.addEventListener("change", listener);
+        return () => query?.removeEventListener("change", listener);
+      },
+      () => query?.matches ?? true,
+    ] as const;
+  }, [media]);
+  return useSyncExternalStore(subscribe, matches, () => true);
 }
-const hasRoomBeside = () => besideQuery()?.matches ?? true;
 
 /** How often and how long to ask for a reply whose connection was lost: as long as the server may take. */
 const RECOVER_EVERY_MS = 2000;
@@ -118,7 +129,7 @@ function withoutEntry<T>(entries: Record<string, T>, id: string) {
   return next;
 }
 
-export function AgentChat({ open, onOpenChange, account, workspace, initialDraft, onReserve }: Props) {
+export function AgentChat({ open, onOpenChange, account, workspace, initialDraft, onReserve, columns = 1 }: Props) {
   const translate = useMessages();
   const t: Translate = (key, params) => translate(key, { provider: account?.provider ?? "", ...params });
   // The model list loads once; a session that ended meanwhile sends the user back to sign-in.
@@ -155,7 +166,8 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
   const view = useAgentWorkspace();
   const latestView = useRef(view);
   const latestMakeWay = useRef(() => {});
-  const beside = useSyncExternalStore(subscribeBeside, hasRoomBeside, () => true);
+  const latestHide = useRef(() => {});
+  const beside = useMediaQuery(columns > 1 ? BESIDE_TWO_QUERY : BESIDE_QUERY);
   // A list read before a chat was saved or deleted here is out of date when it arrives.
   const chatsVersion = useRef(0);
   // Chats this page is already waiting on.
@@ -164,10 +176,13 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
   /** A screen was opened from the chat: it must not stay under the chat. */
   const makeWay = useCallback(() => {
     if (windows.list().some(({ id, state }) => id === WINDOW_ID && state === "maximized")) windows.setState(WINDOW_ID, "floating");
-    if (!beside) onOpenChange(false);
+    if (beside) return;
+    // Focus inside the chat would be lost with it: leave it on the control that brings the chat back.
+    if (composer.current?.closest("[data-onno-window]")?.contains(document.activeElement)) latestHide.current();
+    else onOpenChange(false);
   }, [beside, onOpenChange]);
 
-  useLayoutEffect(() => { reconnect.current = account?.onReconnect; latestView.current = view; latestMakeWay.current = makeWay; });
+  useLayoutEffect(() => { reconnect.current = account?.onReconnect; latestView.current = view; latestMakeWay.current = makeWay; latestHide.current = hide; });
   useLayoutEffect(() => {
     if (!open || !beside) return;
     onReserve?.(RESERVED);
@@ -296,10 +311,26 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
   /** Waits for a reply this page did not ask for, such as one it was reloaded in the middle of. */
   async function follow(chat: AgentConversation) {
     inFlight.current.add(chat.id);
-    setReplies(previous => ({ ...previous, [chat.id]: { message: "", text: "", serverId: chat.id } }));
+    const question = chat.replying ?? "";
+    setReplies(previous => ({ ...previous, [chat.id]: { message: question, text: "", serverId: chat.id } }));
     try {
       const saved = await recoverReply(chat.id, chat.messages.length);
-      if (saved) remember(saved);
+      if (saved) {
+        remember(saved);
+        return;
+      }
+      // Not answered: hand the question back. A first message that got no reply left no chat behind.
+      let id = chat.id;
+      if (!chat.messages.length) {
+        id = `${localChatPrefix}${++draftCount.current}`;
+        chatsVersion.current++;
+        setChats(previous => previous.filter(item => item.id !== chat.id));
+        setTabIds(previous => previous.map(tabId => tabId === chat.id ? id : tabId));
+        setActiveId(previous => previous === chat.id ? id : previous);
+        setLocalTitles(previous => ({ ...previous, [id]: question }));
+      }
+      setDrafts(previous => ({ ...previous, [id]: previous[chat.id] || question }));
+      setErrors(previous => ({ ...previous, [id]: "agent.error.reply" }));
     } finally {
       inFlight.current.delete(chat.id);
       setReplies(previous => withoutEntry(previous, chat.id));
@@ -376,7 +407,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
     if (!activeId) openChat(id);
     // The tab is named after the first message right away; the composer is free for the next one.
     if (local) setLocalTitles(previous => previous[id] ? previous : { ...previous, [id]: text });
-    setDrafts(previous => withoutEntry(withoutEntry(previous, ""), id));
+    setDrafts(previous => withoutEntry(previous, activeId));
     setErrors(previous => withoutEntry(previous, id));
     setReplies(previous => ({ ...previous, [id]: { message: text, text: "", serverId: local ? undefined : id } }));
     following.current = true;
@@ -440,6 +471,8 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
 
   // With nothing to choose, Send sits beside the text instead of under it.
   const hasOptions = !workspace || offersModelChoice(models, selectedModel);
+  // A first message on its way is a chat on the server already; here its own tab stands for it.
+  const listed = chats.filter(({ id }) => !Object.entries(replies).some(([key, reply]) => key !== id && reply.serverId === id));
   const labelOf = (id: string) => chats.find(chat => chat.id === id)?.title || localTitles[id] || t("agent.newChat");
   const title = labelOf(activeId);
   const tabs: AgentTab[] = tabIds.map(id => ({ id, label: labelOf(id), loading: busyIds.has(id), unread: unreadIds.has(id) }));
@@ -461,7 +494,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, initialDraft
 
   return <>
     <AgentBar barRef={barRef} newChatRef={newChatRef} newChatActive={open && !activeId} onNewChat={() => toggleChat("")}
-      history={<AgentHistory chats={chats} activeId={open ? activeId : ""} busyIds={busyIds} unreadIds={unreadIds}
+      history={<AgentHistory chats={listed} activeId={open ? activeId : ""} busyIds={busyIds} unreadIds={unreadIds}
         ready={ready} onSelect={openChat} onRequestDelete={setToDelete} />}
       tabs={tabs.length > 0 && <AgentTabs tabs={tabs} activeId={activeId} selectedId={open ? activeId : ""}
         idPrefix={idPrefix} panelId={panelId} onSelect={id => openChat(id, false)} onToggle={toggleChat} onClose={closeTab} />} />

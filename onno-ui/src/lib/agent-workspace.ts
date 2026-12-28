@@ -3,6 +3,7 @@ import { useLocation } from "react-router";
 import { entityIcon, useAppConfig, useNavigation } from "./app-config";
 import type { AppModel, ModelEntity } from "./app-model";
 import type { IconSource } from "./icons";
+import { useMessages } from "../providers/messages-provider";
 import type { Translate } from "./messages";
 import { useModel } from "./model-store";
 import { navigationLinks } from "./navigation-tree";
@@ -17,6 +18,8 @@ export interface AgentScreen {
 export interface AgentDestination {
   /** The link itself, safe to hand to `openRoute`. */
   link: string;
+  /** What it is called in the app: the entity (of a record too) or the page. */
+  title?: string;
   icon?: IconSource;
 }
 
@@ -66,6 +69,7 @@ export function useAgentWorkspace(): AgentWorkspaceView {
   const navigation = useNavigation(model);
   const { app } = useAppConfig();
   const location = useLocation();
+  const t = useMessages();
   const entities = model?.entities ?? NO_ENTITIES;
 
   const links = useMemo(() => (navigation ?? []).flatMap(section => navigationLinks(section.items)), [navigation]);
@@ -89,11 +93,16 @@ export function useAgentWorkspace(): AgentWorkspaceView {
         const found = agentDestination(link, entities, pages);
         if (!found) return null;
         // A page opens by its path; `onno://` links the shell follows from a click are entity screens only.
-        return { link: found.entity ? link : found.path, icon: found.entity ? entityIcon(app, found.entity) : pages.find(page => page.path === found.path)?.icon };
+        if (found.entity) {
+          const { title } = found.entity;
+          return { link, title: found.path.endsWith("/new") ? t("tab.new", { entity: title }) : title, icon: entityIcon(app, found.entity) };
+        }
+        const page = pages.find(({ path }) => path === found.path);
+        return { link: found.path, title: page?.title, icon: page?.icon };
       },
       titleOf: subject => (entityAt(entities, subject) ?? entities.find(each => each.logicalName === subject))?.title,
     };
-  }, [app, entities, location.pathname, pages]);
+  }, [app, entities, location.pathname, pages, t]);
 }
 
 const ACTIVITIES: Record<string, string> = {

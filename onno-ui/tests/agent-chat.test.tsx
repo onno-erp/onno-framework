@@ -427,13 +427,46 @@ it("fetches the reply the server saved when only the connection was lost", async
   const { emit, fail } = await converse("/");
   emit({ type: "started", id: "saved" });
   emit({ type: "text", text: "Half" });
-  vi.mocked(api.getAgentConversation).mockResolvedValue({ id: "saved", title: "Newest", replying: false, messages: [
+  vi.mocked(api.getAgentConversation).mockResolvedValue({ id: "saved", title: "Newest", messages: [
     { role: "user", text: "Open the newest order" }, { role: "assistant", text: "The whole reply" },
   ] });
   fail(new TypeError("network error"));
   expect(await screen.findByText("The whole reply")).toBeTruthy();
   expect(composer()).toHaveProperty("value", "");
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("shows the question again after a reload, and hands it back when it got no reply", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    stubChats("early");
+    vi.mocked(api.getAgentConversation).mockResolvedValue({ id: "early", title: "How many orders?", messages: [], replying: "How many orders?" });
+    render(<ChatHarness path="/" />);
+    await openFromHistory("early chat");
+    await waitFor(() => expect(screen.getByRole("status")).toBeTruthy());
+    expect(within(screen.getByRole("tabpanel")).getByText("How many orders?")).toBeTruthy();
+    // The reply failed, and a first message without one leaves no chat behind.
+    vi.mocked(api.getAgentConversation).mockRejectedValue(new ApiError("gone", 404, undefined, undefined, [], "agent.error.conversation", undefined));
+    await act(() => vi.advanceTimersByTimeAsync(2500));
+    await waitFor(() => expect(composer()).toHaveProperty("value", "How many orders?"));
+    expect(screen.getByRole("alert")).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("keeps a draft in New chat when another chat sends", async () => {
+  const { finish } = await converse("/");
+  finish({ id: "saved", title: "Newest", messages: [{ role: "user", text: "Q" }, { role: "assistant", text: "A" }] });
+  await screen.findByText("A");
+  fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+  fireEvent.change(composer(), { target: { value: "Not finished" } });
+  fireEvent.click(screen.getByRole("tab", { name: /Newest/ }));
+  await waitFor(() => expect(composer()).toHaveProperty("value", ""));
+  fireEvent.change(composer(), { target: { value: "And then?" } });
+  fireEvent.keyDown(composer(), { key: "Enter" });
+  fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+  expect(composer()).toHaveProperty("value", "Not finished");
 });
 
 it("says why a saved reply breaks off", async () => {

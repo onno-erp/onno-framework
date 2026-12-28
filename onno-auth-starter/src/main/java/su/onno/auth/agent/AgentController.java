@@ -85,7 +85,6 @@ final class AgentController {
         if (session == null) return noStore(new KeysetWindow.Page<>(List.of(), null, false));
         synchronized (WebUtils.getSessionMutex(session)) {
             List<Summary> rows = history(session, owner).conversations().sequencedValues().reversed().stream()
-                    .filter(chat -> !chat.sending() || !chat.messages().isEmpty())
                     .map(chat -> new Summary(chat.id(), chat.title(), chat.updatedAt())).toList();
             return noStore(new KeysetWindow.Page<>(rows, null, false));
         }
@@ -173,16 +172,18 @@ final class AgentController {
         }
 
         String behavior = behavior(input.mode());
+        Conversation current;
         Conversation pending;
         var run = new AgentRun();
         synchronized (WebUtils.getSessionMutex(session)) {
             History history = history(session, owner);
-            Conversation current = id == null ? newConversation(history) : find(history, id);
+            current = id == null ? newConversation(history) : find(history, id);
             if (current.sending()) throw failure(HttpStatus.CONFLICT, "agent.error.sending");
             if (current.messages().size() >= MAX_MESSAGES) {
                 throw failure(HttpStatus.CONFLICT, "agent.error.messageLimit");
             }
-            pending = new Conversation(current.id(), current.title(), current.updatedAt(), current.messages(), true);
+            pending = new Conversation(current.id(), current.title().isEmpty() ? title(text) : current.title(),
+                    current.updatedAt(), current.messages(), text);
             save(session, history, pending);
             running.put(pending.id(), run);
         }
@@ -202,8 +203,7 @@ final class AgentController {
             }
             var reply = run.reply(exchange, view.tools(), stream == null ? AgentRun.Listener.SILENT : stream);
             messages.add(new Message("assistant", reply.text(), reply.error()));
-            String title = pending.title().isEmpty() ? title(text) : pending.title();
-            var completed = new Conversation(pending.id(), title, Instant.now(), List.copyOf(messages), false);
+            var completed = new Conversation(pending.id(), pending.title(), Instant.now(), List.copyOf(messages), null);
             synchronized (WebUtils.getSessionMutex(session)) {
                 History history = history(session, owner);
                 if (!pending.equals(history.conversations().get(pending.id()))) {
@@ -220,23 +220,26 @@ final class AgentController {
             stream.send("error", Map.of("code", AgentHttp.code(e)));
             return null;
         } finally {
-            release(session, owner, pending, id == null);
+            release(session, owner, pending, id == null ? null : current, run);
         }
     }
 
-    /** The conversation accepts messages again. A first message that got no reply leaves none behind. */
-    private void release(HttpSession session, String owner, Conversation pending, boolean first) {
+    /**
+     * The conversation accepts messages again, as it was {@code before} when it got no reply. A first
+     * message that got none ({@code before} is null) leaves no conversation behind.
+     */
+    private void release(HttpSession session, String owner, Conversation pending, Conversation before, AgentRun run) {
         try {
             synchronized (WebUtils.getSessionMutex(session)) {
-                running.remove(pending.id());
+                running.remove(pending.id(), run);
                 History history = history(session, owner);
                 if (!pending.equals(history.conversations().get(pending.id()))) return;
-                if (first) remove(session, history, pending.id());
-                else save(session, history, new Conversation(pending.id(), pending.title(), pending.updatedAt(), pending.messages(), false));
+                if (before == null) remove(session, history, pending.id());
+                else save(session, history, before);
             }
         } catch (IllegalStateException signedOut) {
             // The user signed out while the reply was being written; the conversations went with the session.
-            running.remove(pending.id());
+            running.remove(pending.id(), run);
         }
     }
 
@@ -267,7 +270,7 @@ final class AgentController {
         if (history.conversations().size() >= MAX_CONVERSATIONS) {
             throw failure(HttpStatus.CONFLICT, "agent.error.conversationLimit");
         }
-        return new Conversation(UUID.randomUUID(), "", Instant.now(), List.of(), false);
+        return new Conversation(UUID.randomUUID(), "", Instant.now(), List.of(), null);
     }
 
     private static void remove(HttpSession session, History history, UUID id) {
@@ -289,8 +292,10 @@ final class AgentController {
     }
 
     private record History(String owner, LinkedHashMap<UUID, Conversation> conversations) implements Serializable {}
-    private record Conversation(UUID id, String title, Instant updatedAt, List<Message> messages, boolean sending) implements Serializable {
-        Details details() { return new Details(id, title, updatedAt, messages, sending); }
+    /** @param answering the message being answered, or {@code null} */
+    private record Conversation(UUID id, String title, Instant updatedAt, List<Message> messages, String answering) implements Serializable {
+        boolean sending() { return answering != null; }
+        Details details() { return new Details(id, title, updatedAt, messages, answering); }
     }
 
     private static String behavior(String mode) {
@@ -325,6 +330,7 @@ final class AgentController {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Message(String role, String text, String error) implements Serializable {}
     record Summary(UUID id, String title, Instant updatedAt) {}
-    /** @param replying whether a reply is still being written; it is not among the messages yet */
-    record Details(UUID id, String title, Instant updatedAt, List<Message> messages, boolean replying) {}
+    /** @param replying the message being answered right now; neither it nor its reply is among the messages yet */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Details(UUID id, String title, Instant updatedAt, List<Message> messages, String replying) {}
 }

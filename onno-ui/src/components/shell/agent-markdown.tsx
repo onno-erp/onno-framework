@@ -61,7 +61,8 @@ function AgentMarkdown({ text, writing, destination, onFollow }: {
         onClick={event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onFollow?.(); }}
         className="inline-flex max-w-full items-baseline gap-1 rounded-control border border-border bg-background px-1.5 font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3 [&_svg]:shrink-0 [&_svg]:translate-y-px [&_svg]:text-muted-foreground [&:hover_svg]:text-primary">
         {place.icon && <Icon name={place.icon} />}
-        <span className="min-w-0 break-words">{children}</span>
+        {/* "↗" is the server's own link to what the assistant opened without linking to it. */}
+        <span className="min-w-0 break-words">{children === "↗" ? place.title : children}</span>
       </RouteLink>;
       // An app link that leads nowhere the user can go, or an address Markdown refused.
       if (!href || href.startsWith("onno:")) return <>{children}</>;

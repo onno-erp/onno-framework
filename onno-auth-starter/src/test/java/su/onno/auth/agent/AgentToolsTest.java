@@ -187,6 +187,11 @@ class AgentToolsTest {
         });
         assertTrue(speaking.await(5, TimeUnit.SECONDS));
         String id = provider.conversation(session);
+        // A page reloaded at this moment finds the chat and what was asked.
+        mvc.perform(get("/api/agent/conversations").session(session).principal(() -> "alice"))
+                .andExpect(content().string(containsString("\"title\":\"Tell me everything\"")));
+        mvc.perform(get("/api/agent/conversations/" + id).session(session).principal(() -> "alice"))
+                .andExpect(content().string(containsString("\"replying\":\"Tell me everything\"")));
         mvc.perform(post("/api/agent/conversations/" + id + "/stop").session(session).principal(() -> "bob"))
                 .andExpect(status().isNotFound());
         mvc.perform(post("/api/agent/conversations/" + id + "/stop").session(session).principal(() -> "alice"))
@@ -204,6 +209,14 @@ class AgentToolsTest {
                 () -> run.reply(new Script(new ArrayList<>(), List.of()), List.of(), AgentRun.Listener.SILENT));
         assertEquals("agent.error.stopped", failure.code());
         assertFalse(Thread.interrupted());
+    }
+
+    @Test
+    void aReplyLeadsBackToWhatItOpened() {
+        var opening = new ToolCall("1", "open_in_app", "{\"link\":\"onno://ops\"}");
+        var reply = new AgentRun().reply(new Script(new ArrayList<>(), List.of(opening), List.of()), List.of(open),
+                AgentRun.Listener.SILENT);
+        assertEquals("said 2\n\n[↗](onno://ops)", reply.text());
     }
 
     @Test

@@ -1494,8 +1494,8 @@ for legacy files, custom storage and the `MediaOwnerPolicy` extension.
 ### Agent chat (experimental)
 
 `onno-auth-starter` serves a text chat with an AI model under `/api/agent`; the `@onno/ui` shell shows
-it from a bar under the desktop workspace: docked beside the page from 1200px, floating over it below
-that. `AgentConfiguration` picks one `AgentProvider`, first match wins:
+it from a bar under the desktop workspace: docked beside the page from 1200px
+(wider for a workspace with two columns), floating over it below that. `AgentConfiguration` picks one `AgentProvider`, first match wins:
 
 1. `onno.agent.base-url`: any Chat Completions-compatible service (`ChatCompletionsProvider`);
 2. an OpenAI API key (`OpenAiApiKeyProvider`, Responses API with `store: false`);

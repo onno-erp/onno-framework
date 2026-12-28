@@ -2,7 +2,7 @@ import { navigationLinks } from "../lib/navigation-tree";
 import { NavigationHost } from "../components/shell/navigation";
 import type { IconSource } from "../lib/icons";
 import { isAppRoute, listenForNavigation } from "../lib/navigation";
-import { SidePanelWidth, TWO_COLUMN_WIDTH } from "../lib/side-panel";
+import { SidePanel, TWO_COLUMN_WIDTH } from "../lib/side-panel";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router";
 import { ArrowLeft, ArrowRight, Copy, ExternalLink, Link2, SquarePlus, Trash2, X, type LucideIcon } from "lucide-react";
@@ -31,6 +31,7 @@ import {
   normalizeSizes,
   openInNewIsland,
   openInNewTab,
+  openPathOf,
   recordBasePath,
   sameRecordTab,
   stripQuery,
@@ -451,7 +452,7 @@ function Shell() {
   // whose last tab was just closed, which leaves the URL unchanged so navigate() is a no-op.
   const openPath = useCallback(
     (path: string, newTab = false) => {
-      updateWorkspace((ws) => {
+      const next = updateWorkspace((ws) => {
         const focused = ws.panes.find((p) => p.id === ws.focused) ?? ws.panes[0];
         return newTab
           ? openInNewTab(ws, focused.id, path, dirtyForms.isDirty)
@@ -460,7 +461,8 @@ function Shell() {
       // Always navigate — never guard on location.pathname. A handler that captured a stale
       // `location.pathname` (the landing route "/") would make the guard `path !== location.pathname`
       // wrongly skip navigating to the home page, leaving it unreachable from the nav. React Router no-ops a navigate to the current location.
-      navigate(path);
+      // A form with unsaved edits keeps its own path, prefill included.
+      navigate(openPathOf(next, path) ?? path);
     },
     [navigate, updateWorkspace, dirtyForms]
   );
@@ -469,13 +471,13 @@ function Shell() {
   // a new island to its right. The explicit island wins over the usual list / record placement.
   const openBeside = useCallback(
     (paneId: string | null, path: string, placement: Exclude<OpenPlacement, "tab">) => {
-      updateWorkspace((ws) => {
+      const next = updateWorkspace((ws) => {
         const pane = ws.panes.find((p) => p.id === (paneId ?? ws.focused)) ?? ws.panes[0];
         return placement === "new-island"
-          ? openInNewIsland(ws, pane.id, path, newPaneId())
+          ? openInNewIsland(ws, pane.id, path, newPaneId(), dirtyForms.isDirty)
           : openInNewTab(ws, pane.id, path, dirtyForms.isDirty);
       });
-      navigate(path);
+      navigate(openPathOf(next, path) ?? path);
     },
     [navigate, updateWorkspace, dirtyForms]
   );
@@ -540,12 +542,14 @@ function Shell() {
   // panes. If it's already open anywhere, focus it; if a second column already exists, the
   // record replaces what its active tab shows (Back returns to it); otherwise spawn the detail
   // column to the right. `newTab` adds a tab to the detail column instead of replacing.
-  const sidePanel = useContext(SidePanelWidth);
+  const { width: sidePanel, onColumns } = useContext(SidePanel);
+  const columns = workspace.panes.length;
+  useEffect(() => onColumns(columns), [onColumns, columns]);
   const openDetailRight = useCallback(
     (path: string, newTab = false) => {
       // Beside an open chat there is often room for one column only: the record takes the list's place.
       const maxAutoColumns = sidePanel && window.innerWidth - sidePanel < TWO_COLUMN_WIDTH ? 1 : 2;
-      updateWorkspace((ws) => {
+      const next = updateWorkspace((ws) => {
         const holder = ws.panes.find((p) =>
           p.tabs.some((t) => t.path === path || sameRecordTab(t.path, path))
         );
@@ -571,7 +575,8 @@ function Shell() {
         sizes.splice(idx + 1, 0, share);
         return { panes, sizes: normalizeSizes(sizes), focused: id };
       });
-      if (path !== routePath) navigate(path);
+      const shown = openPathOf(next, path) ?? path;
+      if (shown !== routePath) navigate(shown);
     },
     [routePath, navigate, updateWorkspace, dirtyForms, sidePanel]
   );
@@ -589,11 +594,12 @@ function Shell() {
   // surface it came from, or closes when it has no history. Repoints focus to what remains and
   // follows it with the URL (replacing the history entry, so Back doesn't reopen the closed form).
   const closePath = useCallback(
-    (path: string) => {
+    (surface: string) => {
+      const ws = wsRef.current;
+      const path = openPathOf(ws, surface) ?? surface;
       // Programmatic close (post-save, post-delete): the initiator owns the data outcome, so any
       // dirty flag is stale by definition — drop it rather than asking to discard.
       dirtyForms.clear(path);
-      const ws = wsRef.current;
       if (!ws.panes.some((p) => p.tabs.some((t) => t.path === path))) return;
       const next = updateWorkspace((current) => leaveSurface(current, path) ?? detachTab(current, path));
       const focused = next.panes.find((p) => p.id === next.focused) ?? next.panes[0];
@@ -614,6 +620,7 @@ function Shell() {
   }, []);
 
   // All navigation sources use the same pane placement and existing-tab reuse rules.
+  const openSurfaceRef = useRef<((path: string, explicitMain?: boolean, newTab?: boolean) => void) | null>(null);
   const openSurface = useCallback((path: string, explicitMain = false, newTab = false) => {
     // "/" is the generic home intent, same as onno:// — dashboard-less personas (e.g. a manager)
     // have no "/" page and declare their first reachable surface as shell.home.
@@ -626,6 +633,22 @@ function Shell() {
       openFocusedList(path);
       return;
     }
+    // A form of this entity is already being filled in, and there is one tab for it: ask before another
+    // prefill replaces what was typed. Without a prefill the open form is simply shown.
+    const open = openPathOf(wsRef.current, path);
+    if (open !== undefined && open !== path && path.includes("?") && dirtyForms.isDirty(open)) {
+      setConfirm({
+        title: t("confirm.discard.title"),
+        message: t("confirm.discard.message"),
+        confirmLabel: t("action.discard"),
+        danger: true,
+        onConfirm: () => {
+          dirtyForms.clear(open);
+          openSurfaceRef.current?.(path, explicitMain, newTab);
+        },
+      });
+      return;
+    }
     const base = recordBasePath(path);
     const inMain = explicitMain || (base != null
       && (shell?.mainRecordRoutes ?? []).includes(base.split("/").slice(0, 3).join("/")));
@@ -636,7 +659,8 @@ function Shell() {
     } else {
       openPath(path, newTab);
     }
-  }, [openPath, openDetailRight, openFocusedList, shell?.home, shell?.navStyle, shell?.mainRecordRoutes]);
+  }, [openPath, openDetailRight, openFocusedList, dirtyForms, t, shell?.home, shell?.navStyle, shell?.mainRecordRoutes]);
+  openSurfaceRef.current = openSurface;
 
   const commandFeedback = useCommandFeedback();
   const onCustomAction = useCallback(

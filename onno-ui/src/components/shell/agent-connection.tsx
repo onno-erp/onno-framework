@@ -35,8 +35,11 @@ function Step({ index, state, children }: { index: number; state: StepState; chi
 
 const signedOut = (status: AgentStatus | null) => status && { ...status, ready: false, email: undefined };
 
-/** @param onReserve told how much of the workspace's width an open chat takes */
-export function AgentConnection({ onReserve }: { onReserve?: (width: number) => void }) {
+/**
+ * @param onReserve told how much of the workspace's width an open chat takes
+ * @param columns how many columns the workspace shows, which decides whether the chat fits beside it
+ */
+export function AgentConnection({ onReserve, columns }: { onReserve?: (width: number) => void; columns?: number }) {
   const translate = useMessages();
   // Phones and touch tablets already have the bottom navigation; the chat is a desktop surface.
   const desktop = useShellLayout() === "desktop";
@@ -80,7 +83,7 @@ export function AgentConnection({ onReserve }: { onReserve?: (width: number) => 
 
   if (!status || !desktop) return null;
   // A server key answers for everyone: there is no account to connect or disconnect.
-  if (status.authentication === "api-key") return <AgentChat open={open} onOpenChange={setOpen} onReserve={onReserve} workspace={status.workspace} />;
+  if (status.authentication === "api-key") return <AgentChat open={open} onOpenChange={setOpen} onReserve={onReserve} columns={columns} workspace={status.workspace} />;
   // The provider is the server's choice; its name and the address it returns to fill the copy.
   const t: Translate = (key, params) =>
     translate(key, { provider: status.provider ?? "", address: status.redirectUri ?? "", ...params });
@@ -204,7 +207,7 @@ export function AgentConnection({ onReserve }: { onReserve?: (width: number) => 
     }
   }
 
-  if (status.ready) return <AgentChat open={open} onOpenChange={setOpen} onReserve={onReserve} workspace={status.workspace} initialDraft={unsent}
+  if (status.ready) return <AgentChat open={open} onOpenChange={setOpen} onReserve={onReserve} columns={columns} workspace={status.workspace} initialDraft={unsent}
     account={{
       provider: status.provider ?? "", email: status.email, onDisconnect: disconnect, disconnecting: busy, error,
       onReconnect: message => {
