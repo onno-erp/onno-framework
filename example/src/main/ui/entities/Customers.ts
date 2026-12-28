@@ -11,6 +11,7 @@ const CITIES = [
 /** Customers: grouped by city with a map view; the form carries comments and a conversations panel. */
 export const customers = {
   icon: Users,
+  singular: "customer",
   list: {
     columns: ["description", "status", "city", "email", "phone"],
     sort: "description",

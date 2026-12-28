@@ -213,7 +213,8 @@ JSON); formats `{ money: "USD" }`, `{ number: { decimals: 0 } }`, `{ date: "medi
 imported Lucide components (see Icons below); groupings `"status"` or `{ date: "month" }`; subtotals
 `{ sum: "total", label, format }`. With the generated model all of it is checked per entity.
 
-**Entity customization** (`EntityCustomization<E>`, one per entity in `defineApp({ entities })`): `list` (columns, labels, `where`, sort,
+**Entity customization** (`EntityCustomization<E>`, one per entity in `defineApp({ entities })`): `singular` (the name of one
+record as it reads mid-sentence, `"order"`: forms and tabs then say "New order" and "Order O-3" instead of the list's title), `list` (columns, labels, `where`, sort,
 `groupBy`, `groupable`, `aggregates`, `filters`, `map`, `calendar` (`{ start, end?, title?, color?, mode? }`), `timeline` (`{ start, end, lane?, laneEntity?, slotMinutes?, startHour?, endHour?, … }`; drags save as ordinary record updates), `custom` view component, `selection` toolbar
 component, `selectionCheckboxes`, `groupsExpanded`), `form` (`fields`: the header fields shown, in order),
 `fields` — presentation only, keyed by field (`"section.field"` for line columns; `code`/`description`
@@ -223,6 +224,10 @@ picker, openButton/clearButton, `commandGroup` for a cell's right-click menu), `
 "hidden"`, icon — also for the built-ins `post`, `unpost`, `duplicate`, `delete`, `openInList` and
 modules' `print-*`), `recordPanels`, `icon`, `comments`, `relations` (a many-to-many join entity's rows edited like a tabular section and saved with the record: `{ entity: "Supplier Offers", via: "supplier", columns: ["book", "purchasePrice"] }`). Relation editors load every cursor window before enabling edits; saving therefore preserves links beyond the first 500 rows. Failed or invalid continuations never produce a partial replacement payload. The commands themselves, their inputs and
 who may run them are the server's (`Commands` beans).
+
+On a phone a list shows each record as two lines instead of a table row, from the same `columns`: an image,
+the first text or reference as the title, the money column (or the only number) and the status at the right edge, the
+rest below. Order `columns` so that what names the record comes first.
 
 **Time.** `LocalTime` fields use `TimePicker`; `Instant` fields use `InstantPicker` and display in
 the zone `/api/config` reports (`onno.ui.time-zone`), else the viewer's browser zone.

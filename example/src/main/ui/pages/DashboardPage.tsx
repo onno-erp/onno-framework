@@ -22,7 +22,7 @@ export function DashboardPage() {
           { measure: postedOrders, type: "bar", label: "Orders", color: "warning", axis: "right" },
         ]}
         axes={{ left: { min: 0, label: "Revenue" }, right: { min: 0, label: "Orders" } }}
-        thresholds={[{ value: 5000, label: "Weekly target", color: "success", style: "dashed" }]}
+        thresholds={[{ value: 500, label: "Weekly target", color: "success", style: "dashed" }]}
         legend="top"
         curve="linear"
       />

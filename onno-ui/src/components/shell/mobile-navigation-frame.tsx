@@ -1,7 +1,7 @@
 import { createPortal } from "react-dom";
 import { mountMobileHeaderSlot } from "../../lib/mobile-header";
 import { usePageSlide } from "../../lib/use-page-slide";
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { ArrowLeft } from "lucide-react";
 import { ShellBackContext } from "../../lib/shell-back";
 import { Button } from "../ui/button";
@@ -130,12 +130,15 @@ export function MobileNavigationFrame({ path, pageKey, roots, render, navigation
     const frame = requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
     return () => cancelAnimationFrame(frame);
   }, [detail, localDetail, navigationHeight]);
+  // The page runs to the screen's bottom edge, under the floating navigation and the home indicator:
+  // its scroller ends with this much padding, and a surface that scrolls by itself (a list) reads it.
+  const pageInset = navigationHeight ? `${navigationHeight + 12}px` : "env(safe-area-inset-bottom, 0px)";
   return <div className="relative flex h-full min-h-0 w-full flex-col overflow-hidden"
-    style={showNavigation ? undefined : {paddingBottom: "env(safe-area-inset-bottom)"}}>
+    style={{ "--onno-page-inset-bottom": pageInset } as CSSProperties}>
     <div ref={pagesRef} className="relative min-h-0 flex-1 overflow-hidden">
       {retainedPages.map(page => <div key={page.key} data-slide-page={page.key}
         hidden={page.key !== currentPage.key && page.key !== outgoing} inert={page.key !== currentPage.key} aria-hidden={page.key !== currentPage.key}
-        className={page.key === currentPage.key ? "relative h-full w-full overflow-y-auto overflow-x-hidden overscroll-contain" : "absolute inset-0 h-full w-full overflow-y-auto overflow-x-hidden pointer-events-none"}
+        className={page.key === currentPage.key ? "relative h-full w-full overflow-y-auto overflow-x-hidden overscroll-contain pb-[var(--onno-page-inset-bottom)]" : "absolute inset-0 h-full w-full overflow-y-auto overflow-x-hidden pb-[var(--onno-page-inset-bottom)] pointer-events-none"}
         style={page.key === currentPage.key ? undefined : {transform: "translateX(-100%)"}}
       ><MobileDetailScope route={page.key} setRequests={setRequests}>
         <MobileRouteHeader enabled={!isRootPage(page)}
@@ -144,9 +147,11 @@ export function MobileNavigationFrame({ path, pageKey, roots, render, navigation
       </MobileDetailScope></div>)}
     </div>
     {showNavigation && <>
-      <div aria-hidden="true" className="shrink-0" style={{height:navigationHeight}} />
+      {/* Content dims toward the edge, so a row passing behind the bar never competes with its labels. */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-background/90 via-background/40 to-transparent"
+        style={{height: navigationHeight + 20}} />
       <div ref={navigationRef} className="pointer-events-none absolute inset-x-0 bottom-0 z-30 bg-transparent"
-        style={{paddingBottom:"max(8px, env(safe-area-inset-bottom))"}}>
+        style={{paddingBottom:"max(12px, calc(env(safe-area-inset-bottom) - 8px))"}}>
         {navigation}
       </div>
     </>}

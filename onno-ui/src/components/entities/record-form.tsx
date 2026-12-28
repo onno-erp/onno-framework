@@ -3,14 +3,15 @@ import { Boundary } from "../pages/boundary";
 import { ShellBackContext } from "../../lib/shell-back";
 import { matchesKey, shortcutLabel } from "../../lib/keybindings";
 import { CommentThread } from "../collaboration/comments";
-import { RecordHistoryButton } from "../collaboration/record-history";
+import { RecordHistoryButton, RecordHistoryDrawer } from "../collaboration/record-history";
 import { findEntity, useModel } from "../../lib/model-store";
+import { useViewport } from "../../lib/viewport";
 import { closeRoute, openRoute } from "../../lib/navigation";
 import { ExtensionSlot } from "../../lib/ui-extensions";
 import type { ExtensionContext } from "../../lib/extension-types";
 import { useCallback, useEffect, useLayoutEffect, useContext, useMemo, useRef, useState, useId, memo, type ReactNode, type ComponentType } from "react";
 import { toast } from "../ui/toast";
-import { CircleCheck, Undo2, Plus, RefreshCw, Trash2, Copy, RotateCcw, List, CircleDot } from "lucide-react";
+import { CircleCheck, Undo2, Plus, RefreshCw, Trash2, Copy, RotateCcw, List, CircleDot, History } from "lucide-react";
 import { SECRET_SET, type AttributeMeta, type EntityRecord, type SystemColumnMeta, type TabularSectionMeta } from "../../lib/types";
 import { useEntityEvents } from "../../hooks/use-entity-events";
 import type { WhereClause } from "../../lib/measure";
@@ -56,7 +57,7 @@ import type { Translate } from "../../lib/messages";
 import { useQuickCreate } from "../../lib/quick-create";
 import { useFormDirty } from "../../lib/dirty-forms";
 import { useTabTitle } from "../../lib/tab-titles";
-import { RecordActions, type RecordAction } from "../actions/record-actions";
+import { RecordActions, type RecordAction, type RecordMenuItem } from "../actions/record-actions";
 import { ErrorBoundary } from "../../lib/error-boundary";
 import { useRecordRelations } from "./record-relations";
 
@@ -70,6 +71,8 @@ const NO_SELECTION_VALUE = "__onno_no_selection__";
 export type FormDescriptor = {
   /** Components shown under the saved record's form (the app's record panels). */
   panels?: RecordPanel[];
+  /** The entity's name for one record, as it reads mid-sentence (the customization's `singular`). */
+  singular?: string;
   /** Many-to-many relations edited on the form (the entity's `relations` customization). */
   relations?: Record<string, RelationCustomization>;
   /** The header fields the default layout shows, in order (the entity's `form.fields` customization). */
@@ -526,8 +529,11 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
 
   const postable = kind === "documents" && meta.postable === true;
   const wasPosted = Boolean(record?.posted);
+  const phone = useViewport() === "mobile";
+  const [historyOpen, setHistoryOpen] = useState(false);
   const title = formTitle(form, t, record);
-  useTabTitle(isEdit ? title : null, formPath);
+  // A New form is named by the shell from the navigation, unless the app gave the entity its singular.
+  useTabTitle(isEdit || form.singular ? title : null, formPath);
   // The Post button: the viewer's posting right (#546), unless the app hides it (`commands.post`).
   const canPost = refreshedHeader?.canPost ?? form.canPost ?? true;
   const postPlacement = form.commandPresentation?.post?.placement;
@@ -1131,17 +1137,23 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
     ] : headerActions;
     const pagePanels = options.panels ?? panels;
     const showHistory = options.history ?? (form.history === true || findEntity(model, `${kind}/${name}`)?.history === true);
-    const historyButton = showHistory && isEdit && id
-      ? <RecordHistoryButton key={id} target={{ kind, name, id }} />
-      : null;
+    const hasHistory = showHistory && isEdit && !!id;
+    const showPost = postable && canPost && (options.commands?.post === "hidden" ? "hidden" : typeof options.commands?.post === "object" ? options.commands.post.placement : postPlacement) !== "hidden";
+    // A phone's bar holds the title and the next step. History, and posting again what is posted, are in its ⋯ menu.
+    const repostInMenu = phone && showPost && wasPosted;
+    const historyButton = hasHistory && !phone ? <RecordHistoryButton key={id} target={{ kind, name, id: id! }} /> : null;
+    const phoneItems: RecordMenuItem[] = phone ? [
+      ...(repostInMenu && !readOnly ? [{ key: "repost", label: t("action.repost"), icon: <CircleCheck className="size-4" aria-hidden="true" />, disabled: saving, onSelect: () => void save(true) }] : []),
+      ...(hasHistory ? [{ key: "history", label: t("history.title"), icon: <History className="size-4" aria-hidden="true" />, onSelect: () => setHistoryOpen(true) }] : []),
+    ] : [];
     return (
     <div ref={rootRef} className="w-full min-w-0">
       {/* The record's bar stays while its body scrolls: the title, then what can be done with it.
           Write is the one filled action. A phone has Back for Cancel. The negative margins cover the page's own gutter. */}
       <div data-record-header="" className="sticky top-0 z-20 -mx-4 -mt-4 border-b border-border bg-background px-4 py-2">
-        <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1">
-          <div data-onno-page-header="" className="flex min-w-[min(100%,14rem)] flex-1 items-center gap-2.5">
-            <h1 className="truncate text-base font-medium text-foreground">{title}</h1>
+        <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 max-md:flex-nowrap max-md:gap-x-2">
+          <div data-onno-page-header="" className="flex min-w-0 flex-1 items-center gap-2.5 max-md:flex-col max-md:items-start max-md:justify-center max-md:gap-0.5 md:min-w-[min(100%,14rem)]">
+            <h1 className="max-w-full truncate text-base font-medium text-foreground">{title}</h1>
             {postable && wasPosted ? <Badge tone="success" className="gap-1 text-xs">
               <CircleCheck className="size-3" aria-hidden="true" />
               {t("status.posted")}
@@ -1150,14 +1162,15 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
               <p className="min-w-0 truncate text-sm text-muted-foreground">{subtitleParts.join(" · ")}</p>
             ) : null}
           </div>
-          <div className="flex max-w-full flex-wrap items-center gap-2 max-sm:w-full max-sm:justify-end max-md:[&_button]:min-h-10 max-md:[&_button]:min-w-10">
+          <div className="flex max-w-full flex-wrap items-center gap-2 max-md:shrink-0 max-md:flex-nowrap max-md:gap-1.5 max-md:[&_button]:min-h-10 max-md:[&_button]:min-w-10">
             <ExtensionSlot name="entity.form.actions" context={extensionContext} />
-            {actions?.length || historyButton ? <RecordActions items={actions ?? []} beforeMenu={historyButton} /> : null}
+            {actions?.length || historyButton || phoneItems.length ? <RecordActions items={actions ?? []} beforeMenu={historyButton} menuItems={phoneItems} /> : null}
+            {hasHistory && phone ? <RecordHistoryDrawer key={id} target={{ kind, name, id: id! }} open={historyOpen} onOpenChange={setHistoryOpen} /> : null}
             {readOnly ? null : <>
               <Button type="button" variant="ghost" size="sm" className={cn("text-muted-foreground", shellBack && "hidden")} tooltip={false} onClick={cancel} disabled={saving}>
                 {t("action.cancel")}
               </Button>
-              {postable && canPost && (options.commands?.post === "hidden" ? "hidden" : typeof options.commands?.post === "object" ? options.commands.post.placement : postPlacement) !== "hidden" ? (
+              {showPost && !repostInMenu ? (
                 <Button type="button" variant="outline" size="sm" tooltip={false} onClick={() => save(true)} disabled={saving}>
                   <CircleCheck className="text-success-text" aria-hidden="true" />
                   {wasPosted ? t("action.repost") : t("action.post")}
@@ -2035,13 +2048,15 @@ function commandItems(
 }
 
 /**
- * A record form's heading, from the model's entity title and the record: "New Orders",
+ * A record form's heading, from the entity's title and the record: "New Orders" ("New order" with the
+ * customization's `singular`),
  * "Duplicate Orders", a catalog item's description (else its code), a document's "Orders SO-42".
  */
 export function formTitle(form: FormDescriptor, t: Translate, values: EntityRecord | null = form.initial): string {
-  const entity = form.meta.title || form.meta.name;
-  if (form.duplicate) return t("form.duplicateTitle", { name: entity });
-  if (!form.id) return t("form.newTitle", { name: entity });
+  const title = form.meta.title || form.meta.name;
+  if (form.duplicate) return t("form.duplicateTitle", { name: form.singular ?? title });
+  if (!form.id) return t("form.newTitle", { name: form.singular ?? title });
+  const entity = form.singular ? form.singular.charAt(0).toLocaleUpperCase() + form.singular.slice(1) : title;
   const text = (v: unknown) => (typeof v === "string" ? v.trim() : v == null ? "" : String(v));
   if (form.kind === "catalogs") return text(values?.description) || shortRecordNumber(text(values?.code)) || entity;
   return [entity, shortRecordNumber(text(values?.number))].filter(Boolean).join(" ");

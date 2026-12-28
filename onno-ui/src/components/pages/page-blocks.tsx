@@ -89,7 +89,7 @@ export function Row({ children, widths, className }: { children: ReactNode; widt
         const w = widths?.[i] ?? 1;
         const style = typeof w === "number" ? { flex: `${w} 1 0` } : { width: w.px, flexShrink: 0 };
         return (
-          <div key={i} className="flex min-w-0 flex-col gap-3" style={style}>
+          <div key={i} className="flex min-w-0 flex-col gap-3 [&>div:only-child:has(>[data-chart-card])]:grid [&>div:only-child:has(>[data-chart-card])]:grow" style={style}>
             {child}
           </div>
         );
@@ -226,6 +226,7 @@ export function EntityList(props: EntityListProps) {
       props.search, props.onSearchChange, props.selection, props.onSelectionChange]);
 
   if (error) return <p className="text-sm text-muted-foreground">{entity}: not available ({error}).</p>;
-  if (!list) return null;
+  // Holds the list's place: what stands under it must not jump when it arrives.
+  if (!list) return <div aria-hidden="true" className={cn("w-full rounded-card border border-border bg-muted/30", fill ? "min-h-0 flex-1" : "h-96")} />;
   return <Boundary label={list.title || list.name}><EntityListView list={list} state={state} /></Boundary>;
 }

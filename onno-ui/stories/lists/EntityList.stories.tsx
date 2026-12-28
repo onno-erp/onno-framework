@@ -68,6 +68,12 @@ export const GroupedWithSubtotals: Story = {
   },
 };
 
+/** On a phone: two-line rows from the same columns, the commands under ⋯; touch and hold a row to choose several. */
+export const Phone: Story = {
+  args: { entity: "Orders", columns: ["number", "date", "customer", "status", "total"], groupable: ["status"], fill: true },
+  globals: { viewport: { value: "mobile2", isRotated: false } },
+};
+
 /** Toolbar filters: the control follows each field's type unless one is named. */
 export const Filters: Story = {
   args: {

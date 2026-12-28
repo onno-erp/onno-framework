@@ -395,7 +395,7 @@ because they are not Java field references.
   `plugins: [onno()]` from `@onno/ui/vite` (`onno({ backend })` for the dev proxy target).
 - `defineApp({ entities, pages, navigation, extensions })` — once, in `main.tsx`:
   - `entities: { [logicalName]: EntityCustomization<E> }` — one per entity (`entities/Orders.ts`,
-    `satisfies EntityCustomization<"Orders">`), applied wherever it shows — `icon`, `comments`,
+    `satisfies EntityCustomization<"Orders">`), applied wherever it shows — `icon`, `singular` ("order" → "New order"), `comments`,
     `list`, `form`, `fields`,
     `rowStyle(record) → "danger"|"warning"|"success"|"accent"|"muted"|null`,
     `commands: { key: { placement: "primary"|"menu"|"row"|"hidden", icon, title } | placement }`

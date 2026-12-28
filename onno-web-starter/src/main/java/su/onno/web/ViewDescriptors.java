@@ -258,8 +258,8 @@ public final class ViewDescriptors {
         List<Map<String, Object>> cols = new ArrayList<>();
         // The client formats the movement timestamp (locale date-time by default; an app may set a
         // format through its register customization).
-        cols.add(column("_period", msg.get("register.period")));
-        cols.add(column("_movement_type", msg.get("register.type")));
+        cols.add(column("_period", msg.get("register.period"), "date"));
+        cols.add(column("_movement_type", msg.get("register.type"), "enum"));
         for (Map<String, Object> d : dimensions) cols.add(columnFromMeta(d));
         for (Map<String, Object> r : resources) cols.add(columnFromMeta(r));
         return cols;
@@ -274,13 +274,14 @@ public final class ViewDescriptors {
     }
 
     private static Map<String, Object> columnFromMeta(Map<String, Object> attr) {
-        return column(str(attr.get("columnName")), str(attr.get("displayName")));
+        return column(str(attr.get("columnName")), str(attr.get("displayName")), DefaultListViews.valueType(attr));
     }
 
-    private static Map<String, Object> column(String columnName, String label) {
+    private static Map<String, Object> column(String columnName, String label, String type) {
         Map<String, Object> c = new LinkedHashMap<>();
         c.put("columnName", columnName);
         c.put("label", label);
+        c.put("type", type);
         return c;
     }
 

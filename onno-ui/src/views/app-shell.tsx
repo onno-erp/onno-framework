@@ -2082,7 +2082,7 @@ function Shell() {
         render={path => <ContentPane path={path} onRouteChange={changeListRoute}
           onAction={onCustomAction} skeletonBg={skeletonBg} onNotFound={handleContentNotFound} />}
         navigation={<nav className="pointer-events-none bg-transparent">
-          <div className={shellLayout === "tablet" ? "pointer-events-auto ml-auto w-fit" : "pointer-events-auto mx-auto max-w-md"}>
+          <div className={shellLayout === "tablet" ? "pointer-events-auto mx-auto w-fit" : "pointer-events-auto mx-auto max-w-md"}>
             <BottomTabBar compact={shellLayout === "tablet"} />
           </div>
         </nav>}

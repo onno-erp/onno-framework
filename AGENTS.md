@@ -1340,11 +1340,12 @@ heavy dependencies back into these initial loading graphs.
 in one `EntityCustomization<E>` per entity**, its own file `entities/Orders.ts`
 (`export const orders = { … } satisfies EntityCustomization<"Orders">`), registered as
 `defineApp({ entities: { Orders: orders } })`. It applies wherever the entity shows — its default
-list and form, embedded `<EntityList entity="Orders" />`, custom pages: `icon`, `list` (columns,
+list and form, embedded `<EntityList entity="Orders" />`, custom pages: `icon`, `singular` (`"order"`: "New order"), `list` (columns,
 filters, grouping, calendar, timeline, …), `form`, `fields`, `rowStyle`, `commands`, `recordPanels`,
 `comments`, `relations`. Selection and order are always explicit arrays (`list.columns`, `form.fields`); `fields`
 is presentation only, keyed by field (`"items.book"` for line columns) — its key order selects and
-orders nothing. Logical entity names are checked against the generated model.
+orders nothing. Logical entity names are checked against the generated model. Phones show the same
+`list.columns` as two-line rows (title, amount, status, then the rest); no separate phone configuration.
 
 - **Entity pages** exist only when the layout differs from the default: `{ list: "Orders",
   component: OrdersPage }` receives `ListPageProps<E>` (`list`, the server descriptor), `{ record:

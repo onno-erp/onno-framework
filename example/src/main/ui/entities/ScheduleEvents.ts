@@ -3,6 +3,7 @@ import type { EntityCustomization } from "@onno/ui";
 
 export const scheduleEvents = {
   icon: Calendar,
+  singular: "team event",
   list: {
     columns: ["number", "subject", "startsAt", "endsAt"],
     sort: "startsAt",
