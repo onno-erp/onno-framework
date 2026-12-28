@@ -9,6 +9,6 @@
   },
   "peerDependencies": {
     "@onno/ui": "*",
-    "react": "^19.2.7"
+    "react": "^19.3.1"
   }
 }
