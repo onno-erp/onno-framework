@@ -52,8 +52,13 @@ class AppManifestTest {
     void theApplicationsOwnManifestWinsButTheOldStockCopyDoesNot() throws IOException {
         assertThat(manifest(new UiProperties.Branding(), json("{\"name\": \"Own\"}")).path("name").asText())
                 .isEqualTo("Own");
-        assertThat(manifest(new UiProperties.Branding(), json("{\"name\": \"onno\", \"start_url\": \"/\","
-                + "\"icons\": [{\"src\": \"/favicon.svg\"}]}")).path("start_url").asText()).isEqualTo("/erp");
+        String stock = """
+                {"name": "onno", "short_name": "onno", "scope": "/", "start_url": "/", "display": "standalone",
+                 "background_color": "#ffffff", "theme_color": "#ffffff", "icons": [{"src": "/favicon.svg",
+                 "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}]}""";
+        assertThat(manifest(new UiProperties.Branding(), json(stock)).path("start_url").asText()).isEqualTo("/erp");
+        String edited = stock.replace("\"scope\"", "\"lang\": \"de\", \"scope\"");
+        assertThat(manifest(new UiProperties.Branding(), json(edited)).path("lang").asText()).isEqualTo("de");
     }
 
     private static Resource json(String body) {

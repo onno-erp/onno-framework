@@ -40,7 +40,7 @@ export function SessionExpired({ component: Page = DefaultLogin }: { component?:
   return (
     <dialog
       ref={dialog}
-      aria-label={t("session.expired")}
+      aria-label={t("login.title")}
       className="m-0 h-dvh max-h-none w-screen max-w-none overflow-y-auto border-0 bg-canvas p-0 text-foreground outline-none"
       onCancel={(event) => event.preventDefault()}
       // The workspace's shortcuts listen on the window; none may act behind this.

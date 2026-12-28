@@ -47,11 +47,13 @@ export function NewVersionNotice() {
       toast.warning(t("version.unsaved"), {
         id: VERSION_TOAST, description: t("version.unsaved.hint"), duration: Infinity,
         action: { label: t("version.reloadAnyway"), onClick: reloadPage },
+        cancel: { label: t("version.later") },
       });
     };
     toast.info(t("version.available"), {
       id: VERSION_TOAST, description: t("version.available.hint"), duration: Infinity,
       action: { label: t("version.reload"), onClick: reload },
+      cancel: { label: t("version.later") },
     });
   }, { types: ["ready"] });
   return null;

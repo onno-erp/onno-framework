@@ -51,6 +51,10 @@ it("replaces a stream that went silent, not one that only carries keep-alives", 
   await vi.advanceTimersByTimeAsync(61_000);
   expect(attempts).toHaveLength(2);
   expect(attempts[0].signal.aborted).toBe(true);
+  expect(bus.isConnected()).toBe(false);
+  last().onEvent({ type: "ready" });
+  expect(bus.isConnected()).toBe(true);
+  expect(seen).toEqual(["ready", "ready", "resync"]);
 });
 
 it("stops on a lapsed session until the user is back", async () => {

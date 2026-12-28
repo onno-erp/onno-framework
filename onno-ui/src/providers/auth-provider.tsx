@@ -11,6 +11,7 @@ import {
 import { ApiError, setUnauthorizedHandler } from "../lib/api";
 import { withBasePath } from "../lib/base-path";
 import { hasUnsavedEdits, leavePage } from "../lib/page-leave";
+import { claimStoredDrafts, dropStoredDrafts, userMark } from "../lib/private-storage";
 import { queryClient } from "../lib/query";
 import { resyncUiEvents, wakeUiEvents } from "../lib/ui-event-bus";
 import { shellBackend } from "../lib/shell-backend";
@@ -40,8 +41,18 @@ function trySilentReauth(loginUrl: string): boolean {
 }
 
 const SESSION_CHANNEL = "onno-session";
-/** What a user typed and left in this browser (unsent CRM replies). It must not outlive a sign-out. */
-const PRIVATE_STORAGE_PREFIXES = ["onno.crm.draft."];
+/** Between the tabs of one browser, which share one session. `user` is a {@link userMark}. */
+type SessionMessage = { type: "signed-out" } | { type: "signed-in"; user: string };
+
+/** A session check that hangs must not hold back the next one. */
+const CHECK_TIMEOUT_MS = 15_000;
+function answered<T>(request: Promise<T>): Promise<T> {
+  let timer: number | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = window.setTimeout(() => reject(new Error("The session check timed out")), CHECK_TIMEOUT_MS);
+  });
+  return Promise.race([request, late]).finally(() => window.clearTimeout(timer));
+}
 
 /**
  * Whose data this page has held since it loaded. Another user signing in here gets a new page: the
@@ -49,15 +60,10 @@ const PRIVATE_STORAGE_PREFIXES = ["onno.crm.draft."];
  */
 let pageUser: string | null = null;
 
-/** Drop what the signed-out user left in this browser. Open stores hear `onno-signed-out`. */
+/** Drop what this page holds of its user. Open stores hear `onno-signed-out` and write nothing back. */
 function forgetUser() {
   window.dispatchEvent(new Event("onno-signed-out"));
   queryClient.clear();
-  try {
-    for (const key of Object.keys(localStorage)) {
-      if (PRIVATE_STORAGE_PREFIXES.some((prefix) => key.startsWith(prefix))) localStorage.removeItem(key);
-    }
-  } catch { /* storage unavailable: nothing was kept */ }
 }
 
 interface AuthContextValue {
@@ -111,15 +117,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const sessionChannel = useRef<BroadcastChannel | null>(null);
+  const refreshRef = useRef<() => Promise<void>>(async () => {});
+  const tellTabs = useCallback((message: SessionMessage) => sessionChannel.current?.postMessage(message), []);
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return;
     const channel = new BroadcastChannel(SESSION_CHANNEL);
     sessionChannel.current = channel;
-    // Signed out in another tab. Unlike an expired session this is on purpose: no tab keeps a form.
-    channel.onmessage = ({ data }) => {
-      if (data !== "signed-out" || !wasAuthenticatedRef.current) return;
-      forgetUser();
-      leave(withBasePath("/login"));
+    channel.onmessage = ({ data }: MessageEvent<SessionMessage>) => {
+      if (leavingRef.current) return;
+      if (data?.type === "signed-out") {
+        // Unlike an expired session this is on purpose: no tab keeps a form.
+        if (!wasAuthenticatedRef.current) return;
+        forgetUser();
+        leave(withBasePath("/login"));
+      } else if (data?.type === "signed-in") {
+        if (pageUser !== null && userMark(pageUser) !== data.user) {
+          // The session now belongs to someone else, whose requests this page would be making.
+          forgetUser();
+          leave(withBasePath("/"));
+        } else if (!wasAuthenticatedRef.current || expiredRef.current) {
+          void refreshRef.current();
+        }
+      }
     };
     return () => {
       sessionChannel.current = null;
@@ -129,6 +148,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signedIn = useCallback((next: AuthUser) => {
     if (leavingRef.current) return;
+    const news = pageUser === null || expiredRef.current || pageUser !== next.username;
+    claimStoredDrafts(next.username);
+    if (news) tellTabs({ type: "signed-in", user: userMark(next.username) });
     if (pageUser !== null && pageUser !== next.username) {
       forgetUser();
       leave(withBasePath("/"));
@@ -145,7 +167,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       wakeUiEvents();
       resyncUiEvents();
     }
-  }, [leave]);
+  }, [leave, tellTabs]);
 
   // A session we once had has gone anonymous. With unsaved edits on the page it stays, under the
   // sign-in screen. Otherwise, in OIDC mode, bounce through the IdP to re-auth against its
@@ -172,7 +194,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const epoch = epochRef.current;
     const stale = () => epoch !== epochRef.current;
     try {
-      const currentUser = await shellBackend().auth.me();
+      const currentUser = await answered(shellBackend().auth.me());
       if (stale()) return;
       setUnreachable(false);
       // loginUrl/logoutUrl are reported whether or not authenticated, so the UI can offer the
@@ -201,6 +223,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     checkRef.current ??= check().finally(() => { checkRef.current = null; });
     return checkRef.current;
   }, [check]);
+  refreshRef.current = refresh;
 
   useEffect(() => {
     refresh();
@@ -259,14 +282,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         await shellBackend().auth.logout();
       } catch (error) {
-        // Without an answer the session is still open, and a login screen would only hide that.
-        if (!(error instanceof ApiError)) throw error;
+        // The session may still be open, and a login screen would only hide that: ask.
+        const open = await answered(shellBackend().auth.me()).then(
+          (current) => current.authenticated,
+          (failure: unknown) => !(failure instanceof ApiError && failure.status === 401));
+        if (open) throw error;
       }
     }
-    sessionChannel.current?.postMessage("signed-out");
+    tellTabs({ type: "signed-out" });
     forgetUser();
+    dropStoredDrafts();
     leave(logoutUrl ?? withBasePath("/login"));
-  }, [logoutUrl, leave]);
+  }, [logoutUrl, leave, tellTabs]);
 
   const value = useMemo(
     () => ({ user, loading, unreachable, expired, loginUrl, logoutUrl, login, loginWith, logout, refresh }),

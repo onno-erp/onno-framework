@@ -1,6 +1,7 @@
 import { useAuth } from "../providers/auth-provider";
 import { useMessages } from "../providers/messages-provider";
 import { Button } from "../components/ui/button";
+import { toast } from "../components/ui/toast";
 import { ChangePasswordForm } from "../components/auth/change-password-form";
 
 /**
@@ -21,7 +22,8 @@ export function ChangePasswordView() {
         <div className="mt-5">
           <ChangePasswordForm onChanged={refresh} submitLabel={t("password.required.submit")} />
         </div>
-        <Button variant="link" className="mt-3 h-auto px-0 text-xs" tooltip={t("password.required.signOut.hint")} onClick={() => void logout()}>
+        <Button variant="link" className="mt-3 h-auto px-0 text-xs" tooltip={t("password.required.signOut.hint")}
+          onClick={() => void logout().catch(() => toast.error(t("session.signOutFailed")))}>
           {t("password.required.signOut")}
         </Button>
       </div>

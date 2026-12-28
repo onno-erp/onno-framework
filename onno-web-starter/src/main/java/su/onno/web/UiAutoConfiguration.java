@@ -106,8 +106,12 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
 
         // Exact root files retain their full filename and therefore resolve from the bundle root.
         // Keep both handlers file-only so missing files and API routes never become the SPA shell.
-        registry.addResourceHandler("/favicon.svg", "/app-icons/*.png")
+        registry.addResourceHandler("/favicon.svg")
                 .addResourceLocations(app, shell)
+                .resourceChain(true);
+        // As for /assets/: the locations name the directory, since the pattern's prefix is stripped.
+        registry.addResourceHandler("/app-icons/**")
+                .addResourceLocations(app + "app-icons/", shell + "app-icons/")
                 .resourceChain(true);
 
         String[] navigationPatterns = base.isEmpty()
@@ -121,6 +125,8 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
             navigation.addResourceLocations(app, shell);
         }
         navigation
+                // The shell is built at startup; a jar's timestamp says nothing about it.
+                .setUseLastModified(false)
                 .resourceChain(true)
                 .addResolver(new SpaResourceResolver(spaIndexHtml, base));
     }

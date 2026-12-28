@@ -1,6 +1,5 @@
 package su.onno.web;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
@@ -21,6 +20,11 @@ class AppManifest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String DEFAULT_BACKGROUND = "#ffffff";
+    private static final String STOCK = """
+            {"name": "onno", "short_name": "onno", "scope": "/", "start_url": "/", "display": "standalone",
+             "background_color": "#ffffff", "theme_color": "#ffffff",
+             "icons": [{"src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}]}
+            """;
 
     private final byte[] body;
 
@@ -46,9 +50,7 @@ class AppManifest {
      * the application never wrote it, so it must not hide the generated one.
      */
     private static boolean isStock(byte[] manifest) throws IOException {
-        JsonNode json = JSON.readTree(manifest);
-        return "onno".equals(json.path("name").asText()) && "/".equals(json.path("start_url").asText())
-                && "/favicon.svg".equals(json.at("/icons/0/src").asText());
+        return JSON.readTree(STOCK).equals(JSON.readTree(manifest));
     }
 
     private static Map<String, Object> generate(UiProperties.Branding branding, String basePath) {

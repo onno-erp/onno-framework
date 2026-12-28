@@ -81,6 +81,20 @@ class UiResourceRoutingTest {
     }
 
     @Test
+    void theManifestsIconsAreServed() throws Exception {
+        mvc.perform(get("/app-icons/fixture.png"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("image/png"));
+        mvc.perform(get("/app-icons/missing.png")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aTimestampNeverValidatesTheShellOfAnEarlierDeployment() throws Exception {
+        mvc.perform(get("/ui").accept(TEXT_HTML).header("If-Modified-Since", "Fri, 01 Jan 2100 00:00:00 GMT"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void manifestIsGeneratedForTheMount() throws Exception {
         mvc.perform(get("/manifest.webmanifest"))
                 .andExpect(status().isOk())

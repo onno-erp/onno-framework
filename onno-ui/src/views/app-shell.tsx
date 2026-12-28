@@ -77,6 +77,7 @@ import { Button } from "../components/ui/button";
 import { DialogShell } from "../components/ui/dialog-shell";
 import { BrandButton, DesktopNavigation, SidebarToggle, focusSidebarToggle, useSidebarExpanded } from "../components/shell/desktop-navigation";
 import { downloadFile, hasUnsavedEdits } from "../lib/page-leave";
+import { hasStoredDrafts } from "../lib/private-storage";
 import { DesktopAccountDock } from "../components/shell/desktop-account-dock";
 
 /**
@@ -685,13 +686,13 @@ function Shell() {
 
   const signOut = useCallback(() => {
     const leave = () => void logout().catch(() => toast.error(t("session.signOutFailed")));
-    if (!hasUnsavedEdits()) {
+    if (!hasUnsavedEdits() && !hasStoredDrafts()) {
       leave();
       return;
     }
     setConfirm({
       title: t("confirm.discard.title"),
-      message: t("confirm.discard.message"),
+      message: t("session.signOutUnsaved"),
       confirmLabel: t("action.discard"),
       danger: true,
       onConfirm: leave,

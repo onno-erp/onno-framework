@@ -738,7 +738,7 @@ export const api = {
       body: JSON.stringify(input),
     }, { silent: true }),
   logout: () =>
-    fetchJson<void>(`${BASE}/auth/logout`, { method: "POST" }),
+    fetchJson<void>(`${BASE}/auth/logout`, { method: "POST" }, { silent: true }),
   // Database-mode accounts. The caller renders its own error text, so these stay silent.
   getPasswordPolicy: () =>
     fetchJson<{ minLength: number }>(`${BASE}/auth/password-policy`, undefined, { silent: true }),

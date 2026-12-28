@@ -23,7 +23,7 @@ export type ToastOptions = {
   duration?: number;
   action?: ToastButton;
   cancel?: ToastButton;
-  /** In place of the kind's icon; `false` shows none. */
+  /** In place of the kind's icon; `false` or `null` shows none. */
   icon?: React.ReactNode;
 };
 
@@ -171,7 +171,7 @@ function ToastList({ swipe }: { swipe: SwipeDirection[] }) {
       className="onno-toast"
     >
       <ToastPrimitive.Content className="onno-toast__content">
-        {item.data?.icon === false ? null : (
+        {item.data?.icon === false || item.data?.icon === null ? null : (
           <span className="onno-toast__icon" aria-hidden="true">
             {item.data?.icon ?? <ToastIcon type={item.type} />}
           </span>

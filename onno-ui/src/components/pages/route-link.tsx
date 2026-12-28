@@ -1,5 +1,5 @@
 import type { ComponentPropsWithRef, MouseEvent } from "react";
-import { openRoute, routeHref } from "../../lib/navigation";
+import { isIosHomeScreenApp, openRoute, routeHref } from "../../lib/navigation";
 
 /** Props of {@link RouteLink}: an anchor's props, with `to` (an app path or `onno://` link) for `href`. */
 export type RouteLinkProps = Omit<ComponentPropsWithRef<"a">, "href"> & { to: string };
@@ -16,10 +16,11 @@ export function RouteLink({ to, onClick, target, download, ...props }: RouteLink
     onClick?.(event);
     if (!href || event.defaultPrevented || event.button !== 0
       || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
-      || (target && target.toLowerCase() !== "_self")
       || (download != null && download !== false)) return;
+    const newTab = !!target && target.toLowerCase() !== "_self";
+    if (newTab && !isIosHomeScreenApp()) return;
     event.preventDefault();
-    openRoute(to);
+    openRoute(to, { newTab });
   }
 
   return <a {...props} href={href} target={target} download={download} onClick={handleClick} />;

@@ -72,6 +72,17 @@ const COMPRESSIBLE = /\.(?:js|css|svg|json|wasm|txt)$/;
 const MIN_COMPRESSED_BYTES = 1024;
 
 /**
+ * Whether the build put a content hash into this name. The name alone cannot tell: a plugin may emit a
+ * fixed `report-20261201.pdf`. A chunk's preliminary name still holds the hash's placeholder; an asset
+ * must be its own source name plus the hash.
+ */
+function isFingerprinted(file, output) {
+  if (output.type === "chunk") return output.preliminaryFileName.includes("!~{");
+  const [, base, extension] = /^assets\/(.+)-[\w-]{8}(\.\w+)$/.exec(file) ?? [];
+  return !!base && output.names.some((name) => path.basename(name) === base + extension);
+}
+
+/**
  * What onno-web-starter needs to serve `assets/` fast: `.br` and `.gz` beside each text file, and the
  * list of fingerprinted names, the only ones a browser may keep without asking again.
  */
@@ -80,7 +91,7 @@ const deliverable = {
   apply: "build",
   async writeBundle({ dir }, bundle) {
     const assets = Object.keys(bundle).filter((file) => file.startsWith("assets/"));
-    const fingerprinted = assets.filter((file) => /-[\w-]{8}\.\w+$/.test(file)).map((file) => file.slice("assets/".length));
+    const fingerprinted = assets.filter((file) => isFingerprinted(file, bundle[file])).map((file) => file.slice("assets/".length));
     fs.writeFileSync(path.join(dir, "fingerprinted-assets.txt"), `${fingerprinted.sort().join("\n")}\n`);
     await Promise.all(assets.filter((file) => COMPRESSIBLE.test(file)).map(async (file) => {
       const source = fs.readFileSync(path.join(dir, file));
@@ -123,10 +134,19 @@ export function onno(options = {}) {
           server: { proxy: Object.fromEntries(BACKEND_PATHS.map((p) => [p, backend])) },
         };
       },
-      transformIndexHtml(_html, { server }) {
-        if (!server || !installed) return;
-        const url = `${server.config.base}@fs/${stylesheet.split(path.sep).join("/").replace(/^\//, "")}`;
-        return [{ tag: "script", attrs: { type: "module" }, children: `import ${JSON.stringify(url)};`, injectTo: "head" }];
+      transformIndexHtml(html, { server }) {
+        if (!server) return;
+        const tags = [];
+        // onno-web-starter adds it to the packaged page. Without it, an app put on a phone's home
+        // screen from the dev server shows the browser's controls once its URL changes.
+        if (!/\brel\s*=\s*["']?manifest\b/.test(html)) {
+          tags.push({ tag: "link", attrs: { rel: "manifest", href: "/manifest.webmanifest" }, injectTo: "head" });
+        }
+        if (installed) {
+          const url = `${server.config.base}@fs/${stylesheet.split(path.sep).join("/").replace(/^\//, "")}`;
+          tags.push({ tag: "script", attrs: { type: "module" }, children: `import ${JSON.stringify(url)};`, injectTo: "head" });
+        }
+        return tags;
       },
     },
   ];

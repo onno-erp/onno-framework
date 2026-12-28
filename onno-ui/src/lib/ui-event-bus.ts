@@ -131,7 +131,7 @@ function startStream(broadcast: boolean) {
   let stopped = false;
   let paused = false; // by a lapsed session, until wakeStream
   let failures = 0;
-  let missed = false; // a stream ended since the last `ready`
+  let missed = !connected; // events went by since the last `ready`; a new leader may inherit a gap
   let retry: number | undefined;
   let attempt: AbortController | null = null;
   let lastActivity = 0;
@@ -186,6 +186,8 @@ function startStream(broadcast: boolean) {
     if (!attempt || !silent()) return;
     const dead = attempt;
     missed = true;
+    setConnected(false);
+    send({ control: "lost" });
     connect();
     dead.abort();
   };
@@ -235,6 +237,8 @@ function start() {
     if (data && "control" in data) onControl(data);
     else deliver(data);
   };
+  // This user is signed in; a leader that stopped at an expired session may not know yet.
+  channel.postMessage({ control: "wake" } satisfies Control);
 
   // Become leader as soon as the lock is free. request() queues behind the current holder; its
   // callback holds the lock (and thus leadership) until we resolve `released`. A leader tab that

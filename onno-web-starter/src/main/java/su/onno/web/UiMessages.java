@@ -995,12 +995,14 @@ public final class UiMessages {
         d.put("error.unreachable.hint", "Trying again every few seconds.");
         d.put("session.expired", "Your session ended. Sign in again to continue; your unsaved changes are kept.");
         d.put("session.ssoTab", "Finish signing in in the new tab, then come back here. Your unsaved changes are kept.");
+        d.put("session.signOutUnsaved", "You have work that is not saved or sent. Sign out and lose it?");
         d.put("session.signOutFailed", "Couldn't sign out: the server didn't answer. You are still signed in.");
         d.put("connection.lost", "Connection lost");
         d.put("connection.lost.hint", "Reconnecting. What you typed stays on this page.");
         d.put("version.available", "A new version is ready");
         d.put("version.available.hint", "Reload when it suits you.");
         d.put("version.reload", "Reload");
+        d.put("version.later", "Later");
         d.put("version.unsaved", "You have unsaved changes");
         d.put("version.unsaved.hint", "Save them first, or reload and lose them.");
         d.put("version.reloadAnyway", "Reload anyway");

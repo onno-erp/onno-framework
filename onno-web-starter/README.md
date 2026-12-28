@@ -568,9 +568,13 @@ query-cache invalidation, so every list, form, chart and `useRecords` over that 
   for them. There is no service worker: nothing under `/api/**` is ever stored by the UI.
 - **Installing.** The page links a generated `/manifest.webmanifest` (name, base path, colours) and
   icons. `onno.ui.branding.app-icon-url` names the app's own square PNG, 512 px or larger; without it
-  the favicon is used, or the onno icon. An app that ships `onno-app/manifest.webmanifest` in its UI build keeps
+  the favicon is used, or the onno icon. A small raster favicon is not enough for a browser to offer
+  installation. An app that ships `onno-app/manifest.webmanifest` in its UI build keeps
   that file. The manifest's `id` and `scope` are `/` and must stay so: a browser treats a changed
-  `id` as another app.
+  `id` as another app. iOS reads the manifest only when the app is added to the home screen: one added
+  while the page had no manifest shows Safari's controls as soon as its URL changes, until it is
+  removed and added again. It also shows them over any page outside the app's origin, such as an
+  identity provider's sign-in, until that page returns.
 - **First paint.** The branding palette, language and theme colour are inlined into the page, so a
   dark or branded app does not flash the default colours while its script loads.
 - **New versions.** The `ready` event of `/api/events` carries `shellVersion`, a hash of the page this

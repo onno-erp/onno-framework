@@ -35,9 +35,13 @@ export function holdPage(owner: object, held: boolean): void {
   sync();
 }
 
-/** Whether any form on this page holds unsaved edits. */
+/**
+ * Whether leaving would lose something: a form's edits, or what any other `beforeunload` guard on the
+ * page protects (unsent CRM replies and files, an app's own editor). It asks them the way a browser does.
+ */
 export function hasUnsavedEdits(): boolean {
-  return unsaved.size > 0;
+  if (unsaved.size > 0) return true;
+  return !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
 }
 
 /** Load `url` in place of this page without asking about unsaved edits. */

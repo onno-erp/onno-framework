@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api";
 import { hasUnsavedEdits, holdPage } from "@/lib/page-leave";
+import { claimStoredDrafts, hasStoredDrafts, userMark } from "@/lib/private-storage";
 import { configureBackend, type AppBackend } from "@/lib/shell-backend";
 import { AuthProvider, useAuth } from "@/providers/auth-provider";
 
@@ -78,13 +79,52 @@ describe("a session that ends under the user", () => {
     await state("loading");
   });
 
+  it("a sign-in as someone else in another tab takes this page away at once; as the same user it renews it", async () => {
+    await state("anna");
+    const otherTab = new BroadcastChannel("onno-session");
+    holdPage(form, true);
+    me.mockResolvedValue(nobody);
+    await press("check");
+    await state("anna expired");
+    me.mockResolvedValue(anna);
+    otherTab.postMessage({ type: "signed-in", user: userMark("anna") });
+    await state("anna");
+    expect(leavePage).not.toHaveBeenCalled();
+    otherTab.postMessage({ type: "signed-in", user: userMark("boris") });
+    await waitFor(() => expect(leavePage).toHaveBeenCalledWith("/"));
+    otherTab.close();
+  });
+
+  it("asks every guard on the page whether something would be lost", () => {
+    const guard = (event: Event) => event.preventDefault();
+    expect(hasUnsavedEdits()).toBe(false);
+    window.addEventListener("beforeunload", guard);
+    expect(hasUnsavedEdits()).toBe(true);
+    window.removeEventListener("beforeunload", guard);
+  });
+
+  it("keeps stored drafts for their author only, across page loads", () => {
+    const draft = "onno.crm.draft.v1|a|b";
+    claimStoredDrafts("anna");
+    localStorage.setItem(draft, "typed");
+    claimStoredDrafts("anna");
+    expect(hasStoredDrafts()).toBe(true);
+    claimStoredDrafts("boris");
+    expect(hasStoredDrafts()).toBe(false);
+  });
+
   it("a sign-out forgets drafts and loads a new page; an unanswered one says nothing changed", async () => {
     await state("anna");
     localStorage.setItem("onno.crm.draft.v1|a|b", "typed");
     localStorage.setItem("onno-ui-theme", "dark");
     logout.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    me.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await press("sign out");
     await state("anna");
+    logout.mockRejectedValueOnce(new ApiError("Bad gateway", 502));
+    await press("sign out");
+    await state("anna");
+    expect(leavePage).not.toHaveBeenCalled();
     expect(localStorage.getItem("onno.crm.draft.v1|a|b")).toBe("typed");
     await press("sign out");
     expect(leavePage).toHaveBeenCalledWith("/login");
