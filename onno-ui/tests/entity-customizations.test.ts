@@ -102,6 +102,14 @@ describe("applying customizations", () => {
     expect(d.map?.label?.({ number: "SO-1" })).toBe("SO-1");
   });
 
+  it("keeps the key a computed facet is filtered by, and the icon given to it", () => {
+    const base = { ...list("c_facet"), filters: [{ key: "pipelineStage", label: "Stage", column: "pipelineStage", type: "multiOptions", options: [] }] } as unknown as ListDescriptor;
+    const icon = "list-ordered";
+    const d = applyList(base, [{ list: { filters: [{ field: "pipelineStage", label: "Pipeline stage", icon }, { field: "dueDate", label: "Due", type: "dateRange" }] } }]);
+    expect(d.filters!.map((f) => f.column)).toEqual(["pipelineStage", "due_date"]);
+    expect(d.filters![0].icon).toBe(icon);
+  });
+
   it("gives a filter without a type the control its field's type implies", () => {
     const d = listWith("c_filters", {
       list: {

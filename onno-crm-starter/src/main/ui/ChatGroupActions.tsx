@@ -1,8 +1,11 @@
 import { text as t, useTranslate } from "@onno/ui";
-import { Button, Input, Label, Popover, PopoverContent, PopoverTrigger } from "@onno/ui";
+import {
+  Button, ContextMenu, ContextMenuButton, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger, DialogShell, Input, Label,
+  Popover, PopoverContent, PopoverTrigger, toast,
+} from "@onno/ui";
 import { useState } from "react";
-import { useId, type ChangeEvent } from "react";
-import { Check, Folder, FolderPlus, MoreHorizontal, Trash2 } from "@onno/ui/icons";
+import { useId, type ReactNode } from "react";
+import { FolderPlus, MoreHorizontal, Pencil, Trash2 } from "@onno/ui/icons";
 import type { ChatGroup, GroupChange } from "./chatGroups";
 
 /**
@@ -41,37 +44,55 @@ export function NewChatGroup({change,conversationId,contactName}:{change:(body:G
   </Popover>;
 }
 
-export function ChatGroupActions({group,change}:{group:ChatGroup;change:(body:GroupChange)=>Promise<void>}) {
-  const [open,setOpen]=useState(false);
+/**
+ * A chat group's menu: rename or delete it. `children` is what it belongs to (right-click, or the keyboard); `button`
+ * adds a visible "…" after them. Renaming asks for the name in a dialog; deleting keeps the group's chats in the inbox.
+ */
+export function ChatGroupMenu({group,change,button=false,className,children}:{
+  group:ChatGroup;change:(body:GroupChange)=>Promise<void>;button?:boolean;className?:string;children?:ReactNode;
+}) {
+  useTranslate();
+  const [renaming,setRenaming]=useState(false);
   const [label,setLabel]=useState(group.label);
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
-  const nameId = `chat-group-name-${group.key}`;
-  const canRename = !!label.trim() && label.trim() !== group.label;
-  const save=async(operation:"rename"|"delete")=>{
-    if (busy || (operation === "rename" && !canRename)) return;
+  const nameId=useId(), formId=useId();
+  const canRename=!!label.trim()&&label.trim()!==group.label;
+  const rename=async()=>{
+    if(busy||!canRename)return;
     setBusy(true);setError("");
-    try {await change({operation,key:group.key,label:label.trim()});setOpen(false);}catch(e){setError((e as Error).message);}finally{setBusy(false);}
+    try {await change({operation:"rename",key:group.key,label:label.trim()});setRenaming(false);}
+    catch(e){setError((e as Error).message);} finally{setBusy(false);}
   };
-  return <Popover open={open} onOpenChange={(value:boolean)=>{if(busy)return;setOpen(value);if(value){setLabel(group.label);setError("");}}}>
-    <PopoverTrigger asChild><Button className="ml-auto" size="sm" variant="ghost" aria-label={t("crm.group.options")}><MoreHorizontal className="size-4" /></Button></PopoverTrigger>
-    <PopoverContent className="w-60 max-w-[calc(100vw-32px)] space-y-2 rounded-card p-2" align="end" sideOffset={8} aria-label={t("crm.group.settings")}>
-      <div className="flex items-center justify-center gap-2 py-1 text-sm font-medium"><Folder className="size-4 text-muted-foreground" />{t("crm.group.settings")}</div>
-      <form className="space-y-2" onSubmit={event=>{event.preventDefault();void save("rename");}}>
-        <div className="space-y-1.5">
-          <Label htmlFor={nameId} className="block text-center text-xs text-muted-foreground">{t("crm.group.name")}</Label>
-          <Input id={nameId} value={label} maxLength={80} disabled={busy} className="h-8 rounded-control text-center text-sm shadow-none" onChange={(event:ChangeEvent<HTMLInputElement>)=>setLabel(event.target.value)} />
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <Button type="button" size="toolbar" className="h-8 rounded-control" variant="subtle" disabled={busy} onClick={()=>setOpen(false)}>{t("crm.group.cancel")}</Button>
-          <Button type="submit" size="toolbar" className="h-8 rounded-control" disabled={busy||!canRename}><Check className="size-3.5" />{t("crm.group.save")}</Button>
-        </div>
+  const remove=async()=>{
+    if(busy)return;
+    setBusy(true);
+    try {await change({operation:"delete",key:group.key});}
+    catch(e){toast.error((e as Error).message);} finally{setBusy(false);}
+  };
+  return <>
+    <ContextMenu>
+      <ContextMenuTrigger className={className}>
+        {children}
+        {button&&<ContextMenuButton><Button className="ml-auto size-8 shrink-0 p-0" size="sm" variant="ghost" aria-label={t("crm.group.options")} title={t("crm.group.options")}><MoreHorizontal className="size-4" aria-hidden="true" /></Button></ContextMenuButton>}
+      </ContextMenuTrigger>
+      <ContextMenuContent aria-label={t("crm.group.options")} width={208}>
+        <ContextMenuItem disabled={busy} onSelect={()=>{setLabel(group.label);setError("");setRenaming(true);}}><Pencil aria-hidden="true" />{t("crm.group.rename")}</ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem variant="destructive" className="items-start" disabled={busy} onSelect={()=>void remove()}><Trash2 className="mt-0.5" aria-hidden="true" />
+          <span><span className="block">{t("crm.group.delete")}</span><span className="block text-xs text-muted-foreground">{t("crm.group.deleteHint")}</span></span></ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+    <DialogShell open={renaming} onOpenChange={(value:boolean)=>{if(!busy&&!value)setRenaming(false);}} size="sm" dismissable={!busy} title={t("crm.group.renameTitle")}
+      footer={<div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" disabled={busy} onClick={()=>setRenaming(false)}>{t("crm.group.cancel")}</Button>
+        <Button type="submit" form={formId} disabled={busy||!canRename}>{t("crm.group.save")}</Button>
+      </div>}>
+      <form id={formId} className="space-y-1.5" onSubmit={(event:{preventDefault:()=>void})=>{event.preventDefault();void rename();}}>
+        <Label htmlFor={nameId}>{t("crm.group.name")}</Label>
+        <Input id={nameId} autoFocus value={label} maxLength={80} disabled={busy} onChange={(event:{target:{value:string}})=>setLabel(event.target.value)} />
+        {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
       </form>
-      <div className="space-y-1 border-t border-border pt-2">
-        <Button type="button" size="toolbar" variant="ghost" className="h-8 w-full justify-center rounded-control font-normal text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={busy} onClick={()=>void save("delete")}><Trash2 className="size-3.5" />{t("crm.group.delete")}</Button>
-        <p className="px-2 text-center text-xs leading-5 text-muted-foreground">{t("crm.group.deleteHint")}</p>
-      </div>
-      {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
-    </PopoverContent>
-  </Popover>;
+    </DialogShell>
+  </>;
 }

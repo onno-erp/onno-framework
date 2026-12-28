@@ -417,6 +417,9 @@ restoration explicitly:
         postingOrder = PostingOrder.CHRONOLOGICAL,
         context = "Inventory")
 public class InventoryCostRegister extends AccumulationRecord {
+    @Dimension(sequenceKey = true)
+    private Ref<Product> product;
+    // resources
 }
 ```
 
@@ -427,6 +430,22 @@ restoring transaction. When a repost or unpost follows a date change, the restor
 earlier of the document's date and the date its movements stand on. Documents with identical timestamps are not re-sequenced among themselves
 (known gap, see `ChronologicalPostingProperties`). Keep `handlePosting` deterministic and free of
 external side effects.
+
+Without a sequence key a backdated change replays every later document of the register. Declare
+`@Dimension(sequenceKey = true)` on the dimension whose values are costed independently (usually the
+product) to replay only the documents the change can reach, directly or through a document that spans
+several products. It promises that movements depend on register balances only for the key values the
+document itself moves. Read them through the register repositories, filtered by the key; a document
+that moves such a register must not read registers without a key, such as an independent stock
+register. Posting fails with a `FrameworkException` when `handlePosting` breaks the promise, except
+for hand-written SQL, which it cannot see.
+
+Posting locks register totals in one order per operation and repeats what the database still aborts
+as a deadlock or serialization failure (`onno.posting.max-attempts`, default 10). `handlePosting` may
+therefore run several times, each time on the document as `beforePost` left it. `beforePost`,
+`beforeUnpost` and the document's rules run once; `afterPost` and events run once, after the commit.
+Nothing is repeated inside a transaction the caller opened, and refusals are never repeated.
+
 Posting atomically claims an existing live, unposted document before writing movements. Core
 `post(...)` rejects an already-posted document; use the atomic `repost(...)` operation when an
 intentional recalculation is required. Posting does not raise the document's version. Instead, a
@@ -1391,7 +1410,14 @@ orders nothing. Logical entity names are checked against the generated model.
   `Navigation`, `NavigationSection`, `NavigationGroup`, `NavigationLink`, and `DefaultNavigation`.
   `NavigationProps` provides the resolved tree, active path, mobile flag and desktop header/footer.
   Custom links share model/page gates and the shell dispatcher. The default desktop sidebar
-  also exposes the `shell.navigation.footer` and `shell.navigation.actions` outlets. See [onno-ui/README.md](onno-ui/README.md) for examples.
+  also exposes the `shell.navigation.footer` and `shell.navigation.actions` outlets. Use `useSidebar()`
+  for a custom toggle, `collapsible: false` for a fixed section caption and `pinned: "bottom"` for a
+  section below the account. `ExpandSurface` keeps a panel mounted and inert while closed.
+  See [onno-ui/README.md](onno-ui/README.md) for examples.
+- **Menus and filters.** Use `ContextMenu` for right-click actions and `DropdownMenu` for buttons.
+  Both take the same `ContextMenuItem`, `ContextMenuCheckboxItem` and `ContextMenuSub` rows.
+  `defineApp({ listFilters: "menu" })` opts entity lists into `FilterMenu` and `FilterChips`.
+  The CRM inbox opts in with `toolbar.filterMenu`. Preserve the server's column key for computed facets.
 - **Login page**: `defineApp({ login: MyLogin })` replaces `/login` (the seeded `pages/LoginPage.tsx`
   starts as `<DefaultLogin {...props} />`) (a one-time code form, a lone
   "Sign in with Keycloak" button, …). It gets `LoginPageProps` and signs in with `useSignIn()`

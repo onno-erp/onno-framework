@@ -49,8 +49,11 @@ import {
   ContextMenuSeparator,
   ContextMenuShortcut,
   ContextMenuSub,
+  DropdownMenu,
 } from "../ui/context-menu";
-import { Icon } from "../../lib/icons";
+import { Icon, type IconSource } from "../../lib/icons";
+import { useAppConfig } from "../../lib/app-config";
+import { FilterChips, FilterMenu, type FilterMenuItem } from "./filter-menu";
 import { api, ApiError, downloadJson, downloadSelection, handleUnauthorized, isSessionLapse, parseApiError } from "../../lib/api";
 import { useAuthUser } from "../../providers/auth-provider";
 import { useCommandFeedback } from "../../lib/command-feedback";
@@ -158,6 +161,8 @@ export type FilterOption = { value: string; label: string; color?: string; avata
 export type ListFilterControl = {
   key: string;
   label: string;
+  /** Shown before the label in the filter menu and its chips. */
+  icon?: IconSource;
   column: string;
   type: "options" | "multiOptions" | "contains" | "startsWith" | "dateRange" | "numberRange";
   options: FilterOption[];
@@ -986,6 +991,7 @@ function SearchChip({
   onCommit,
   openWidth,
   debounceMs = 0,
+  solid = false,
 }: {
   /** Collapsed-chip label, no ellipsis — the input's placeholder appends one on open. */
   label: string;
@@ -994,6 +1000,8 @@ function SearchChip({
   openWidth: number;
   /** >0: keystrokes commit after this pause (TextFacet semantics); 0: every keystroke commits. */
   debounceMs?: number;
+  /** A plain outline: the dashes mark an unset filter, and beside the filter menu there are none. */
+  solid?: boolean;
 }) {
   // Starts open when a query was restored (e.g. from the URL)… and immediately blurs closed into
   // the badge form, which is fine — the query stays visible either way.
@@ -1032,7 +1040,7 @@ function SearchChip({
           ? "border-solid border-input bg-transparent"
           : active
             ? "border-solid border-input bg-accent text-foreground"
-            : "border-dashed border-input bg-transparent text-muted-foreground hover:border-solid hover:bg-accent hover:text-foreground"
+            : cn(solid ? "border-solid" : "border-dashed", "border-input bg-transparent text-muted-foreground hover:border-solid hover:bg-accent hover:text-foreground")
       )}
       style={{ width: open ? openWidth : chipW ?? undefined }}
     >
@@ -1673,6 +1681,10 @@ export function EntityListView({
     compactPresentation?: "inline" | "sheet";
     /** Show persistent navigation beside a custom workspace when its container has room. */
     filterSidebar?: boolean;
+    /** Gather the filters behind one button (`FilterMenu`) with the set ones as chips below, instead of a chip per filter. */
+    filterMenu?: boolean;
+    /** Filters the host applies itself (through `queryParams`), listed in the menu before the list's own. */
+    extraFilters?: FilterMenuItem[];
   };
 }) {
   // A `renderer` prop is a custom body on its own: it is the list's custom view (opened by default
@@ -1703,7 +1715,9 @@ export function EntityListView({
     observer.observe(toolbarElement);
     return () => observer.disconnect();
   }, [toolbarElement]);
-  const mobileControls = toolbarOptions?.filterSidebar || (touchToolbar || (availableToolbarWidth != null && availableToolbarWidth < 560))
+  const { app } = useAppConfig();
+  const filterMenu = toolbarOptions?.filterMenu ?? (app.listFilters === "menu" && !toolbarOptions?.filterSidebar);
+  const mobileControls = toolbarOptions?.filterSidebar || !filterMenu && (touchToolbar || (availableToolbarWidth != null && availableToolbarWidth < 560))
     && toolbarOptions?.compactPresentation === "sheet";
   const showControl = (key: string) => !toolbarOptions?.controls || toolbarOptions.controls.includes(key);
   const queryParamSig = JSON.stringify(queryParams ?? {});
@@ -2111,6 +2125,8 @@ export function EntityListView({
     (list.newUrl ? 90 : 0);
   const constrainedActions = toolbarWidth != null && toolbarWidth < controlsWidthEstimate + 170;
   const compact = toolbarWidth != null && toolbarWidth < 560;
+  // With the filters in one menu a narrow list takes two lines: its title, then search, the menu and the actions.
+  const stacked = compact && filterMenu;
   // Secondary commands drop their labels before they crowd the filters out of the rail.
   const iconCommands = compact || constrainedActions || (filters.length > 2 && toolbarWidth != null && toolbarWidth < 1280);
 
@@ -3253,11 +3269,6 @@ export function EntityListView({
             </ContextMenuItem>
           );
         };
-        // Built-ins: batch = label + open + delete; single = open/duplicate/copy-link/delete — minus
-        // the write items (edit, dup, delete) when the viewer can't write the entity.
-        const itemCount = onlyMenuActions
-          ? onlyMenuActions.length
-          : (batch ? (canWrite ? 3 : 2) : canWrite ? 5 : 2) + flatCustom.length + submenus.length;
         const showDuplicate = canWrite && !builtInHidden("duplicate");
         const showDelete = canWrite && !builtInHidden("delete");
         return (
@@ -3268,7 +3279,6 @@ export function EntityListView({
               if (!o) close();
             }}
             width={216}
-            estimatedHeight={itemCount * 38 + 24}
           >
             {!onlyMenuActions && <ExtensionSlot name="entity.list.context-menu" context={{execute:async(key,input)=>{const c=allCommands.find(c=>c.key===key&&c.target!=="collection");if(!c)throw new Error("Unknown row command");if(batch)await runBatchCommand(c,[...selected],input as CommandFormValues,true);else await runCommand(c,rowMenu.id,input as CommandFormValues,true);},surface:"entity-list",kind,name,recordId:rowMenu.id,record:rowMenu.row,selectedIds:[...selected],permissions:{canWrite},refresh:reload,closeMenu:close,openRecord:(kind,name,id)=>openRoute(`onno://${kind}/${name}/${id}`)}} />}
             {onlyMenuActions ? (
@@ -3405,10 +3415,30 @@ export function EntityListView({
   const oneCard = !fullBleed && tableBody;
   const bodyGutter = fullBleed ? "p-4" : undefined;
   const relocateToolbar = toolbarPlacement === "renderer" && customMode && !!CustomRenderer;
+  const shownFilters = filters
+    .filter((f) => showControl("filters") && (!toolbarOptions?.filterKeys || toolbarOptions.filterKeys.includes(f.key)))
+    .sort((a, b) => toolbarOptions?.filterKeys ? toolbarOptions.filterKeys.indexOf(a.key) - toolbarOptions.filterKeys.indexOf(b.key) : 0);
+  const filterItems: FilterMenuItem[] = !filterMenu || mapMode ? [] : [...(toolbarOptions?.extraFilters ?? []), ...shownFilters.map((f): FilterMenuItem => {
+    const state = filterState[f.key];
+    const base = { key: f.key, label: f.label, icon: f.icon };
+    const set = (next: FilterState[string]) => setFilterState((s) => ({ ...s, [f.key]: next }));
+    if (f.type === "dateRange" || f.type === "numberRange") {
+      return { ...base, type: f.type === "dateRange" ? "dates" : "numbers", from: state?.from ?? "", to: state?.to ?? "", onChange: set };
+    }
+    if (f.type === "contains" || f.type === "startsWith") return { ...base, type: "text", value: state?.text ?? "", onChange: (text) => set({ text }) };
+    const multi = f.type === "multiOptions";
+    return { ...base, options: f.options, multi, selected: multi ? state?.in ?? [] : state?.eq ? [state.eq] : [],
+      onChange: (next) => set(multi ? { in: next } : { eq: next[0] ?? "" }) };
+  })];
   const dockFilters = !!toolbarOptions?.filterSidebar && relocateToolbar && !touchToolbar && workspaceWidth >= 1100;
+  const searchField = <div className="relative min-w-0 flex-1">
+    <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+    <Input type="search" aria-label={t("list.searchLabel")} placeholder={t("list.searchLabel")} value={query} onChange={event => setQuery(event.target.value)}
+      className={cn("w-full pl-8 shadow-none [&::-webkit-search-cancel-button]:hidden", touchToolbar ? "h-10 text-base" : "h-8")} />
+  </div>;
   const listToolbar = (
       <div data-list-toolbar="" className={relocateToolbar ? "shrink-0 min-w-0 border-b border-border/50 bg-card" : cn("shrink-0 overflow-hidden", !mobileControls && "border-b border-border bg-card", !mobileControls && !oneCard && !fullBleed && "mb-3 rounded-card border")}>
-      <div className={cn("flex min-h-12 min-w-0 items-center gap-2 py-2", fullBleed ? "px-4" : "px-3")}>
+      <div className={cn("flex min-h-12 min-w-0 items-center gap-2 py-2", stacked && "flex-wrap", fullBleed ? "px-4" : "px-3")}>
         {/* title + host control + row count. The host-provided control (e.g. the register's
             Balance/Movements toggle) sits between the fixed title and the count, so a changing
             count (or the "…" while it loads) never shifts the control the user is clicking. */}
@@ -3489,8 +3519,8 @@ export function EntityListView({
           ) : null}
 
         {/* filter facets */}
-        {!mapMode &&
-          filters.filter(f => showControl("filters") && (!toolbarOptions?.filterKeys || toolbarOptions.filterKeys.includes(f.key))).sort((a,b)=>toolbarOptions?.filterKeys ? toolbarOptions.filterKeys.indexOf(a.key)-toolbarOptions.filterKeys.indexOf(b.key) : 0).map((f) => {
+        {!mapMode && !filterMenu &&
+          shownFilters.map((f) => {
             if (f.type === "dateRange") {
               return (
                 <DateRangeFacet
@@ -3543,7 +3573,7 @@ export function EntityListView({
               />
             );
           })}
-          {!mapMode && activeFilterCount > 0 ? (
+          {!mapMode && !filterMenu && activeFilterCount > 0 ? (
             <button
               type="button"
               onClick={clearAllFilters}
@@ -3574,11 +3604,12 @@ export function EntityListView({
         </div>
 
         {/* right cluster — search, view toggle, collection commands, New */}
-        <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-2">
+        <div className={cn("flex flex-nowrap items-center gap-2", stacked ? "w-full" : "ml-auto shrink-0")}>
           {/* search — a facet-grammar chip that expands inline into the search input (SearchChip) */}
           {!mobileControls && !mapMode && list.searchable && showControl("search") && toolbarOptions?.search !== false ? (
-            <SearchChip label={t("list.searchLabel")} value={query} onCommit={setQuery} openWidth={constrainedActions ? 160 : 208} />
+            stacked ? searchField : <SearchChip label={t("list.searchLabel")} value={query} onCommit={setQuery} openWidth={constrainedActions ? 160 : 208} solid={filterMenu} />
           ) : null}
+          {filterItems.length ? <FilterMenu items={filterItems} footer={toolbarFooter} /> : null}
           {showControl("views") && toolbarOptions?.viewSwitcher !== false && allowedViews.length > 1 ? (
             // Table plus whichever alternate bodies the list declares.
             <Segmented
@@ -3651,25 +3682,22 @@ export function EntityListView({
             </button>
           ) : null}
           {canExport && !picking && !mapMode && !scheduleMode ? (
-            <Popover open={exportOpen} onOpenChange={setExportOpen}>
-              <PopoverTrigger asChild>
-                <Button type="button" size="toolbar" variant="ghost" className="px-2 text-muted-foreground" disabled={exportBusy}
-                  tooltip={t("tooltip.list.export")} aria-label={t("list.export")} aria-haspopup="menu">
-                  {exportBusy ? <Loader2 className="animate-spin" /> : <Icon name="download" size={16} />}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="end" role="menu" aria-label={t("list.export")} className="min-w-40 p-1">
-                <ContextMenuItem disabled={exportBusy} onSelect={() => void exportList("xlsx")}>
-                  <FileSpreadsheet aria-hidden="true" /> XLSX
-                </ContextMenuItem>
-                <ContextMenuItem disabled={exportBusy} onSelect={() => void exportList("csv")}>
-                  <FileText aria-hidden="true" /> CSV
-                </ContextMenuItem>
-              </PopoverContent>
-            </Popover>
+            <DropdownMenu open={exportOpen} onOpenChange={setExportOpen} label={t("list.export")} width={160} trigger={
+              <Button type="button" size="toolbar" variant="ghost" className="px-2 text-muted-foreground" disabled={exportBusy}
+                tooltip={t("tooltip.list.export")} aria-label={t("list.export")}>
+                {exportBusy ? <Loader2 className="animate-spin" /> : <Icon name="download" size={16} />}
+              </Button>}>
+              <ContextMenuItem disabled={exportBusy} onSelect={() => void exportList("xlsx")}>
+                <FileSpreadsheet aria-hidden="true" /> XLSX
+              </ContextMenuItem>
+              <ContextMenuItem disabled={exportBusy} onSelect={() => void exportList("csv")}>
+                <FileText aria-hidden="true" /> CSV
+              </ContextMenuItem>
+            </DropdownMenu>
           ) : null}
         </div>
       </div>
+      {filterItems.length ? <FilterChips items={filterItems} className={cn("pb-2", fullBleed ? "px-4" : "px-3")} footer={toolbarFooter} /> : null}
       {toolbarContent && <div className="border-t border-border/50 px-2.5 py-2">{toolbarContent}</div>}
       </div>
 
@@ -3677,7 +3705,17 @@ export function EntityListView({
 
   const filterTrigger = <Button variant="subtle" tooltip={t("list.filters")} aria-label={t("list.filters")} aria-expanded={filterSheetOpen} onClick={dockFilters || toolbarOptions?.filterSidebar ? () => setFilterSheetOpen(value => !value) : undefined} className="relative size-9 shrink-0 rounded-field border-input bg-muted p-0"><ListFilter className="size-4" />{activeFilterCount + (queryParams?.eq?.length ?? 0) > 0 && <span className="absolute right-1 top-1 size-2 rounded-full bg-primary" />}</Button>;
   const filterContents = <div data-compact-filter-sheet="" className="onno-compact-controls w-full min-w-0">{listToolbar}</div>;
-  const toolbarPresentation = mobileControls ? <div data-compact-list-toolbar="" className="onno-compact-controls min-w-0 w-full">
+  // The menu takes the filters out of the toolbar, so a list on its own surface needs one line: search and the menu.
+  const menuToolbar = <div data-filter-menu-toolbar="" className="min-w-0 w-full">
+    <div className="flex items-center gap-1">
+      {list.searchable && showControl("search") && toolbarOptions?.search !== false ? searchField : <span className="flex-1" />}
+      <FilterMenu items={filterItems} footer={toolbarFooter} className={touchToolbar ? "size-10" : undefined} />
+    </div>
+    <FilterChips items={filterItems} footer={toolbarFooter} className="pt-2" />
+    {headerExtra ? <div className="pt-2 empty:hidden">{headerExtra}</div> : null}
+    {toolbarContent ? <div className="pt-2">{toolbarContent}</div> : null}
+  </div>;
+  const toolbarPresentation = filterMenu && relocateToolbar ? menuToolbar : mobileControls ? <div data-compact-list-toolbar="" className="onno-compact-controls min-w-0 w-full">
     <div className="flex items-center gap-2">
       {dockFilters && <Button variant="subtle" aria-label={t(sidebarCollapsed ? "list.showSidebar" : "list.hideSidebar")} tooltip={t(sidebarCollapsed ? "list.showSidebar" : "list.hideSidebar")} aria-expanded={!sidebarCollapsed} aria-controls={sidebarId} onClick={() => setSidebarCollapsed(value => !value)} className="relative size-9 shrink-0 rounded-field border-input bg-muted p-0">
         {sidebarCollapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}

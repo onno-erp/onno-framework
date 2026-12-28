@@ -93,6 +93,9 @@ put the localized label in `title`; route compatibility still depends on that st
 set `allowNegative=true` only for a balance whose domain permits debt or overdrafts. The policy is
 ignored for `TURNOVER` registers. `postingOrder=CHRONOLOGICAL` reverses and reposts later affected
 documents after a backdated post/repost/unpost; use it for order-dependent calculations such as average cost.
+`@Dimension(sequenceKey=true)` (default `false`, chronological registers only) limits that replay to
+documents reachable through equal key values; `handlePosting` must then read only registers with a
+key, filtered by it and only for the keys it moves (checked, except for hand-written SQL).
 
 ### `@InformationRegister` (on a class extending `InformationRecord`)
 `name` (required), `title=""` (display label; falls back to `name`), `tableName=""`,
@@ -267,6 +270,9 @@ validation exception/payload.
   sections. Save and commit derived fields first; keep posting calculations in local variables
   (or non-persisted fields) rather than mutating `@Attribute`/`@TabularSection` fields, as
   posting never writes them back and passes the same instance to `DocumentPostedEvent`.
+  A deadlock or serialization failure repeats the operation (`onno.posting.max-attempts`, default 10):
+  `handlePosting` runs again on the document as `beforePost` left it, while `beforePost`, `afterPost`
+  and events run once. Nothing is repeated inside a transaction the caller opened.
   Core `post` rejects an already-posted document; `repost` reverses old movements and writes the
   recalculated set in one transaction, preserving the old posting if recalculation fails. Unpost
   rejects drafts and deleted documents.
