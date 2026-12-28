@@ -98,7 +98,7 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
                 .addResourceLocations(app + "assets/", shell + "assets/")
                 // Files Vite did not fingerprint are fetched again each time: packaged jars often carry
                 // a constant timestamp, so Last-Modified would answer 304 for a file a deployment changed.
-                .setCacheControl(CacheControl.noCache())
+                .setCacheControl(CacheControl.noCache().cachePrivate())
                 .setUseLastModified(false)
                 .setEtagGenerator(UiAutoConfiguration::contentTag)
                 // No server-side resolver cache: it does not tell the encodings a client refuses apart.
@@ -113,7 +113,7 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
         // As for /assets/: the locations name the directory, since the pattern's prefix is stripped.
         registry.addResourceHandler("/app-icons/**")
                 .addResourceLocations(app + "app-icons/", shell + "app-icons/")
-                .setCacheControl(CacheControl.noCache())
+                .setCacheControl(CacheControl.noCache().cachePrivate())
                 .setUseLastModified(false)
                 .setEtagGenerator(UiAutoConfiguration::contentTag)
                 .resourceChain(true);

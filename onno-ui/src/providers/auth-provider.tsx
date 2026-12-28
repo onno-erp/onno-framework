@@ -46,8 +46,6 @@ type SessionMessage = { type: "signed-out" } | { type: "signed-in"; user: string
 
 /** A session check that hangs must not hold back the next one. */
 const CHECK_TIMEOUT_MS = 15_000;
-/** How long a page may stay usable while it is unknown whether its session is another user's now. */
-const DOUBT_MS = 1_000;
 const DOUBT_RETRY_MS = 5_000;
 function answered<T>(request: Promise<T>): Promise<T> {
   let timer: number | undefined;
@@ -121,25 +119,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const sessionChannel = useRef<BroadcastChannel | null>(null);
   const recheckRef = useRef(() => {});
-  // Another tab signed in as someone else and the server has not yet said who this page's requests
-  // act as. An unanswered page is covered by the sign-in screen, keeping its forms, and asks again.
+  const refreshRef = useRef<() => Promise<void>>(async () => {});
+  // Another tab signed in as someone else, and until the server says who this page's requests act as
+  // the sign-in screen covers it. Its forms stay, and the question is asked again until answered.
   const doubtRef = useRef(false);
   const doubtTimer = useRef<number | undefined>(undefined);
-  const cover = useCallback(() => {
-    if (!doubtRef.current || leavingRef.current) return;
-    expiredRef.current = true;
-    setExpired(true);
-    window.clearTimeout(doubtTimer.current);
-    doubtTimer.current = window.setTimeout(() => {
-      if (!doubtRef.current) return;
-      recheckRef.current();
-      doubtTimer.current = window.setTimeout(cover, DOUBT_RETRY_MS);
-    }, DOUBT_RETRY_MS);
-  }, []);
   const settle = useCallback(() => {
     doubtRef.current = false;
-    window.clearTimeout(doubtTimer.current);
+    window.clearInterval(doubtTimer.current);
   }, []);
+  const doubt = useCallback(() => {
+    settle();
+    doubtRef.current = true;
+    expiredRef.current = true;
+    setExpired(true);
+    doubtTimer.current = window.setInterval(() => void refreshRef.current(), DOUBT_RETRY_MS);
+  }, [settle]);
   useEffect(() => settle, [settle]);
   const tellTabs = useCallback((message: SessionMessage) => sessionChannel.current?.postMessage(message), []);
   useEffect(() => {
@@ -158,11 +153,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Perhaps someone else, whose requests this page would now be making. The server says who:
         // an app's own backend may keep a session per tab, and then nothing has changed here.
         const other = pageUser !== null && userMark(pageUser) !== data.user;
-        if (other && wasAuthenticatedRef.current) {
-          doubtRef.current = true;
-          window.clearTimeout(doubtTimer.current);
-          doubtTimer.current = window.setTimeout(cover, DOUBT_MS);
-        }
+        if (other && wasAuthenticatedRef.current) doubt();
         if (other || !wasAuthenticatedRef.current || expiredRef.current) recheckRef.current();
       }
     };
@@ -170,7 +161,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessionChannel.current = null;
       channel.close();
     };
-  }, [cover, leave]);
+  }, [doubt, leave]);
 
   /** `chosen`: the user just signed in here, rather than a check finding them signed in. */
   const signedIn = useCallback((next: AuthUser, chosen = false) => {
@@ -246,12 +237,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // No answer about the session (offline, a restarting server, a proxy's error page) is not
         // "signed out": a signed-in tab stays as it is, and a page still starting says so.
         setUnreachable(true);
-        cover();
       }
     } finally {
       if (!stale()) setLoading(false);
     }
-  }, [cover, handleSessionLost, signedIn]);
+  }, [handleSessionLost, signedIn]);
 
   /** One check at a time: a burst of 401s asks once. */
   const refresh = useCallback((): Promise<void> => {
@@ -260,6 +250,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     checkRef.current = running;
     return running;
   }, [check]);
+  refreshRef.current = refresh;
   /** Ask anew: the answer to a check already under way may be about the session before. */
   recheckRef.current = () => {
     epochRef.current += 1;

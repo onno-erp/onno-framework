@@ -243,11 +243,8 @@ function start() {
   // Become leader as soon as the lock is free. request() queues behind the current holder; its
   // callback holds the lock (and thus leadership) until we resolve `released`. A leader tab that
   // closes releases the lock automatically, so a queued follower takes over.
-  // Asked before the lock is requested, so it is answered before the lock can be granted.
+  let granted = false;
   let queued = false;
-  navigator.locks.query?.()
-    .then(({ held }) => { queued = !!held?.some((lock) => lock.name === LEADER_LOCK); })
-    .catch(() => { /* the lock request below decides */ });
   navigator.locks
     .request(LEADER_LOCK, () =>
       new Promise<void>((resolve) => {
@@ -255,6 +252,7 @@ function start() {
           resolve(); // torn down before we won the election — don't open a stream
           return;
         }
+        granted = true;
         releaseLock = resolve;
         // Queued behind another tab: what happened since its stream ended reached nobody.
         startStream(true, queued);
@@ -263,6 +261,10 @@ function start() {
     .catch(() => {
       // Lock request rejected (unexpected) — leave the tab as a passive channel follower.
     });
+  // Asked after the request, which a free lock grants first: held but not ours means we are waiting.
+  navigator.locks.query?.()
+    .then(({ held }) => { queued = !granted && !!held?.some((lock) => lock.name === LEADER_LOCK); })
+    .catch(() => { /* taken for the first leader */ });
 }
 
 function stop() {

@@ -75,13 +75,9 @@ function ProtectedApp({ login }: { login?: ComponentType<LoginPageProps> }) {
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
-  if (user.passwordChangeRequired) {
-    return <ChangePasswordView />;
-  }
-
   return (
     <>
-      <AuthenticatedWorkspace />
+      {user.passwordChangeRequired ? <ChangePasswordView /> : <AuthenticatedWorkspace />}
       {expired ? <SessionExpired component={login} /> : null}
     </>
   );

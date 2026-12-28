@@ -18,6 +18,7 @@ import static org.springframework.http.MediaType.TEXT_HTML;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class UiResourceRoutingTest {
@@ -84,7 +85,9 @@ class UiResourceRoutingTest {
     void theManifestsIconsAreServed() throws Exception {
         mvc.perform(get("/app-icons/fixture.png"))
                 .andExpect(status().isOk())
-                .andExpect(content().contentType("image/png"));
+                .andExpect(content().contentType("image/png"))
+                .andExpect(header().string("Cache-Control", "no-cache, private"))
+                .andExpect(header().exists("ETag"));
         mvc.perform(get("/app-icons/missing.png")).andExpect(status().isNotFound());
     }
 
@@ -144,7 +147,7 @@ class UiResourceRoutingTest {
     @Test
     void assetWithoutAFingerprintIsNeverServedFromTheCacheUnchecked() throws Exception {
         var response = mvc.perform(get("/assets/routing-test.css")).andReturn().getResponse();
-        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-cache");
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-cache, private");
         // A jar's constant timestamp would answer 304 for a file the deployment changed.
         assertThat(response.getHeader("Last-Modified")).isNull();
         mvc.perform(get("/assets/routing-test.css").header("If-None-Match", response.getHeader("ETag")))
