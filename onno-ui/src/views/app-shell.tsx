@@ -136,6 +136,8 @@ type ConfirmState = {
   message?: string;
   confirmLabel: string;
   danger?: boolean;
+  /** Replaces the severity glyph above the title. */
+  icon?: LucideIcon;
   onConfirm: () => void;
 };
 
@@ -768,6 +770,7 @@ function Shell() {
             message: t("confirm.delete.document.message"),
             confirmLabel: t("action.delete"),
             danger: true,
+            icon: Trash2,
             onConfirm: () => api.deleteDocument(name, id).then(after).catch((error) => commandFeedback.notifyError(error)),
           });
         } else if (kind === "catalogs") {
@@ -776,6 +779,7 @@ function Shell() {
             message: t("confirm.delete.item.message"),
             confirmLabel: t("action.delete"),
             danger: true,
+            icon: Trash2,
             onConfirm: () => api.deleteCatalogItem(name, id).then(after).catch((error) => commandFeedback.notifyError(error)),
           });
         }
@@ -1670,6 +1674,7 @@ function Shell() {
       title={confirm.title}
       description={confirm.message}
       tone={confirm.danger ? "error" : "info"}
+      icon={confirm.icon ? <confirm.icon aria-hidden="true" /> : undefined}
       size="sm"
       onOpenChange={(open) => {
         if (!open) setConfirm(null);
@@ -1678,7 +1683,7 @@ function Shell() {
         <>
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             tooltip={false}
             onClick={() => setConfirm(null)}
           >

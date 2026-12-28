@@ -1,11 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
+import { ExternalLink, MessageCircle, Trash2 } from "@onno/ui/icons";
 import { Button, DialogShell, Input, Label, Textarea } from "@onno/ui";
 
 /**
  * The canonical accessible modal for action forms, confirmations and action feedback (React Aria:
- * focus trap and restore, Escape, backdrop). `tone` picks the header glyph; `role="alertdialog"`
- * for destructive confirmations.
+ * focus trap and restore, Escape, backdrop). A success, warning or error `tone` puts its glyph
+ * above the title, `icon` puts your own there, a plain form has none. `role="alertdialog"` for
+ * destructive confirmations; the secondary action is a `ghost` button.
  */
 const meta = {
   title: "Controls/DialogShell",
@@ -40,7 +42,7 @@ export const Playground: Story = {
           onOpenChange={setOpen}
           footer={
             <>
-              <Button variant="outline" onClick={() => setOpen(false)}>Keep order</Button>
+              <Button variant="ghost" onClick={() => setOpen(false)}>Keep order</Button>
               <Button variant="destructive" onClick={() => setOpen(false)}>Cancel order</Button>
             </>
           }
@@ -62,7 +64,12 @@ export const Form: Story = {
           {...args}
           open={open}
           onOpenChange={setOpen}
-          footer={<Button onClick={() => setOpen(false)}>Record return</Button>}
+          footer={
+            <>
+              <Button variant="ghost" tooltip={false} onClick={() => setOpen(false)}>Cancel</Button>
+              <Button onClick={() => setOpen(false)}>Record return</Button>
+            </>
+          }
         >
           <div className="grid gap-4">
             <div className="grid gap-2"><Label htmlFor="qty">Quantity</Label><Input id="qty" type="number" defaultValue={1} /></div>
@@ -71,6 +78,41 @@ export const Form: Story = {
         </DialogShell>
       </div>
     );
+  },
+};
+
+/** The dialog's own icon, and a primary action that has one too. */
+export const WithIcon: Story = {
+  args: {
+    title: "Connect ChatGPT",
+    description: "Chat with an assistant right here, on your own ChatGPT plan. It can look things up in this application: your messages and the records it reads are sent to ChatGPT.",
+    tone: "info",
+    size: "sm",
+    icon: <MessageCircle aria-hidden />,
+    footer: (
+      <>
+        <Button variant="ghost" tooltip={false}>Cancel</Button>
+        <Button tooltip={false}><ExternalLink aria-hidden />Continue in browser</Button>
+      </>
+    ),
+  },
+};
+
+/** A deletion: the action's own icon in the error tone, not the failure glyph. */
+export const Delete: Story = {
+  args: {
+    title: "Delete document?",
+    description: "The document will be marked as deleted.",
+    tone: "error",
+    size: "sm",
+    role: "alertdialog",
+    icon: <Trash2 aria-hidden />,
+    footer: (
+      <>
+        <Button variant="ghost" tooltip={false}>Cancel</Button>
+        <Button variant="destructive" tooltip={false}>Delete</Button>
+      </>
+    ),
   },
 };
 

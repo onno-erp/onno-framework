@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { DialogPortalContext, useDialogPortal } from "./dialog-portal";
+import { dialogBackdropClass, DialogPortalContext, useDialogPortal } from "./dialog-portal";
 import { createContext, useContext, useRef, useState, useCallback, useEffect, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { Drawer } from "vaul";
@@ -97,7 +97,7 @@ export function FacetSheet({
     return createPortal(
       <ModalFocus onOpen={() => contentRef.current?.focus()}>
       <div ref={setContentRef} tabIndex={-1} className="fixed inset-0 z-50 flex items-center justify-center p-6 outline-none" role="dialog" aria-modal="true" aria-label={label}>
-        <button type="button" tabIndex={-1} aria-label={t("action.close")} className="absolute inset-0 bg-black/50" onClick={onClose} />
+        <button type="button" tabIndex={-1} aria-label={t("action.close")} className={`absolute inset-0 ${dialogBackdropClass}`} onClick={onClose} />
         <div className="relative flex max-h-[82dvh] w-full max-w-xl flex-col overflow-hidden rounded-card border bg-popover text-popover-foreground shadow-raised outline-none">
           <div className="flex shrink-0 items-center justify-between border-b px-4 py-3">
             <span className="text-sm font-medium">{label}</span>
@@ -121,7 +121,7 @@ export function FacetSheet({
   return (
     <FacetSheetContext.Provider value={true}><Root open={open} onOpenChange={onOpenChange} direction="bottom" closeThreshold={0.32}>
       <Drawer.Portal>
-        <Drawer.Overlay className="fixed inset-0 z-50 bg-black/50" />
+        <Drawer.Overlay className={`fixed inset-0 z-50 ${dialogBackdropClass}`} />
         <Drawer.Content ref={setContentRef} className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col rounded-t-2xl border-t bg-popover pb-[max(env(safe-area-inset-bottom),0.75rem)] text-popover-foreground shadow-raised outline-none">
           <Drawer.Handle className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border" />
           <Drawer.Title className="sr-only">{label}</Drawer.Title>

@@ -45,7 +45,9 @@ The exports in `src/index.ts` remain the stable entry point for applications.
   calendar lane/event rectangle, generic row, error/empty-state box, or skeleton bar.
 - **Typography** — SF Pro Text/Display (system fallback), regular 400 and medium 500 only, with
   `-0.15px` tracking. Use only the 12px, 13px, 14px and 24px scale steps, plus
-  `text-display` (32px) for the one figure, time or date a page or card is about.
+  `text-display` (32px) for the one figure, time or date a page or card is about, and
+  `text-dialog` (16px) for a modal's title. Do not pass `text-dialog` through `cn()` beside a text
+  colour: `tailwind-merge` takes it for one and drops it.
 - **Text hierarchy** — `foreground`, `muted-foreground` and `text-tertiary`, all readable (4.5:1 or
   better) on the canvas and on a card in both themes. Hierarchy comes from these and from weight
   400/500, not from a second typeface or size.
@@ -220,8 +222,9 @@ loading and buckets marked `failed` (with `retry`) on failure; `useEntityRows` c
 | `EntityListView` | `components/lists/entity-list.tsx` | The list (see above). |
 | `Chart` (+`TimeRange`), `Stat`, `Sparkline`, `Gauge` | `components/widgets/chart.tsx`, `components/widgets/stat.tsx`, `components/widgets/sparkline.tsx`, `components/widgets/gauge.tsx` | All chart kinds, KPI/trend/gauge tiles. |
 | `Kanban`, `Calendar`, `RecentRecords`, `EntityMap` | `components/widgets/kanban.tsx`, `components/widgets/calendar.tsx`, `components/widgets/recent-records.tsx`, `components/maps/entity-map.tsx` | Board / calendar / compact list / map surfaces. |
-| `DialogShell` | `components/ui/dialog-shell.tsx` | Canonical focus-managed shell for action forms, confirmations, and typed action feedback. Selects and popovers inside it portal into the dialog; while one is open, a press outside it closes only that popup, the next one closes the dialog (`useOutsidePressGuard`, also used by the ref picker's "Show all…" dialog). |
+| `DialogShell` | `components/ui/dialog-shell.tsx` | Canonical focus-managed shell for action forms, confirmations, and typed action feedback. One flat surface: an optional bare glyph (a non-info `tone`, or `icon`; deletions use `Trash2` in the error tone), title, description, content, then the actions at the bottom right, the secondary one `variant="ghost"`. Header and footer draw a hairline only while content is scrolled out of view behind them. Selects and popovers inside it portal into the dialog; while one is open, a press outside it closes only that popup, the next one closes the dialog (`useOutsidePressGuard`, also used by the ref picker's "Show all…" dialog). |
 | `FloatingWindow` / `windows` | `components/ui/window-manager.tsx` | Non-modal application windows: docked (bottom-right row), floating (drag + 8-edge resize), minimized (title bar, content stays mounted), maximized; full screen on phones. With `anchorRef` it is pinned above an element (the agent chat above its strip), and `fillHeight` stands it beside the content panels, with their top, bottom, fill and header line. One shell layer (`WindowLayer`, `z-[45]`: above the page, below popovers `z-50` and modals `z-[70]`). Use it for work beside the page (compose, previews, tools); use `DialogShell` for blocking decisions. |
+| `AgentConnection` / `AgentSteps` | `components/shell/agent-connection.tsx`, `agent-steps.tsx`, `agent-steps.css` | Sign-in to a personal assistant account: one dialog from introduction to connected, three steps side by side with looping SVG pictures. The markup draws each picture's last frame, which reduced motion shows; `animationend` starts the next one. |
 | `CommandFormDialog` | `components/actions/command-form-dialog.tsx` | Server-declared command input forms inside `DialogShell`; retains input and renders rejection errors. |
 | `Section`, `StatRow`, `Field`/`FieldGrid`, `Notice`, `Meter`, `Facts`, `ItemList`/`Item` | `components/ui/blocks.tsx` | The parts of a page body, with spacing, type and phone layout decided. |
 | `EmptyState`, `LoadingState`, `ErrorState`, `QueryState` | `components/ui/blocks.tsx` | The states of a read; `QueryState` picks one from a query. |
@@ -315,6 +318,10 @@ exceptions. Keep component tests for every custom picker trigger.
   edits is never replaced, not even by the browser's own Back / Forward; the route opens beside it.
   An island keeps at most 15 tabs: past that it quietly closes its least recently used tab that is
   neither active nor dirty. A tab's context menu offers "Close other tabs".
+- Phase (`defineApp({ flavor: "phase" })`) changes only tokens: Onest, tighter radii and an ink and
+  lime palette. It shares the sidebar, links, extension outlets and mobile tabs with the standard
+  flavor; do not fork a component for it. Scope its tokens to `html[data-onno-flavor="phase"] body`
+  so they reach portaled menus too.
 - The desktop sidebar (`shell/desktop-navigation.tsx`) is one 240px column: the app's mark and name
   (opens home), every authored section, then `shell.navigation.footer`, `shell.navigation.actions`
   and the account with notifications. Section titles are small, muted and fold their block; the

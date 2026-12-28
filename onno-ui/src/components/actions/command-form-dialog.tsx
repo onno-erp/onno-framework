@@ -402,7 +402,7 @@ export function CommandFormDialog({
         <>
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             tooltip={false}
             disabled={locked}
             onClick={onClose}
@@ -427,7 +427,7 @@ export function CommandFormDialog({
           {t("loading.working")}
         </div>
       ) : (
-        <fieldset disabled={locked} className="space-y-3">
+        <fieldset disabled={locked} className="min-w-0 space-y-3">
           {inlineTitle || inlineMessage || formErrors.length ? (
             <div className="rounded-field border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
               {inlineTitle ? <p className="font-medium">{inlineTitle}</p> : null}

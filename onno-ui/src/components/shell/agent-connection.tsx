@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type ReactNode } from "react";
-import { Check, ClipboardPaste, ExternalLink, LoaderCircle, MessageCircle } from "lucide-react";
+import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent } from "react";
+import { ClipboardPaste, ExternalLink, LoaderCircle, MessageCircle } from "lucide-react";
 import { agentErrorKey, api, type AgentStatus } from "../../lib/api";
 import { shellBackend } from "../../lib/shell-backend";
-import { cn } from "../../lib/utils";
 import type { Translate } from "../../lib/messages";
 import { useMessages } from "../../providers/messages-provider";
 import { useShellLayout } from "../../views/app-shell";
@@ -12,6 +11,7 @@ import { Input } from "../ui/input";
 import { AgentBar } from "./agent-bar";
 import { AgentChat } from "./agent-chat";
 import { joinDrafts, type Draft } from "./agent-files";
+import { AgentSteps, type StepState } from "./agent-steps";
 
 const addressForm = "agent-address-form";
 const addressError = "agent-address-error";
@@ -19,19 +19,13 @@ const looksLikeAddress = (value: string) => /^https?:\/\/(127\.0\.0\.1|localhost
 /** How long "connected" stays on screen before the dialog gives way to the chat. */
 const SUCCESS_MS = 900;
 
-type StepState = "done" | "current" | "upcoming";
-
-function Step({ index, state, children }: { index: number; state: StepState; children: ReactNode }) {
-  return <li aria-current={state === "current" ? "step" : undefined} data-state={state} className="flex gap-3">
-    <span aria-hidden className={cn("mt-0.5 grid size-5 shrink-0 place-items-center rounded-full text-[11px] tabular-nums transition-colors",
-      state === "done" ? "bg-success/15 text-success-text"
-        : state === "current" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>
-      {state === "done" ? <Check className="size-3" /> : index}
-    </span>
-    <div className={cn("min-w-0 flex-1 space-y-2 text-sm leading-relaxed transition-colors", state !== "current" && "text-muted-foreground")}>
-      {children}
-    </div>
-  </li>;
+/** The address as the step pictures show it: short, and recognisably the one in the address bar. */
+function pictureAddress(redirectUri?: string) {
+  try {
+    return `${new URL(redirectUri ?? "").host}/…?code=x7Kq`;
+  } catch {
+    return "127.0.0.1/…?code=x7Kq";
+  }
 }
 
 const signedOut = (status: AgentStatus | null) => status && { ...status, ready: false, email: undefined };
@@ -225,79 +219,76 @@ export function AgentConnection({ onReserve, columns }: { onReserve?: (width: nu
 
   const alert = error && <p role="alert" id={addressError} className="text-sm text-destructive">{error}</p>;
   const spinner = <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />;
-  const icon = <MessageCircle className="size-5" aria-hidden />;
-  const cancel = <Button type="button" variant="outline" tooltip={false} onClick={() => changeOpen(false)}>{t("action.cancel")}</Button>;
   // Which step the user is on: we cannot see the other tab, only that they left and came back.
+  const started = done || !!authorizeUrl;
   const onPasteStep = returned || !!address || !!error;
-  const first: StepState = busy || onPasteStep ? "done" : "current";
-  const second: StepState = first;
-  const third: StepState = busy ? "done" : onPasteStep ? "current" : "upcoming";
+  const inBrowser: StepState = !started ? "upcoming" : done || busy || onPasteStep ? "done" : "current";
+  const third: StepState = !started ? "upcoming" : done || busy ? "done" : onPasteStep ? "current" : "upcoming";
 
   return <>
     <AgentBar barRef={barRef} newChatActive={false} onNewChat={() => changeOpen(true)} />
-    {open && (done
-      ? <DialogShell size="sm" tone="success" icon={<Check className="size-5" aria-hidden />} dismissable={false}
-        title={t("agent.connected")} description={t("agent.connected.next")} onOpenChange={() => undefined} />
-      : authorizeUrl
-        ? <DialogShell size="sm" icon={icon} title={t("agent.connect")} onOpenChange={changeOpen}
-          footer={<>
-            {cancel}
-            <Button type="submit" form={addressForm} tooltip={false} disabled={busy || !address.trim()}>{t("agent.finish")}</Button>
-          </>}>
-          <form id={addressForm} className="space-y-4" onSubmit={(event: FormEvent) => { event.preventDefault(); void finish(address); }}>
-            <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-              {busy ? spinner : <span aria-hidden className="grid size-4 place-items-center">
-                <span className="size-2 animate-pulse rounded-full bg-primary motion-reduce:animate-none" />
-              </span>}
-              {t(busy ? "agent.connecting" : "agent.waiting")}
-            </p>
-            <ol className="space-y-3">
-              <Step index={1} state={first}>
-                <p>{t(popupBlocked ? "agent.popupBlocked" : "agent.step.approve")}</p>
-                {popupBlocked && <Button asChild tooltip={false} size="sm">
-                  <a href={authorizeUrl} target="_blank" rel="noreferrer" onClick={() => setPopupBlocked(false)}>
-                    <ExternalLink aria-hidden />{t("agent.open")}
-                  </a>
-                </Button>}
-              </Step>
-              <Step index={2} state={second}><p>{t("agent.step.copy")}</p></Step>
-              <Step index={3} state={third}>
-                <p>{t("agent.step.paste")}</p>
-                <div className="flex gap-1.5">
-                  <Input ref={field} type="text" autoFocus autoComplete="off" spellCheck={false} maxLength={8192}
-                    className="min-w-0 flex-1 px-2 text-xs" disabled={busy}
-                    aria-label={t("agent.address")} aria-invalid={error ? true : undefined}
-                    aria-describedby={error ? addressError : undefined} placeholder={addressShape}
-                    value={address} onPaste={onPaste}
-                    onChange={event => { setAddress(event.target.value); setError(""); }} />
-                  {canReadClipboard && <Button type="button" variant="outline" size="icon" disabled={busy}
-                    tooltip={t("agent.pasteClipboard")} aria-label={t("agent.pasteClipboard")}
-                    onClick={() => void pasteFromClipboard()}>
-                    <ClipboardPaste aria-hidden />
-                  </Button>}
-                </div>
-                {alert}
-              </Step>
-            </ol>
-            <p className="flex flex-wrap items-center gap-x-1 pl-8 text-sm text-muted-foreground">
-              {t("agent.trouble")}
-              {!popupBlocked && <Button asChild tooltip={false} variant="link" className="h-auto p-0 font-normal">
-                <a href={authorizeUrl} target="_blank" rel="noreferrer">{t("agent.openAgain")}</a>
+    {open && <DialogShell size="lg" dismissable={!done} onOpenChange={next => { if (!done) changeOpen(next); }}
+      tone={done ? "success" : "info"} icon={done ? undefined : <MessageCircle aria-hidden />}
+      title={t(done ? "agent.connected" : "agent.connect")}
+      description={t(status.workspace ? "agent.connect.description.workspace" : "agent.connect.description")}
+      footer={<>
+        {started && <p role="status" className="mr-auto flex items-center gap-2 text-sm text-muted-foreground">
+          {done ? null : busy ? spinner : <span aria-hidden className="grid size-4 place-items-center">
+            <span className="size-2 animate-pulse rounded-full bg-primary motion-reduce:animate-none" />
+          </span>}
+          {t(done ? "agent.connected.next" : busy ? "agent.connecting" : "agent.waiting")}
+        </p>}
+        <Button type="button" variant="ghost" tooltip={false} disabled={done} onClick={() => changeOpen(false)}>{t("action.cancel")}</Button>
+        {started
+          ? <Button key="finish" type="submit" form={addressForm} tooltip={false} disabled={done || busy || !address.trim()}>{t("agent.finish")}</Button>
+          : <Button key="start" type="button" tooltip={false} autoFocus disabled={busy} aria-busy={busy || undefined}
+            onClick={() => void start()}>{busy ? spinner : <ExternalLink aria-hidden />}{t("agent.continue")}</Button>}
+      </>}>
+      <form id={addressForm} className="space-y-4" onSubmit={(event: FormEvent) => { event.preventDefault(); void finish(address); }}>
+        {!started && alert}
+        <AgentSteps address={pictureAddress(status.redirectUri)} steps={[
+          {
+            state: inBrowser, title: t("agent.step.approve.title"),
+            text: t(!started ? "agent.step.approve.before" : popupBlocked ? "agent.popupBlocked" : "agent.step.approve"),
+            children: started && <>
+              {popupBlocked && <Button asChild tooltip={false} size="sm">
+                <a href={authorizeUrl} target="_blank" rel="noreferrer" onClick={() => setPopupBlocked(false)}>
+                  <ExternalLink aria-hidden />{t("agent.open")}
+                </a>
               </Button>}
-              {!popupBlocked && <span aria-hidden>·</span>}
-              <Button type="button" tooltip={t("agent.restart.tooltip")} variant="link" className="h-auto p-0 font-normal"
-                disabled={busy} onClick={() => void start()}>{t("agent.restart")}</Button>
-            </p>
-          </form>
-        </DialogShell>
-        : <DialogShell size="sm" icon={icon} title={t("agent.connect")}
-          description={t(status.workspace ? "agent.connect.description.workspace" : "agent.connect.description")} onOpenChange={changeOpen}
-          footer={<>
-            {cancel}
-            <Button type="button" tooltip={false} autoFocus disabled={busy} aria-busy={busy || undefined}
-              onClick={() => void start()}>{busy ? spinner : <ExternalLink aria-hidden />}{t("agent.continue")}</Button>
-          </>}>
-          {alert || null}
-        </DialogShell>)}
+              <p className="flex flex-wrap items-center gap-x-1 text-muted-foreground">
+                {t("agent.trouble")}
+                {!popupBlocked && <Button asChild tooltip={false} variant="link" className="h-auto p-0 font-normal">
+                  <a href={authorizeUrl} target="_blank" rel="noreferrer">{t("agent.openAgain")}</a>
+                </Button>}
+                {!popupBlocked && <span aria-hidden>·</span>}
+                <Button type="button" tooltip={t("agent.restart.tooltip")} variant="link" className="h-auto p-0 font-normal"
+                  disabled={busy || done} onClick={() => void start()}>{t("agent.restart")}</Button>
+              </p>
+            </>,
+          },
+          { state: inBrowser, title: t("agent.step.copy.title"), text: t("agent.step.copy") },
+          {
+            state: third, title: t("agent.step.paste.title"), text: t(started ? "agent.step.paste" : "agent.step.paste.before"),
+            children: started && <>
+              <div className="flex gap-1.5">
+                <Input ref={field} type="text" autoFocus autoComplete="off" spellCheck={false} maxLength={8192}
+                  className="min-w-0 flex-1 px-2 text-xs" disabled={busy || done}
+                  aria-label={t("agent.address")} aria-invalid={error ? true : undefined}
+                  aria-describedby={error ? addressError : undefined} placeholder={addressShape}
+                  value={address} onPaste={onPaste}
+                  onChange={event => { setAddress(event.target.value); setError(""); }} />
+                {canReadClipboard && <Button type="button" variant="outline" size="icon" disabled={busy || done}
+                  tooltip={t("agent.pasteClipboard")} aria-label={t("agent.pasteClipboard")}
+                  onClick={() => void pasteFromClipboard()}>
+                  <ClipboardPaste aria-hidden />
+                </Button>}
+              </div>
+              {alert}
+            </>,
+          },
+        ]} />
+      </form>
+    </DialogShell>}
   </>;
 }

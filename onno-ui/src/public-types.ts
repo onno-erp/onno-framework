@@ -744,6 +744,8 @@ export type NavigationLinkProps = ({ entity: NavigationEntityName; path?: never 
  * the navigation may only link pages the app declares.
  */
 export interface AppDefinition<P extends PagePath = PagePath> {
+  /** Standard uses the configured brand palette and system type. Phase opts into an ink and lime palette, Onest and tighter radii. */
+  flavor?: "standard" | "phase";
   /** Optional React replacement for the desktop navigation and mobile menu body. */
   navigationComponent?: ComponentType<NavigationProps>;
   /** How each entity's default list and form differ from the framework's, by entity name. */

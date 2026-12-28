@@ -559,6 +559,11 @@ public final class UiMessages {
         d.put("agent.step.approve", "Approve access in the tab that just opened.");
         d.put("agent.step.copy", "You will land on a page that does not load. That is expected. Copy its address.");
         d.put("agent.step.paste", "Paste the address here.");
+        d.put("agent.step.approve.title", "Approve access");
+        d.put("agent.step.approve.before", "Sign in to {provider} in the tab that opens and allow access.");
+        d.put("agent.step.copy.title", "Copy the address");
+        d.put("agent.step.paste.title", "Paste it here");
+        d.put("agent.step.paste.before", "Come back to this window and paste it. You are connected right away.");
         d.put("agent.popupBlocked", "Your browser blocked the new tab. Open the sign-in page and approve access.");
         d.put("agent.openAgain", "Open it again");
         d.put("agent.restart.tooltip", "Open a fresh sign-in page");

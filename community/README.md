@@ -44,6 +44,6 @@ The human-readable catalog at [`../INTEGRATIONS.md`](../INTEGRATIONS.md) is **ge
 ## Scope
 
 This registry is for **third-party / community** integrations. Official modules
-(`su.onno:*`) are listed in the [README](../README.md#modules); commercial connectors
+(`su.onno:*`) are listed in the [README](../README.md#what-ships); commercial connectors
 live in the separate [onno-enterprise](https://github.com/onno-erp/onno-enterprise) repo. Listed
 projects are maintained by their authors, not by the onno-framework team.

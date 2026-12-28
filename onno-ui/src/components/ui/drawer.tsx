@@ -2,6 +2,7 @@ import { SectionVariantContext } from "../../lib/section-variant";
 import * as React from "react";
 import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer";
 import { cn } from "../../lib/utils";
+import { dialogBackdropClass } from "./dialog-portal";
 
 const Drawer = DrawerPrimitive.Root;
 const DrawerTrigger = DrawerPrimitive.Trigger;
@@ -19,7 +20,7 @@ const DrawerContent = React.forwardRef<
   <DrawerPrimitive.Portal>
     <DrawerPrimitive.Backdrop
       data-slot="drawer-overlay"
-      className={cn("onno-drawer-overlay fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px]", overlayClassName)}
+      className={cn("onno-drawer-overlay fixed inset-0 z-40", dialogBackdropClass, overlayClassName)}
     />
     <DrawerPrimitive.Viewport
       data-slot="drawer-viewport"

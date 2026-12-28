@@ -1,9 +1,16 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import type { AppDefinition } from "../lib/app-config";
+import "./phase.css";
 import { shellBackend } from "../lib/shell-backend";
 import { useTheme } from "./theme-provider";
 import type { BrandColors, Branding } from "../lib/types";
 
 const BrandingContext = createContext<Branding>({});
+
+const phasePalette: Branding["palette"] = {
+  light: { primary: "#171916", page: "#F6F7F5", surface: "#FFFFFF", border: "#E4E6E2" },
+  dark: { primary: "#D5FF45", page: "#101110", surface: "#171817", border: "#30322E" },
+};
 
 /**
  * Fetches the consumer's branding once on mount and applies the parts the React shell
@@ -19,9 +26,17 @@ const BrandingContext = createContext<Branding>({});
  * page and the shell chrome, which picks the logo and mark for the active theme
  * ({@code shellBrand}). Fails silently — an unbranded app keeps the CSS defaults.
  */
-export function BrandingProvider({ children }: { children: React.ReactNode }) {
-  const [branding, setBranding] = useState<Branding>({});
+export function BrandingProvider({ children, flavor }: { children: React.ReactNode; flavor?: AppDefinition["flavor"] }) {
+  const [brand, setBranding] = useState<Branding>({});
+  const branding = useMemo(() => flavor === "phase" ? { ...brand, palette: phasePalette } : brand, [brand, flavor]);
   const { resolvedTheme } = useTheme();
+
+  useLayoutEffect(() => {
+    if (flavor !== "phase") return;
+    const root = document.documentElement;
+    root.dataset.onnoFlavor = flavor;
+    return () => { delete root.dataset.onnoFlavor; };
+  }, [flavor]);
 
   useEffect(() => {
     shellBackend()
@@ -45,6 +60,7 @@ export function BrandingProvider({ children }: { children: React.ReactNode }) {
   // including an OS preference change while the theme is "system", which the resolved theme follows.
   useEffect(() => {
     applyBrandVariables(branding.palette, resolvedTheme);
+    return () => applyBrandVariables(undefined, resolvedTheme);
   }, [branding.palette, resolvedTheme]);
 
   return <BrandingContext.Provider value={branding}>{children}</BrandingContext.Provider>;
