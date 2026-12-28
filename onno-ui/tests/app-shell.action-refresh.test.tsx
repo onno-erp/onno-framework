@@ -21,7 +21,7 @@ vi.mock("@/components/ui/toast", () => ({
 // Each pane keeps its own view of its route's entity, as lists and forms do.
 vi.mock("@/views/content-pane", () => ({
   ContentPane: ({ path, onAction }: { path: string; onAction: (action: { url: string }) => void }) => {
-    useEntityChanges(path.split("/").slice(1, 3).join("/"), (ids) => refreshed(path, ids));
+    useEntityEvents(routeTarget(path.split("/").slice(1, 3).join("/")), (ids) => refreshed(path, ids));
     return <div>
       <input aria-label={`Draft ${path}`} defaultValue="Keep my draft" />
       <button onClick={() => onAction({ url: "onno://command/documents/orders/advance/o1" })}>
@@ -31,7 +31,9 @@ vi.mock("@/views/content-pane", () => ({
   },
 }));
 
-import { queryClient, useEntityChanges } from "@/lib/query";
+import { queryClient } from "@/lib/query";
+import { routeTarget } from "@/lib/entity-events";
+import { useEntityEvents } from "@/hooks/use-entity-events";
 import { AppShell, clearModelCache } from "@/views/app-shell";
 import { appModel } from "./app-shell-fixtures";
 

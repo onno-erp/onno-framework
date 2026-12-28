@@ -1,3 +1,4 @@
+import { timeAxis } from "./time-axis";
 /**
  * The dashboard's time-range domain — a small, framework-agnostic core (no React, no charts) shared
  * by the time picker, the row-windowing filter, and granularity sizing. A range is one of three
@@ -112,6 +113,7 @@ export function sameRange(a: TimeRange, b: TimeRange): boolean {
 }
 
 function bound(s: string | undefined, end: boolean): number {
+  if (timeAxis) return timeAxis.rangeBound(s, end);
   if (!s) return end ? Infinity : -Infinity;
   const t = Date.parse(s);
   if (Number.isNaN(t)) return end ? Infinity : -Infinity;

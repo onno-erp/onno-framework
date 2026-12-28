@@ -98,6 +98,17 @@ Both in `onno-web-starter/src/main/java/su/onno/web/`.
 | `src/lib/api.ts` | The REST client. |
 | `src/lib/record-presentation.ts` | Shared widget record labels and reference photos, selected from entity metadata; widget callbacks customize them. |
 
+Heavy public widgets enter through `components/widgets/lazy-widgets.ts` and the shared
+`lib/lazy-component.tsx` loading/error boundary. Retry resets only the failed widget and creates
+a fresh lazy component so a rejected import is attempted again. Named icons defer the Lucide
+import registry. Failed imports display a circle and retry on the next mount.
+Maps and calendar list modes have the same
+on-demand boundary at their call sites; stat trends defer their Recharts renderer. The time picker
+lives separately in `components/widgets/time-range.tsx`. `views/authenticated-workspace.tsx`
+loads the workspace after authentication. The Vite preset's automatic splitting applies to the
+shell and generated application alike. `npm run test:bundle --workspace=@onno/ui` verifies both
+initial JS/CSS graphs stay under 400 kB gzip and exclude the heavy widget dependencies.
+
 Row-shaped widgets read bounded list windows and retain `hasMore`. A visible notice reports a
 partial result, including a board/list/map's own display limit. `api.listCatalogPage`,
 `listDocumentsPage` and `listCatalogWindowPage` keep the continuation envelope; array-only
@@ -109,12 +120,16 @@ state, so a component's behaviour depends only on its props and the providers ab
 - Configuration (pages, navigation, entity customizations): `AppConfigProvider` context.
 - Server data (the model, records, aggregates): TanStack Query's cache, refreshed by the server's
   live events. The shell loads the model (`lib/model-store.ts`); everything reads it with `useModel()`.
-  The cache is the one live-update channel: `startQueryInvalidation` turns each SSE change into
-  `invalidateEntity(entity, ids?)`, which refetches the entity's queries and bumps its change signal.
-  A component that keeps its own view of the data (the list's keyset window, a form's draft) hears it
-  through `useEntityChanges(entity, ids => …)`; a command's `refresh` calls the same
-  `invalidateEntity`. Events that aren't entity data (comments, presence, tasks, notifications) are
-  read with `useUiEvents(listener, filter)` over the same shared stream.
+  The cache is the one live-update channel. `startQueryInvalidation` routes catalog, document and
+  register events by kind and name. Matching ignores case, spaces and underscores. A command's
+  `refresh` calls `invalidateEntity(entity, ids?)` to update the same cache immediately.
+  Components that keep a list window or a form draft use the internal
+  `useEntityEvents({ kind, name, id? }, onChange, { debounce })`. It batches live changes for
+  100 ms by default and passes distinct record ids, or `null` when the collection needs a refresh.
+  In a mixed batch, a list reloads the collection while a form still hears about its own changed
+  record. Views mounting during that window receive the pending changes. Query refetches batch
+  independently. Posting's `register/*` refreshes both kinds of register.
+  Comments, presence, tasks and notifications use `useUiEvents(listener, filter)` over the same stream.
 - Per-session state (notifications, presence, dirty forms, the quick-create hand-off): providers
   mounted in `App.tsx`. Opening and closing screens goes through `openRoute`/`closeRoute`
   (`lib/navigation.ts`), which the shell alone listens to. The workspace rules (an open replaces the

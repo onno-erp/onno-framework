@@ -107,8 +107,11 @@ describe("@onno/ui/eslint", () => {
     expect(onno.rules).toBe(rules);
     expect(configs.app.plugins?.onno).toBe(onno);
     expect(Object.keys(configs.app.rules ?? {}).sort()).toEqual([
+      "onno/app-surface",
       "onno/button-tooltip",
+      "onno/design-tokens",
       "onno/icon-component",
+      "onno/no-native-controls",
       "onno/no-private-imports",
       "onno/no-raw-api-fetch",
     ]);
@@ -144,5 +147,43 @@ tester.run("button-tooltip", rules["button-tooltip"], {
   invalid: [
     { code: `import { Button } from "@onno/ui"; const a = <Button onClick={go}>Post</Button>;`, errors: [{ messageId: "missing" }] },
     { code: `import { Button as B } from "../ui/button"; const a = <B size="icon"><X /></B>;`, errors: [{ messageId: "missing" }] },
+  ],
+});
+
+tester.run("no-native-controls", rules["no-native-controls"], {
+  valid: [
+    `const a = <SelectField value={v} onChange={set} options={options} />;`,
+    `const a = <Input type="search" />;`,
+    `const a = <input type="file" onChange={pick} />;`,
+    `const a = <button type="button" onClick={go}>12A</button>;`,
+    `function run(confirm) { return confirm(); }`,
+    `import { confirm } from "./dialogs"; confirm("x");`,
+    `api.confirm(id);`,
+  ],
+  invalid: [
+    { code: `const a = <select value={v}><option value="1">One</option></select>;`, errors: [{ messageId: "tag" }, { messageId: "tag" }] },
+    { code: `const a = <table />;`, errors: [{ messageId: "tag" }] },
+    { code: `const a = <input value={v} />;`, errors: [{ messageId: "tag" }] },
+    { code: `const a = <input type="date" />;`, errors: [{ messageId: "input", data: { type: "date", use: "`DatePicker`" } }] },
+    { code: `const a = <Input type={"checkbox"} />;`, errors: [{ messageId: "input" }] },
+    { code: `if (window.confirm("Sure?")) go();`, errors: [{ messageId: "blocking" }] },
+    { code: `alert("Done");`, errors: [{ messageId: "blocking" }] },
+  ],
+});
+
+tester.run("app-surface", rules["app-surface"], {
+  valid: [
+    `const a = <div className="rounded-panel border bg-card p-4 text-sm" />;`,
+    `const a = <div className={cn("rounded-field", on && "bg-muted")} />;`,
+    `const a = <p title="A rounded shadow, uppercase">rounded</p>;`,
+    `const a = <div className={kind === "uppercase" ? "text-xs" : "text-sm"} />;`,
+  ],
+  invalid: [
+    { code: `const a = <div className="rounded-xl p-4 shadow-sm" />;`, errors: [{ messageId: "shadow" }, { messageId: "radius", data: { cls: "rounded-xl" } }] },
+    { code: `const a = <div className={cn("p-4", on && "md:rounded-lg")} />;`, errors: [{ messageId: "radius" }] },
+    { code: "const a = <div className={`text-[11px] ${x}`} />;", errors: [{ messageId: "size" }] },
+    { code: `const a = <div className="bg-gradient-to-b" />;`, errors: [{ messageId: "gradient" }] },
+    { code: `const a = <div className="text-[#ff0000]" />;`, errors: [{ messageId: "hex" }] },
+    { code: `const a = <th className={on ? "uppercase" : ""} />;`, errors: [{ messageId: "caps" }] },
   ],
 });

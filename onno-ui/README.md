@@ -151,14 +151,48 @@ Everything an app can import is in [`src/index.ts`](src/index.ts); the types are
 | Navigation UI | `Navigation`, `NavigationSection`, `NavigationGroup`, `NavigationLink`, `DefaultNavigation`; section `actions`, nested `items`, optional `navigationComponent`. |
 | Navigation | `openRecord(entity, id?, prefill?)`, `openRoute(link \| path, { newWorkspaceTab?, newTab? })` (an open replaces the active tab's screen and its Back returns; `newWorkspaceTab` opens a new workspace tab, `newTab` a browser tab), `RouteLink` (an anchor that opens in the workspace), `links.record` / `newRecord` / `list` / `page` (typed `onno://` links). A command result's `navigateTo` is applied after its feedback and refresh. |
 | Model | `useModel()`, `useHasRole(...roles)`, `useHasPermission(permission)`. |
-| Page blocks | `Page`, `Row`, `RecordPage`, `RecordFields`, `RecordLines`, `PageHeader`, `DefaultView`, `DefaultHome`, `EntityList` (an entity's full list; controllable: `where`, `defaultGroupBy`/`groupBy`, `sort`, `view`, `search`, `selection` with `on…Change`; `calendar`/`timeline` views). `RecordPage` takes `history` (default: when the entity records history). |
+| Page blocks | `Page`, `Row`, `RecordPage`, `RecordFields`, `RecordLines`, `PageHeader`, `useTabTitle` (a page's own tab name; `PageHeader` and records set it themselves), `DefaultView`, `DefaultHome`, `EntityList` (an entity's full list; controllable: `where`, `defaultGroupBy`/`groupBy`, `sort`, `view`, `search`, `selection` with `on…Change`; `calendar`/`timeline` views). `RecordPage` takes `history` (default: when the entity records history). |
 | Widgets | `Stat`, `Sparkline`, `Gauge`, `Chart`, `TimeRange`, `RecentRecords`, `Kanban`, `Calendar`, `EntityMap`, `Setting`, `TaskInbox`, `UserAccounts`, `ChangePassword`, `PeriodClose` (period-close administration), `RecordHistory` (one record's change history). Typed per entity; they read data themselves and follow the page's time range. `Chart`, `Stat` and `Sparkline` also plot data the page already has: `<Chart data={rows} x="day" value="reach" />`, `<Stat value={n} previous={m} points={[…]} />`, `<Sparkline points={[…]} />`; a dated `data` chart follows and zooms the page's time range too, and `useTimeRange()` with `rangeDays(range)` gives a page the window to load. |
-| Controls | `Button`, `Badge`, `Input`, `Label`, `Textarea`, `Checkbox`, `Switch`, `Segmented`, `Card…`, `Popover…`, `Select…`, `ContextMenu…`, `DialogShell`, `ResponsiveActionPanel`, `WorkspaceToolbar`, `DatePicker`, `DateTimePicker`, `TimePicker`, `InstantPicker`, `ColorPicker`, `RefSelect`, `EntityTags`, `EntityTagMenu`, `CommentComposer`, `CommentBody`, `EntityListView`, `OptionsFacet`, `toast`, `HintIcon`. |
+| Controls | `Button`, `Badge`, `Input`, `Label`, `Textarea`, `Checkbox`, `Switch`, `Segmented`, `Tabs`, `Card…`, `Popover…`, `Select…`, `ContextMenu…`, `DialogShell`, `ResponsiveActionPanel`, `WorkspaceToolbar`, `DatePicker`, `DateTimePicker`, `TimePicker`, `InstantPicker`, `ColorPicker`, `RefSelect`, `EntityTags`, `EntityTagMenu`, `CommentComposer`, `CommentBody`, `EntityListView`, `OptionsFacet`, `toast`, `HintIcon`. |
 | Data | `useRecords(entity, { where, sort, limit })`, `useRecord`, `useAggregate(measure, by)`, `useBalance`, `useTurnover`, `useMovements` (every window of the register feed), `useInformationRegister`, `useConstant`, `useSetConstants`, `useCreateRecord`, `useUpdateRecord`, `useDeleteRecord`, `usePostDocument`, `useUnpostDocument`, `useCommand(entity, key)`, `useCommandPresentations(kind, name)` (the entity's `commands` customization, merged, for a surface that lists commands itself); `api` (register reads `getMovements`/`getBalance`/`getTurnover` return one `{ rows, nextCursor, hasMore }` window; `allRegisterRows` follows the cursor), `queryClient` and TanStack Query's `useQuery`/`useMutation`. |
 | Measures | `count`, `sum`, `avg`, `min`, `max` — `sum("Orders", "total", { posted: true })`. |
 | Live events | `useUiEvents(listener, filter)`, `subscribeUiEvents` — for comments, presence, tasks; entity data refreshes by itself. |
 | Text | `useTranslate`, `useLocale`, `text`, `locale`, `formatMoney`, `formatDate`, `displayOf`. |
 | Mobile, outlets | `useMobileDetail`, `usePageSlide`, `ExtensionSlot`. |
+
+**Loading heavy components.** `Chart`, `Calendar`, `Kanban`, `EntityMap` and `Gauge` load their
+implementations on first render through `React.lazy`. Each has its own loading and error boundary.
+The localized retry button creates a fresh lazy component and resets that widget's error boundary,
+keeping neighbouring widgets and form state mounted; successful loads are reused on remount.
+No application-level `Suspense` is required. Map editors and the list's map/calendar/timeline views
+also load on demand, as do the trend lines in stats and sparklines. `TimeRange` stays independent
+of the chart renderer, so using the picker alone does not download Recharts. The authenticated
+workspace loads after sign-in. Custom record routes load the form on demand.
+The home page imports its header separately from the list and form renderers. The package's
+`sideEffects` list lets bundlers drop unused public exports while preserving styles, startup code
+and MapLibre worker setup. Include any new modules that must run on import in that list.
+Vite splits the JS and component CSS automatically in both the shell and apps using the `@onno/ui/vite` preset (including the Gradle plugin's template).
+Named icons also defer the full Lucide name-to-import registry; directly supplied icon components
+render immediately. Unknown names and failed imports fall back to a circle, keeping navigation
+usable. A new mount retries a failed import.
+
+Run `npm run test:bundle --workspace=@onno/ui` from the repository root to build the default shell
+and application template and enforce an initial **JS + CSS budget below 400 kB gzip**, following
+all static chunk imports. The check requires initial styles and rejects eager record forms, entity lists, Recharts, FullCalendar, drag-and-drop or
+MapLibre dependencies and the full dynamic icon registry; Gradle `check` includes it. Application-authored pages and optional starters
+add their own code, so larger applications should additionally split their own routes with
+`React.lazy` and measure their production build. Rendering a heavy widget on the initial page
+will request its chunks as soon as that page renders.
+
+**Period close.** `PeriodClose` shows active locks and lets managers review a close or reopen
+before applying it. Choose a scope and an inclusive close date to close a period. To reopen,
+use the action on an active lock and enter the reason recorded in the activity log.
+
+**Widget localization.** Chart date buckets, calendar dates and the dates on Kanban and
+RecentRecords cards use the application locale (`onno.ui.locale`). The widgets' existing
+`locale` prop overrides number and amount formatting. Framework labels come from the locale's
+message bundle and can be overridden with `onno.ui.messages`. Relative timestamps in comments,
+notifications and the task inbox use the same locale; comments older than a week show a localized date.
 
 **Record widgets.** `Calendar`, `Kanban` and `RecentRecords` use the framework's record identity
 (`description`, `number`, `code`) for their default headline. Secondary text and reference photos
@@ -207,6 +241,14 @@ import { Icon, Truck } from "@onno/ui/icons";
 <Truck className="size-4" />
 <Icon icon={Truck} size={14} />
 ```
+
+The desktop account menu and mobile account card expose `shell.account.settings` through
+`defineApp({ extensions })`. Each contribution receives `surface: "account"`.
+
+Apps that use separate server and display clocks can supply `defineApp({ timeAxis })`.
+The optional `TimeAxis` interface covers calendar bounds, server query timestamps, chart buckets,
+duplicate labels and the exclusive end of a drag selection. Use stable ISO instants for bucket keys
+when the display zone can repeat a local hour. Omit the option for the default date handling.
 
 The desktop navigation exposes `shell.navigation.actions` through `defineApp({ extensions })`;
 register an ordinary React button component there to add a navigation action. Entity and CRM
@@ -373,6 +415,14 @@ means implementing it here, then one line in `src/index.ts` (and its types in `p
 
 List selection: the header checkbox and ⌘A/Ctrl+A select every record matching the current search, filters and workspace constraints, including unloaded rows and collapsed groups. Selection loads through the scoped feed without changing the visible window. A failed request preserves the previous selection; changing the query or clearing the selection cancels a pending select-all. Shift-range selection follows loaded rows.
 
+## Building pages: recipes and the app design guide
+
+The package ships [`APP_DESIGN.md`](APP_DESIGN.md) (which component does what, and the few layout
+rules) and finished pages in [`recipes/`](recipes): `OverviewPage`, `WorklistPage`, `AgendaPage`,
+`WorkspacePage`, `VisualPage`.
+Copy the nearest recipe into the app's `pages/` and replace its constants with queries. The recipes
+are type-checked, linted with the app rules and shown in Storybook under Recipes/Pages.
+
 ## Linting
 
 `eslint.config.js` lints this package with `@eslint/js` and `typescript-eslint` recommended,
@@ -386,10 +436,12 @@ rules in `eslint-plugin/`. Each onno rule's message states the fix:
 | `onno/no-raw-api-fetch` | `fetch("/api/...")`: use the typed hooks or `api` from `@onno/ui`. |
 | `onno/notify-caught-error` | `toast.error(caught)` in a `catch`: report it with `notifyError` (one failed request, one toast). Package-internal. |
 | `onno/button-tooltip` | A `<Button>` from `@onno/ui` with no `tooltip`: say what it does (`tooltip="Post the order and write its movements"`), or opt out with `tooltip={false}` when the label says everything. A warning, in `configs.app` too. |
-| `onno/design-tokens` | Fixed Tailwind palette colours (`text-amber-700`) and `font-semibold`/`font-bold` in class names: use semantic tokens (`text-warning-text`, `bg-success/15`) and `font-medium`. Package-internal. |
+| `onno/no-native-controls` | `<select>`, `<table>`, `<textarea>`, `<input>`, `type="date"`/`"checkbox"`…, `confirm()`/`prompt()`/`alert()`: the message names the `@onno/ui` component. For apps. |
+| `onno/app-surface` | In class names: shadows, raw radii (`rounded-lg`), sizes off the type scale (`text-[11px]`), gradients, hex colours, `uppercase`. For apps. |
+| `onno/design-tokens` | Fixed Tailwind palette colours (`text-amber-700`) and `font-semibold`/`font-bold` in class names: use semantic tokens (`text-warning-text`, `bg-success/15`) and `font-medium`. |
 
-An app on `@onno/ui` gets the app-facing rules from `@onno/ui/eslint`. ESLint is an optional peer
-dependency; the export imports nothing, and it does not configure a parser, so pair it with
+An app seeded by `onnoUiInit` runs these rules in `npm run build` (`npm run check` alone is faster).
+An older app adds them from `@onno/ui/eslint`. ESLint is an optional peer dependency; the export imports nothing, and it does not configure a parser, so pair it with
 `typescript-eslint`:
 
 ```js

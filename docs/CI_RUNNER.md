@@ -19,6 +19,18 @@ gh workflow run CI --ref feat/my-branch
 gh run watch
 ```
 
+Dependabot pull requests are no exception: start `CI` for their branch before merging.
+
+## Dependency updates and alerts
+
+[`dependabot.yml`](https://github.com/onno-erp/onno-framework/blob/main/.github/dependabot.yml) opens
+grouped weekly minor and patch updates for Gradle, npm and GitHub Actions. Major versions are ignored
+and upgraded by hand. The seeded UI template's `package.json` (`onno-ui-gradle-plugin`) contains a
+version placeholder, so it is updated by hand too.
+
+The `Dependency submission` workflow sends the resolved Gradle graph to GitHub whenever a Gradle file
+changes on `main`. Without it there are no security alerts for Java dependencies.
+
 ## The runner
 
 `onno-ci-1` (label `onno-ci`) is a repository-level runner. It runs as the unprivileged `runner`

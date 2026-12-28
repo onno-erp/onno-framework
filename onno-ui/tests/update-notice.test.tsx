@@ -38,6 +38,27 @@ describe("UpdateNotice", () => {
     expect(opts.cancel.label).toBe("Dismiss");
   });
 
+  it("uses configured translations and omits optional version details and links", async () => {
+    getConfig.mockResolvedValue({
+      ...base,
+      messages: {
+        "update.available": "Доступно обновление {version}",
+        "update.description": "Вышла новая версия.",
+        "update.dismiss": "Скрыть",
+      },
+      update: { available: true, latest: "0.11.0", url: null },
+    });
+
+    render(<UpdateNotice />);
+
+    await waitFor(() => expect(toast).toHaveBeenCalledOnce());
+    expect(toast).toHaveBeenCalledWith("Доступно обновление 0.11.0", expect.objectContaining({
+      description: "Вышла новая версия.",
+      action: undefined,
+      cancel: expect.objectContaining({ label: "Скрыть" }),
+    }));
+  });
+
   it("stays silent when no update is available", async () => {
     getConfig.mockResolvedValue({
       ...base,

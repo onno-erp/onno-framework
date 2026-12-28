@@ -625,7 +625,8 @@ When `onno.web.read-only=true`, framework mutations return HTTP 403 even for use
 permission. This includes settings, tags, comments, uploads, processes and task transitions.
 Session login/logout, picker queries, checks, validation, CSV previews, export and batch printing
 remain available subject to their usual permissions. Presence updates and a required change of
-the holder's one-time password remain available. Marking notifications read changes stored data
+the holder's one-time password remain available. So does the assistant chat, which keeps its
+conversations in the session and only reads application data. Marking notifications read changes stored data
 and returns 403 in read-only mode. Catalog and document lists omit creation links and report
 `canWrite=false`. Requests for new and duplicate forms return 403. The CRM inbox reports
 `readOnly=true` separately from workspace permissions so clients can skip read receipts.
@@ -1075,6 +1076,35 @@ Responses use `Cache-Control: no-store`. The `onno_media_owners` table stores im
 New record forms require saving before uploading. CRM attachments follow conversation workspace
 and personal-account permissions. See [media ownership and migration](MEDIA_UPLOADS.md#record-ownership-and-migration)
 for legacy files, custom storage and the `MediaOwnerPolicy` extension.
+
+### Agent chat
+
+With an agent configured, signed-in users have `/api/agent`. A pending password change blocks it.
+
+- `GET /api/agent/status`: `authentication` (`api-key` or `sign-in`), `ready` and `workspace`. For `sign-in` also
+  `provider` (its display name), `redirectUri` and, once connected, `email`.
+- `GET /api/agent/models` and `GET /api/agent/conversations`: the standard collection envelope.
+- `GET /api/agent/conversations/{id}`: one conversation of the current session with its `messages`
+  (`role`, `text`). While a reply is being written, `replying` is the message it answers; neither is
+  among the `messages` yet. A client that lost the event stream polls this until `replying` is gone. A message whose reply broke off keeps what was written and has
+  `error`, a code such as `agent.error.incomplete`.
+- `POST /api/agent/conversations[/{id}]/messages`: sends a message and answers with the conversation.
+  With `Accept: text/event-stream` it answers with events instead: `started` `{id}`, any number of
+  `text` `{text}` (append it), `activity` `{tool, subject}` and `open` `{link}`, and finally `done` with
+  the conversation or `error` `{code}`. A request refused before `started` is an ordinary problem.
+  While the provider reports progress without text, a comment line (`: working`) keeps the connection
+  open. Disconnecting does not end the reply. A reply that fails before its first word is not saved.
+- `POST /api/agent/conversations/{id}/stop`: 204; ends the reply and keeps what was said. A reply
+  stopped before its first word ends with `agent.error.stopped` and is not saved.
+  409 `agent.error.stop` means another application instance is writing it, so it was not stopped.
+
+`workspace` in the status says whether the model can look things up in the application. A message may
+carry `screen` (`{path, pages: [{path, title}]}`), so that "this order" means the record on screen. It is
+only a hint: every lookup checks the signed-in user's rights. An `open` link is a request to navigate
+from a language model; follow it only to a list, a record, a New form or a page you know.
+
+Errors carry a `code` such as `agent.error.rate`; `detail` is only the status title. The commands are
+listed in the [auth starter guide](../onno-auth-starter/README.md#agent-chat-experimental).
 
 ## HTTP errors and domain exceptions
 

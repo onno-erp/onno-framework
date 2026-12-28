@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { modelEntities, type AppModel, type ModelEntity } from "./app-model";
+import { entityNameKey, routeTarget } from "./entity-events";
 import { queryClient } from "./query";
 import { shellBackend } from "./shell-backend";
 
@@ -54,7 +55,16 @@ export function clearModel(): void {
 export function findEntity(model: AppModel | null, ref: string, kind?: string): ModelEntity | undefined {
   if (!model) return undefined;
   const r = ref.replace(/^\//, "");
-  return modelEntities(model).find((e) =>
-    (!kind || e.kind === kind) &&
-    (e.name === r || e.logicalName === ref || e.route === "/" + r || `${e.kind}/${e.name}` === r));
+  const entities = modelEntities(model).filter((e) => !kind || e.kind === kind);
+  const exact = entities.find((e) =>
+    e.name === r || e.logicalName === ref || e.route === "/" + r || `${e.kind}/${e.name}` === r);
+  if (exact) return exact;
+  const route = routeTarget(r);
+  if (kind && route && route.kind !== kind) return undefined;
+  const targetKind = kind ?? route?.kind;
+  const key = entityNameKey(route?.name ?? r);
+  if (!key) return undefined;
+  return entities.find((e) =>
+    (!targetKind || e.kind === targetKind) &&
+    (entityNameKey(e.name) === key || entityNameKey(e.logicalName) === key));
 }

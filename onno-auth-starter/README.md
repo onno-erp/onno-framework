@@ -288,7 +288,7 @@ onno:
 - **Immediate effect.** Each change bumps the account's security stamp. A guard filter re-reads the
   account on every request and signs out sessions issued under an older stamp (`401
   session_revoked`); remember-me cookies are bound to the stamp too.
-- **Forced change.** While a one-time password is pending, every API call other than `/api/auth/**`
+- **Forced change.** While a one-time password is pending, every API call including the agent chat, other than non-chat `/api/auth/**`
   and the public paths answers `403 password_change_required`, and the SPA shows a change-password
   screen.
 - **Policy.** Minimum length (`onno.auth.database.password-min-length`), at most 72 bytes (bcrypt),
@@ -620,6 +620,81 @@ normalized the same way (`ROLE_manager` → `MANAGER`; the configured `roles.pre
 normalized name) and matched to the declared roles, or to other names through `fromIdp(...)`.
 Every `EntityAccessPolicy` constrains every role — that is how privacy boundaries hold for everyone
 (for example, CRM personal-account records must use owner-scoped APIs).
+
+## Agent chat (experimental)
+
+A chat with an AI model for signed-in users, shown under the desktop workspace. With `onno-web-starter`
+the assistant answers questions about the application's records, links to them, and opens lists,
+records and prefilled New forms. It changes nothing itself.
+
+**What it looks up is sent to the AI provider.** It reads what the signed-in user may read (roles and
+record policies apply), never `secret` attributes. If records must not leave your installation, set
+`ONNO_AGENT_WORKSPACE_ACCESS=false`: the chat then sees only what the user types.
+
+Configure one of three providers; the first match wins. Every
+`onno.agent.*` property is in [CONFIGURATION.md](../docs/CONFIGURATION.md), and each can be set as an
+environment variable, as below. Keep keys out of Git and browser configuration.
+
+**Any Chat Completions-compatible provider.** Use the base URL and model id from its documentation;
+onno appends `/chat/completions`.
+
+```dotenv
+ONNO_AGENT_ENABLED=true
+ONNO_AGENT_BASE_URL=https://provider.example/v1
+ONNO_AGENT_API_KEY=your-provider-api-key
+ONNO_AGENT_MODEL=your-model-id
+```
+
+**An OpenAI API key.** `OPENAI_MODEL` is optional and must support the Responses API.
+
+```dotenv
+ONNO_AGENT_ENABLED=true
+OPENAI_API_KEY=your-openai-api-key
+```
+
+Both spend your key for every signed-in user, which is why they need `ONNO_AGENT_ENABLED=true`.
+There is no limit by default: set `ONNO_AGENT_REQUESTS_PER_MINUTE` or `ONNO_AGENT_REQUESTS_PER_DAY`
+to cap each user's messages. Counters are per application instance and reset on restart.
+
+**Each user's own ChatGPT account.** Generate a UUID once with `uuidgen` and keep it stable for the
+installation.
+
+```dotenv
+ONNO_AGENT_OPENAI_HOST_ID=your-generated-uuid
+```
+
+**New chat** then opens a sign-in dialog. The user approves access in a new browser tab, lands on a
+`http://127.0.0.1:1455/auth/callback?…` page that does not load, and pastes its address into the
+dialog. The connection lasts for the onno session. See the
+[Sign in with ChatGPT developer guide](https://developers.openai.com/siwc/token-sharing-open-source)
+for access to ChatGPT plans in remotely hosted apps.
+
+To run the bookstore example with a root `.env` (ignored by Git), start `npm run dev` in one terminal
+and the backend in another:
+
+```bash
+( set -a; . ./.env; npm run dev:backend )
+```
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/agent/status` | Whether the chat is ready, and how a user gets it ready. |
+| POST | `/api/agent/connection/attempt` | Sign-in only: start an attempt and return its `authorizeUrl`. |
+| POST | `/api/agent/connection/callback` | Sign-in only: finish the attempt with `{"url": "…"}`; answers the new status. |
+| DELETE | `/api/agent/connection` | Sign-in only: disconnect and revoke. 502 `agent.error.revocation` means disconnected here, but the provider did not confirm. |
+| GET | `/api/agent/models` | Available models and their reasoning levels. |
+| GET / POST | `/api/agent/conversations` | List or create conversations. |
+| GET / DELETE | `/api/agent/conversations/{id}` | Read or delete one. |
+| POST | `/api/agent/conversations/messages` | Send the first message; the conversation is saved with the reply. |
+| POST | `/api/agent/conversations/{id}/messages` | Send `text` with optional `model`, `effort` and `mode` (`guided`, `plan`, `builder`). |
+| POST | `/api/agent/conversations/{id}/stop` | End the reply being written and keep what was said. |
+
+Both send commands stream the reply to a client that accepts `text/event-stream`; see
+[the API reference](../docs/HEADLESS_READ_API.md#agent-chat). One reply may take several requests to the
+provider and counts as one message toward the limits above. The model must support tool calls. To give
+the assistant other tools, declare your own `su.onno.agent.spi.AgentWorkspace` bean.
+
+Conversations live in the onno session and end with it.
 
 ## Error contract
 
