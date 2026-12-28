@@ -560,6 +560,7 @@ export function GroupedList({
                           onChange={checked => {
                             if (!rowId) return;
                             selAnchorRef.current = absIdx;
+                            if (phoneRow) { toggleChosen?.(rowId, row); return; }
                             setSelected(prev => selectLoaded(prev, [rowId], checked));
                           }}
                         /> : null}

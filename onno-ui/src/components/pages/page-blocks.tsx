@@ -226,6 +226,8 @@ export function EntityList(props: EntityListProps) {
       props.search, props.onSearchChange, props.selection, props.onSelectionChange]);
 
   if (error) return <p className="text-sm text-muted-foreground">{entity}: not available ({error}).</p>;
+  // The viewer may not read the entity, or the app has none by that name: nothing will arrive.
+  if (!props.list && model && !route) return null;
   // Holds the list's place: what stands under it must not jump when it arrives.
   if (!list) return <div aria-hidden="true" className={cn("w-full rounded-card border border-border bg-muted/30", fill ? "min-h-0 flex-1" : "h-96")} />;
   return <Boundary label={list.title || list.name}><EntityListView list={list} state={state} /></Boundary>;

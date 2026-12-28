@@ -4,7 +4,7 @@ import { isImageInput } from "../../lib/cell-format";
 import type { PresenceViewer } from "../../lib/api";
 import type { EntityRecord } from "../../lib/types";
 import { PresenceAvatars } from "../collaboration/presence-avatars";
-import { enumDotStyle } from "../../lib/utils";
+import { cn, enumDotStyle } from "../../lib/utils";
 import { isRestrictedRef } from "../fields/restricted-ref";
 import { displayCellValue, ListCell, rawCellValue, responseKey, StatusLabel, type ListColumn } from "./entity-list";
 
@@ -53,7 +53,9 @@ function Value({ row, col }: { row: EntityRecord; col: ListColumn }) {
 }
 
 function detail(row: EntityRecord, col: ListColumn, raw: string): ReactNode {
-  if (ownCell(row, col)) return <Value row={row} col={col} />;
+  // A cell of its own may be a block (a colour, an app's markup): inline, it stays on the line.
+  if (ownCell(row, col) || (col.input === "color" && raw !== ""))
+    return <span className={cn("inline-flex max-w-full items-center align-bottom", !ownCell(row, col) && "[&_span]:text-inherit")}><Value row={row} col={col} /></span>;
   if (col.type === "boolean" && !isPosted(col)) return raw === "true" ? col.label : null;
   if (raw === "") return null;
   // A bare number says nothing without its column's header.
@@ -72,6 +74,7 @@ export const PhoneRowCells = memo(function PhoneRowCells({ row, layout, viewers 
     .map((col) => ({ col, node: detail(row, col, rawCellValue(row, col, t)) }))
     .filter(({ node }) => node != null);
   const statusText = status ? displayCellValue(rawCellValue(row, status, t), status) : "";
+  const showStatus = !!status && (statusText !== "" || ownCell(row, status));
   const dot = status && enumDotStyle((row[`${responseKey(status)}Color`] ?? row[`${status.columnName}_color`]) as string | undefined);
   const hasTitle = title && (ownCell(row, title) || rawCellValue(row, title, t) !== "");
   return (
@@ -87,16 +90,16 @@ export const PhoneRowCells = memo(function PhoneRowCells({ row, layout, viewers 
           </span>
           {amount ? <span className="shrink-0 text-base tabular-nums text-foreground"><Value row={row} col={amount} /></span> : null}
         </span>
-        {details.length || statusText ? (
+        {details.length || showStatus ? (
           <span className="mt-0.5 flex items-center gap-3 text-sm text-muted-foreground">
             <span className="min-w-0 flex-1 truncate">
               {details.map(({ col, node }, i) => <Fragment key={col.columnName}>{i ? " · " : null}{node}</Fragment>)}
             </span>
-            {status && statusText ? (
+            {showStatus ? (
               <span className="max-w-[45%] shrink-0">
-                {status.render ? <ListCell row={row} col={status} />
+                {ownCell(row, status) ? <ListCell row={row} col={status} />
                   : dot ? <StatusLabel dot={dot} className="text-muted-foreground">{statusText}</StatusLabel>
-                  : <span className="truncate">{statusText}</span>}
+                  : <span className="block truncate">{statusText}</span>}
               </span>
             ) : null}
           </span>

@@ -168,6 +168,48 @@ describe("a list on a phone", () => {
     expect(screen.queryByText("—")).toBeNull();
   });
 
+  it("keeps an own cell on the second line, and shows a rendered status that has no value", async () => {
+    fetchMock.mockImplementation(async () => response({ total: 1, hasMore: false, nextCursor: null,
+      rows: [{ id: "one", _number: "O-1", customerDisplay: "Ada", customer: "a", status: null }] }));
+    render(<EntityListView list={list({ columns: [col("customer", "ref"), col("_number", "text"),
+      col("note", "text", { render: () => <div>own block</div> } as never), col("status", "enum", { render: () => <b>waiting</b> } as never)] })} />);
+    expect((await screen.findByText("own block")).closest(".inline-flex")).not.toBeNull();
+    expect(screen.getByText("waiting")).toBeInTheDocument();
+  });
+
+  it("goes on choosing when the order changes, and hands the focus from bar to bar", async () => {
+    render(<EntityListView list={list()} />);
+    await screen.findByText("Ada");
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Select" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Clear selection" })).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: /Sort by _number/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "customer" }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes("customer"))).toBe(true));
+    expect(screen.getByRole("button", { name: "Clear selection" })).toBeInTheDocument();
+    expect(await screen.findAllByRole("checkbox")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("puts Delete beside Open, and names the group of the commands after it", async () => {
+    render(<EntityListView list={list({ commands: [{ key: "done", title: "Done now", target: "record", group: "Change status" }] })} />);
+    await screen.findByText("Ada");
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Select" }));
+    fireEvent.click(rowOf("Ada"));
+    const actions = screen.getByRole("group", { name: "Actions for selected" });
+    expect(actions).toHaveTextContent(/^OpenDeleteChange statusDone now$/);
+  });
+
+  it("offers the filter menu beside search where the app keeps its filters in one", async () => {
+    render(<EntityListView list={list({ filters: [{ key: "status", column: "status", label: "Status", type: "options", options: [{ value: "n", label: "New" }, { value: "d", label: "Done" }] }] as never })}
+      toolbarOptions={{ filterMenu: true }} />);
+    await screen.findByText("Ada");
+    expect(screen.getByRole("button", { name: "Add filter" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Status/ })).toBeNull();
+  });
+
   it("keeps the table a picker scores its candidates in", async () => {
     render(<EntityListView list={list()} selectMode={{ onSelect: vi.fn() } as never} />);
     await screen.findByText("Ada");

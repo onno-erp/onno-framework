@@ -123,6 +123,13 @@ export function pagePath(page: PageDefinition, model: AppModel | null): string |
   return entity ? entity.route + (page.record ? "/:id" : "") : null;
 }
 
+/** An app's own record page lays the fields out itself; what the entity is called still comes from its customization. */
+function AuthoredRecord({ form, component }: { form: FormDescriptor; component: ComponentType<{ form: RecordFormState }> }) {
+  const singular = useEntityCustomizations(form.kind, form.name).find((c) => c.singular)?.singular;
+  const named = useMemo(() => (singular && !form.singular ? { ...form, singular } : form), [form, singular]);
+  return <RecordForm form={named} component={component} />;
+}
+
 /** The page component behind its `roles`/`permission`/`when` gate. */
 function gated(page: PageDefinition): ComponentType<RouteProps> {
   const Page = page.component;
@@ -134,7 +141,7 @@ function gated(page: PageDefinition): ComponentType<RouteProps> {
     }
     if (page.record) {
       const descriptor = props.view && "form" in props.view ? props.view.form as unknown as FormDescriptor : null;
-      return descriptor ? <RecordForm form={descriptor} component={Page as ComponentType<{ form: RecordFormState }>} /> : null;
+      return descriptor ? <AuthoredRecord form={descriptor} component={Page as ComponentType<{ form: RecordFormState }>} /> : null;
     }
     if (page.list) {
       const list = props.view && "list" in props.view ? props.view.list as unknown as ListDescriptor : null;

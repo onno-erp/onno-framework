@@ -37,14 +37,27 @@ export function PhoneListBar({ title, count, search, filter, actions, onNew, sel
   const [searching, setSearching] = useState(false);
   const [menu, setMenu] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const searchButton = useRef<HTMLButtonElement>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const clearButton = useRef<HTMLButtonElement>(null);
   const Title = embedded ? "h2" : "h1";
   const searchOpen = !!search && (searching || !!search.value);
   useEffect(() => { if (searching) input.current?.focus(); }, [searching]);
+  // The bar's contents replace each other; the focus moves to what stands where its control was.
+  const mode = selection ? "selection" : searchOpen ? "search" : "title";
+  const shown = useRef(mode);
+  useEffect(() => {
+    const before = shown.current;
+    shown.current = mode;
+    // An opening search field takes the focus itself.
+    if (before === mode || mode === "search" || (document.activeElement && document.activeElement !== document.body)) return;
+    (mode === "selection" ? clearButton : before === "search" ? searchButton : moreButton).current?.focus({ preventScroll: true });
+  }, [mode]);
   const row = cn("flex min-h-14 items-center gap-1", gutter);
 
   if (selection) return (
     <div className={row}>
-      <Button variant="ghost" size="icon" className={cn(iconButton, "-ml-2.5")} tooltip={false} aria-label={t("list.clearSelection")} onClick={selection.clear}><X /></Button>
+      <Button ref={clearButton} variant="ghost" size="icon" className={cn(iconButton, "-ml-2.5")} tooltip={false} aria-label={t("list.clearSelection")} onClick={selection.clear}><X /></Button>
       <span role="status" className="min-w-0 flex-1 truncate text-base font-medium tabular-nums">
         {selection.busy ? t("list.selectingAll") : t("list.selected", { count: selection.count })}
       </span>
@@ -55,7 +68,7 @@ export function PhoneListBar({ title, count, search, filter, actions, onNew, sel
   );
 
   const more = actions.length ? <>
-    <Button variant="ghost" size="icon" className={iconButton} tooltip={false} aria-label={t("action.moreActions")} aria-haspopup="menu" onClick={() => setMenu(true)}><Ellipsis /></Button>
+    <Button ref={moreButton} variant="ghost" size="icon" className={iconButton} tooltip={false} aria-label={t("action.moreActions")} aria-haspopup="menu" onClick={() => setMenu(true)}><Ellipsis /></Button>
     <FacetSheet label={title || t("action.moreActions")} open={menu} onClose={() => setMenu(false)}>
       <div role="menu" className="p-2">
         {actions.map((action) => (
@@ -95,7 +108,7 @@ export function PhoneListBar({ title, count, search, filter, actions, onNew, sel
         {title ? <Title className={cn("truncate font-medium", embedded ? "text-lg" : "text-2xl")} title={title}>{title}</Title> : null}
         {count ? <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{count}</span> : null}
       </div>
-      {search ? <Button variant="ghost" size="icon" className={iconButton} tooltip={false} aria-label={t("list.searchLabel")} onClick={() => setSearching(true)}><Search /></Button> : null}
+      {search ? <Button ref={searchButton} variant="ghost" size="icon" className={iconButton} tooltip={false} aria-label={t("list.searchLabel")} onClick={() => setSearching(true)}><Search /></Button> : null}
       {filter}
       {more}
       {onNew ? <Button size="icon" className="ml-1 size-10 shrink-0 [&_svg]:size-5" tooltip={false} aria-label={t("action.new")} onClick={onNew}><Plus /></Button> : null}

@@ -122,7 +122,13 @@ export function FacetSheet({
     <FacetSheetContext.Provider value={true}><Root open={open} onOpenChange={onOpenChange} direction="bottom" closeThreshold={0.32}>
       <Drawer.Portal>
         <Drawer.Overlay className={`fixed inset-0 z-50 ${dialogBackdropClass}`} />
-        <Drawer.Content ref={setContentRef} className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col rounded-t-2xl border-t bg-popover pb-[max(env(safe-area-inset-bottom),0.75rem)] text-popover-foreground shadow-raised outline-none">
+        <Drawer.Content ref={setContentRef}
+          // Vaul leaves the focus on the page. An `autoFocus` input inside has it already.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            if (!contentRef.current?.contains(document.activeElement)) contentRef.current?.focus({ preventScroll: true });
+          }}
+          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col rounded-t-2xl border-t bg-popover pb-[max(env(safe-area-inset-bottom),0.75rem)] text-popover-foreground shadow-raised outline-none">
           <Drawer.Handle className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border" />
           <Drawer.Title className="sr-only">{label}</Drawer.Title>
           <div className="flex shrink-0 items-center justify-between px-4 pt-2">

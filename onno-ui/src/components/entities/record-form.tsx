@@ -1135,6 +1135,9 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       ...presentRecordActions(refreshedHeader?.actions ?? form.actions, options.commands, (key) => t(`action.${key}`)),
       ...(isEdit && id ? commandItems(kind, name, id, refreshedHeader?.commands ?? form.commands ?? [], options.commands as Record<string, CommandPresentation>, refreshedHeader?.record ?? initial) : []),
     ] : headerActions;
+    // Beside Write a phone has room for no command: they are all in the ⋯ menu, the prominent ones first.
+    const shownActions = !phone ? actions : [...(actions ?? [])].sort((a, b) => Number(a.placement === "menu") - Number(b.placement === "menu"))
+      .map((action) => ({ ...action, placement: "menu" as const }));
     const pagePanels = options.panels ?? panels;
     const showHistory = options.history ?? (form.history === true || findEntity(model, `${kind}/${name}`)?.history === true);
     const hasHistory = showHistory && isEdit && !!id;
@@ -1164,7 +1167,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
           </div>
           <div className="flex max-w-full flex-wrap items-center gap-2 max-md:shrink-0 max-md:flex-nowrap max-md:gap-1.5 max-md:[&_button]:min-h-10 max-md:[&_button]:min-w-10">
             <ExtensionSlot name="entity.form.actions" context={extensionContext} />
-            {actions?.length || historyButton || phoneItems.length ? <RecordActions items={actions ?? []} beforeMenu={historyButton} menuItems={phoneItems} /> : null}
+            {actions?.length || historyButton || phoneItems.length ? <RecordActions items={shownActions ?? []} beforeMenu={historyButton} menuItems={phoneItems} /> : null}
             {hasHistory && phone ? <RecordHistoryDrawer key={id} target={{ kind, name, id: id! }} open={historyOpen} onOpenChange={setHistoryOpen} /> : null}
             {readOnly ? null : <>
               <Button type="button" variant="ghost" size="sm" className={cn("text-muted-foreground", shellBack && "hidden")} tooltip={false} onClick={cancel} disabled={saving}>

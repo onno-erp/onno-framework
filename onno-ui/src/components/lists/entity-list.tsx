@@ -10,7 +10,7 @@ import { ExtensionSlot } from "../../lib/ui-extensions";
 import type { ExtensionSlotProps } from "../../lib/extension-types";
 import { Button, buttonVariants } from "../ui/button";
 import { ListSelectionCheckbox, selectLoaded } from "./list-selection-checkbox";
-import { memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { PageGutterContext } from "../../lib/page-gutter";
 import { ArrowDown, ArrowLeftRight, ArrowUp, CalendarDays, Check, ChevronsUpDown, Copy, ExternalLink, FileSpreadsheet, FileText, GanttChart, LayoutGrid, Link2, ListFilter, Loader2, Map as MapIcon, PanelLeftClose, PanelLeftOpen, Plus, Rows3, Search, SquareCheck, SquarePlus, Table2, Trash2, X } from "lucide-react";
 import { CalendarDate, getLocalTimeZone, parseDate, startOfMonth, startOfYear, today } from "@internationalized/date";
@@ -2680,15 +2680,22 @@ export function EntityListView({
   const selectAllRequest = useRef<AbortController | null>(null);
   const [selectingAll, setSelectingAll] = useState(false);
   const [allMatchingIds, setAllMatchingIds] = useState<Set<string> | null>(null);
-  const clearSelection = useCallback(() => {
+  // The rows chosen by hand, for what the server says of a single one (`_actions`): a grouped body holds its own.
+  const chosenRows = useRef(new Map<string, EntityRecord>());
+  /** Nothing is selected, but a phone goes on choosing. */
+  const dropSelection = useCallback(() => {
     selectAllRequest.current?.abort();
     selectAllRequest.current = null;
     setSelectingAll(false);
     setAllMatchingIds(null);
     setSelected(new Set());
-    setChoosing(false);
+    chosenRows.current.clear();
     selAnchorRef.current = null;
   }, []);
+  const clearSelection = useCallback(() => {
+    dropSelection();
+    setChoosing(false);
+  }, [dropSelection]);
   useEffect(() => () => { selectAllRequest.current?.abort(); }, []);
 
   // Walk the scoped feed independently of the visible window, including collapsed groups and
@@ -2743,9 +2750,7 @@ export function EntityListView({
     setSelected(new Set(ids));
   }, [clearSelection]);
   const selecting = phone && (choosing || selected.size > 0 || selectingAll);
-  const longPress = useLongPress(phone && openable);
-  // The rows chosen by hand, for what the server says of a single one (`_actions`): a grouped body holds its own.
-  const chosenRows = useRef(new Map<string, EntityRecord>());
+  const longPress = useLongPress(phone && openable && !mobileControls);
   const startChoosing = useCallback((id: string, row: EntityRecord) => {
     chosenRows.current.set(id, row);
     setChoosing(true);
@@ -2785,8 +2790,11 @@ export function EntityListView({
 
   // A changed query invalidates the selection's row set — indices shift, rows drop out.
   useEffect(() => {
+    dropSelection();
+  }, [debounced, filterSig, queryParamSig, baseWhereSig, sortKey, groupBy, granularity, dropSelection]);
+  useEffect(() => {
     clearSelection();
-  }, [kind, name, feedBase, debounced, filterSig, queryParamSig, baseWhereSig, sortKey, groupBy, granularity, view, clearSelection]);
+  }, [kind, name, feedBase, view, clearSelection]);
 
   // A confirmation applies only to the exact selection that armed it.
   useEffect(() => { setArmedDelete(false); }, [selected]);
@@ -3519,6 +3527,13 @@ export function EntityListView({
   const selectionCommands = recordCommands
     .map((command) => ({ command, state: onlyId ? resolvedCommandStates[onlyId]?.[command.key] ?? (onlyRow && rowCommandState(onlyRow)?.[command.key]) : undefined }))
     .filter(({ state }) => state?.visible !== false);
+  // Next to Open on a phone, where a long run of commands would leave it off the screen.
+  const deleteSelected = canWrite && !builtInHidden("delete") ? <Button size="toolbar" variant="subtle" className="hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
+                tooltip={t(armedDelete ? "tooltip.batch.deleteConfirm" : "tooltip.batch.delete")}
+                disabled={pending.has("batch:__delete")} onClick={() => {
+                  if (!armedDelete) { setArmedDelete(true); return; }
+                  setArmedDelete(false); void runBatchDelete([...selected]);
+                }}><Trash2 />{armedDelete ? t("batch.deleteConfirm", { n: selected.size }) : t("action.delete")}</Button> : null;
   const exportOffered = canExport && !picking && !mapMode && !scheduleMode;
   const rowsShown = !mapMode && !customMode && !scheduleMode;
   const phoneActions: PhoneListAction[] = phoneBar ? [
@@ -3599,6 +3614,7 @@ export function EntityListView({
               <Button size="toolbar" variant="subtle" tooltip={t("tooltip.batch.open")} onClick={() => {
                 for (const id of selected) openRoute(rowOpenUrl(kind, name, id), { newWorkspaceTab: true });
               }}><ExternalLink />{t("action.open")}</Button>
+              {phoneBar ? deleteSelected : null}
               {(list.selectionDownloads ?? []).filter(d => !builtInHidden(d.key)).map(d => (
                 <Button key={d.key} size="toolbar" variant="subtle" tooltip={false} disabled={pending.has(`download:${d.key}`)}
                   onClick={() => void runSelectionDownload(d, [...selected])}>
@@ -3606,20 +3622,18 @@ export function EntityListView({
                   {d.title}
                 </Button>
               ))}
-              {selectionCommands.map(({ command: c, state }) => (
-                <Button key={c.key} size="toolbar" variant="subtle" tooltip={c.description || false} disabled={state?.enabled === false || pending.has(`batch:${c.key}`)}
+              {selectionCommands.map(({ command: c, state }, i) => <Fragment key={c.key}>
+                {/* A command's title may only make sense under its group: "Confirmed" of "Change status". */}
+                {phoneBar && c.group && c.group !== selectionCommands[i - 1]?.command.group
+                  ? <span className="whitespace-nowrap pl-1 text-xs text-muted-foreground">{c.group}</span> : null}
+                <Button size="toolbar" variant="subtle" tooltip={c.description || false} disabled={state?.enabled === false || pending.has(`batch:${c.key}`)}
                   onClick={() => { setArmedDelete(false); void runBatchCommand(c, [...selected]); }}>
                   {pending.has(`batch:${c.key}`) ? <Loader2 className="animate-spin" />
                     : <Icon name={commandIcon(c, onlyRow ?? null)} size={16} />}
                   {state?.title || c.title}
                 </Button>
-              ))}
-              {canWrite && !builtInHidden("delete") ? <Button size="toolbar" variant="subtle" className="hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
-                tooltip={t(armedDelete ? "tooltip.batch.deleteConfirm" : "tooltip.batch.delete")}
-                disabled={pending.has("batch:__delete")} onClick={() => {
-                  if (!armedDelete) { setArmedDelete(true); return; }
-                  setArmedDelete(false); void runBatchDelete([...selected]);
-                }}><Trash2 />{armedDelete ? t("batch.deleteConfirm", { n: selected.size }) : t("action.delete")}</Button> : null}
+              </Fragment>)}
+              {phoneBar ? null : deleteSelected}
             </div>
           ) : null}
           {/* group-by (+ granularity for a date column) — a facet chip like the filters beside it.

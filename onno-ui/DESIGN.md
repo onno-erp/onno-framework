@@ -412,8 +412,8 @@ Both share `DateInput` and the calendar; the legacy `DatePicker includeTime` pro
 The record header (`data-record-header` in `record-form.tsx`) is one sticky bar at the top: title,
 Posted badge, then `entity.form.actions`, history and record actions, Cancel, Post and Write. Write
 is the only filled button. There is no footer bar; a failed save scrolls to the first problem (a field, a line's cell or the form message) and focuses it. ⌘S / Ctrl+S writes from any field. On phones the bar is one
-row: Back (for Cancel), the title over the Posted badge, ⋯, Post and Write; History, and posting again
-what is posted, are in the ⋯ menu. Field groups are titled blocks on the panel, not cards, on the same left
+row: Back (for Cancel), the title over the Posted badge, ⋯, Post and Write; the record's commands (whatever
+their `placement`), History, and posting again what is posted are in the ⋯ menu. Field groups are titled blocks on the panel, not cards, on the same left
 gutter as the title; `recordPanels` and the comments follow under them. `entity.form.aside` sits
 beside them and wraps under them when the pane is narrow.
 
@@ -441,7 +441,9 @@ is the second line, in column order. A band's own column is left out under it. A
 The head is one row: title and count, search, ⋯ and New. Search takes the row while it is open. Every
 command, Select and the exports are named in the ⋯ sheet; do not put unlabelled icons in the row.
 Under it one rail scrolls: view switcher, sort, group by, filters. Touch and hold a row, or ⋯ → Select,
-starts choosing rows; the head then shows the count and Select all, the rail the actions for them.
+starts choosing rows; the head then shows the count and Select all, the rail the actions for them: Open,
+Delete, then the commands under their groups' names. A changed order or filter drops the rows, not the
+choosing. With `listFilters: "menu"` the `FilterMenu` button stands in the head, its chips under the rail.
 Commands placed on a row stay in the record and in that rail.
 
 ### Bottom tab bar
@@ -450,7 +452,7 @@ The page runs to the screen's bottom edge and scrolls behind the bar. The frame 
 height as `--onno-page-inset-bottom`: page scrollers end with that padding, a full-height list extends
 under the bar and pads its own scroll body, and `useFillHeight` subtracts it. A surface that
 scrolls by itself must do one of the two, so its last row can always rise above the bar. A short
-gradient dims content at the edge; the bar has no line and no band of its own. Tabs are as wide as their
+gradient dims content at the edge; every label has one weight, so the bar holds still while the pill glides; the bar has no line and no band of its own. Tabs are as wide as their
 labels need. A tap on the open tab scrolls its page to the top. A page outside the tabs belongs to More.
 
 ### CRM workspace sizing

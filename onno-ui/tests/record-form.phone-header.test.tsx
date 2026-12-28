@@ -45,6 +45,14 @@ it("keeps Post beside Write until the document is posted", () => {
   expect(screen.getByRole("button", { name: "Post" })).toBeInTheDocument();
 });
 
+it("moves a prominent command into the menu, so Write stays on the screen", async () => {
+  screenIs(true);
+  render(<RecordForm form={order({ commands: [{ key: "ship", title: "Ship", target: "record" }] as never, commandPresentation: { ship: { placement: "primary" } } as never })} />);
+  expect(screen.queryByRole("button", { name: "Ship" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+  expect(await screen.findByRole("button", { name: "Ship" })).toBeInTheDocument();
+});
+
 it("shows every action in a wide header", () => {
   screenIs(false);
   render(<RecordForm form={order()} />);

@@ -93,10 +93,11 @@ export function BottomTabBar({ compact }: { compact: boolean }) {
                 if (activePath.split("?")[0] === item.path) scrollActivePageToTop();
                 else onAction(item.path);
               }}
+              // One weight for every label: a bolder one is wider, and the bar would shift as the pill glides.
               className={cn(
-                "group/tab relative z-[1] flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-[22px] text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                "group/tab relative z-[1] flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-[22px] text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                 compact ? "px-4" : "flex-auto px-1 max-[359px]:px-0 max-[359px]:text-[11px]",
-                active ? "font-medium text-foreground" : "text-muted-foreground"
+                active ? "text-foreground" : "text-muted-foreground"
               )}
             >
               <span className="relative motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-active/tab:scale-90">

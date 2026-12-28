@@ -184,7 +184,8 @@ function MobileRouteHeader({ enabled, back, label, children }: {
   }, [enabled]);
   const button = <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0"
     aria-label={label} tooltip={false} onClick={back}><ArrowLeft /></Button>;
-  return <div ref={host} className="contents">
+  // The page fills what the header leaves, not the whole screen: else a list that fits would still scroll by the header.
+  return <div ref={host} className="contents [&>header+*]:min-h-[calc(100%-3rem)]">
     {enabled && (slot ? createPortal(button, slot) :
       <header className="flex h-12 shrink-0 items-center border-b border-border bg-background px-3">{button}</header>)}
     <ShellBackContext.Provider value={enabled}>{children}</ShellBackContext.Provider>
