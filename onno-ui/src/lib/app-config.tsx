@@ -106,9 +106,11 @@ export type AppConfig = {
   routes: Route[];
   /** Whether the signed-in user may use a page: its roles, permission and (possibly async) condition. */
   pageAllowed: (page: PageDefinition) => boolean;
+  /** Whether that is still unknown: the model or the page's condition has not answered yet. */
+  pagePending: (page: PageDefinition) => boolean;
 };
 
-const EMPTY: AppConfig = { app: {}, routes: [], pageAllowed: () => true };
+const EMPTY: AppConfig = { app: {}, routes: [], pageAllowed: () => true, pagePending: () => false };
 const AppConfigContext = createContext<AppConfig>(EMPTY);
 
 /** Resolve a registration through the readable model. Missing optional entities have no route. */
@@ -122,7 +124,8 @@ export function pagePath(page: PageDefinition, model: AppModel | null): string |
 function gated(page: PageDefinition): ComponentType<RouteProps> {
   const Page = page.component;
   function GatedPage(props: RouteProps) {
-    const { pageAllowed } = useContext(AppConfigContext);
+    const { pageAllowed, pagePending } = useContext(AppConfigContext);
+    if (pagePending(page)) return null;
     if (!pageAllowed(page)) {
       return <p className="p-4 text-sm text-muted-foreground">This page is not available.</p>;
     }
@@ -177,6 +180,7 @@ export function AppConfigProvider({ app, children }: { app: AppDefinition; child
     app,
     routes,
     pageAllowed: (page) => !!model && allowed(model, page) && (!page.when || answers.get(page) === true),
+    pagePending: (page) => !model || (!!page.when && allowed(model, page) && !answers.has(page)),
   }), [app, routes, model, answers]);
   return <AppConfigContext.Provider value={value}>{children}</AppConfigContext.Provider>;
 }

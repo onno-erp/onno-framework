@@ -133,7 +133,6 @@ function startStream(broadcast: boolean) {
   let failures = 0;
   let missed = false; // a stream ended since the last `ready`
   let retry: number | undefined;
-  let watchdog: number | undefined;
   let attempt: AbortController | null = null;
   let lastActivity = 0;
 
@@ -199,7 +198,7 @@ function startStream(broadcast: boolean) {
     }
   };
   dropStream = () => attempt?.abort();
-  watchdog = window.setInterval(replaceSilent, SILENCE_MS / 5);
+  const watchdog = window.setInterval(replaceSilent, SILENCE_MS / 5);
   stopStream = () => {
     stopped = true;
     wakeStream = null;
