@@ -153,7 +153,7 @@ Everything an app can import is in [`src/index.ts`](src/index.ts); the types are
 | Model | `useModel()`, `useHasRole(...roles)`, `useHasPermission(permission)`. |
 | Page blocks | `Page`, `Row`, `RecordPage`, `RecordFields`, `RecordLines`, `PageHeader`, `useTabTitle` (a page's own tab name; `PageHeader` and records set it themselves), `DefaultView`, `DefaultHome`, `EntityList` (an entity's full list; controllable: `where`, `defaultGroupBy`/`groupBy`, `sort`, `view`, `search`, `selection` with `on…Change`; `calendar`/`timeline` views). `RecordPage` takes `history` (default: when the entity records history). |
 | Widgets | `Stat`, `Sparkline`, `Gauge`, `Chart`, `TimeRange`, `RecentRecords`, `Kanban`, `Calendar`, `EntityMap`, `Setting`, `TaskInbox`, `UserAccounts`, `ChangePassword`, `PeriodClose` (period-close administration), `RecordHistory` (one record's change history). Typed per entity; they read data themselves and follow the page's time range. `Chart`, `Stat` and `Sparkline` also plot data the page already has: `<Chart data={rows} x="day" value="reach" />`, `<Stat value={n} previous={m} points={[…]} />`, `<Sparkline points={[…]} />`; a dated `data` chart follows and zooms the page's time range too, and `useTimeRange()` with `rangeDays(range)` gives a page the window to load. |
-| Controls | `Button`, `Badge`, `Input`, `Label`, `Textarea`, `Checkbox`, `Switch`, `Segmented`, `Card…`, `Popover…`, `Select…`, `ContextMenu…`, `DialogShell`, `ResponsiveActionPanel`, `WorkspaceToolbar`, `DatePicker`, `DateTimePicker`, `TimePicker`, `InstantPicker`, `ColorPicker`, `RefSelect`, `EntityTags`, `EntityTagMenu`, `CommentComposer`, `CommentBody`, `EntityListView`, `OptionsFacet`, `toast`, `HintIcon`. |
+| Controls | `Button`, `Badge`, `Input`, `Label`, `Textarea`, `Checkbox`, `Switch`, `Segmented`, `Tabs`, `Card…`, `Popover…`, `Select…`, `ContextMenu…`, `DialogShell`, `ResponsiveActionPanel`, `WorkspaceToolbar`, `DatePicker`, `DateTimePicker`, `TimePicker`, `InstantPicker`, `ColorPicker`, `RefSelect`, `EntityTags`, `EntityTagMenu`, `CommentComposer`, `CommentBody`, `EntityListView`, `OptionsFacet`, `toast`, `HintIcon`. |
 | Data | `useRecords(entity, { where, sort, limit })`, `useRecord`, `useAggregate(measure, by)`, `useBalance`, `useTurnover`, `useMovements` (every window of the register feed), `useInformationRegister`, `useConstant`, `useSetConstants`, `useCreateRecord`, `useUpdateRecord`, `useDeleteRecord`, `usePostDocument`, `useUnpostDocument`, `useCommand(entity, key)`, `useCommandPresentations(kind, name)` (the entity's `commands` customization, merged, for a surface that lists commands itself); `api` (register reads `getMovements`/`getBalance`/`getTurnover` return one `{ rows, nextCursor, hasMore }` window; `allRegisterRows` follows the cursor), `queryClient` and TanStack Query's `useQuery`/`useMutation`. |
 | Measures | `count`, `sum`, `avg`, `min`, `max` — `sum("Orders", "total", { posted: true })`. |
 | Live events | `useUiEvents(listener, filter)`, `subscribeUiEvents` — for comments, presence, tasks; entity data refreshes by itself. |
@@ -382,7 +382,8 @@ List selection: the header checkbox and ⌘A/Ctrl+A select every record matching
 ## Building pages: recipes and the app design guide
 
 The package ships [`APP_DESIGN.md`](APP_DESIGN.md) (which component does what, and the few layout
-rules) and finished pages in [`recipes/`](recipes): `OverviewPage`, `WorklistPage`, `WorkspacePage`.
+rules) and finished pages in [`recipes/`](recipes): `OverviewPage`, `WorklistPage`, `AgendaPage`,
+`WorkspacePage`, `VisualPage`.
 Copy the nearest recipe into the app's `pages/` and replace its constants with queries. The recipes
 are type-checked, linted with the app rules and shown in Storybook under Recipes/Pages.
 

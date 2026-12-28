@@ -44,7 +44,8 @@ The exports in `src/index.ts` remain the stable entry point for applications.
   self-explanatory names in new code. Never use the pill tier for a panel, table/grid viewport,
   calendar lane/event rectangle, generic row, error/empty-state box, or skeleton bar.
 - **Typography** — SF Pro Text/Display (system fallback), regular 400 and medium 500 only, with
-  `-0.15px` tracking. Use only the 12px, 13px, 14px, and 24px scale steps.
+  `-0.15px` tracking. Use only the 12px, 13px, 14px and 24px scale steps, plus
+  `text-display` (32px) for the one figure, time or date a page or card is about.
 - **Text hierarchy** — primary `#292929`, secondary `#5D5D5D`, tertiary `#9E9E9E` in light mode;
   dark mode reverses the luminance order while keeping the same semantic levels.
 - **Icons** — 14px in navigation and 20px as the standard card/dialog icon.

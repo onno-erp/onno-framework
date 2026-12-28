@@ -76,20 +76,32 @@ function CustomizedForm({ form }: { form: FormDescriptor }) {
   return <Boundary label={formTitle(customized, t)}><RecordForm form={customized} /></Boundary>;
 }
 
-/** The page header card (its title also names the page's workspace tab): title, optional subtitle, optional controls on the right (`actions`). */
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
+/** The page header (its title also names the page's workspace tab): title, optional subtitle, optional controls on the right (`actions`). */
+export function PageHeader({ title, subtitle, status, actions, tabs }: {
+  title: string;
+  subtitle?: ReactNode;
+  /** The record's state, beside the title: a `Badge`. */
+  status?: ReactNode;
+  actions?: ReactNode;
+  /** The page's `Tabs`, on the line under the header. */
+  tabs?: ReactNode;
+}) {
   useTabTitle(title);
   return (
-    <header
-      data-onno-page-header=""
-      className="mb-1 flex w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-border bg-card px-4 py-3"
-    >
-      <div className="min-w-[min(100%,12rem)] flex-1">
-        <h1 className="truncate text-2xl font-medium text-foreground">{title}</h1>
-        {subtitle ? <p className="mt-0.5 text-[13px] text-muted-foreground">{subtitle}</p> : null}
-      </div>
-      {actions ? <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div> : null}
-    </header>
+    <div className={cn("flex w-full flex-col gap-3", tabs ? "mb-1" : "mb-2")}>
+      <header className="flex w-full flex-wrap items-center gap-x-4 gap-y-3 pt-1">
+        {/* The phone's back button mounts beside the title, so actions keep the full width below. */}
+        <div data-onno-page-header="" className="min-w-[min(100%,16rem)] flex-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="min-w-0 text-2xl font-medium text-foreground md:truncate">{title}</h1>
+            {status}
+          </div>
+          {subtitle ? <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p> : null}
+        </div>
+        {actions ? <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div> : null}
+      </header>
+      {tabs}
+    </div>
   );
 }
 

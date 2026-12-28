@@ -4,7 +4,7 @@
  * layout is `RecordPage` + `RecordFields`; this shape is for a record people act on more than edit.
  */
 import { useState } from "react";
-import { ActionDialog, Badge, Button, DataTable, DatePicker, Facts, Field, Item, ItemList, Meter, Notice, Page, Row, Section, SelectField, Textarea, formatMoney } from "@onno/ui";
+import { ActionDialog, Badge, Button, DataTable, DatePicker, Facts, Field, Figures, Item, ItemList, Meter, Notice, Page, Row, Section, SelectField, Steps, Textarea, formatMoney } from "@onno/ui";
 import { CircleCheck, Clock, Truck } from "@onno/ui/icons";
 
 const lines = [
@@ -22,12 +22,23 @@ export function WorkspacePage() {
   const [note, setNote] = useState("");
   return (
     <Page title="Booking R-1042" subtitle="Northside Build, pickup Monday, 12 May at 09:30"
+      status={<Badge tone="success">Confirmed</Badge>}
       actions={<>
-        <Badge tone="success">Confirmed</Badge>
         <Button size="sm" variant="outline" tooltip="Pick another pickup date; the customer is told" onClick={() => setMoving(true)}>Move date</Button>
         <Button size="sm" tooltip="Hand the machines over and start the rental"><Truck />Hand over</Button>
       </>}>
       <Notice tone="warning" title="One machine is still in service">EX-211 is due back from the workshop on Monday at 08:00.</Notice>
+      <Section>
+        <div className="flex flex-col gap-6">
+          <Figures items={[
+            { label: "Pickup", value: "09:30", note: "Monday, 12 May" },
+            { label: "Machines ready", value: "2 of 3", note: "one in service", tone: "warning" },
+            { label: "Rental", value: "14 days", note: "until 26 May" },
+            { label: "To pay", value: formatMoney(3600, "USD"), note: "of $4,800" },
+          ]} />
+          <Steps label="Booking" current="confirmed" steps={[{ value: "requested", label: "Requested" }, { value: "confirmed", label: "Confirmed" }, { value: "out", label: "With the customer" }, { value: "returned", label: "Returned" }]} />
+        </div>
+      </Section>
       <Row widths={[2, 1]}>
         <>
           <Section title="Machines" description="2 of 3 ready" flush>

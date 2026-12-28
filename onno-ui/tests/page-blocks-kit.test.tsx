@@ -1,6 +1,6 @@
 // The page parts apps compose: behaviour a page relies on, not their looks (stories show those).
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { ActionDialog, DataTable, Field, FilterBar, Input, QueryState, SelectField, filterDates, filterList } from "../src/index";
+import { ActionDialog, Badge, DataTable, Field, Figures, FilterBar, Input, Page, QueryState, SelectField, Steps, Tabs, filterDates, filterList, seriesColor } from "../src/index";
 
 type Row = { id: string; name: string; day: string };
 const rows: Row[] = [{ id: "1", name: "Crane", day: "Mon" }, { id: "2", name: "Lift", day: "Mon" }, { id: "3", name: "Pump", day: "Tue" }];
@@ -89,5 +89,32 @@ describe("QueryState", () => {
     expect(screen.getByText("Nothing")).toBeTruthy();
     rerender(<QueryState query={{ data: ["a"], error: new Error("x") }} empty="Nothing">{(d) => d.join()}</QueryState>);
     expect(screen.getByText("a")).toBeTruthy();
+  });
+});
+
+describe("Page header parts", () => {
+  it("puts the state beside the title and moves between tabs with the arrow keys", () => {
+    const change = vi.fn();
+    render(<Page title="R-1042" status={<Badge>Confirmed</Badge>}
+      tabs={<Tabs value="parts" onChange={change} items={[{ value: "parts", label: "Parts" }, { value: "history", label: "History", count: 3 }]} />} />);
+    expect(screen.getByRole("heading", { level: 1 }).parentElement?.textContent).toContain("Confirmed");
+    const tab = screen.getByRole("tab", { name: "Parts" });
+    expect(tab.getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(tab, { key: "ArrowRight" });
+    expect(change).toHaveBeenLastCalledWith("history");
+    expect(document.activeElement?.textContent).toContain("History");
+    fireEvent.keyDown(tab, { key: "ArrowLeft" });
+    expect(change).toHaveBeenLastCalledWith("history");
+  });
+
+  it("marks the current step and pairs a figure with its label", () => {
+    render(<><Steps current="b" steps={[{ value: "a", label: "Asked" }, { value: "b", label: "Agreed" }, { value: "c", label: "Done" }]} /><Figures items={[{ label: "Free", value: 12 }]} /></>);
+    expect(screen.getAllByRole("listitem").filter((li) => li.getAttribute("aria-current") === "step").map((li) => li.textContent)).toEqual(["Agreed"]);
+    expect(screen.getByRole("definition").textContent).toBe("12");
+  });
+
+  it("repeats category colours past the palette", () => {
+    expect(seriesColor(9)).toBe(seriesColor(1));
+    expect(seriesColor(2, 0.2)).toBe("hsl(var(--chart-2) / 0.2)");
   });
 });

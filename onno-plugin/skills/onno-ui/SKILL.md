@@ -206,7 +206,7 @@ Before the first page read `node_modules/@onno/ui/APP_DESIGN.md` (short: every p
 it), then copy the nearest page from `node_modules/@onno/ui/recipes/` and replace its constants.
 Do not write a local `components/ui.tsx` with your own panel, table, pill, select or dialog: those
 exist (`Section`, `DataTable`, `Badge tone`, `SelectField`, `ActionDialog`, `FilterBar`, `Field`,
-`Meter`, `Facts`, `ItemList`, `EmptyState`, `QueryState`, `Notice`), already work on phones and in
+`Tabs`, `Figures`, `Steps`, `Meter`, `Facts`, `ItemList`, `EmptyState`, `QueryState`, `Notice`), already work on phones and in
 dark mode, and are quicker to use than to rewrite. Pick records with `RefSelect` (search, recent
 picks, "Show all…"), not a select of fetched rows.
 
