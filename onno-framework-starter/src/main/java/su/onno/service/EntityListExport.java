@@ -125,11 +125,11 @@ public final class EntityListExport {
         var bindings = new java.util.LinkedHashMap<>(filters.bindings());
         if (from != null) {
             predicate.append(" AND _period >= :exportFrom");
-            bindings.put("exportFrom", from);
+            bindings.put("exportFrom", PeriodParser.ceilMicros(from));
         }
         if (to != null) {
             predicate.append(" AND _period <= :exportTo");
-            bindings.put("exportTo", to);
+            bindings.put("exportTo", PeriodParser.floorMicros(to));
         }
         var combinedFilters = new ListFilter.Result(predicate.toString(), bindings);
         var attributes = Stream.of(register.dimensions(), register.resources(), register.attributes())

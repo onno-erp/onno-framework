@@ -11,9 +11,6 @@ import su.onno.model.AccumulationType;
 
 import org.jdbi.v3.core.Jdbi;
 
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -108,15 +105,14 @@ public class RegisterQueryService {
                 .andInto(Where.compile(whereJson, movementWhereSchema(desc)));
         StringBuilder sql = new StringBuilder(
                 "SELECT * FROM " + desc.tableName() + " WHERE _active = true");
-        if (from != null) sql.append(" AND _period >= CAST(:from AS TIMESTAMP)");
-        if (to != null) sql.append(" AND _period <= CAST(:to AS TIMESTAMP)");
+        var period = PeriodParser.parse(from, to, PeriodParser.End.INCLUSIVE);
+        period.appendTo(sql, "_period");
         if (!predicate.isEmpty()) sql.append(" AND (").append(predicate.sql()).append(")");
         sql.append(" ORDER BY _period DESC LIMIT :cap");
 
         List<Map<String, Object>> rows = jdbi.withHandle(h -> {
             var query = h.createQuery(sql.toString());
-            if (from != null) query.bind("from", from);
-            if (to != null) query.bind("to", to);
+            period.bind(query);
             SqlBind.values(query, predicate.bindings());
             query.bind("cap", MOVEMENTS_CAP + 1);
             return query.map(TemporalRowMapper.INSTANCE).list();
@@ -195,11 +191,12 @@ public class RegisterQueryService {
         ListFilter.Result scoped = withWhere(scope(subject, desc, desc.tableName()).andInto(normalizedFilters(filters)),
                 Where.compile(whereJson, movementWhereSchema(desc)));
         StringBuilder where = new StringBuilder("_active = true");
-        appendMovementWindow(where, from, to);
+        var period = PeriodParser.parse(from, to, PeriodParser.End.INCLUSIVE);
+        period.appendTo(where, "_period");
         appendFilters(where, scoped);
         var page = KeysetWindow.collection(jdbi, sorting.source(desc.tableName(), desc.tableName()), "*", where.toString(), q -> {
             sorting.bind(q);
-            bindMovementWindow(q, from, to);
+            period.bind(q);
             bindFilters(q, scoped);
         }, sorting.order(List.of("_id"), descending), sorting.collations(), cursor, limit,
                 sorting.context(su.onno.query.Cursor.context("movements", desc.tableName(), from, to, scoped.sql(), scoped.bindings(), EntityQuerySupport.cursorSubject(subject))));
@@ -214,11 +211,12 @@ public class RegisterQueryService {
         ListFilter.Result scoped = scope(subject, desc, desc.tableName()).andInto(normalizedFilters(filters));
         StringBuilder sql = new StringBuilder(
                 "SELECT COUNT(*) FROM " + desc.tableName() + " WHERE _active = true");
-        appendMovementWindow(sql, from, to);
+        var period = PeriodParser.parse(from, to, PeriodParser.End.INCLUSIVE);
+        period.appendTo(sql, "_period");
         appendFilters(sql, scoped);
         return jdbi.withHandle(h -> {
             var query = h.createQuery(sql.toString());
-            bindMovementWindow(query, from, to);
+            period.bind(query);
             bindFilters(query, scoped);
             return query.mapTo(Long.class).one();
         });
@@ -250,16 +248,6 @@ public class RegisterQueryService {
                 .filter(a -> ListFilter.isNumeric(a.javaType()))
                 .forEach(a -> cols.add(a.columnName().toLowerCase()));
         return cols;
-    }
-
-    private static void appendMovementWindow(StringBuilder sql, String from, String to) {
-        if (from != null) sql.append(" AND _period >= CAST(:from AS TIMESTAMP)");
-        if (to != null) sql.append(" AND _period <= CAST(:to AS TIMESTAMP)");
-    }
-
-    private static void bindMovementWindow(org.jdbi.v3.core.statement.Query query, String from, String to) {
-        if (from != null) query.bind("from", from);
-        if (to != null) query.bind("to", to);
     }
 
     private static ListFilter.Result normalizedFilters(ListFilter.Result filters) {
@@ -318,7 +306,7 @@ public class RegisterQueryService {
             throw new ServiceException(ServiceException.Status.BAD_REQUEST, "Balance is only available for BALANCE registers");
         }
         ListFilter.Result selection = normalizedFilters(filters);
-        AsOf cutoff = AsOf.parse(asOf);
+        var cutoff = PeriodParser.asOf(asOf);
         if (cutoff == null) {
             ListFilter.Result scoped = scope(subject, desc, desc.totalsTableName()).andInto(normalizedFilters(filters));
             return new BalanceSource(desc.totalsTableName(), scoped.isEmpty() ? "1 = 1" : scoped.sql(),
@@ -433,7 +421,7 @@ public class RegisterQueryService {
             throw new ServiceException(ServiceException.Status.BAD_REQUEST,
                     "Balance is only available for BALANCE registers");
         }
-        AsOf cutoff = AsOf.parse(asOf);
+        var cutoff = PeriodParser.asOf(asOf);
         SqlPredicate where = Where.compile(whereJson, balanceWhereSchema(desc));
 
         String table = cutoff == null ? desc.totalsTableName() : desc.tableName();
@@ -470,23 +458,6 @@ public class RegisterQueryService {
             return query.map(TemporalRowMapper.INSTANCE).list();
         });
         return bounded(subject, desc, rows, BALANCE_CAP);
-    }
-
-    /** A parsed {@code asOf} cutoff: {@code _period <= instant}, or {@code _period < next day} for a date. */
-    private record AsOf(String operator, LocalDateTime bound) {
-        static AsOf parse(String raw) {
-            if (raw == null || raw.isBlank()) return null;
-            String value = raw.trim();
-            try {
-                return value.contains("T")
-                        ? new AsOf("<=", LocalDateTime.parse(value))
-                        : new AsOf("<", LocalDate.parse(value).plusDays(1).atStartOfDay());
-            } catch (DateTimeParseException e) {
-                throw new ServiceException(ServiceException.Status.BAD_REQUEST,
-                        "asOf must be an ISO-8601 local date (2026-03-31) or date-time (2026-03-31T18:00)"
-                                + " without an offset: " + raw);
-            }
-        }
     }
 
     private BoundedRows bounded(AccessSubject subject, AccumulationRegisterDescriptor desc,
@@ -548,7 +519,12 @@ public class RegisterQueryService {
         }
         sql.append(resourceSums);
         sql.append(" FROM ").append(desc.tableName());
-        sql.append(" WHERE _active = true AND _period >= CAST(:from AS TIMESTAMP) AND _period <= CAST(:to AS TIMESTAMP)");
+        sql.append(" WHERE _active = true");
+        var period = PeriodParser.parse(from, to, PeriodParser.End.INCLUSIVE);
+        if (period.from() == null || period.to() == null) {
+            throw new ServiceException(ServiceException.Status.BAD_REQUEST, "Turnover requires from and to");
+        }
+        period.appendTo(sql, "_period");
         if (!predicate.isEmpty()) sql.append(" AND (").append(predicate.sql()).append(")");
         appendFilters(sql, dims);
         if (!dimColumns.isEmpty()) {
@@ -560,7 +536,7 @@ public class RegisterQueryService {
         // An aggregate without dimensions is a single-row collection, ordered by its projected sum.
         if (order.isEmpty()) order = List.of(new su.onno.query.KeysetWindow.Order(desc.resources().getFirst().columnName(), false));
         var page = KeysetWindow.collection(jdbi, "(" + sql + ") turnover", "*", "1=1", query -> {
-            query.bind("from", from).bind("to", to);
+            period.bind(query);
             SqlBind.values(query, predicate.bindings());
             bindFilters(query, dims);
         }, order, cursor, limit, su.onno.query.Cursor.context("turnover", desc.tableName(), from, to,

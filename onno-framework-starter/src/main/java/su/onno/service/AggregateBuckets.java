@@ -299,9 +299,15 @@ public final class AggregateBuckets {
      * {@code {_bucket, _value: 0}} filler row for every period with no data. Existing rows —
      * including several per period when series-split — pass through in place, so the merged list
      * stays chronological. A spine longer than {@link #MAX_BUCKETS} periods stops there and flags
-     * truncation. Unparseable window bounds skip the fill rather than failing the widget.
+     * truncation.
      */
     private static FillResult zeroFill(List<Map<String, Object>> rows, Request r) {
+        var window = PeriodParser.parse(r.from(), r.to(), PeriodParser.End.EXCLUSIVE);
+        var from = window.from();
+        var to = window.to() == null ? null : window.to().bound();
+        // A zero-width window inside a bucket must stay empty after truncation.
+        if (from != null && from.equals(to)) return new FillResult(List.of(), false);
+
         String unit = r.groupByDate().toLowerCase();
         // Group the existing rows by their (normalized) bucket start, keeping bucket order.
         Map<java.time.LocalDateTime, List<Map<String, Object>>> byPeriod = new LinkedHashMap<>();
@@ -317,8 +323,6 @@ public final class AggregateBuckets {
             }
         }
 
-        java.time.LocalDateTime from = parseBound(r.from());
-        java.time.LocalDateTime to = parseBound(r.to());
         if (byPeriod.isEmpty() && (from == null || to == null)) {
             return new FillResult(rows, false); // nothing present and no bounded window → no spine
         }
@@ -355,20 +359,6 @@ public final class AggregateBuckets {
             }
         }
         return new FillResult(merged, truncated);
-    }
-
-    /** The window bound as a local timestamp, or null (absent or unparseable → no fill from it). */
-    private static java.time.LocalDateTime parseBound(String v) {
-        if (v == null || v.isBlank()) return null;
-        try {
-            return java.time.LocalDateTime.parse(v);
-        } catch (java.time.format.DateTimeParseException e) {
-            try {
-                return java.time.LocalDate.parse(v).atStartOfDay();
-            } catch (java.time.format.DateTimeParseException e2) {
-                return null;
-            }
-        }
     }
 
     /** A DB bucket value normalized to the LocalDateTime the spine walks in. */
@@ -417,13 +407,14 @@ public final class AggregateBuckets {
                                      Request r, Set<String> columns) {
         if (!r.windowed()) return;
         String col = requireColumn(r.dateField(), columns, "dateField");
-        if (r.from() != null && !r.from().isBlank()) {
-            sql.append(" AND ").append(col).append(" >= CAST(:_window_from AS TIMESTAMP)");
-            bindings.put("_window_from", r.from());
+        var window = PeriodParser.parse(r.from(), r.to(), PeriodParser.End.EXCLUSIVE);
+        if (window.from() != null) {
+            sql.append(" AND ").append(col).append(" >= :_window_from");
+            bindings.put("_window_from", window.from());
         }
-        if (r.to() != null && !r.to().isBlank()) {
-            sql.append(" AND ").append(col).append(" < CAST(:_window_to AS TIMESTAMP)");
-            bindings.put("_window_to", r.to());
+        if (window.to() != null) {
+            sql.append(" AND ").append(col).append(" < :_window_to");
+            bindings.put("_window_to", window.to().bound());
         }
     }
 

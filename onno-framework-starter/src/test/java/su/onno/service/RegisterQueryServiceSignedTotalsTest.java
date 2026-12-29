@@ -270,6 +270,37 @@ class RegisterQueryServiceSignedTotalsTest {
     }
 
     @Test
+    void turnoverMovementsAndBalanceAgreeOnDateOnlyCutoffs() {
+        var subject = AccessSubject.system();
+        String day = "2026-03-31";
+        for (String time : List.of("00:00", "15:00", "23:59:59.999")) {
+            insertBalance(property, day + "T" + time, "RECEIPT", "10", true);
+        }
+        insertBalance(property, "2026-04-01T00:00", "RECEIPT", "100", true);
+
+        var turnover = service.turnover(subject, balanceDescriptor, day, day, Map.of());
+        var balance = service.balance(subject, balanceDescriptor, null, day);
+        assertThat((BigDecimal) turnover.getFirst().get("amount")).isEqualByComparingTo("30");
+        assertThat((BigDecimal) balance.getFirst().get("amount")).isEqualByComparingTo("30");
+        assertThat(service.movements(subject, balanceDescriptor, day, day)).hasSize(3);
+        assertThat(service.movementsCount(subject, balanceDescriptor, day, day, null)).isEqualTo(3);
+        assertThat(service.movements(subject, balanceDescriptor, day, day + "T15:00")).hasSize(2);
+    }
+
+    @Test
+    void lastNanosecondDoesNotIncludeNextMidnight() {
+        var subject = AccessSubject.system();
+        String end = "2026-03-31T23:59:59.999999999";
+        insertBalance(property, "2026-03-31T23:59:59.999999", "RECEIPT", "10", true);
+        insertBalance(property, "2026-04-01T00:00", "RECEIPT", "100", true);
+        var turnover = service.turnover(subject, balanceDescriptor, "2026-03-31", end, Map.of());
+        var balance = service.balance(subject, balanceDescriptor, null, end);
+        assertThat((BigDecimal) turnover.getFirst().get("amount")).isEqualByComparingTo("10");
+        assertThat((BigDecimal) balance.getFirst().get("amount")).isEqualByComparingTo("10");
+        assertThat(service.movements(subject, balanceDescriptor, end, end)).isEmpty();
+    }
+
+    @Test
     void historicalBalanceDateCutoffIncludesTheWholeDay() {
         for (String period : List.of("2024-03-31T00:00:00", "2024-03-31T23:59:59", "2024-04-01T00:00:00")) {
             insertBalance(property, period, "RECEIPT", "10", true);

@@ -23,11 +23,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.*;
 
 /**
- * Regression guard for the Postgres-portability fix in {@link RegisterQueryService}: the
- * period bounds are bound as {@code String} request params, and PostgreSQL refuses to compare
- * a {@code timestamp} column against a {@code varchar} ("operator does not exist: timestamp
- * without time zone &gt;= character varying") unless the bound value is cast — so the SQL wraps
- * the bounds in {@code CAST(:from AS TIMESTAMP)}.
+ * Period bounds arrive as strings but must be bound as timestamps. PostgreSQL rejects
+ * comparisons between a timestamp column and a varchar parameter.
  *
  * <p>This must run on a real PostgreSQL: H2 silently coerces varchar↔timestamp and so never
  * reproduces the failure. The class is skipped when Docker is unavailable.
@@ -90,9 +87,18 @@ class RegisterQueryServicePostgresIT {
     }
 
     @Test
-    void turnover_withStringDateBounds_castsAndAggregatesOnPostgres() {
+    void subMicrosecondBoundsNeverRoundAcrossAMovementOnPostgres() {
+        var subject = AccessSubject.system();
+        assertThat(service.turnover(subject, descriptor, "2024-06-01",
+                "2024-06-01T09:59:59.999999999", Map.of())).isEmpty();
+        assertThat(service.movements(subject, descriptor, "2024-06-01T10:00:00.000000001",
+                "2024-06-01")).isEmpty();
+    }
+
+    @Test
+    void turnoverIncludesFullEndDateOnPostgres() {
         List<Map<String, Object>> rows = service.turnover(AccessSubject.system(), 
-                descriptor, "1970-01-01T00:00:00", "2999-12-31T23:59:59", Map.of());
+                descriptor, "2024-06-01", "2024-06-01", Map.of());
 
         assertThat(rows).hasSize(1);
         assertThat(rows.getFirst()).containsEntry("property", property);

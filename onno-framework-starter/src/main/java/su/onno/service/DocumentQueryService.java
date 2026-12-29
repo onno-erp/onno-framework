@@ -213,8 +213,8 @@ public class DocumentQueryService {
         ScopeClause scope = scope(subject, surface);
         ScopeClause searchClause = searchClause(subject, surface, search);
         StringBuilder where = new StringBuilder("_deletion_mark = false").append(searchClause.and());
-        if (from != null) where.append(" AND _date >= CAST(:from AS TIMESTAMP)");
-        if (to != null) where.append(" AND _date <= CAST(:to AS TIMESTAMP)");
+        var period = PeriodParser.parse(from, to, PeriodParser.End.INCLUSIVE);
+        period.appendTo(where, "_date");
         if (!filter.isEmpty()) where.append(" AND (").append(filter.sql()).append(")");
         if (!wf.isEmpty()) where.append(" AND (").append(wf.sql()).append(")");
         where.append(scope.and());
@@ -223,8 +223,7 @@ public class DocumentQueryService {
                     sorting.bind(q);
                     EntityQuerySupport.bindSearch(q, search);
                     searchClause.bind(q);
-                    if (from != null) q.bind("from", from);
-                    if (to != null) q.bind("to", to);
+                    period.bind(q);
                     SqlBind.values(q, filter.bindings());
                     SqlBind.values(q, wf.bindings());
                     scope.bind(q);
@@ -280,8 +279,8 @@ public class DocumentQueryService {
         ScopeClause scope = scope(subject, surface);
         ScopeClause searchClause = searchClause(subject, surface, search);
         StringBuilder where = new StringBuilder("_deletion_mark = false").append(searchClause.and());
-        if (from != null) where.append(" AND _date >= CAST(:from AS TIMESTAMP)");
-        if (to != null) where.append(" AND _date <= CAST(:to AS TIMESTAMP)");
+        var period = PeriodParser.parse(from, to, PeriodParser.End.INCLUSIVE);
+        period.appendTo(where, "_date");
         if (!filter.isEmpty()) where.append(" AND (").append(filter.sql()).append(")");
         if (!wf.isEmpty()) where.append(" AND (").append(wf.sql()).append(")");
         where.append(scope.and());
@@ -289,8 +288,7 @@ public class DocumentQueryService {
             var q = h.createQuery("SELECT COUNT(*) FROM " + desc.tableName() + " WHERE " + where);
             EntityQuerySupport.bindSearch(q, search);
             searchClause.bind(q);
-            if (from != null) q.bind("from", from);
-            if (to != null) q.bind("to", to);
+            period.bind(q);
             SqlBind.values(q, filter.bindings());
             SqlBind.values(q, wf.bindings());
             scope.bind(q);
@@ -321,8 +319,8 @@ public class DocumentQueryService {
         ScopeClause scope = scope(subject, surface);
         ScopeClause searchClause = searchClause(subject, surface, search);
         StringBuilder where = new StringBuilder("_deletion_mark = false").append(searchClause.and());
-        if (from != null) where.append(" AND _date >= CAST(:from AS TIMESTAMP)");
-        if (to != null) where.append(" AND _date <= CAST(:to AS TIMESTAMP)");
+        var period = PeriodParser.parse(from, to, PeriodParser.End.INCLUSIVE);
+        period.appendTo(where, "_date");
         if (!filter.isEmpty()) where.append(" AND (").append(filter.sql()).append(")");
         if (!wf.isEmpty()) where.append(" AND (").append(wf.sql()).append(")");
         where.append(scope.and());
@@ -349,8 +347,7 @@ public class DocumentQueryService {
             var q = h.createQuery(sql).bind("limit", ListGroups.MAX_GROUPS + 1);
             EntityQuerySupport.bindSearch(q, search);
             searchClause.bind(q);
-            if (from != null) q.bind("from", from);
-            if (to != null) q.bind("to", to);
+            period.bind(q);
             SqlBind.values(q, filter.bindings());
             SqlBind.values(q, wf.bindings());
             scope.bind(q);

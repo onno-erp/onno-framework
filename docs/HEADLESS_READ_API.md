@@ -15,6 +15,33 @@ every `/api/**` route is authenticated, reads need only the session cookie (or a
 a `404` problem (see [HTTP errors](#http-errors-and-domain-exceptions)); they are never converted
 into the SPA shell.
 
+## Period boundaries
+
+Use ISO local dates (`2026-03-31`) or local date-times (`2026-03-31T15:00`).
+Times are wall-clock values. Invalid dates, offsets (including `Z`) and reversed
+ranges return `400`. An omitted optional bound leaves that side open.
+
+| Read | Lower bound | Upper bound |
+|---|---|---|
+| Documents and register movements, including list exports | `from` inclusive | `to` inclusive |
+| Register turnover | `from` required, inclusive | `to` required, inclusive |
+| Historical balances | — | `asOf` inclusive |
+| Aggregate windows and chart buckets | `from` inclusive | `to` exclusive |
+| Periodic information-register history and export | `from` inclusive, time required | `to` inclusive, time required |
+| Information-register slices | — | `at` inclusive, time required |
+
+A date starts at midnight. An inclusive end date covers the whole day, so
+`from=2026-03-31&to=2026-03-31` includes a movement at `23:59:59.999` and
+excludes midnight on April 1. An explicit `to=2026-03-31T00:00` includes
+only midnight on that day. For a March chart use `from=2026-03-01&to=2026-04-01`
+so adjacent windows never overlap. Equal chart bounds yield no buckets, even at midday.
+
+Stored timestamps have microsecond precision. Bounds with finer precision preserve
+the comparison: `to=2026-03-31T23:59:59.999999999` cannot include April 1,
+and `from=2026-03-31T00:00:00.000000001` excludes midnight.
+Explicit comparisons in `where` keep their
+own operators and interpret a date on a date-time field as midnight.
+
 ## Endpoints
 
 Historical register balances: `register_balance` accepts optional `asOf`: an inclusive

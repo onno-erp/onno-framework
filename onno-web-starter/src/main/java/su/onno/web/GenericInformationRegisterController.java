@@ -7,7 +7,6 @@ import su.onno.service.KeysetPage;
 import su.onno.service.Where;
 import su.onno.access.AccessSubject;
 
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,7 +29,7 @@ import java.util.Set;
  */
 @RestController
 @RequestMapping("/api/information-registers")
-public class GenericInformationRegisterController {
+public class GenericInformationRegisterController implements InformationRegisterPeriodBinding {
     private final InformationRegisterQueryService query;
     private final AccessService access;
 
@@ -46,8 +45,8 @@ public class GenericInformationRegisterController {
      */
     @GetMapping("/{name}/records")
     public Map<String, Object> records(@PathVariable String name,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to,
+            @RequestParam(required = false) LocalDateTime from,
+            @RequestParam(required = false) LocalDateTime to,
             @RequestParam(required = false) String where,
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "100") int limit,
@@ -69,7 +68,7 @@ public class GenericInformationRegisterController {
      */
     @GetMapping("/{name}/slice-last")
     public List<Map<String, Object>> sliceLast(@PathVariable String name,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime at,
+            @RequestParam(required = false) LocalDateTime at,
             @RequestParam(required = false) String where,
             @RequestParam Map<String, String> params, AccessSubject subject) {
         var desc = query.require(name);

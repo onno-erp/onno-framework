@@ -21,14 +21,13 @@ import su.onno.service.RegisterQueryService;
 import su.onno.service.InformationRegisterQueryService;
 import su.onno.service.AccessService;
 import su.onno.service.EntityListExport;
+import su.onno.service.PeriodParser;
 import su.onno.service.WebProperties;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 
@@ -110,7 +109,8 @@ public class ListExportController {
                         "movements".equals(view), first(params, "asOf"));
             }
             case "information-registers" -> EntityListExport.informationRegister(informationRegisters, access, user,
-                    name, terms, columns, cap, dateTime(terms.from()), dateTime(terms.to()), dateTime(first(params, "at")));
+                    name, terms, columns, cap, PeriodParser.dateTime("from", terms.from()),
+                    PeriodParser.dateTime("to", terms.to()), PeriodParser.dateTime("at", first(params, "at")));
             default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown list type");
         };
 
@@ -153,15 +153,6 @@ public class ListExportController {
     private static String first(Map<String, List<String>> params, String key) {
         List<String> values = params.get(key);
         return values == null || values.isEmpty() ? null : values.getFirst();
-    }
-
-    private static LocalDateTime dateTime(String value) {
-        if (value == null) return null;
-        try {
-            return LocalDateTime.parse(value);
-        } catch (DateTimeParseException invalid) {
-            throw badRequest("Invalid period boundary");
-        }
     }
 
     private static ResponseStatusException badRequest(String reason) {

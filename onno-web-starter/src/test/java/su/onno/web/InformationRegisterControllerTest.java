@@ -151,6 +151,13 @@ class InformationRegisterControllerTest {
     }
 
     @Test
+    void subMicrosecondWindowBetweenStoredPeriodsIsEmpty() throws Exception {
+        var window = get(URL).param("from", "2024-03-01T10:00:00.000000001")
+                .param("to", "2024-03-01T10:59:59.999999999");
+        assertThat(rows(page(subject, window))).isEmpty();
+    }
+
+    @Test
     void tiedPeriodsHaveStablePagesAndForeignDimensionCannotEscapeScope() throws Exception {
         var window = get(URL).param("from", "2024-03-01T10:00:00").param("to", "2024-03-01T10:00:00")
                 .param("limit", "1");
@@ -182,6 +189,7 @@ class InformationRegisterControllerTest {
         for (var request : List.of(get(URL).param("offset", "1"), get(URL).param("nope", "x"),
                 get(URL).param("region", "North"), get(URL).param("where", "{\"token\":\"secret-value\"}"),
                 get(URL).param("where", "{\"nope\":1}"), get(URL).param("from", "invalid"),
+                get(URL).param("to", "2024-03-31"), get(URL).param("to", "2024-03-31T12:00Z"),
                 get(URL).param("from", "2024-04-01T00:00:00").param("to", "2024-03-01T00:00:00"),
                 get("/api/information-registers/CurrentPrices/records").param("to", "2024-03-01T00:00:00"))) {
             mvc(subject).perform(request).andExpect(status().isBadRequest());
