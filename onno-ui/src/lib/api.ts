@@ -168,11 +168,16 @@ export interface FetchOptions {
 /** A record write that can be taken back: the server's steps go to the undo history, not to the caller. */
 async function undoable<T>(url: string, init: RequestInit, opts?: FetchOptions): Promise<T> {
   if (opts?.undo === false) return fetchJson<T>(url, init, opts);
-  const session = undoHistory.session();
-  const answer = await fetchJson<(T & { "@undo"?: UndoSteps }) | undefined>(url, { ...init, headers: { "X-Onno-Undo": "true" } }, opts);
-  const { "@undo": change, ...rest } = answer ?? {};
-  if (session === undoHistory.session()) undoHistory.add(change, opts?.undo);
-  return (change ? rest : answer) as T;
+  const written = undoHistory.write(opts?.undo);
+  try {
+    const answer = await fetchJson<(T & { "@undo"?: UndoSteps }) | undefined>(url, { ...init, headers: { "X-Onno-Undo": "true" } }, opts);
+    const { "@undo": change, ...rest } = answer ?? {};
+    written(change);
+    return (change ? rest : answer) as T;
+  } catch (error) {
+    written("failed");
+    throw error;
+  }
 }
 
 function fetchJson<T>(url: string, init?: RequestInit, opts?: FetchOptions): Promise<T> {

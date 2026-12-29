@@ -1466,7 +1466,9 @@ orders nothing. Logical entity names are checked against the generated model. Ph
   `toastUndoable(title, undo)`.
   The server side is stateless (`X-Onno-Undo`, `POST /api/undo`) and runs through the command services;
   a new generic write runs through `UndoLog.command` and reports states read under the row lock. An undo
-  step is refused when the record is no longer as the change left it. Commands are not covered.
+  step is refused when the record is no longer as the change left it, never reconciled. What cannot be
+  taken back exactly (a change to a posted document, a secret) reports `cannotUndo`: its `@undo` has no
+  `steps`, and no other write of the same group is offered either. Commands are not covered.
 - **Links**: `openRecord("Orders", id)`, `openRoute(links.list("Orders", { where }))`; `onno://`
   links (`onno://documents/orders/<id>`, `…/new?customer=<id>`) name what to open for web and
   mobile clients alike. An open replaces the active workspace tab's screen and that tab's Back

@@ -164,18 +164,23 @@ Everything an app can import is in [`src/index.ts`](src/index.ts); the types are
 Ctrl+Shift+Z or Ctrl+Y does it again: create, save, delete, duplicate, paste, post and unpost, one record
 or a batch, and drags in a calendar or board. In a form it first steps through the unsaved edits. A text
 field keeps its own undo while the cursor is in it. The history holds the last 100 actions and ends with a
-reload or sign-out. Commands, settings, comments and tags are not covered.
+reload or sign-out. Commands, settings, comments and tags are not covered. Neither are changes to a posted
+document, changed secrets and a few other cases listed in
+[Undo and redo](../docs/HEADLESS_READ_API.md#undo-and-redo): ⌘Z then says that the change can't be undone.
 
 Pages get this for free: the write hooks and `api` record every record write. To offer the Undo button in
 a toast, or to make several writes one step, use `undoTogether`. The step joins the history when the
-function is over, also when it fails halfway, and ⌘Z pressed in the middle waits for it:
+function is over and every write it started is answered, also when some failed. ⌘Z pressed in the middle
+waits for it. If one of the writes cannot be taken back, the step as a whole cannot:
 
 ```tsx
-import { api, toastUndoable, undoTogether } from "@onno/ui";
+import { api, toast, toastUndoable, undoTogether } from "@onno/ui";
 
 await undoTogether(async (undo) => {
-  await Promise.all(ids.map((id) => api.deleteCatalogItem("Books", id, { undo })));
-  toastUndoable("Books deleted", undo);
+  const results = await Promise.allSettled(ids.map((id) => api.deleteCatalogItem("Books", id, { undo, silent: true })));
+  const failed = results.filter((result) => result.status === "rejected").length;
+  if (failed) toast.error(`${failed} of ${ids.length} books were not deleted`);
+  else toastUndoable("Books deleted", undo);
 });
 ```
 

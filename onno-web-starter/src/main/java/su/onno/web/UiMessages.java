@@ -670,6 +670,8 @@ public final class UiMessages {
         d.put("undo.stale", "Changed in the meantime, so it can't be undone");
         d.put("undo.protected", "A removed line held protected values, so it can't be undone");
         d.put("undo.partial", "Only partly undone");
+        d.put("undo.blocked", "This change can't be undone");
+        d.put("undo.busy", "Still being saved, try again in a moment");
         d.put("toast.deleted", "Deleted");
         d.put("action.open", "Open");
         d.put("action.copyLink", "Copy link");

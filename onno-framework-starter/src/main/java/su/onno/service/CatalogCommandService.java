@@ -74,7 +74,7 @@ public class CatalogCommandService {
     // it triggers on this thread (lifecycle hooks saving other records) is attributed to them.
 
     public Map<String, Object> create(CatalogDescriptor desc, Map<String, Object> requestBody, AccessSubject subject) {
-        return command(subject, undo -> {
+        return command(desc, subject, undo -> {
             if (undo == null) return createRecord(desc, requestBody, subject);
             return store.inTransaction(() -> {
                 Map<String, Object> created = createRecord(desc, requestBody, subject);
@@ -86,7 +86,7 @@ public class CatalogCommandService {
 
     public Map<String, Object> update(CatalogDescriptor desc, UUID id, Map<String, Object> requestBody,
                                        AccessSubject subject) {
-        return command(subject, undo -> {
+        return command(desc, subject, undo -> {
             if (undo == null) return updateRecord(desc, id, requestBody, subject);
             requireUndoable(desc, id, UndoLog.Action.SAVE, subject);
             // Both states are read under the row lock, so another save is in neither or in both.
@@ -101,7 +101,7 @@ public class CatalogCommandService {
     }
 
     public void delete(CatalogDescriptor desc, UUID id, AccessSubject subject) {
-        command(subject, undo -> {
+        command(desc, subject, undo -> {
             if (undo == null) {
                 deleteRecord(desc, id, subject);
                 return null;
@@ -109,9 +109,11 @@ public class CatalogCommandService {
             requireUndoable(desc, id, UndoLog.Action.DELETE, subject);
             return store.inTransaction(() -> {
                 guard.lock(desc.tableName(), id);
-                boolean live = !load(desc, id).isDeletionMark();
+                CatalogObject stored = load(desc, id);
+                Integer version = stored.getVersion();
+                boolean live = !stored.isDeletionMark();
                 deleteRecord(desc, id, subject);
-                if (live) undo.deleted(undoable(desc, subject), query.get(subject, desc, id));
+                if (live) undo.deleted(undoable(desc, subject), snapshot(desc, id, subject), version);
                 return null;
             });
         });
@@ -122,22 +124,39 @@ public class CatalogCommandService {
      * among them that the parent folder is not deleted. An item that is not deleted stays as it is.
      */
     public Map<String, Object> restore(CatalogDescriptor desc, UUID id, AccessSubject subject) {
-        return command(subject, undo -> {
+        return command(desc, subject, undo -> {
             if (undo == null) return restoreRecord(desc, id, subject);
             requireUndoable(desc, id, UndoLog.Action.RESTORE, subject);
             return store.inTransaction(() -> {
                 guard.lock(desc.tableName(), id);
-                boolean deleted = load(desc, id).isDeletionMark();
+                CatalogObject stored = load(desc, id);
+                Integer version = stored.getVersion();
+                boolean deleted = stored.isDeletionMark();
                 Map<String, Object> restored = restoreRecord(desc, id, subject);
-                if (deleted) undo.restored(undoable(desc, subject), restored);
+                if (deleted) undo.restored(undoable(desc, subject), restored, version);
                 return restored;
             });
         });
     }
 
     /** Runs one command as its caller, with the undo log to report to when the caller asked for one. */
-    private static <T> T command(AccessSubject subject, Function<UndoLog, T> work) {
-        return HistoryActors.callAs(HistoryActor.of(subject), () -> UndoLog.command(subject, work));
+    private <T> T command(CatalogDescriptor desc, AccessSubject subject, Function<UndoLog, T> work) {
+        return HistoryActors.callAs(HistoryActor.of(subject), () -> UndoLog.command(subject, undo -> {
+            if (undo == null || access.canRead(subject, desc)) return work.apply(undo);
+            // Undo steps hold the record's values, which this caller may change but not read.
+            T result = work.apply(null);
+            undo.cannotUndo();
+            return result;
+        }));
+    }
+
+    /** The record as the caller sees it, or null when the change took it out of their sight. */
+    private Map<String, Object> snapshot(CatalogDescriptor desc, UUID id, AccessSubject subject) {
+        try {
+            return query.get(subject, desc, id);
+        } catch (ServiceException hidden) {
+            return null;
+        }
     }
 
     /** What an undo step needs before anything about the record is looked at. */
@@ -147,9 +166,15 @@ public class CatalogCommandService {
         guard.requireInScope(desc.javaClass(), desc.tableName(), id, subject, AccessMode.WRITE);
     }
 
-    /** Locks the record's row for the surrounding transaction. */
-    void lock(CatalogDescriptor desc, UUID id) {
-        guard.lock(desc.tableName(), id);
+    /** Undo steps are compared with the record, so whoever sends them must be allowed to read it. */
+    void requireReadable(CatalogDescriptor desc, UUID id, AccessSubject subject) {
+        access.requireRead(subject, desc);
+        guard.requireInScope(desc.javaClass(), desc.tableName(), id, subject, AccessMode.READ);
+    }
+
+    /** Locks the record's row for the surrounding transaction, or refuses when it is taken. */
+    void lockNow(CatalogDescriptor desc, UUID id) {
+        guard.lockNow(desc.tableName(), id);
     }
 
     private UndoLog.Entity undoable(CatalogDescriptor desc, AccessSubject subject) {

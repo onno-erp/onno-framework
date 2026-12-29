@@ -6,21 +6,23 @@
 
 /** What a write did to one record. */
 export type RecordChange = {
-  change: "created" | "updated" | "deleted" | "restored" | "posted" | "unposted" | "reposted";
+  change: "created" | "updated" | "deleted" | "restored" | "posted" | "unposted";
   kind: "catalogs" | "documents";
   name: string;
   id: string;
   title: string;
 };
 
-/** The `@undo` member of a write's answer. */
-export type UndoSteps = { steps: string; records: RecordChange[] };
+/** The `@undo` member of a write's answer. Without `steps` the change cannot be taken back. */
+export type UndoSteps = { steps?: string; records: RecordChange[] };
 
 /** One user action: what its writes were answered with. {@link undoTogether} makes one for several writes. */
 export class UndoEntry {
   /** The latest write first, the order the server undoes them in. */
   steps: string[] = [];
   records: RecordChange[] = [];
+  /** One of its writes cannot be taken back, so none is: ⌘Z says so instead of passing it over. */
+  blocked = false;
   at = 0;
 }
 
@@ -31,14 +33,30 @@ let future: UndoEntry[] = [];
 let session = 0;
 /** Counts writes, so an undo that a write overtook leaves nothing to redo. */
 let writes = 0;
-/** Actions still writing. They join the history when they are done, whole. */
-const open = new Map<UndoEntry, { session: number; done: Promise<void>; finish: () => void }>();
+/** Actions still writing. They join the history once their function and every write of theirs is over. */
+type OpenAction = { over: boolean; writing: number; active: number; done: Promise<void>; finish: () => void };
+const open = new Map<UndoEntry, OpenAction>();
+/** How long ⌘Z waits for an action, and when one that does nothing any more is given up. */
+const WAIT = 10_000;
+const STALLED = 60_000;
 
 function publish(entry: UndoEntry): void {
-  // Posting again only matters as the end of a save: alone it has nothing to take back.
-  if (entry.records.every((record) => record.change === "reposted")) return;
+  if (!entry.blocked && !entry.steps.length) return;
   entry.at = Date.now();
   past = [...past, entry].slice(-LIMIT);
+}
+
+function finish(entry: UndoEntry, action: OpenAction): void {
+  if (!action.over || action.writing) return;
+  open.delete(entry);
+  publish(entry);
+  action.finish();
+}
+
+function record(change: UndoSteps, entry: UndoEntry): void {
+  entry.records.push(...change.records);
+  if (change.steps) entry.steps.unshift(change.steps);
+  else entry.blocked = true;
 }
 
 export const undoHistory = {
@@ -48,34 +66,75 @@ export const undoHistory = {
   /** Start an action of several writes. {@link undoTogether} closes it for you. */
   open(): UndoEntry {
     const entry = new UndoEntry();
-    let finish = () => {};
-    const done = new Promise<void>((resolve) => { finish = resolve; });
-    open.set(entry, { session, done, finish });
+    let resolveDone = () => {};
+    const done = new Promise<void>((resolve) => { resolveDone = resolve; });
+    open.set(entry, { over: false, writing: 0, active: Date.now(), done, finish: resolveDone });
     return entry;
   },
 
-  /** The action is over: what it wrote can now be taken back. Closing twice is fine. */
+  /**
+   * The action starts no more writes. It can be taken back once those it started are answered.
+   * Closing twice is fine.
+   */
   close(entry: UndoEntry): void {
     const action = open.get(entry);
     if (!action) return;
-    open.delete(entry);
-    if (action.session === session) publish(entry);
-    action.finish();
+    action.over = true;
+    finish(entry, action);
   },
 
-  /** Resolves when no action is in the middle of its writes. */
-  async settled(): Promise<void> {
-    while (open.size) await Promise.all([...open.values()].map(({ done }) => done));
+  /**
+   * A write starts, as part of `entry` while that is open, else as an action of its own. Call the result
+   * when it is over: with its answer's `@undo`, or with "failed".
+   */
+  write(entry?: UndoEntry): (answer: UndoSteps | undefined | "failed") => void {
+    const began = session;
+    const own = !entry || !open.has(entry);
+    const target = own ? undoHistory.open() : entry;
+    const action = open.get(target)!;
+    action.writing++;
+    action.active = Date.now();
+    return (answer) => {
+      // Signed out meanwhile: not the next user's to undo.
+      if (began !== session) return;
+      action.writing--;
+      action.active = Date.now();
+      if (answer !== "failed") {
+        writes++;
+        future = [];
+        // The action was given up, but its write did happen.
+        if (answer && open.has(target)) record(answer, target);
+        else if (answer) {
+          const late = new UndoEntry();
+          record(answer, late);
+          publish(late);
+        }
+      }
+      if (own) action.over = true;
+      if (open.has(target)) finish(target, action);
+    };
   },
 
-  /** A write succeeded: this ends any redo. `change` is absent when it cannot be taken back. */
-  add(change: UndoSteps | undefined, entry: UndoEntry = new UndoEntry()): void {
-    writes++;
-    future = [];
-    if (!change) return;
-    entry.steps.unshift(change.steps);
-    entry.records.push(...change.records);
-    if (!open.has(entry) && !past.includes(entry)) publish(entry);
+  /** Resolves when no action is in the middle of its writes; to false when that takes too long. */
+  async settled(): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<true>((resolve) => { timer = setTimeout(() => resolve(true), WAIT); });
+    try {
+      for (;;) {
+        for (const [entry, action] of open) {
+          if (Date.now() - action.active < STALLED) continue;
+          // Half of it is known at most, so nothing of it is offered.
+          open.delete(entry);
+          if (entry.records.length) entry.blocked = true;
+          publish(entry);
+          action.finish();
+        }
+        if (!open.size) return true;
+        if (await Promise.race([late, Promise.all([...open.values()].map(({ done }) => done))]) === true) return false;
+      }
+    } finally {
+      clearTimeout(timer);
+    }
   },
 
   top(redo = false): UndoEntry | undefined {
@@ -114,6 +173,10 @@ export const undoHistory = {
     past = [];
     future = [];
     session++;
+    // Whoever waits for them goes on, and finds nothing.
+    const waiting = [...open.values()];
+    open.clear();
+    for (const action of waiting) action.finish();
   },
 };
 
@@ -125,8 +188,9 @@ export const undoHistory = {
  *     toastUndoable("Orders deleted", undo);
  *   });
  *
- * The action joins the history when it is over, also when it fails halfway: what was written until
- * then can be taken back. ⌘Z pressed in the middle waits for it.
+ * The action joins the history when it is over and every write it started is answered, also when it
+ * fails halfway: what was written can be taken back. ⌘Z pressed in the middle waits for it. When one
+ * of the writes cannot be taken back, the action as a whole cannot.
  */
 export async function undoTogether<T>(action: (undo: UndoEntry) => Promise<T>): Promise<T> {
   const entry = undoHistory.open();

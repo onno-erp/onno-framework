@@ -731,24 +731,37 @@ hold on to it for as long as undo should be offered.
 
 - Steps are ordinary writes with the caller's *current* rights: write, post and unpost grants, record
   scope, protected fields, hooks, rules, period close and record history all apply. An edited or
-  forged step can do nothing its sender could not do through the write endpoints. Rights are checked
-  before a step is compared with the record, so a refusal says nothing about stored values.
+  forged step can do nothing its sender could not do through the write endpoints. Because steps are
+  compared with the record, sending them also takes the right to read it. Rights are checked before
+  that comparison, so a refusal says nothing about stored values.
 - An update puts back only the fields it changed, so other people's edits to other fields stay. When
-  the same field has changed since, or the record was deleted, the answer is `409` with code
+  the same field has changed since, or the record was deleted or posted, the answer is `409` with code
   `undo_stale` and the record is left alone.
 - Undoing a create marks the record deleted; undoing a delete clears the mark. These and the posting
   steps need the whole record, protected fields and posting state included, as the change left it, or
   they are `undo_stale` too. A record saved since then with the same values qualifies, which is what
   undoing several changes in turn needs, unless it holds a secret or a reference withheld from the caller:
   those may have changed unseen.
+- "As the change left it" is told by the record's version first. Hand-written SQL that changes a row
+  without raising `_version` goes unnoticed, as it does for every other write.
 - Every step is checked before the first is carried out, and again under the record's row lock. Saves,
-  deletes and restores of one request share a transaction. Posting steps each commit on their own, as
-  `post` does. When a step still fails after an earlier one was committed, the answer is `409` with code
-  `undo_partial`, the reason as `detail`, and an `@undo` that takes back the part that was done.
-- A removed line comes back as a new line. If it held protected values and the entity's hooks do not give
-  it the same ones, the answer is `422` with code `undo_protected` and nothing is saved.
-- `@undo` is absent when nothing can be taken back: a save that changed nothing, one that involved a
-  secret or a reference the caller may not see, or a post by someone without the `unpost` grant.
+  deletes and restores that follow each other in one request share a transaction. Posting and unposting
+  each commit on their own, as `post` does, so a posting step ends one such transaction and the next
+  starts after it. When a step still fails after an earlier one was committed, the answer is `409` with
+  code `undo_partial`, the reason as `detail`, and an `@undo` for the part that was done.
+- An undo never waits for a record that someone else is writing right now: the answer is `409` with code
+  `undo_busy`. Nothing was done, and the same request may succeed a moment later.
+- When the undo of a line change does not bring back the protected values a line had, because the line
+  comes back as a new one or the entity's hooks compute others, the answer is `422` with code
+  `undo_protected` and nothing is saved.
+- `@undo` without `steps` means that something was changed which cannot be taken back. A client that
+  groups writes must then offer no undo for the group, since the rest would only take back a part. This
+  is the answer to:
+  - a change that involved a secret or a reference the caller may not see;
+  - a save of a posted document, and posting a posted document again, whose old movements nobody kept;
+  - a post by someone without the `unpost` grant, or an unpost by someone without `post`;
+  - a write by someone who may not read the entity, or that took the record out of their sight.
+- `@undo` is absent when nothing was changed.
 - Only the caller's own writes are recorded, not what hooks and event listeners write besides. Commands
   (`Commands` beans), settings, comments and tags are not recorded either.
 

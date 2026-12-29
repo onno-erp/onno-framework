@@ -8,8 +8,8 @@ vi.mock("@/components/ui/toast", () => ({
 import { RecordForm, type FormDescriptor } from "@/components/entities/record-form";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
-import { useUndoShortcuts } from "@/lib/undo";
-import { undoHistory, undoTogether } from "@/lib/undo-history";
+import { toastUndoable, undo, useUndoShortcuts } from "@/lib/undo";
+import { undoHistory, undoTogether, type UndoEntry } from "@/lib/undo-history";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -21,11 +21,13 @@ let sent: string[][];
 let answer: () => Response | Promise<Response>;
 /** Whether writes are answered without a way back. */
 let plain = false;
+/** Whether they are answered as changes that cannot be taken back. */
+let blocked = false;
 let version = 0;
 
 beforeEach(() => {
   sent = [];
-  plain = false;
+  plain = blocked = false;
   answer = () => json(change(`back ${sent.length}`));
   Element.prototype.getClientRects = () => [{}] as unknown as DOMRectList;
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
@@ -35,7 +37,9 @@ beforeEach(() => {
     }
     if (url.endsWith("/validate")) return json({ valid: true, fieldErrors: {}, formErrors: [] });
     version++;
-    return json({ id: "1", ok: 1, failed: [], total: 1, ...(plain ? {} : change(`${init?.method} ${version}`)) });
+    const written = change(`${init?.method} ${version}`);
+    if (blocked) delete (written["@undo"] as { steps?: string }).steps;
+    return json({ id: "1", ok: 1, failed: [], total: 1, ...(plain ? {} : written) });
   }));
   version = 0;
 });
@@ -114,6 +118,125 @@ it("a batch of many requests is one action", async () => {
   expect(undoHistory.top()).toBeUndefined();
 });
 
+const held = () => {
+  let release = () => {};
+  const until = new Promise<void>((resolve) => { release = resolve; });
+  return { until, release };
+};
+/** Lets the writes to these paths wait, or fail. */
+const intercept = (path: string, before: () => Promise<void>) => {
+  const real = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url.endsWith(path)) await before();
+    return real(url, init);
+  });
+};
+
+it("keeps an action open until every write it started is answered", async () => {
+  render(<Shortcuts />);
+  const slow = held();
+  intercept("/orders/slow", () => slow.until);
+  intercept("/orders/bad", async () => { throw new TypeError("offline"); });
+  await expect(undoTogether((undo) => Promise.all(["1", "bad", "slow"].map((id) => api.deleteDocument("orders", id, { undo })))))
+    .rejects.toThrow();
+  press("z");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(sent).toEqual([]);
+  slow.release();
+  await waitFor(() => expect(sent).toEqual([["DELETE 2", "DELETE 1"]]));
+});
+
+it("waits for a single write too instead of taking back the one before", async () => {
+  render(<Shortcuts />);
+  await api.updateDocument("orders", "1", {});
+  const slow = held();
+  intercept("/orders/slow", () => slow.until);
+  const write = api.deleteDocument("orders", "slow");
+  press("z");
+  slow.release();
+  await write;
+  await waitFor(() => expect(sent).toEqual([["DELETE 2"]]));
+});
+
+it("a write made for an action that is over stands on its own", async () => {
+  let entry!: UndoEntry;
+  await undoTogether(async (undo) => { entry = undo; await api.updateDocument("orders", "1", {}, { undo }); });
+  await api.updateDocument("orders", "2", {}, { undo: entry });
+  expect(entry.steps).toEqual(["PUT 1"]);
+  expect(undoHistory.top()?.steps).toEqual(["PUT 2"]);
+});
+
+it("offers nothing of an action with a write that cannot be taken back, and says so", async () => {
+  render(<Shortcuts />);
+  await api.updateDocument("orders", "0", {});
+  await undoTogether(async (undo) => {
+    await api.updateDocument("orders", "1", {}, { undo });
+    blocked = true;
+    await api.postDocument("orders", "1", { undo });
+    toastUndoable("Posted", undo);
+  });
+  expect(toast.success).toHaveBeenLastCalledWith("Posted");
+  press("z");
+  await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("This change can't be undone",
+    expect.objectContaining({ description: "SO-7" })));
+  expect(sent).toEqual([]);
+  press("z");
+  await waitFor(() => expect(sent).toEqual([["PUT 1"]]));
+});
+
+it("an undo that cannot be redone offers no redo", async () => {
+  render(<Shortcuts />);
+  await api.postDocument("orders", "1");
+  answer = () => json({ "@undo": { records: change("", "unposted")["@undo"].records } });
+  press("z");
+  await waitFor(() => expect(toast.success).toHaveBeenLastCalledWith("Undone", expect.objectContaining({ action: undefined })));
+  expect(undoHistory.top(true)).toBeUndefined();
+});
+
+it("keeps an action whose record is being saved by someone else", async () => {
+  render(<Shortcuts />);
+  await api.updateDocument("orders", "1", {});
+  answer = () => json({ code: "undo_busy" }, 409);
+  press("z");
+  await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("Still being saved, try again in a moment", expect.anything()));
+  expect(undoHistory.top()?.steps).toEqual(["PUT 1"]);
+});
+
+it("does not wait forever for an action, and gives up one that stalled", async () => {
+  await api.updateDocument("orders", "1", {});
+  vi.useFakeTimers();
+  try {
+    const stuck = undoHistory.open();
+    await api.updateDocument("orders", "2", {}, { undo: stuck });
+    const waiting = undo();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await waiting;
+    expect(toast.warning).toHaveBeenLastCalledWith("Still being saved, try again in a moment", expect.anything());
+    expect(sent).toEqual([]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await undo();
+    expect(toast.warning).toHaveBeenLastCalledWith("This change can't be undone", expect.anything());
+    await undo();
+    expect(sent).toEqual([["PUT 1"]]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("signing out ends the wait for an action, and its late writes are nobody's", async () => {
+  const slow = held();
+  intercept("/orders/slow", () => slow.until);
+  const action = undoTogether((undo) => api.deleteDocument("orders", "slow", { undo }));
+  const waiting = undo();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  undoHistory.clear();
+  await waiting;
+  slow.release();
+  await action;
+  expect(undoHistory.top()).toBeUndefined();
+  expect(toast.warning).not.toHaveBeenCalled();
+});
+
 it("a write that cannot be taken back also ends the redo", async () => {
   render(<Shortcuts />);
   await api.updateDocument("orders", "1", {});
@@ -127,13 +250,12 @@ it("a write that cannot be taken back also ends the redo", async () => {
 it("an undo that a new change overtook leaves nothing to redo", async () => {
   render(<Shortcuts />);
   await api.updateDocument("orders", "1", {});
-  let reply = () => {};
-  const held = new Promise<void>((resolve) => { reply = resolve; });
-  answer = async () => { await held; return json(change("back")); };
+  const slow = held();
+  answer = async () => { await slow.until; return json(change("back")); };
   press("z");
   await waitFor(() => expect(sent).toHaveLength(1));
   await api.updateDocument("orders", "1", {});
-  reply();
+  slow.release();
   await waitFor(() => expect(toast.success).toHaveBeenCalled());
   expect(undoHistory.top(true)).toBeUndefined();
   expect(undoHistory.top()?.steps).toEqual(["PUT 2"]);

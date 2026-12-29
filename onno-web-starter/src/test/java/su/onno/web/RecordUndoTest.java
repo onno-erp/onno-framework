@@ -147,21 +147,19 @@ class RecordUndoTest {
     }
 
     @Test
-    void linesOfAPostedDocumentComeBackAndItIsPostedAgain() throws Exception {
+    void whatChangesAPostedDocumentHasNoUndo() throws Exception {
         String tenant = tenant("North", "");
-        String id = write(HttpMethod.POST, JOBS, Map.of("tenant", tenant,
-                "lines", List.of(Map.of("minutes", 1.25), Map.of("minutes", 2)))).get("id").asText();
-        write(HttpMethod.POST, JOBS + "/" + id + "/post", null);
-        assertThat(minutes(tenant)).isEqualTo(3.25);
+        String id = write(HttpMethod.POST, JOBS, Map.of("tenant", tenant, "lines", List.of(Map.of("minutes", 2)))).get("id").asText();
+        var posted = write(HttpMethod.POST, JOBS + "/" + id + "/post", null);
 
+        // Its movements stand on the old lines or on the new ones, and nobody kept which.
         var saved = write(HttpMethod.PUT, JOBS + "/" + id, Map.of("lines", List.of(Map.of("minutes", 7))));
         var again = write(HttpMethod.POST, JOBS + "/" + id + "/post", null);
-        assertThat(minutes(tenant)).isEqualTo(7);
-
-        var undone = undo(200, again, saved);
-        assertThat(read(JOBS, id).get("lines")).hasSize(2);
-        assertThat(minutes(tenant)).isEqualTo(3.25);
-        undo(200, undone);
+        for (var answer : List.of(saved, again)) {
+            assertThat(answer.at("/@undo/records")).hasSize(1);
+            assertThat(answer.at("/@undo").has("steps")).isFalse();
+        }
+        undo(409, posted);
         assertThat(minutes(tenant)).isEqualTo(7);
     }
 

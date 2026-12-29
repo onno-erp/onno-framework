@@ -13,7 +13,6 @@ import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.DocumentDescriptor;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -33,7 +32,8 @@ import java.util.function.Supplier;
  * Every step is an ordinary command with the caller's current rights, record scope, hooks, rules,
  * period close and history, and those rights are checked before a step is compared with the record.
  * A saved field is put back only while it still holds what the change left there. Every other step
- * needs the whole record as the change left it, posting state included.
+ * needs the whole record as the change left it, posting state included. What cannot be shown to be
+ * unchanged is refused, never reconciled.
  */
 public class RecordUndo {
 
@@ -76,15 +76,17 @@ public class RecordUndo {
 
     private Map<String, Object> answer(UndoLog log) {
         var steps = log.steps();
-        return steps.isEmpty() ? Map.of() : Map.of(BODY_KEY, Map.of("steps", write(steps),
-                "records", log.changes().stream().map(RecordUndo::describe).toList()));
+        var records = log.changes().stream().map(RecordUndo::describe).toList();
+        // Without steps: the client has to know that its action cannot be taken back, also not in part.
+        if (log.irreversible()) return Map.of(BODY_KEY, Map.of("records", records));
+        return steps.isEmpty() ? Map.of() : Map.of(BODY_KEY, Map.of("steps", write(steps), "records", records));
     }
 
     /**
      * Carries out steps from {@link #recording}, the latest change first, and returns their redo.
      * Every step is checked before the first is carried out, and again under the record's row lock.
      * Saves, deletes and restores next to each other succeed or fail together; posting commits on its
-     * own, like everywhere else.
+     * own, like everywhere else. A row that someone else is writing refuses the undo instead of waiting.
      *
      * @throws PartialUndoException when a later step failed after an earlier one was committed
      */
@@ -92,36 +94,30 @@ public class RecordUndo {
         var steps = new ArrayList<Target>();
         for (String part : recorded) for (var step : read(part)) steps.add(target(step, subject));
         steps.forEach(Target::requireRights);
-        var stored = new HashMap<List<Object>, State>();
-        var ahead = new HashMap<List<Object>, State>();
-        var rewritten = new HashSet<List<Object>>();
-        steps.forEach(step -> step.check(stored, ahead, rewritten));
+        var states = new HashMap<List<Object>, State>();
+        var ahead = new HashMap<List<Object>, Ahead>();
+        steps.forEach(step -> step.check(states, ahead));
 
-        // Posting again writes the movements of the values that were put back, so it comes last.
-        steps.sort(Comparator.comparing(target -> target.step().action() == UndoLog.Action.REPOST));
         var log = new UndoLog(subject);
-        boolean committed = false;
         for (int i = 0; i < steps.size(); ) {
             var together = steps.subList(i, steps.size()).stream().takeWhile(Target::transactional).toList();
             try {
                 if (together.isEmpty()) {
-                    Target step = steps.get(i++);
-                    UndoLog.during(log, () -> { step.post(stored); return null; });
+                    Target step = steps.get(i);
+                    UndoLog.during(log, () -> { step.post(states); return null; });
                 } else {
                     var done = new UndoLog(subject);
                     transactions.executeWithoutResult(status -> UndoLog.during(done, () -> {
-                        // In one order for everybody, so two undos of the same records do not deadlock.
-                        together.stream().sorted(Comparator.comparing(t -> t.step().id())).forEach(Target::lock);
-                        together.forEach(step -> step.write(stored));
+                        together.forEach(Target::lock);
+                        together.forEach(step -> step.write(states));
                         return null;
                     }));
                     log.addAll(done);
-                    i += together.size();
                 }
             } catch (RuntimeException failure) {
-                throw committed || !log.steps().isEmpty() ? new PartialUndoException(failure, answer(log)) : failure;
+                throw i > 0 ? new PartialUndoException(failure, answer(log)) : failure;
             }
-            committed = true;
+            i += Math.max(1, together.size());
         }
         return answer(log);
     }
@@ -131,6 +127,21 @@ public class RecordUndo {
         static State of(Map<String, Object> row) {
             return new State(UndoLog.Entity.version(row), Boolean.TRUE.equals(row.get("posted")),
                     Boolean.TRUE.equals(row.get("deletionMark")));
+        }
+    }
+
+    /** What a record will be when the steps checked so far are done. */
+    private static final class Ahead {
+        /** The version whose content the record then has, or null when others' changes are among it. */
+        private Integer content;
+        private boolean posted;
+        private boolean deleted;
+        private boolean rewritten;
+
+        private Ahead(State state) {
+            content = state.version();
+            posted = state.posted();
+            deleted = state.deleted();
         }
     }
 
@@ -172,13 +183,18 @@ public class RecordUndo {
         }
 
         private void requireRights() {
-            if (document != null) documentCommands.requireUndoable(document, step.id(), step.action(), subject);
-            else catalogCommands.requireUndoable(catalog, step.id(), step.action(), subject);
+            if (document != null) {
+                documentCommands.requireUndoable(document, step.id(), step.action(), subject);
+                documentCommands.requireReadable(document, step.id(), subject);
+            } else {
+                catalogCommands.requireUndoable(catalog, step.id(), step.action(), subject);
+                catalogCommands.requireReadable(catalog, step.id(), subject);
+            }
         }
 
         private void lock() {
-            if (document != null) documentCommands.lock(document, step.id());
-            else catalogCommands.lock(catalog, step.id());
+            if (document != null) documentCommands.lockNow(document, step.id());
+            else catalogCommands.lockNow(catalog, step.id());
         }
 
         private Map<String, Object> read() {
@@ -192,46 +208,42 @@ public class RecordUndo {
 
         /**
          * Before anything is carried out: whether the step can apply where the ones before it leave the
-         * record. {@code stored} gets the record as it is, {@code ahead} as it will be, and
-         * {@code rewritten} the records whose values a save replaces: hooks decide what those become, so
-         * the steps after it are compared only when their turn comes.
+         * record. {@code states} gets the record as it is.
          */
-        private void check(Map<List<Object>, State> stored, Map<List<Object>, State> ahead, Set<List<Object>> rewritten) {
+        private void check(Map<List<Object>, State> states, Map<List<Object>, Ahead> ahead) {
             var row = read();
-            stored.putIfAbsent(key(), State.of(row));
-            if (!rewritten.contains(key())) requireContent(row);
-            if (step.action() == UndoLog.Action.SAVE) rewritten.add(key());
-            State state = ahead.getOrDefault(key(), State.of(row));
+            states.putIfAbsent(key(), State.of(row));
+            Ahead record = ahead.computeIfAbsent(key(), key -> new Ahead(states.get(key)));
+            boolean same = step.version() != null && step.version().equals(record.content);
+            // After a save there are no values to compare yet: hooks decide what they become.
+            if (!same && (record.rewritten || !holdsContent(row))) throw new StaleUndoException();
             boolean applies = switch (step.action()) {
-                case SAVE -> !state.deleted();
-                case RESTORE -> state.deleted();
-                case DELETE, POST -> !state.deleted() && !state.posted();
-                case UNPOST, REPOST -> !state.deleted() && state.posted();
+                case SAVE, DELETE, POST -> !record.deleted && !record.posted;
+                case RESTORE -> record.deleted;
+                case UNPOST -> !record.deleted && record.posted;
             };
             if (!applies) throw new StaleUndoException();
-            boolean posted = switch (step.action()) {
-                case POST -> true;
-                case UNPOST -> false;
-                default -> state.posted();
-            };
-            boolean deleted = switch (step.action()) {
-                case DELETE -> true;
-                case RESTORE -> false;
-                default -> state.deleted();
-            };
-            ahead.put(key(), new State(state.version(), posted, deleted));
+            switch (step.action()) {
+                case SAVE -> record.rewritten = true;
+                case DELETE -> record.deleted = true;
+                case RESTORE -> record.deleted = false;
+                case POST -> record.posted = true;
+                case UNPOST -> record.posted = false;
+            }
+            // Taking the change back leaves what was there before it, unless others changed other fields since.
+            record.content = same || step.action() != UndoLog.Action.SAVE ? step.was() : null;
         }
 
-        private Map<String, Object> readExpected(Map<List<Object>, State> stored) {
+        /** The record while nobody else touched it since {@link #check}; its version stands for the content. */
+        private Map<String, Object> readUnchanged(Map<List<Object>, State> states) {
             var row = read();
-            if (!State.of(row).equals(stored.get(key()))) throw new StaleUndoException();
+            if (!State.of(row).equals(states.get(key()))) throw new StaleUndoException();
             return row;
         }
 
         /** Under the row lock taken by {@link #lock}. */
-        private void write(Map<List<Object>, State> stored) {
-            var row = readExpected(stored);
-            requireContent(row);
+        private void write(Map<List<Object>, State> states) {
+            var row = readUnchanged(states);
             switch (step.action()) {
                 case RESTORE -> {
                     if (document != null) documentCommands.restore(document, step.id(), subject);
@@ -243,19 +255,16 @@ public class RecordUndo {
                 }
                 default -> save(row);
             }
-            stored.put(key(), State.of(read()));
+            states.put(key(), State.of(read()));
         }
 
         /** The posting transaction checks version and posting state again, under its own row lock. */
-        private void post(Map<List<Object>, State> stored) {
-            var row = readExpected(stored);
-            State state = State.of(row);
-            // Posting again follows the save of the old values. Unposted by an earlier step, there is nothing to renew.
-            if (step.action() != UndoLog.Action.REPOST) requireContent(row);
-            else if (!state.posted()) return;
+        private void post(Map<List<Object>, State> states) {
+            State state = states.get(key());
             documentCommands.postExpected(document, step.id(), step.action(),
                     new DocumentCommandService.Expected(state.version(), state.posted()), subject);
-            stored.put(key(), State.of(read()));
+            // Posting leaves the version as it is.
+            states.put(key(), new State(state.version(), !state.posted(), state.deleted()));
         }
 
         private void save(Map<String, Object> row) {
@@ -278,22 +287,21 @@ public class RecordUndo {
             }
         }
 
-        private void requireContent(Map<String, Object> row) {
-            boolean unchanged;
+        /** Whether the stored values are still those the change left, as far as the caller can tell. */
+        private boolean holdsContent(Map<String, Object> row) {
             if (step.action() == UndoLog.Action.SAVE) {
                 // Only its own fields, so what others did to the rest stays.
-                unchanged = holds(entity.values(row)) && !entity.masksAny(row, step.from().keySet())
+                var values = entity.values(row);
+                entity.addProtected(row, values);
+                return holds(values) && !entity.masksAny(row, step.from().keySet())
                         && entity.sections().stream().noneMatch(section -> step.to().containsKey(section.name())
                                 && UndoLog.Entity.holdsSecret(row, section));
             } else {
-                // The same version is the same content. After other saves, undone ones among them, compare
-                // what can be compared; a withheld reference or a secret may have changed unseen.
+                // A withheld reference or a secret may have changed unseen.
                 var state = entity.state(row);
-                unchanged = step.version() != null && step.version().equals(UndoLog.Entity.version(row))
-                        || step.from().keySet().equals(state.keySet()) && holds(state)
-                                && !entity.masksAny(row, state.keySet()) && !entity.holdsSecret(row);
+                return step.from().keySet().equals(state.keySet()) && holds(state)
+                        && !entity.masksAny(row, state.keySet()) && !entity.holdsSecret(row);
             }
-            if (!unchanged) throw new StaleUndoException();
         }
 
         private boolean holds(Map<String, Object> values) {
@@ -319,7 +327,7 @@ public class RecordUndo {
         return out;
     }
 
-    /** A line put back must hold the protected values it had: the entity's hooks give them, or nothing does. */
+    /** A line must hold the protected values it had: they stayed with its row id, or the hooks gave them. */
     private static void requireProtected(List<?> lines, List<?> saved) {
         for (int i = 0; i < lines.size(); i++) {
             if (!(((Map<?, ?>) lines.get(i)).get(UndoLog.PROTECTED) instanceof Map<?, ?> values)) continue;
@@ -345,7 +353,7 @@ public class RecordUndo {
 
     private List<UndoLog.Step> read(String steps) {
         var out = read(steps, STEPS);
-        if (out == null) throw notOurs();
+        if (out == null || out.isEmpty()) throw notOurs();
         for (var step : out) {
             if (step == null || step.action() == null || step.entity() == null || step.id() == null || step.from() == null
                     || step.action() == UndoLog.Action.SAVE && step.to() == null
@@ -383,11 +391,18 @@ public class RecordUndo {
         }
     }
 
-    /** A removed line had values its caller may not set, and saving the line again did not bring them back. */
+    /** A line had values its caller may not set, and saving the old lines did not bring them back. */
     public static final class ProtectedUndoException extends OnnoException {
         ProtectedUndoException() {
             super(Kind.REJECTED, "undo_protected",
-                    "A removed line held protected values that cannot be put back, so this cannot be undone");
+                    "A line held protected values that cannot be put back, so this cannot be undone");
+        }
+    }
+
+    /** Someone is writing one of the records right now. Nothing was done, and trying again may work. */
+    public static final class BusyUndoException extends OnnoException {
+        BusyUndoException(Throwable cause) {
+            super(Kind.CONFLICT, "undo_busy", "The record is being saved by someone else right now, try again", cause);
         }
     }
 

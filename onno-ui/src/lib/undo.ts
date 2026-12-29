@@ -19,30 +19,41 @@ function run(redo: boolean, pick: () => UndoEntry | undefined): Promise<void> {
   const session = undoHistory.session();
   queue = queue.then(async () => {
     // Half an action is nobody's to undo: one that is still writing goes first, whole.
-    await undoHistory.settled();
+    const settled = await undoHistory.settled();
+    if (session !== undoHistory.session()) return;
+    if (!settled) {
+      toast.warning(translateOutsideReact()("undo.busy"), { id: TOAST });
+      return;
+    }
     const entry = pick();
-    return session === undoHistory.session() && entry && undoHistory.take(entry, redo) ? carryOut(entry, redo) : undefined;
+    if (entry && undoHistory.take(entry, redo)) await carryOut(entry, redo);
   });
   return queue;
 }
 
 async function carryOut(entry: UndoEntry, redo: boolean): Promise<void> {
   const t = translateOutsideReact();
+  if (entry.blocked) {
+    toast.warning(t("undo.blocked"), { id: TOAST, description: subject(entry.records) });
+    return;
+  }
   const session = undoHistory.session();
   const since = { writes: undoHistory.writes(), at: Date.now() };
   /** Offers to take back what the server did, and shows it. */
   const done = (answer: UndoSteps | undefined) => {
     const back = new UndoEntry();
     if (answer) {
-      back.steps = [answer.steps];
+      back.steps = answer.steps ? [answer.steps] : [];
       back.records = answer.records;
-      undoHistory.put(back, !redo, since);
+      back.blocked = !answer.steps;
+      // There is simply nothing to redo; on the undo side it keeps ⌘Z from reaching past it.
+      if (!back.blocked || redo) undoHistory.put(back, !redo, since);
     }
     const records = back.records.length ? back.records : entry.records;
     for (const route of new Set(records.map(({ kind, name }) => `/${kind}/${name}`))) invalidateEntity(route);
     // A record that is gone again has no screen to stay on.
     for (const { change, kind, name, id } of back.records) if (change === "deleted") closeRoute(`/${kind}/${name}/${id}`);
-    return { description: subject(records), action: undoHistory.has(back, !redo) ? button(back, !redo) : undefined };
+    return { description: subject(records), action: !back.blocked && undoHistory.has(back, !redo) ? button(back, !redo) : undefined };
   };
   try {
     const answer = await api.applyUndo(entry.steps);
@@ -52,6 +63,11 @@ async function carryOut(entry: UndoEntry, redo: boolean): Promise<void> {
     if (session !== undoHistory.session()) return;
     if (error instanceof ApiError && error.code === "undo_stale") {
       toast.warning(t("undo.stale"), { id: TOAST, description: subject(entry.records) });
+      return;
+    }
+    if (error instanceof ApiError && error.code === "undo_busy") {
+      undoHistory.put(entry, redo, since);
+      toast.warning(t("undo.busy"), { id: TOAST, description: subject(entry.records) });
       return;
     }
     if (error instanceof ApiError && error.code === "undo_protected") {
@@ -92,7 +108,7 @@ function button(entry: UndoEntry, redo: boolean) {
  *   });
  */
 export function toastUndoable(title: string, entry: UndoEntry, options?: ToastOptions): void {
-  if (entry.steps.length) toast.success(title, { ...options, id: TOAST, action: button(entry, false) });
+  if (entry.steps.length && !entry.blocked) toast.success(title, { ...options, id: TOAST, action: button(entry, false) });
   else if (options) toast.success(title, options);
   else toast.success(title);
 }

@@ -5,9 +5,9 @@ import su.onno.metadata.AttributeDescriptor;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.TabularSectionDescriptor;
+import su.onno.model.DocumentObject;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,18 +26,18 @@ import java.util.function.Supplier;
  */
 public final class UndoLog {
 
-    /** What a step does. {@code REPOST} posts a posted document again, after its values were put back. */
-    enum Action { SAVE, DELETE, RESTORE, POST, UNPOST, REPOST }
+    enum Action { SAVE, DELETE, RESTORE, POST, UNPOST }
 
     /**
-     * One step. {@code from} is what must still be stored: for a {@code SAVE} the fields the change
+     * One step. {@code version} is the record's version after the change being taken back, {@code was} the
+     * one before it. {@code from} is what must still be stored: for a {@code SAVE} the fields the change
      * touched, for every other action the whole record, protected fields included. {@code to} are the
      * values to save, only fields the caller may write. Neither holds a secret, only whether it is set.
      */
-    record Step(Action action, boolean document, String entity, UUID id, String title, Integer version,
+    record Step(Action action, boolean document, String entity, UUID id, String title, Integer version, Integer was,
                 Map<String, Object> from, Map<String, Object> to) {}
 
-    /** The protected values of a removed line: a save cannot set them, only check that they came back. */
+    /** A line's protected values: a save cannot set them, only check that they are the ones it had. */
     static final String PROTECTED = "@protected";
 
     /** What was done to a record, for a client to name it. */
@@ -110,14 +110,25 @@ public final class UndoLog {
         steps.add(step);
     }
 
-    private synchronized void cannotUndo() {
+    /** Something was changed that cannot be taken back, so neither can the rest of the action. */
+    synchronized void cannotUndo() {
+        irreversible = true;
+    }
+
+    synchronized boolean irreversible() {
+        return irreversible;
+    }
+
+    private synchronized void cannotUndo(String change, boolean document, String entity, UUID id, String title) {
+        changes.add(new Change(change, document, entity, id, title));
         irreversible = true;
     }
 
     // ---------------------------------------------------------------- what the command services report
 
     void created(Entity entity, Map<String, Object> stored) {
-        add("created", entity.step(Action.DELETE, entity.logical(stored)));
+        var row = entity.logical(stored);
+        add("created", entity.step(Action.DELETE, row, null));
     }
 
     /** {@code body} is what was sent, by logical field names. */
@@ -128,33 +139,46 @@ public final class UndoLog {
         var to = entity.values(old);
         from.entrySet().removeIf(e -> same(e.getValue(), to.get(e.getKey())));
         to.keySet().retainAll(from.keySet());
-        // Part of the old state is unknown to the caller, so putting the rest back would only look like an undo.
-        if (entity.hidesPrevious(old, row, to.keySet(), body)) cannotUndo();
-        entity.keepProtected(old, row, to);
-        if (!from.isEmpty()) {
-            add("updated", new Step(Action.SAVE, entity.document(), entity.name(), Entity.uuid(row.get("id")),
-                    entity.title(row), Entity.version(row), from, to));
+        UUID id = Entity.uuid(row.get("id"));
+        // Part of the old state is unknown to the caller, or register movements may stand on the new one:
+        // putting the rest back would only look like an undo.
+        if (entity.hidesPrevious(old, row, to.keySet(), body) || !from.isEmpty() && Boolean.TRUE.equals(row.get("posted"))) {
+            cannotUndo("updated", entity.document(), entity.name(), id, entity.title(row));
+        } else if (!from.isEmpty()) {
+            entity.addProtected(row, from);
+            entity.addProtected(old, to);
+            add("updated", new Step(Action.SAVE, entity.document(), entity.name(), id, entity.title(row),
+                    Entity.version(row), Entity.version(old), from, to));
         }
     }
 
-    void deleted(Entity entity, Map<String, Object> stored) {
-        add("deleted", entity.step(Action.RESTORE, entity.logical(stored)));
+    /** {@code stored} is null when the caller no longer sees the record. */
+    void deleted(Entity entity, Map<String, Object> stored, Integer was) {
+        if (stored == null) cannotUndo();
+        else add("deleted", entity.step(Action.RESTORE, entity.logical(stored), was));
     }
 
-    void restored(Entity entity, Map<String, Object> stored) {
-        add("restored", entity.step(Action.DELETE, entity.logical(stored)));
+    void restored(Entity entity, Map<String, Object> stored, Integer was) {
+        add("restored", entity.step(Action.DELETE, entity.logical(stored), was));
     }
 
-    /** {@code version} is the posted one: a save may have landed before {@code stored} was read. */
-    void posted(Entity entity, Map<String, Object> stored, Integer version, boolean again) {
-        var row = entity.logical(stored);
-        if (!Objects.equals(version, Entity.version(row))) return;
-        add(again ? "reposted" : "posted", entity.step(again ? Action.REPOST : Action.UNPOST, row));
+    /** {@code stored} is null when the posting cannot be taken back. */
+    void posted(Entity entity, DocumentObject document, Map<String, Object> stored) {
+        posting("posted", Action.UNPOST, entity, document, stored);
     }
 
-    void unposted(Entity entity, Map<String, Object> stored, Integer version) {
-        var row = entity.logical(stored);
-        if (Objects.equals(version, Entity.version(row))) add("unposted", entity.step(Action.POST, row));
+    void unposted(Entity entity, DocumentObject document, Map<String, Object> stored) {
+        posting("unposted", Action.POST, entity, document, stored);
+    }
+
+    private void posting(String change, Action back, Entity entity, DocumentObject document, Map<String, Object> stored) {
+        var row = stored == null ? null : entity.logical(stored);
+        // Another version was saved before the record could be read again, so its values are not the posted ones.
+        if (row == null || !Objects.equals(document.getVersion(), Entity.version(row))) {
+            cannotUndo(change, true, entity.name(), document.getId(), Objects.toString(document.getNumber(), ""));
+        } else {
+            add(change, entity.step(back, row, document.getVersion()));
+        }
     }
 
     /** Equal as stored values: numbers by value, and lines whatever their row ids, which a save may renew. */
@@ -203,8 +227,8 @@ public final class UndoLog {
                     : EntityJsonRepresentation.catalog(catalog, stored, EntityJsonRepresentation.Mode.LOGICAL);
         }
 
-        private Step step(Action action, Map<String, Object> row) {
-            return new Step(action, document(), name(), uuid(row.get("id")), title(row), version(row), state(row), null);
+        private Step step(Action action, Map<String, Object> row, Integer was) {
+            return new Step(action, document(), name(), uuid(row.get("id")), title(row), version(row), was, state(row), null);
         }
 
         private String title(Map<String, Object> row) {
@@ -246,23 +270,20 @@ public final class UndoLog {
             return !attribute.secret() && !locked.contains(prefix + attribute.fieldName());
         }
 
-        /** Adds to each line that the change removed the values a save cannot give it back. */
+        /** Adds the protected values to the lines among {@code values}, which {@link #values(Map)} made of {@code row}. */
         @SuppressWarnings("unchecked") // Built by values().
-        private void keepProtected(Map<String, Object> before, Map<String, Object> after, Map<String, Object> to) {
+        void addProtected(Map<String, Object> row, Map<String, Object> values) {
             for (TabularSectionDescriptor section : sections()) {
-                if (!to.containsKey(section.name())) continue;
+                if (!values.containsKey(section.name())) continue;
                 var columns = section.attributes().stream()
                         .filter(a -> !a.secret() && !writable(section.name() + ".", a)).toList();
                 if (columns.isEmpty()) continue;
-                var kept = new HashSet<String>();
-                lines(after, section).forEach(line -> kept.add(String.valueOf(line.get("id"))));
-                var old = lines(before, section);
-                var saved = (List<Map<String, Object>>) to.get(section.name());
-                for (int i = 0; i < saved.size(); i++) {
-                    if (kept.contains(String.valueOf(old.get(i).get("id")))) continue;
-                    var values = new LinkedHashMap<String, Object>();
-                    for (AttributeDescriptor a : columns) values.put(a.fieldName(), old.get(i).get(a.fieldName()));
-                    saved.get(i).put(PROTECTED, values);
+                var stored = lines(row, section);
+                var lines = (List<Map<String, Object>>) values.get(section.name());
+                for (int i = 0; i < lines.size(); i++) {
+                    var kept = new LinkedHashMap<String, Object>();
+                    for (AttributeDescriptor a : columns) kept.put(a.fieldName(), stored.get(i).get(a.fieldName()));
+                    lines.get(i).put(PROTECTED, kept);
                 }
             }
         }

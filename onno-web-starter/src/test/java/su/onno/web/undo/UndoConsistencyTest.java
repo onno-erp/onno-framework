@@ -76,11 +76,11 @@ class UndoConsistencyTest {
     void aGuessedValueTellsNothingToSomeoneWhoMayNotWrite() {
         String id = order(Map.of("note", "secret plan"));
         for (String guess : List.of("secret plan", "wrong")) {
-            for (String action : List.of("SAVE", "DELETE", "RESTORE", "POST", "UNPOST", "REPOST")) {
+            for (String action : List.of("SAVE", "DELETE", "RESTORE", "POST", "UNPOST")) {
                 assertThat(undo("READER", forged(action, id, Map.of("note", guess))).status).as(action + guess).isEqualTo(403);
             }
         }
-        for (String action : List.of("POST", "UNPOST", "REPOST")) {
+        for (String action : List.of("POST", "UNPOST")) {
             assertThat(undo("CLERK", forged(action, id, Map.of("note", "secret plan"))).status).as(action).isEqualTo(403);
         }
     }
@@ -88,7 +88,7 @@ class UndoConsistencyTest {
     @Test
     void stepsOfAnotherShapeAreABadRequest() {
         String id = order(Map.of());
-        for (String steps : List.of("null", "[null]", "{}", "[{\"action\":\"POST\"}]",
+        for (String steps : List.of("null", "[]", "[null]", "{}", "[{\"action\":\"POST\"}]",
                 forged("SAVE", id, Collections.singletonMap("lines", List.of(1))),
                 forged("SAVE", id, Collections.singletonMap("lines", 1)),
                 forged("POST", id, Map.of()).replace("\"document\":true", "\"document\":false"))) {
@@ -109,19 +109,37 @@ class UndoConsistencyTest {
     }
 
     @Test
-    void aRecordSomeoneIsStillSavingIsCheckedAfterThem() {
+    void aRecordSomeoneIsStillSavingRefusesRightAway() {
         Answer created = send("STAFF", HttpMethod.POST, ORDERS, Map.of("note", "new"));
         String id = created.id();
-        CompletableFuture<Answer> undone = new CompletableFuture<>();
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             jdbi.useHandle(h -> h.execute("UPDATE " + table + " SET approval = 'yes', _version = _version + 1 WHERE _id = ?", UUID.fromString(id)));
-            undone.completeAsync(() -> undo("STAFF", created));
-            pause();
-            assertThat(undone).isNotDone();
+            // While they hold the row: waiting for it with other rows locked is how two of these block each other.
+            assertThat(CompletableFuture.supplyAsync(() -> undo("STAFF", created)).orTimeout(5, TimeUnit.SECONDS).join().code())
+                    .isEqualTo("undo_busy");
         });
-        assertThat(undone.orTimeout(20, TimeUnit.SECONDS).join().code()).isEqualTo("undo_stale");
-        assertThat(read(id).get("approval").asText()).isEqualTo("yes");
+        assertThat(undo("STAFF", created).code()).isEqualTo("undo_stale");
         assertThat(read(id).get("deletionMark").asBoolean()).isFalse();
+    }
+
+    @Test
+    void anUndoOfSeveralRecordsNeverWaitsForOneWhileHoldingAnother() {
+        String a = order(Map.of("note", "a"));
+        String b = order(Map.of("note", "b"));
+        Answer first = save(a, Map.of("note", "a2"));
+        Answer second = save(b, Map.of("note", "b2"));
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            jdbi.useHandle(h -> h.execute("UPDATE " + table + " SET city = 'x' WHERE _id = ?", UUID.fromString(a)));
+            assertThat(CompletableFuture.supplyAsync(() -> undo("STAFF", first, second)).orTimeout(5, TimeUnit.SECONDS).join().code())
+                    .isEqualTo("undo_busy");
+            assertThat(CompletableFuture.supplyAsync(() -> undo("STAFF", second, first)).orTimeout(5, TimeUnit.SECONDS).join().code())
+                    .isEqualTo("undo_busy");
+            // Nothing of the undo is left holding the other row.
+            jdbi.useHandle(h -> h.execute("UPDATE " + table + " SET city = 'x' WHERE _id = ?", UUID.fromString(b)));
+        });
+        assertThat(undo("STAFF", second, first).status).isEqualTo(200);
+        assertThat(read(a).get("note").asText()).isEqualTo("a");
+        assertThat(read(b).get("note").asText()).isEqualTo("b");
     }
 
     @Test
@@ -155,13 +173,17 @@ class UndoConsistencyTest {
     }
 
     @Test
-    void myOwnLaterEditTakenBackFirstDoesNotCount() {
+    void aChangeToAPostedDocumentHasNoUndo() {
         String id = order(Map.of("note", "a"));
         Answer posted = post(id);
         Answer edited = save(id, Map.of("note", "b"));
-        assertThat(undo("STAFF", edited).status).isEqualTo(200);
-        assertThat(undo("STAFF", posted).status).isEqualTo(200);
-        assertThat(read(id).get("posted").asBoolean()).isFalse();
+        Answer again = post(id);
+        Answer editedAgain = save(id, Map.of("note", "c"));
+        for (Answer answer : List.of(edited, again, editedAgain)) assertIrreversible(answer);
+        // The post itself neither: its movements were replaced since.
+        assertThat(undo("STAFF", posted).code()).isEqualTo("undo_stale");
+        assertThat(read(id).get("posted").asBoolean()).isTrue();
+        assertThat(read(id).get("note").asText()).isEqualTo("c");
     }
 
     @Test
@@ -193,6 +215,46 @@ class UndoConsistencyTest {
         Answer posted = post(id);
         assertThat(undo("STAFF", posted, created).code()).isEqualTo("undo_stale");
         assertThat(read(id).get("posted").asBoolean()).isTrue();
+    }
+
+    @Test
+    void aCreateAndPostWithASecretIsTakenBackAndRedone() {
+        Answer created = send("STAFF", HttpMethod.POST, ORDERS, Map.of("note", "a", "token", "t1"));
+        Answer posted = post(created.id());
+        Answer undone = undo("STAFF", posted, created);
+        assertThat(undone.status).isEqualTo(200);
+        assertThat(read(created.id()).get("deletionMark").asBoolean()).isTrue();
+        assertThat(undo("STAFF", undone).status).isEqualTo(200);
+        assertThat(read(created.id()).get("posted").asBoolean()).isTrue();
+    }
+
+    @Test
+    void severalSavesOfOneRecordAreTakenBackTogether() {
+        String id = order(Map.of("note", "a", "city", "Oslo"));
+        Answer first = save(id, Map.of("note", "b"));
+        Answer second = save(id, Map.of("note", "c", "city", "Rome"));
+        assertThat(undo("STAFF", second, first).status).isEqualTo(200);
+        assertThat(read(id).get("note").asText()).isEqualTo("a");
+        assertThat(read(id).get("city").asText()).isEqualTo("Oslo");
+    }
+
+    @Test
+    void aSaveTogetherWithAPostThatCannotBeTakenBackStays() {
+        String id = order(Map.of("note", "a"));
+        send("POSTER", HttpMethod.PUT, ORDERS + "/" + id, Map.of("note", "b"));
+        assertIrreversible(send("POSTER", HttpMethod.POST, ORDERS + "/" + id + "/post", null));
+    }
+
+    @Test
+    void aPostingThatTookTheRecordOutOfSightIsDoneNotFailed() {
+        String id = order(Map.of("note", "a", "city", "Oslo"));
+        Answer posted = send("LOCAL", HttpMethod.POST, ORDERS + "/" + id + "/post", null);
+        assertThat(posted.steps()).isNotEmpty();
+        UndoTestApp.changed = () -> trusted(id, "city = 'Rome'");
+        Answer undone = undo("LOCAL", posted);
+        assertThat(undone.status).as(undone.body.toString()).isEqualTo(200);
+        assertIrreversible(undone);
+        assertThat(read(id).get("posted").asBoolean()).isFalse();
     }
 
     @Test
@@ -239,11 +301,54 @@ class UndoConsistencyTest {
     }
 
     @Test
+    void aReplacedLineKeepsNoneOfItsProtectedValuesEither() {
+        String id = order(Map.of("lines", List.of(Map.of("quantity", 1))));
+        String lines = registry.getDocumentDescriptor(UdOrder.class).tabularSections().getFirst().tableName();
+        jdbi.useHandle(h -> h.execute("UPDATE " + lines + " SET cost = 99 WHERE _parent_id = ?", UUID.fromString(id)));
+        // Another line, though their number is the same.
+        var line = new java.util.HashMap<String, Object>(Map.of("quantity", 5));
+        line.put("id", null);
+        Answer replaced = save(id, Map.of("lines", List.of(line)));
+        assertThat(replaced.steps()).as(replaced.body.toString()).isNotEmpty();
+        assertThat(undo("STAFF", replaced).code()).isEqualTo("undo_protected");
+        assertThat(read(id).at("/lines/0/quantity").asInt()).isEqualTo(5);
+        assertThat(read(id).at("/lines/0/cost").asInt()).isEqualTo(10);
+    }
+
+    @Test
+    void aProtectedLineValueChangedSinceKeepsTheLines() {
+        String id = order(Map.of("lines", List.of(Map.of("quantity", 1))));
+        String line = read(id).at("/lines/0/id").asText();
+        Answer edited = save(id, Map.of("lines", List.of(Map.of("id", line, "quantity", 5))));
+        String lines = registry.getDocumentDescriptor(UdOrder.class).tabularSections().getFirst().tableName();
+        jdbi.useHandle(h -> h.execute("UPDATE " + lines + " SET cost = 77 WHERE _parent_id = ?", UUID.fromString(id)));
+        trusted(id, "approval = 'yes'");
+        assertThat(undo("STAFF", edited).code()).isEqualTo("undo_stale");
+        assertThat(read(id).at("/lines/0/quantity").asInt()).isEqualTo(5);
+    }
+
+    @Test
     void aChangedSecretHasNoUndo() {
         String id = order(Map.of("note", "a"));
-        assertThat(save(id, Map.of("token", "t")).body.has("@undo")).isFalse();
-        assertThat(save(id, Map.of("cards", List.of(Map.of("label", "x", "pin", "1234")))).body.has("@undo")).isFalse();
-        assertThat(save(id, Map.of("note", "b")).body.has("@undo")).isTrue();
+        assertIrreversible(save(id, Map.of("token", "t")));
+        assertIrreversible(save(id, Map.of("cards", List.of(Map.of("label", "x", "pin", "1234")))));
+        assertThat(save(id, Map.of("note", "b")).steps()).isNotEmpty();
+    }
+
+    @Test
+    void whoMayWriteButNotReadLearnsNothingFromUndo() {
+        Answer created = send("STAFF", HttpMethod.POST, ORDERS, Map.of("note", "secret plan"));
+        String id = created.id();
+        for (String guess : List.of("secret plan", "wrong")) {
+            for (String action : List.of("SAVE", "DELETE", "RESTORE", "POST", "UNPOST")) {
+                assertThat(undo("BLIND", forged(action, id, Map.of("note", guess))).status).as(action + guess).isEqualTo(403);
+            }
+        }
+        Answer deleted = send("BLIND", HttpMethod.DELETE, ORDERS + "/" + id, null);
+        assertThat(deleted.status).as(deleted.body.toString()).isEqualTo(200);
+        assertThat(deleted.body.toString()).doesNotContain("secret plan");
+        assertIrreversible(deleted);
+        assertThat(read(id).get("deletionMark").asBoolean()).isTrue();
     }
 
     @Test
@@ -253,7 +358,7 @@ class UndoConsistencyTest {
         Answer cleared = save(id, Collections.singletonMap("customer", null));
         assertThat(cleared.body.has("@undo")).isTrue();
         String hidden = customer("hidden");
-        jdbi.useHandle(h -> h.execute("UPDATE " + table + " SET customer = ? WHERE _id = ?", UUID.fromString(hidden), UUID.fromString(id)));
+        trusted(id, "customer = '" + hidden + "'");
         assertThat(read(id).get("customer").isNull()).isTrue();
         assertThat(undo("STAFF", cleared).code()).isEqualTo("undo_stale");
     }
@@ -272,6 +377,12 @@ class UndoConsistencyTest {
     }
 
     // ---- helpers
+
+    /** The answer says that there was a change, and that nothing takes it back. */
+    private static void assertIrreversible(Answer answer) {
+        assertThat(answer.body.has("@undo")).as(answer.body.toString()).isTrue();
+        assertThat(answer.body.get("@undo").has("steps")).as(answer.body.toString()).isFalse();
+    }
 
     record Answer(int status, JsonNode body) {
         String id() { return body.get("id").asText(); }
@@ -316,14 +427,6 @@ class UndoConsistencyTest {
     /** Another request, finished before this thread goes on. */
     private static void elsewhere(java.util.function.Supplier<Answer> work) {
         assertThat(CompletableFuture.supplyAsync(work).orTimeout(20, TimeUnit.SECONDS).join().status).isEqualTo(200);
-    }
-
-    private static void pause() {
-        try {
-            Thread.sleep(400);
-        } catch (InterruptedException e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     private Answer undo(String role, Answer... answers) {
