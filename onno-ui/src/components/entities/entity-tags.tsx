@@ -4,7 +4,8 @@ import { ContextMenuCheckboxItem } from "../ui/context-menu";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { Button } from "../ui/button";
-import { Input } from "../ui/input";
+import { optionRowClass, OptionListMessage } from "../ui/option";
+import { SearchInput } from "../ui/search-input";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { useEntityEvents } from "../../hooks/use-entity-events";
 import { useUiEvents } from "../../hooks/use-ui-events";
@@ -78,20 +79,20 @@ export function EntityTags({ kind, name, id, readOnly: locked = false }: EntityT
       {!assigned.length && readOnly && <span className="text-xs text-muted-foreground">{t("tags.none")}</span>}
       {!readOnly && <Popover open={open} onOpenChange={value => { setOpen(value); if (value) void load().catch(e => setError(e.message || t("tags.updateError"))); }}>
         <PopoverTrigger asChild><Button variant="ghost" size="toolbar" className="h-7 px-2 font-normal text-muted-foreground hover:text-foreground" tooltip={t("tooltip.tags.add")} disabled={busy}><Plus size={14} />{t("tags.add")}</Button></PopoverTrigger>
-        <PopoverContent className="w-60 space-y-2 rounded-card p-2" align="start">
-          <Input className="h-8 rounded-field text-center shadow-none" autoFocus aria-label={t("tags.searchLabel")} placeholder={t("tags.searchPlaceholder")} value={query} maxLength={80}
-            onChange={event => setQuery(event.target.value)}
+        <PopoverContent className="w-64 overflow-hidden p-0" align="start">
+          <SearchInput variant="menu" autoFocus aria-label={t("tags.searchLabel")} placeholder={t("tags.searchPlaceholder")} value={query} maxLength={80}
+            onValueChange={setQuery}
             onKeyDown={event => { if (event.key === "Enter" && typed && !busy) { event.preventDefault(); if (matching.length === 1) void mutate(() => request(`${base}/${id}/${matching[0].id}`, "POST")); else if (!exists) createAndAssign(); } }} />
-          <div className="max-h-48 overflow-y-auto">
-            {matching.map(tag => <Button key={tag.id} variant="ghost" size="toolbar" className="h-8 w-full justify-center gap-2.5 rounded-field px-3 font-normal" tooltip={false} disabled={busy} onClick={() => void mutate(() => request(`${base}/${id}/${tag.id}`, "POST"))}><span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} />{tag.name}</Button>)}
-            {typed && !exists && <Button variant="ghost" size="toolbar" className="h-8 w-full justify-center gap-2 rounded-field px-3 font-normal" tooltip={false} disabled={busy} onClick={createAndAssign}><Plus size={14} />{t("tags.create", { name: typed })}</Button>}
-            {!matching.length && !typed && <p className="text-xs text-muted-foreground">{t("tags.empty")}</p>}
+          <div className="max-h-60 overflow-y-auto p-1">
+            {matching.map(tag => <button key={tag.id} type="button" className={optionRowClass} disabled={busy} onClick={() => void mutate(() => request(`${base}/${id}/${tag.id}`, "POST"))}><span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} /><span className="truncate">{tag.name}</span></button>)}
+            {typed && !exists && <button type="button" className={optionRowClass} disabled={busy} onClick={createAndAssign}><Plus className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" /><span className="truncate">{t("tags.create", { name: typed })}</span></button>}
+            {!matching.length && !typed && <OptionListMessage>{t("tags.empty")}</OptionListMessage>}
           </div>
-          {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+          {error && <p role="alert" className="border-t border-border px-3 py-2 text-xs text-destructive-text">{error}</p>}
         </PopoverContent>
       </Popover>}
     </div>
-    {error && !open && <p role="alert" className="text-xs text-destructive">{error}</p>}
+    {error && !open && <p role="alert" className="text-xs text-destructive-text">{error}</p>}
   </div>;
 }
 
@@ -128,6 +129,6 @@ export function EntityTagMenu({ kind, name, id, readOnly: locked = false }: Enti
             .catch(e => setError(e.message || t("tags.updateError"))).finally(() => setBusy(false));
         }}><span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} />{tag.name}</ContextMenuCheckboxItem>;
     })}
-    {error && <p role="alert" className="px-3 py-2 text-xs text-destructive">{error}</p>}
+    {error && <p role="alert" className="px-3 py-2 text-xs text-destructive-text">{error}</p>}
   </div>;
 }

@@ -42,7 +42,7 @@ export const books = {
     description: { label: "Title" },
     // Once filed, a book is re-filed rather than left uncategorized.
     category: { clearButton: false },
-    supplier: { refSecondary: "email" },
+    supplier: { refSecondary: ["email", "phone"] },
     price: { format: { money: "USD" } },
     coverUrl: { label: "Cover", input: "image", hint: "Upload a cover image." },
   },

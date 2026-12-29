@@ -10,7 +10,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { ChevronRight } from "lucide-react";
+import { AppWindow, ChevronRight } from "lucide-react";
 import { Icon } from "../../lib/icons";
 import { placementForClick, type OpenPlacement } from "../../lib/open-placement";
 import type { IconSource } from "../../lib/icons";
@@ -25,6 +25,9 @@ import { useModel } from "../../lib/model-store";
 import { openRoute } from "../../lib/navigation";
 import { cn } from "../../lib/utils";
 import { NavPresenceIndicator } from "../collaboration/nav-presence";
+
+/** The icon of a screen that was given none; entities always have their kind's. */
+export const SCREEN_ICON: IconSource = AppWindow;
 
 export type NavigationProps = {
   navigation: ShellNavSection[];
@@ -227,7 +230,7 @@ export function NavigationSection({
                   aria-expanded={!folded}
                   aria-controls={`${id}-items`}
                   onClick={() => setFolded(!folded)}
-                  className={cn("flex max-w-full items-center gap-1 rounded-md outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring", mobile ? "h-11" : "h-6")}
+                  className={cn("flex max-w-full items-center gap-1 rounded-field outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring", mobile ? "h-11" : "h-6")}
                 >
                   <span className="truncate">{title}</span>
                   <ChevronRight
@@ -340,7 +343,7 @@ function Destination({
       )}
     >
       <span className="shrink-0">
-        <Icon name={item.icon || "circle"} size={16} />
+        <Icon name={item.icon || SCREEN_ICON} size={16} />
       </span>
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
       {!mobile ? (

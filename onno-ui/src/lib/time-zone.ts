@@ -42,6 +42,15 @@ export function isInstantString(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/.test(value);
 }
 
+/** A moment with any offset as the ISO UTC string a form holds, or "" when it is not a real one. */
+export function normalizeInstant(value: string): string {
+  try {
+    return isInstantString(value) ? parseAbsolute(value, "UTC").toAbsoluteString() : "";
+  } catch {
+    return "";
+  }
+}
+
 /**
  * An absolute ISO moment as wall time in the display zone ("2026-01-16T04:00:00"), or "" when the
  * value is empty or unparseable.

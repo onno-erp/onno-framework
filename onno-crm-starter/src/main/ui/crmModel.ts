@@ -75,9 +75,7 @@ export function string(row: EntityRecord | null | undefined, key: string, fallba
   return value == null ? fallback : String(value);
 }
 
-export function initials(name: string): string {
-  return name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]?.toUpperCase()).join("");
-}
+export { initials } from "@onno/ui";
 
 /** Today: the time; earlier: the date. */
 export function compactTime(value: unknown): string {

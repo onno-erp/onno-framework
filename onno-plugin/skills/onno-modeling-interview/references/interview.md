@@ -87,7 +87,7 @@ Map answers:
 | "Products belong to categories" | `Ref<ProductCategory>` or hierarchical catalog |
 | "Categories can contain subcategories" | `@Catalog(hierarchical = true)` |
 | "Only admins change employees" | `RoleGrants`: `.role(AppRole.ADMIN, r -> r.write(Employee.class))`, other roles `read(Employee.class)`; there is no superuser |
-| "The picker needs phone/email under the name" | UI customization `fields: { customer: { refSecondary: "phone" } }` |
+| "The picker needs phone/email under the name" | UI customization on the target: `reference: { secondary: ["phone", "email"] }` (one field only: `fields: { customer: { refSecondary: "phone" } }`) |
 
 Access is one `RoleGrants` bean, deny-by-default once declared, with no superuser. Ask for every
 role (admins included) which entities it reads, writes, posts and unposts, and which capabilities

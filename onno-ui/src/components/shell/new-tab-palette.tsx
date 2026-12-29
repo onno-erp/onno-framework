@@ -1,12 +1,15 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { ArrowBigUp, CornerDownLeft, Plus, Search, type LucideIcon } from "lucide-react";
+import { ArrowBigUp, CornerDownLeft, Plus, type LucideIcon } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { Icon } from "../../lib/icons";
 import { shortcutLabel } from "../../lib/keybindings";
 import type { Translate } from "../../lib/messages";
 import { filterDestinations, type NewTabDestination } from "../../lib/new-tab-destinations";
 import { placementForClick, type OpenPlacement } from "../../lib/open-placement";
-import { cn } from "../../lib/utils";
+import { OptionGroupLabel, OptionListMessage, optionRowClass } from "../ui/option";
+import { SearchInput } from "../ui/search-input";
+import { ChromeButton } from "./chrome-button";
+import { SCREEN_ICON } from "./navigation";
 
 /** The key that opens the palette for the focused island (⌘T / Ctrl+T belongs to the browser). */
 export const NEW_TAB_SHORTCUT = { key: "t", alt: true } as const;
@@ -71,43 +74,29 @@ export function NewTabPalette({ open, onOpenChange, destinations, openPaths, onP
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label={t("workspace.newTab")}
-          title={`${t("workspace.newTab")} (${shortcutLabel(NEW_TAB_SHORTCUT)})`}
-          data-new-tab
-          className={cn(
-            "grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition hover:bg-foreground/10 hover:text-foreground",
-            open && "bg-foreground/10 text-foreground",
-          )}
-        >
-          <Plus className="size-4" aria-hidden="true" />
-        </button>
+        <ChromeButton data-new-tab="" label={t("workspace.newTab")}
+          tooltip={`${t("workspace.newTab")} (${shortcutLabel(NEW_TAB_SHORTCUT)})`}>
+          <Plus aria-hidden="true" />
+        </ChromeButton>
       </PopoverTrigger>
       <PopoverContent align="start" sideOffset={8} className="w-80 overflow-hidden p-0" data-new-tab-palette>
-        <label className="flex items-center gap-2 border-b px-3">
-          <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <input
-            role="combobox"
-            aria-expanded="true"
-            aria-controls={`${id}-list`}
-            aria-activedescendant={current ? optionId(current) : undefined}
-            aria-label={t("workspace.newTab.search")}
-            placeholder={t("workspace.newTab.search")}
-            autoComplete="off"
-            spellCheck={false}
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setActive(0);
-            }}
-            onKeyDown={onKeyDown}
-            className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-          />
-        </label>
+        <SearchInput
+          variant="menu"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls={`${id}-list`}
+          aria-activedescendant={current ? optionId(current) : undefined}
+          placeholder={t("workspace.newTab.search")}
+          value={query}
+          onValueChange={(next) => {
+            setQuery(next);
+            setActive(0);
+          }}
+          onKeyDown={onKeyDown}
+        />
         <div ref={listRef} id={`${id}-list`} role="listbox" aria-label={t("workspace.newTab")} className="max-h-80 overflow-y-auto p-1">
           {matches.length === 0 ? (
-            <p className="px-3 py-6 text-center text-sm text-muted-foreground">{t("workspace.newTab.empty")}</p>
+            <OptionListMessage>{t("workspace.newTab.empty")}</OptionListMessage>
           ) : null}
           {matches.map((destination, index) => {
             const selected = destination === current;
@@ -115,19 +104,15 @@ export function NewTabPalette({ open, onOpenChange, destinations, openPaths, onP
             return (
               <div key={destination.path}>
                 {startsGroup ? (
-                  <div role="presentation" className="px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground">
-                    {t(GROUP_TITLE[destination.group])}
-                  </div>
+                  <OptionGroupLabel>{t(GROUP_TITLE[destination.group])}</OptionGroupLabel>
                 ) : null}
                 <div
                   id={optionId(destination)}
                   role="option"
                   aria-selected={selected}
                   data-path={destination.path}
-                  className={cn(
-                    "flex h-8 cursor-pointer items-center gap-2 rounded-field px-2 text-sm",
-                    selected ? "bg-accent text-accent-foreground" : "text-foreground",
-                  )}
+                  data-active={selected}
+                  className={optionRowClass}
                   onMouseMove={() => setActive(index)}
                   // Keep the caret in the search field: the list is driven from there.
                   onMouseDown={(event) => event.preventDefault()}
@@ -136,8 +121,8 @@ export function NewTabPalette({ open, onOpenChange, destinations, openPaths, onP
                   <span className="grid size-4 shrink-0 place-items-center text-muted-foreground" aria-hidden="true">
                     {/* A New form reads as "create", whatever icon its entity has. */}
                     {destination.group === "create"
-                      ? <Plus className="size-[15px]" />
-                      : <Icon name={destination.icon ?? "circle"} size={15} />}
+                      ? <Plus className="size-4" />
+                      : <Icon name={destination.icon ?? SCREEN_ICON} size={16} />}
                   </span>
                   <span className="min-w-0 flex-1 truncate">{destination.label}</span>
                   {openPaths.has(destination.path) ? (

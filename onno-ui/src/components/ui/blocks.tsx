@@ -100,8 +100,8 @@ export function Field({ label, hint, error, required, children, className }: Fie
   const controlId = (own.id as string | undefined) ?? id;
   return (
     <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
-      <label id={labelId} htmlFor={controlId} className="text-xs font-medium text-muted-foreground">
-        {label}{required ? <span aria-hidden="true" className="text-destructive-text"> *</span> : null}
+      <label id={labelId} htmlFor={controlId} className="break-words text-sm font-medium leading-tight">
+        {label}{required ? <span aria-hidden="true" className="ml-1 text-destructive">*</span> : null}
       </label>
       {cloneElement(children as ReactElement<Record<string, unknown>>, {
         id: controlId,

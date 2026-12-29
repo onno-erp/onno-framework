@@ -27,7 +27,7 @@ export function CrmAvatar({ name, url, channel, className = "size-8" }: {
 }) {
   return (
     <span className={`relative ${className} shrink-0`}>
-      <span className="relative flex size-full items-center justify-center overflow-hidden rounded-full border border-border bg-muted text-[10px] font-semibold text-foreground">
+      <span className="relative flex size-full items-center justify-center overflow-hidden rounded-full border border-border bg-muted text-[10px] font-medium text-foreground">
         {initials(name)}
         <ContactAvatarImage name={name} url={url} />
       </span>
@@ -145,7 +145,7 @@ export function TimelineMessage({ message, avatarUrl, retry, busy, config, chann
         + (html ? " w-full sm:w-[85%]" : "")}
       >
         <div className="flex items-center gap-1.5">
-          <span className={outbound ? "text-[10px] font-semibold text-primary-foreground/75" : "text-[10px] font-semibold text-muted-foreground"}>
+          <span className={outbound ? "text-[10px] font-medium text-primary-foreground/75" : "text-[10px] font-medium text-muted-foreground"}>
             {message.authorName}
           </span>
         </div>
@@ -207,7 +207,7 @@ export function TimelineComment({ comment, config }: { comment: CrmNote; config?
       >
         <div className="flex items-center gap-1.5">
           <ChannelIcon channel="" comment />
-          <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-300">{author}</span>
+          <span className="text-[10px] font-medium text-warning-text">{author}</span>
           <span className="text-[9px] font-medium uppercase tracking-wide text-muted-foreground">{t("crm.chat.internal")}</span>
         </div>
         <p className="mt-1 whitespace-pre-wrap text-sm leading-6"><CommentBody body={comment.body} /></p>

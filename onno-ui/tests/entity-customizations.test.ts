@@ -154,7 +154,7 @@ describe("applying customizations", () => {
     const header = presentRecordActions(f.actions, f.commandPresentation, (key) => `msg:${key}`);
     expect(header.map((a) => [a.key, a.label, a.icon, a.placement, a.tone])).toEqual([
       ["duplicate", "Copy", "copy-plus", "primary", "accent"],
-      ["print-invoice", "Invoice", "circle-dot", "menu", "normal"],
+      ["print-invoice", "Invoice", undefined, "menu", "normal"],
     ]);
     // Commands keep their presentation for the header to resolve against the record.
     const [advance] = presentCommands(f.commands, f.commandPresentation);
@@ -183,8 +183,8 @@ describe("applying customizations", () => {
     ]);
     expect(commandIcon(commands[0], { paused: true })).toBe("play");
     expect(commandIcon(commands[0], { paused: false })).toBe("pause");
-    // No icon named: a neutral default.
-    expect(commandIcon(commands[2])).toBe("circle-dot");
+    // No icon named: none is drawn, rather than a dot that says nothing.
+    expect(commandIcon(commands[2])).toBeUndefined();
   });
 
   it("tints rows through rowStyle", () => {
@@ -199,7 +199,7 @@ describe("applying customizations", () => {
     expect(header.map((a) => [a.label, a.icon, a.placement, a.tone])).toEqual([
       ["msg:duplicate", "copy", "menu", "normal"],
       ["msg:delete", "trash-2", "menu", "danger"],
-      ["Invoice", "circle-dot", "menu", "normal"],
+      ["Invoice", undefined, "menu", "normal"],
     ]);
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, Ellipsis, Loader2, Plus, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Ellipsis, Plus, Search, X } from "lucide-react";
 import { useMessages } from "../../providers/messages-provider";
 import type { IconSource } from "../../lib/icons";
 import { Icon } from "../../lib/icons";
@@ -7,11 +7,12 @@ import { sortColumns, type ListSort } from "../../lib/list-sort";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { FacetSheet } from "../ui/facet-sheet";
-import { Input } from "../ui/input";
+import { SearchInput } from "../ui/search-input";
+import { Spinner } from "../ui/spinner";
 import type { ListColumn } from "./entity-list";
 
 /** One entry of the phone list's ⋯ sheet. */
-export type PhoneListAction = { key: string; label: string; description?: string; icon: IconSource; busy?: boolean; run: () => void };
+export type PhoneListAction = { key: string; label: string; description?: string; icon?: IconSource; busy?: boolean; run: () => void };
 
 const iconButton = "size-10 shrink-0 text-muted-foreground [&_svg]:size-5";
 
@@ -76,7 +77,7 @@ export function PhoneListBar({ title, count, search, filter, actions, onNew, sel
           <button key={action.key} type="button" role="menuitem" disabled={action.busy}
             onClick={() => { setMenu(false); action.run(); }}
             className="flex min-h-12 w-full items-center gap-3 rounded-field px-3 py-2 text-left active:bg-accent disabled:opacity-60">
-            <span className="text-muted-foreground">{action.busy ? <Loader2 className="size-5 animate-spin" /> : <Icon name={action.icon} size={20} />}</span>
+            <span className="size-5 shrink-0 text-muted-foreground">{action.busy ? <Spinner className="size-5" /> : action.icon ? <Icon name={action.icon} size={20} /> : null}</span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-base">{action.label}</span>
               {action.description ? <span className="block truncate text-sm text-muted-foreground">{action.description}</span> : null}
@@ -90,13 +91,12 @@ export function PhoneListBar({ title, count, search, filter, actions, onNew, sel
   // ⋯ stays while searching: an export or a selection of what was found starts here.
   if (searchOpen) return (
     <div className={row}>
-      <div className="relative min-w-0 flex-1">
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-        <Input ref={input} type="search" enterKeyHint="search" value={search.value} onChange={(event) => search.onChange(event.target.value)}
-          aria-label={t("list.searchLabel")} placeholder={`${t("list.searchLabel")}…`}
-          onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
-          className="h-10 w-full bg-muted pl-9 [&::-webkit-search-cancel-button]:hidden" />
-      </div>
+      <SearchInput ref={input} role="searchbox" enterKeyHint="search" value={search.value}
+        // Cleared, the field stays open for the next search; Cancel closes it.
+        onValueChange={(value) => { setSearching(true); search.onChange(value); }}
+        aria-label={t("list.searchLabel")} placeholder={`${t("list.searchLabel")}…`}
+        onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
+        className="h-10 min-w-0 flex-1 bg-muted text-base" />
       {filter}
       {more}
       <Button variant="ghost" className="-mr-2 h-10 px-2" tooltip={false} onClick={() => { search.onChange(""); setSearching(false); }}>{t("action.cancel")}</Button>

@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { queryClient } from "@/lib/query";
 import { RefPickerDialog, type RefPickerDialogProps } from "@/components/fields/ref-picker-dialog";
+
+// Opening takes three requests in a row; on a busy machine that outlasts the default second.
+configure({ asyncUtilTimeout: 5000 });
 
 vi.mock("@/lib/presence-store", () => ({ useViewersById: () => new Map() }));
 vi.mock("@/components/maps/list-map-view", () => ({ ListMapView: () => null }));
@@ -110,7 +114,7 @@ describe("reference picker dialog (#411)", () => {
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => window.setTimeout(() => cb(0), 0));
     vi.stubGlobal("cancelAnimationFrame", (id: number) => window.clearTimeout(id));
   });
-  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+  afterEach(() => { cleanup(); queryClient.clear(); vi.unstubAllGlobals(); });
 
   it("lists the target under the field's fixed where and picks on double click", async () => {
     const fetchMock = server();
@@ -199,11 +203,33 @@ describe("reference picker dialog (#411)", () => {
     expect(treeCalls[0].searchParams.get("ids")?.split(",")).toEqual(expect.arrayContaining(["i-hammer", "i-saw"]));
   });
 
-  it("keeps the list inset like the search box, never flush with the dialog edge", async () => {
+  it("names the highlighted record beside the actions", async () => {
     vi.stubGlobal("fetch", server());
     open();
     await waitFor(() => expect(pickRow("Hammer")).toBeTruthy());
-    expect(document.querySelector("[data-onno-picker-list]")).toHaveClass("px-5");
+    fireEvent.click(pickRow("Hammer"));
+    expect(document.querySelector("[data-onno-picker-status]")).toHaveTextContent("Selected: Hammer");
+  });
+
+  it("highlights the first hit of a search, so typing is enough to pick", async () => {
+    vi.stubGlobal("fetch", server());
+    open();
+    await waitFor(() => expect(pickRow("Hammer")).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "saw" } });
+    await waitFor(() => expect(pickRow("Saw")).toHaveAttribute("data-onno-selected", "true"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Select" })).toBeEnabled());
+  });
+
+  it("offers a retry when the target's list cannot be read", async () => {
+    let fail = true;
+    const base = server();
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => fail && String(input).includes("/api/ui/pickers/")
+      ? new Response("{}", { status: 500 }) : base(input, init)));
+    open();
+    const retry = await screen.findByRole("button", { name: /Try again|Retry/ });
+    fail = false;
+    fireEvent.click(retry);
+    await waitFor(() => expect(pickRow("Hammer")).toBeTruthy());
   });
 
   it("shows a folder tree whose nodes open their folder", async () => {
@@ -226,7 +252,7 @@ describe("reference picker dialog (#411)", () => {
     // the whole path came from one request, not one lookup per level
     expect(calls(fetchMock).filter((u) => u.pathname === "/api/catalogs/Items/tree")).toHaveLength(1);
     expect(calls(fetchMock).some((u) => u.searchParams.get("ids") && u.pathname.startsWith("/api/list/"))).toBe(false);
-    expect(screen.getByRole("button", { name: "Select" })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Select" })).toBeEnabled());
   });
 
   it("hides what the field's PickerOptions filter out and keeps disabled rows unselectable", async () => {
@@ -287,5 +313,86 @@ describe("reference picker dialog (#411)", () => {
     await waitFor(() => expect(feedCalls(fetchMock).some((u) => u.searchParams.get("q") === "ham")).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  const search = (value: string) => fireEvent.change(screen.getByLabelText("Search"), { target: { value } });
+  const status = () => document.querySelector("[data-onno-picker-status]");
+  const select = () => screen.getByRole("button", { name: "Select" });
+
+  it("takes Enter after a trailing space", async () => {
+    vi.stubGlobal("fetch", server());
+    const { onPick } = open();
+    await waitFor(() => expect(pickRow("Hammer")).toBeTruthy());
+    search("saw");
+    await waitFor(() => expect(select()).toBeEnabled());
+    search("saw ");
+    screen.getByLabelText("Search").focus();
+    fireEvent.keyDown(screen.getByLabelText("Search"), { key: "Enter" });
+    expect(onPick).toHaveBeenCalledWith("i-saw", expect.anything());
+  });
+
+  it("drops the highlight with the rows it was in, and selects nothing while a search is pending", async () => {
+    vi.stubGlobal("fetch", server());
+    const { onPick } = open({ value: "i-hammer" });
+    await waitFor(() => expect(status()).toHaveTextContent("Selected: Hammer"));
+    expect(select()).toBeEnabled();
+    search("nothing like it");
+    expect(select()).toBeDisabled();
+    fireEvent.doubleClick(pickRow("Saw"));
+    expect(onPick).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByText("Hammer")).toBeNull());
+    await waitFor(() => expect(status()).not.toHaveTextContent("Hammer"));
+    expect(select()).toBeDisabled();
+  });
+
+  it("does not select a record the list's own filter took away", async () => {
+    let answer: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { answer = resolve; });
+    const base = server();
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname.startsWith("/api/ui/pickers/")) {
+        return json({ ...descriptor(false), filters: [{ key: "status", column: "status", label: "Status", type: "options", options: [{ value: "new", label: "New" }] }] });
+      }
+      if (url.pathname === "/api/list/catalogs/Items" && url.search.includes("status")) {
+        await gate;
+        return json({ rows: [SAW], hasMore: false, nextCursor: null });
+      }
+      return base(input, init);
+    }));
+    open();
+    await waitFor(() => expect(pickRow("Hammer")).toBeTruthy());
+    fireEvent.click(pickRow("Hammer"));
+    expect(select()).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: /Status/ }));
+    fireEvent.click(await screen.findByText("New"));
+    await waitFor(() => expect(select()).toBeDisabled());
+    answer();
+    await waitFor(() => expect(pickRow("Saw")).toBeTruthy());
+    expect(status()).not.toHaveTextContent("Hammer");
+    expect(select()).toBeDisabled();
+  });
+
+  it("highlights a search's first hit that can be picked, once the PickerOptions have answered", async () => {
+    let answer: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { answer = resolve; });
+    const base = server({
+      decorate: (ids) => ({ offered: ids.filter((id) => id !== "f-hand"), decorations: { "f-paint": { disabled: true } } }),
+    });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("/decorate")) await gate;
+      return base(input, init);
+    }));
+    // "a" finds Hand (not offered), Paint (disabled), Hammer and Saw.
+    const { onPick } = open({ initialQuery: "a", optionContext: { ownerKind: "document", ownerName: "Rentals", fieldPath: "item", formValues: {} } });
+    await waitFor(() => expect(pickRow("Hand")).toBeTruthy());
+    expect(status()).not.toHaveTextContent("Hand");
+    expect(select()).toBeDisabled();
+    answer();
+    await waitFor(() => expect(status()).toHaveTextContent("Selected: Hammer"));
+    expect(screen.queryByText("Hand")).toBeNull();
+    screen.getByLabelText("Search").focus();
+    fireEvent.keyDown(screen.getByLabelText("Search"), { key: "Enter" });
+    expect(onPick).toHaveBeenCalledWith("i-hammer", expect.anything());
   });
 });

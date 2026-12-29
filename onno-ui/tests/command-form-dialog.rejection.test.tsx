@@ -100,3 +100,36 @@ describe("CommandFormDialog failure without typed feedback", () => {
     expect(toastError).not.toHaveBeenCalled();
   });
 });
+
+describe("CommandFormDialog fields", () => {
+  it("marks the rejected field invalid and shows a row group's error under its table", async () => {
+    render(
+      <CommandFormDialog
+        title="Split"
+        fields={[
+          { key: "reason", label: "Reason", type: "text", required: true },
+          { kind: "group", key: "parts", label: "Parts", columns: [{ key: "qty", label: "Quantity", type: "number" }] },
+        ]}
+        onSubmit={vi.fn().mockRejectedValue(
+          new ApiError("Refused", 422, undefined, {
+            severity: "error",
+            title: "Refused",
+            message: "Check the parts",
+            fieldErrors: { reason: ["Too short"], parts: ["The parts must add up"] },
+          })
+        )}
+        onClose={vi.fn()}
+      />
+    );
+
+    const reason = screen.getByRole("textbox", { name: "Reason" });
+    expect(reason).toBeRequired();
+    expect(reason).not.toBeInvalid();
+    fireEvent.change(reason, { target: { value: "x" } });
+    fireEvent.click(screen.getByRole("button", { name: "Split" }));
+
+    expect(await screen.findByText("The parts must add up")).toBeTruthy();
+    expect(reason).toBeInvalid();
+    expect(screen.getByRole("table", { name: "Parts" })).toBeTruthy();
+  });
+});

@@ -26,6 +26,8 @@ export const customers = {
   fields: {
     description: { label: "Name" },
   },
+  // Two customers can share a name: every customer picker says where each one is.
+  reference: { secondary: ["city", "email"] },
   comments: true,
   recordPanels: [
     {

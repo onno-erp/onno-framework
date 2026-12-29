@@ -26,11 +26,12 @@ function list(extra: Partial<ListDescriptor> = {}): ListDescriptor {
 const pickRow = (text: string) => screen.getByText(text).closest("[data-onno-pick-row]") as HTMLElement;
 
 /** A host that owns the highlight, as the picker dialog does. */
-function Picker({ states = {}, onActivate, onRowsLoaded, query }: {
+function Picker({ states = {}, onActivate, onRowsLoaded, onFolder, query }: {
   query?: string;
   states?: Record<string, PickRowState>;
   onActivate: (row: EntityRecord) => void;
-  onRowsLoaded?: (rows: EntityRecord[]) => void;
+  onFolder?: () => void;
+  onRowsLoaded?: (rows: EntityRecord[] | null) => void;
 }) {
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const mode: ListSelectMode = {
@@ -44,6 +45,7 @@ function Picker({ states = {}, onActivate, onRowsLoaded, query }: {
   return (
     <div data-onno-picker="">
       <input aria-label="Find" />
+      <button type="button" onClick={onFolder}>Folder</button>
       <EntityListView list={list()} selectMode={mode} toolbarOptions={{ search: false }} />
     </div>
   );
@@ -144,6 +146,64 @@ describe("list select mode (#411)", () => {
     render(<Picker onActivate={vi.fn()} onRowsLoaded={onRowsLoaded} />);
     await waitFor(() => expect(onRowsLoaded).toHaveBeenCalled());
     expect(onRowsLoaded.mock.calls[0][0]).toHaveLength(5);
+  });
+
+  /** Two windows; everything in the first is hidden by the picker. */
+  const twoWindows = (second: () => Response) => vi.fn(async (input: RequestInfo | URL) => {
+    const cursor = new URL(String(input), "http://localhost").searchParams.get("cursor");
+    return cursor ? second() : response({ rows: rows(2), hasMore: true, nextCursor: "w2" });
+  });
+  const hidden = { r1: { hidden: true }, r2: { hidden: true } };
+
+  it("goes on to the window that has rows to offer when the first has none", async () => {
+    const fetchMock = twoWindows(() => response({ rows: [{ id: "r3", description: "Row 3" }], hasMore: false, nextCursor: null }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Picker onActivate={vi.fn()} states={hidden} />);
+    expect(await screen.findByText("Row 3")).toBeInTheDocument();
+    expect(screen.queryByText("No records")).toBeNull();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes("cursor="))).toHaveLength(1);
+  });
+
+  it("stops on a failed window until asked again, and says it is empty only at the end", async () => {
+    let fail = true;
+    const fetchMock = twoWindows(() => fail ? new Response("{}", { status: 500 }) : response({ rows: [], hasMore: false, nextCursor: null }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Picker onActivate={vi.fn()} states={hidden} />);
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes("cursor="))).toHaveLength(1);
+    expect(screen.queryByText("No records")).toBeNull();
+    fail = false;
+    fireEvent.click(retry);
+    expect(await screen.findByText("No records")).toBeInTheDocument();
+  });
+
+  it("leaves Enter to a focused button, and takes the keyboard back with an arrow", async () => {
+    const onActivate = vi.fn();
+    render(<Picker onActivate={onActivate} onFolder={vi.fn()} />);
+    await screen.findByText("Row 1");
+    fireEvent.click(pickRow("Row 1"));
+    for (const name of ["Folder", "Name"]) {
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      // Not prevented: the browser goes on to press the button.
+      expect(fireEvent.keyDown(button, { key: "Enter" })).toBe(true);
+    }
+    expect(onActivate).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    expect(onActivate).toHaveBeenCalledWith(expect.objectContaining({ id: "r2" }));
+  });
+
+  it("tells the host when the rows it was shown are gone", async () => {
+    const onRowsLoaded = vi.fn();
+    const view = render(<Picker onActivate={vi.fn()} onRowsLoaded={onRowsLoaded} query="" />);
+    await screen.findByText("Row 1");
+    onRowsLoaded.mockClear();
+    view.rerender(<Picker onActivate={vi.fn()} onRowsLoaded={onRowsLoaded} query="x" />);
+    await waitFor(() => expect(onRowsLoaded).toHaveBeenCalledTimes(2));
+    expect(onRowsLoaded.mock.calls.map(([batch]) => batch?.length ?? null)).toEqual([null, 5]);
   });
 
   it("leaves an ordinary list untouched: rows open their record", async () => {

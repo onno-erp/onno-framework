@@ -1,6 +1,7 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { ChevronRight } from "lucide-react";
+import { Icon, type IconSource } from "../../lib/icons";
 import { popupEntrance } from "./popup-motion";
 import { cn } from "../../lib/utils";
 import { CheckMark } from "./checkbox";
@@ -342,7 +343,7 @@ const ContextMenuContent = React.forwardRef<HTMLDivElement, ContextMenuContentPr
 ContextMenuContent.displayName = "ContextMenuContent";
 
 /** The same menu hung from a button: a toolbar's "…", a list of things to open. `trigger` is that button. */
-function DropdownMenu({ label, trigger, open: controlledOpen, onOpenChange, align = "end", side, width = 192, className, children }: {
+function DropdownMenu({ label, trigger, open: controlledOpen, onOpenChange, align = "end", side, width = 192, className, onCloseAutoFocus, children }: {
   label: string;
   trigger: React.ReactElement;
   open?: boolean;
@@ -352,6 +353,8 @@ function DropdownMenu({ label, trigger, open: controlledOpen, onOpenChange, alig
   /** The least width; a menu grows with its rows. A width in `className` fixes it. */
   width?: number;
   className?: string;
+  /** The closing menu hands the focus back to its button; `preventDefault` leaves it where the choice put it. */
+  onCloseAutoFocus?: (event: Event) => void;
   children: React.ReactNode;
 }) {
   const [localOpen, setLocalOpen] = React.useState(false);
@@ -383,6 +386,7 @@ function DropdownMenu({ label, trigger, open: controlledOpen, onOpenChange, alig
           const field = window.matchMedia?.("(pointer: coarse)").matches ? null : menu.querySelector<HTMLElement>("[data-menu-search], input");
           (field ?? (byKeyboard.current ? menuItems(menu)[0] : undefined) ?? menu).focus({ preventScroll: true });
         }}
+        onCloseAutoFocus={onCloseAutoFocus}
         onKeyDown={onMenuKeyDown}
       >
         <MenuCloseContext.Provider value={() => setOpen(false)}><MenuLevel>{children}</MenuLevel></MenuCloseContext.Provider>
@@ -440,7 +444,7 @@ const ContextMenuItem = React.forwardRef<HTMLButtonElement, ContextMenuItemProps
           // filter/select dropdowns use.
           "relative flex w-full select-none items-center gap-2 rounded-field px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [@media(pointer:coarse)]:min-h-10",
           inset && "pl-8",
-          variant === "destructive" && "text-destructive hover:text-destructive focus:text-destructive",
+          variant === "destructive" && "text-destructive-text hover:text-destructive-text focus:text-destructive-text",
           className
         )}
         onClick={(e) => {
@@ -499,6 +503,15 @@ const ContextMenuSearch = React.forwardRef<
   </div>
 ));
 ContextMenuSearch.displayName = "ContextMenuSearch";
+
+/**
+ * A menu row's icon. Beside rows that have one (`reserve`), a row without keeps the room for it, so
+ * every label in the menu starts at the same place.
+ */
+function MenuIcon({ icon, reserve = false }: { icon?: IconSource; reserve?: boolean }) {
+  if (icon) return <Icon name={icon} size={16} className="shrink-0 text-muted-foreground" />;
+  return reserve ? <span aria-hidden="true" data-icon-slot="" className="size-4 shrink-0" /> : null;
+}
 
 const ContextMenuSubTrigger = React.forwardRef<HTMLButtonElement, ContextMenuItemProps>(
   ({ children, className, ...props }, ref) => (
@@ -672,6 +685,7 @@ const ContextMenuShortcut = ({ className, ...props }: React.HTMLAttributes<HTMLS
 ContextMenuShortcut.displayName = "ContextMenuShortcut";
 
 export {
+  MenuIcon,
   ContextMenu,
   ContextMenuButton,
   ContextMenuCheckboxItem,

@@ -27,9 +27,11 @@ describe("DataTable", () => {
     expect(open).toHaveBeenLastCalledWith(rows[1]);
     fireEvent.keyDown(screen.getByText("Pump").closest("tr")!, { key: "Enter" });
     expect(open).toHaveBeenLastCalledWith(rows[2]);
+    fireEvent.keyDown(screen.getByText("Crane").closest("tr")!, { key: " " });
+    expect(open).toHaveBeenLastCalledWith(rows[0]);
     fireEvent.click(screen.getByText("act 1"));
     expect(inner).toHaveBeenCalledOnce();
-    expect(open).toHaveBeenCalledTimes(2);
+    expect(open).toHaveBeenCalledTimes(3);
   });
 });
 

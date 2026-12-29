@@ -10,7 +10,8 @@ vi.mock("@onno/ui", async () => ({
   ...await import("../src/components/ui/popover"),
   ...await import("../src/components/ui/select"),
   ...await import("../src/components/ui/badge"),
-  DatePicker: ({value,onChange,"aria-label":ariaLabel,isDisabled}:{value:string;onChange:(value:string)=>void;"aria-label":string;isDisabled:boolean}) => <input aria-label={ariaLabel} value={value} disabled={isDisabled} onChange={event=>onChange(event.target.value)} />,
+  ...await import("../src/components/ui/spinner"),
+  DateTimePicker: ({value,onChange,"aria-label":ariaLabel,isDisabled}:{value:string;onChange:(value:string)=>void;"aria-label":string;isDisabled:boolean}) => <input aria-label={ariaLabel} value={value} disabled={isDisabled} onChange={event=>onChange(event.target.value)} />,
   Label: "label", toast: {}, useUiEvents: vi.fn(), ExtensionSlot: () => null, openRoute: (await import("../src/lib/navigation")).openRoute,
 }));
 import { LogActivity } from "../../onno-crm-starter/src/main/ui/LogActivity";

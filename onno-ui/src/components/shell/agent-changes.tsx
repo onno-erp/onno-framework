@@ -97,7 +97,7 @@ export function AgentChanges({ changes, replaced, disabled, view, onApply, onUnd
         </table>;
       })}
     </div>
-    {problem && <p role="alert" className="whitespace-pre-line px-2.5 pt-2 text-sm text-destructive">{problem}</p>}
+    {problem && <p role="alert" className="whitespace-pre-line px-2.5 pt-2 text-sm text-destructive-text">{problem}</p>}
     <div className="flex min-h-11 items-center gap-2 px-2.5 py-1.5 text-muted-foreground">
       {!open.length ? <p role="status" className="flex items-center gap-1.5"><Check aria-hidden className="size-3.5" />{status}</p>
         : replaced ? <p>{t(some ? "agent.changes.replaced.partly" : "agent.changes.replaced")}</p>

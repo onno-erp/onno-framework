@@ -116,3 +116,18 @@ describe("Kanban move failure (#505)", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 });
+
+describe("Kanban load failure", () => {
+  it("offers a retry instead of an empty board", async () => {
+    let failing = true;
+    vi.stubGlobal("fetch", vi.fn(async () => failing
+      ? response(500, { message: "Down" })
+      : response(200, { rows: [{ id: "o-1", number: "SO-1", posted: false }] })));
+    render(<Kanban title="Orders" entity="Orders" />);
+
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    failing = false;
+    await act(async () => retry.click());
+    expect(await screen.findByText("SO-1")).toBeTruthy();
+  });
+});

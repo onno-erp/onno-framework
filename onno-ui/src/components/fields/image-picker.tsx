@@ -2,7 +2,8 @@ import { useMessages } from "../../providers/messages-provider";
 import type { Translate } from "../../lib/messages";
 import { useRef, useState } from "react";
 import { toast } from "../ui/toast";
-import { ImagePlus, Loader2, Trash2, Upload, X } from "lucide-react";
+import { Spinner } from "../ui/spinner";
+import { ImagePlus, Trash2, Upload, X } from "lucide-react";
 import { isSessionLapse, uploadMedia, type MediaOwner } from "../../lib/api";
 import { looksLikeImageUrl } from "../../lib/cell-format";
 import { cn } from "../../lib/utils";
@@ -125,7 +126,7 @@ export function ImagePicker({
         ) : (
           <div className="flex flex-col items-center gap-1.5 px-3 text-center">
             {busy ? (
-              <Loader2 className="size-6 animate-spin" aria-hidden="true" />
+              <Spinner className="size-6" />
             ) : (
               <ImagePlus className="size-6" aria-hidden="true" />
             )}
@@ -136,7 +137,7 @@ export function ImagePicker({
         )}
         {hasImage && busy ? (
           <div className="absolute inset-0 grid place-items-center bg-background/60">
-            <Loader2 className="size-6 animate-spin" aria-hidden="true" />
+            <Spinner className="size-6" />
           </div>
         ) : null}
       </div>
@@ -272,7 +273,7 @@ export function GalleryPicker({
               disabled={disabled}
               aria-label={t("upload.removeImage", { index: idx + 1 })}
               onClick={() => removeAt(idx)}
-              className="absolute right-1 top-1 grid size-6 place-items-center rounded-control bg-black/60 text-white opacity-0 transition-opacity hover:bg-black/80 group-hover:opacity-100 disabled:hidden"
+              className="absolute right-1 top-1 grid size-6 place-items-center rounded-control bg-black/60 text-white outline-none transition-opacity hover:bg-black/80 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100 disabled:hidden"
             >
               <X className="size-3.5" aria-hidden="true" />
             </button>
@@ -283,7 +284,7 @@ export function GalleryPicker({
             key={`uploading-${i}`}
             className="grid aspect-square place-items-center rounded-control border border-dashed border-border bg-muted/30 text-muted-foreground"
           >
-            <Loader2 className="size-5 animate-spin" aria-hidden="true" />
+            <Spinner className="size-5" />
           </div>
         ))}
         <button

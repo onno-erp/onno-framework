@@ -39,7 +39,7 @@ export function NewChatGroup({change,conversationId,contactName}:{change:(body:G
           <Button type="submit" size="toolbar" disabled={busy||!label.trim()||!conversationId}>{t("crm.group.create")}</Button>
         </div>
       </form>
-      {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
+      {error&&<p role="alert" className="text-xs text-destructive-text">{error}</p>}
     </PopoverContent>
   </Popover>;
 }
@@ -74,7 +74,7 @@ export function ChatGroupMenu({group,change,button=false,className,children}:{
     <ContextMenu>
       <ContextMenuTrigger className={className}>
         {children}
-        {button&&<ContextMenuButton><Button className="ml-auto size-8 shrink-0 p-0" size="sm" variant="ghost" aria-label={t("crm.group.options")} title={t("crm.group.options")}><MoreHorizontal className="size-4" aria-hidden="true" /></Button></ContextMenuButton>}
+        {button&&<ContextMenuButton><Button className="ml-auto size-8 shrink-0 p-0" size="sm" variant="ghost" aria-label={t("crm.group.options")} tooltip={t("crm.group.options")}><MoreHorizontal className="size-4" aria-hidden="true" /></Button></ContextMenuButton>}
       </ContextMenuTrigger>
       <ContextMenuContent aria-label={t("crm.group.options")} width={208}>
         <ContextMenuItem disabled={busy} onSelect={()=>{setLabel(group.label);setError("");setRenaming(true);}}><Pencil aria-hidden="true" />{t("crm.group.rename")}</ContextMenuItem>
@@ -91,7 +91,7 @@ export function ChatGroupMenu({group,change,button=false,className,children}:{
       <form id={formId} className="space-y-1.5" onSubmit={(event:{preventDefault:()=>void})=>{event.preventDefault();void rename();}}>
         <Label htmlFor={nameId}>{t("crm.group.name")}</Label>
         <Input id={nameId} autoFocus value={label} maxLength={80} disabled={busy} onChange={(event:{target:{value:string}})=>setLabel(event.target.value)} />
-        {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
+        {error&&<p role="alert" className="text-xs text-destructive-text">{error}</p>}
       </form>
     </DialogShell>
   </>;

@@ -8,12 +8,11 @@ import { ResponsiveActionPanel } from "../ui/responsive-action-panel";
 import { nearestScrollAncestor, scrollerInset, trailingPaddingTo } from "../../lib/fill-height";
 import { ExtensionSlot } from "../../lib/ui-extensions";
 import type { ExtensionSlotProps } from "../../lib/extension-types";
-import { Button, buttonVariants } from "../ui/button";
+import { Button } from "../ui/button";
 import { ListSelectionCheckbox, selectLoaded } from "./list-selection-checkbox";
 import { Fragment, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { PageGutterContext } from "../../lib/page-gutter";
-import { ArrowDown, ArrowLeftRight, ArrowUp, CalendarDays, Check, ChevronsUpDown, Copy, ExternalLink, FileSpreadsheet, FileText, GanttChart, LayoutGrid, Link2, ListFilter, Loader2, Map as MapIcon, PanelLeftClose, PanelLeftOpen, Plus, Rows3, Search, SquareCheck, SquarePlus, Table2, Trash2, X } from "lucide-react";
-import { CalendarDate, getLocalTimeZone, parseDate, startOfMonth, startOfYear, today } from "@internationalized/date";
+import { ArrowDown, ArrowUp, CalendarDays, Check, ChevronLeft, ChevronRight, ChevronsUpDown, Copy, ExternalLink, FileSpreadsheet, FileText, GanttChart, LayoutGrid, Link2, ListFilter, Map as MapIcon, PanelLeftClose, PanelLeftOpen, Plus, SquareCheck, SquarePlus, Table2, Trash2, X } from "lucide-react";
 import { toast } from "../ui/toast";
 import type { ListMapConfig } from "../maps/list-map-view";
 import { lazyComponent } from "../../lib/lazy-component";
@@ -29,24 +28,23 @@ import {
   type PresentedCommand,
 } from "../../lib/commands";
 import { GroupedList } from "./entity-list-grouped";
+import { DateRangeFacet, GroupByFacet, NumberRangeFacet, OptionsFacet, SearchChip, TextFacet, facetTriggerCls, type FilterOptionsState } from "./list-facets";
+import { useFilterOptions, useSelectedOptions } from "./filter-options";
 import { PHONE_ROW_H, PhoneRowCells, PhoneRowSkeleton, phoneRowLayout } from "./phone-row";
 import { PhoneListBar, PhoneSortFacet, type PhoneListAction } from "./phone-list-bar";
 import { useLongPress } from "../../lib/use-long-press";
 import { useViewport } from "../../lib/viewport";
-import { initialFilterState, normalizeNumberBound, numberRangeLabel, type FilterState } from "./list-defaults";
+import { initialFilterState, normalizeNumberBound, type FilterState } from "./list-defaults";
 import { listColumnPixelWidth } from "./list-column-width";
 import { PresenceAvatars } from "../collaboration/presence-avatars";
 import { useViewersById } from "../../lib/presence-store";
-import { CheckMark } from "../ui/checkbox";
-import { Input } from "../ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
-import { FacetSheet, SheetClearButton, SheetDoneButton, useTouchLayout } from "../ui/facet-sheet";
+import { FacetSheet, SheetDoneButton, useTouchLayout } from "../ui/facet-sheet";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
-import { Badge } from "../ui/badge";
-import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
-import { RangeCalendar } from "../ui/calendar";
 import { HintIcon } from "../ui/hint-icon";
 import { Segmented } from "../ui/segmented";
+import { SearchInput } from "../ui/search-input";
+import { Spinner } from "../ui/spinner";
+import { OverflowTip } from "./overflow-tip";
 import {
   ContextMenuContent,
   ContextMenuItem,
@@ -55,6 +53,7 @@ import {
   ContextMenuShortcut,
   ContextMenuSub,
   DropdownMenu,
+  MenuIcon,
 } from "../ui/context-menu";
 import { Icon, type IconSource } from "../../lib/icons";
 import { useAppConfig } from "../../lib/app-config";
@@ -65,13 +64,11 @@ import { useCommandFeedback } from "../../lib/command-feedback";
 import { errorMessage } from "../../lib/notify-error";
 import { isInteractiveLayerOpen, matchesKey, shortcutLabel } from "../../lib/keybindings";
 import { withBasePath } from "../../lib/base-path";
-import { cn, copyToClipboard, enumDotStyle, enumPillStyle, rowStyleClass } from "../../lib/utils";
+import { cn, copyToClipboard, enumDotStyle, rowStyleClass } from "../../lib/utils";
 import type { RowTone } from "../../lib/entity-customizations";
 import type { WhereClause } from "../../lib/measure";
-import { useQueries } from "@tanstack/react-query";
 import { useEntityEvents } from "../../hooks/use-entity-events";
-import { invalidateEntity, queryClient } from "../../lib/query";
-import { IDENTITY_AVATAR_FIELDS } from "../../lib/identity-avatar";
+import { invalidateEntity } from "../../lib/query";
 import { useControllable } from "../../lib/use-controllable";
 import {
   formatTimestampDefault, formatValue, isImageInput, looksLikeImageUrl, type FieldInput, type ValueFormat,
@@ -81,7 +78,8 @@ import type { EntityRecord } from "../../lib/types";
 import { useListExportRoles, useMessages } from "../../providers/messages-provider";
 import { RestrictedRef, isRestrictedRef } from "../fields/restricted-ref";
 import type { Translate } from "../../lib/messages";
-import { localeOutsideReact } from "../../lib/messages-outside-react";
+
+export { OptionsFacet };
 
 const ListMapView = lazyComponent(async () => ({ default: (await import("../maps/list-map-view")).ListMapView }), "Map");
 const ListCalendarView = lazyComponent(async () => ({ default: (await import("./list-schedule-view")).ListCalendarView }), "Calendar");
@@ -180,6 +178,13 @@ export type ListFilterControl = {
   options: FilterOption[];
   /** Load the choices from this catalog's records (value = id, label = description, photo). */
   optionsFrom?: string;
+  /** A yes/no field with no choices of its own: the list offers Yes and No. */
+  boolean?: boolean;
+  /** Set by the list while the choices of `optionsFrom` are on their way, or did not come. */
+  optionsState?: FilterOptionsState;
+  retryOptions?: () => void;
+  /** Set by the list when `options` are only the first records of this catalog. */
+  searchCatalog?: string;
 };
 /**
  * A custom list-body view (the app's `list.custom`): the component that renders the rows, an
@@ -255,15 +260,20 @@ const PICK_TONE_CLASS: Record<string, string> = {
 /** A picker row's decorator badge, pinned to the row's trailing edge. */
 export function PickRowBadge({ pick }: { pick: PickRowState | undefined }) {
   if (!pick?.badge) return null;
+  // The box spans the row, so the badge can stick to the visible edge while the columns scroll sideways.
   return (
-    <span
-      className={cn(
-        "pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded-control px-2 py-0.5 text-[11px] font-medium",
-        !pick.color && (PICK_TONE_CLASS[pick.tone ?? "neutral"] ?? PICK_TONE_CLASS.neutral)
-      )}
-      style={pick.color ? { backgroundColor: pick.color, color: "#fff" } : undefined}
-    >
-      {pick.badge}
+    <span className="pointer-events-none absolute inset-0 flex items-center justify-end">
+      <span className="sticky right-2 shrink-0 rounded-control bg-card">
+        <span
+          className={cn(
+            "block rounded-control px-2 py-0.5 text-[11px] font-medium",
+            !pick.color && (PICK_TONE_CLASS[pick.tone ?? "neutral"] ?? PICK_TONE_CLASS.neutral)
+          )}
+          style={pick.color ? { backgroundColor: pick.color, color: "#fff" } : undefined}
+        >
+          {pick.badge}
+        </span>
+      </span>
     </span>
   );
 }
@@ -283,12 +293,17 @@ export type ListSelectMode = {
   onActivate: (row: EntityRecord) => void;
   /** Per-row presentation; a hidden row is not drawn at all. */
   rowState?: (row: EntityRecord) => PickRowState | undefined;
-  /** Every newly loaded batch of rows (flat windows and expanded groups alike). */
-  onRowsLoaded?: (rows: EntityRecord[]) => void;
+  /**
+   * Every newly loaded batch of rows (flat windows and expanded groups alike), and `null` when the
+   * list starts over (another search, filter or sort) and the rows reported before are gone.
+   */
+  onRowsLoaded?: (rows: EntityRecord[] | null) => void;
   /** The search query, when the host owns the search box (it then hides the toolbar's own). */
   query?: string;
   /** Host-supplied text for a cell (e.g. a computed column); undefined renders the cell as usual. */
   cellText?: (row: EntityRecord, col: ListColumn) => string | undefined;
+  /** Receives the number of matching rows (null while unknown); the host then shows it, not the toolbar. */
+  onCount?: (count: number | null) => void;
 };
 /** A column the list can be grouped by; `date` columns bucket by a chosen day/month/year granularity. */
 export type GroupableColumn = { columnName: string; label: string; date: boolean };
@@ -478,6 +493,22 @@ export function ListLoadError({ onRetry }: { onRetry: () => void }) {
   );
 }
 
+/** The list body with no rows: nothing recorded yet, or nothing left by a search or a filter, with the way back. */
+export function ListEmpty({ filtered = false, onClearSearch, onClearFilters }: { filtered?: boolean; onClearSearch?: () => void; onClearFilters?: () => void }) {
+  const t = useMessages();
+  return (
+    <div role="status" className="flex flex-col items-center gap-3 px-4 py-10 text-center text-sm text-muted-foreground">
+      <span>{t(filtered ? "empty.noMatches" : "empty.noRecords")}</span>
+      {onClearSearch || onClearFilters ? (
+        <div className="flex flex-wrap justify-center gap-2">
+          {onClearSearch ? <Button variant="outline" size="toolbar" tooltip={false} onClick={onClearSearch}>{t("list.clearSearch")}</Button> : null}
+          {onClearFilters ? <Button variant="outline" size="toolbar" tooltip={false} onClick={onClearFilters}>{t("list.clearFilters")}</Button> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** A column's "?": with a pointer it waits for its header to be hovered or focused. */
 function ColumnHint({ text }: { text?: string }) {
   return text ? <span className="flex transition-opacity focus-within:opacity-100 group-focus-within/col:opacity-100 group-hover/col:opacity-100 [@media(hover:hover)]:opacity-0"><HintIcon text={text} size={13} /></span> : null;
@@ -584,1026 +615,6 @@ function defaultViewOf(list: { custom?: ListCustomConfig; map?: ListMapConfig; c
   return "table";
 }
 
-/**
- * Shared look for a faceted-filter trigger (a shadcn/Linear-style filter "chip"): a pill that reads
- * as an inert prompt while empty (dashed border, muted, a leading +) and as a committed selection
- * once it carries a value (solid accented border, foreground text, the picked value(s) shown inline
- * as small badges). One consistent control replaces the old "Label: <raw control>" inline pairs.
- */
-const facetTriggerCls = (active: boolean) =>
-  cn(
-    "onno-facet-trigger",
-    buttonVariants({ variant: "subtle", size: "toolbar" }),
-    active
-      ? "border-solid border-input bg-accent text-foreground"
-      : ""
-  );
-
-// Options-facet lists longer than this get a search row; shorter ones stay a plain scan.
-const FACET_SEARCH_THRESHOLD = 8;
-
-function optionInitials(name: string | undefined): string {
-  if (!name) return "?";
-  const parts = name.trim().split(/[\s._-]+/).filter(Boolean);
-  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-  return (name.trim().slice(0, 2) || "?").toUpperCase();
-}
-
-/** A thin vertical rule between a facet's label and its selected-value badges. */
-function FacetDivider() {
-  return <span aria-hidden="true" className="mx-0.5 h-3.5 w-px shrink-0 bg-border" />;
-}
-
-/** A selected value rendered inside a facet trigger; an enum option's color tints it like the pills. */
-function FacetValueBadge({ color, children }: { color?: string; children: ReactNode }) {
-  const pill = enumPillStyle(color);
-  return (
-    <Badge
-      variant="secondary"
-      className="rounded-control border-transparent bg-accent px-1 font-normal text-foreground"
-      style={pill ?? undefined}
-    >
-      {children}
-    </Badge>
-  );
-}
-
-/**
- * Hover hint for a facet chip. Wraps the chip's PopoverTrigger (Radix slots compose onto the same
- * button), replacing the native {@code title} attribute so every chip explains itself the same way.
- */
-function FacetTip({ hint, children }: { hint: string; children: ReactNode }) {
-  return (
-    <TooltipProvider delayDuration={300}>
-      <Tooltip>
-        <TooltipTrigger asChild>{children}</TooltipTrigger>
-        <TooltipContent side="bottom">{hint}</TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
-  );
-}
-
-function FacetOptionRow({
-  option,
-  selected,
-  multi,
-  touch,
-  onSelect,
-}: {
-  option: FilterOption;
-  selected: boolean;
-  multi: boolean;
-  touch?: boolean;
-  onSelect: () => void;
-}) {
-  return (
-    <button
-      key={option.value}
-      type="button"
-      aria-pressed={selected}
-      onClick={onSelect}
-      className={cn(
-        "flex w-full cursor-pointer items-center text-left transition-colors",
-        touch
-          ? "min-h-11 gap-3 rounded-field px-3 py-2 text-[15px] active:bg-accent"
-          : "gap-2 rounded-field px-2 py-1.5 text-sm hover:bg-accent"
-      )}
-    >
-      <span
-        className={cn(
-          "flex shrink-0 items-center justify-center border transition-colors",
-          touch ? "size-5" : "size-4",
-          multi ? (touch ? "rounded-[5px]" : "rounded-[4px]") : "rounded-full",
-          selected ? "border-primary bg-primary text-primary-foreground" : "border-input"
-        )}
-      >
-        <CheckMark checked={selected} className={touch ? "size-3.5" : "size-3"} />
-      </span>
-      {option.avatarUrl ? (
-        <Avatar className={cn("shrink-0", touch ? "size-7" : "size-6")}>
-          <AvatarImage src={option.avatarUrl} alt="" />
-          <AvatarFallback className={touch ? "text-[11px]" : "text-[10px]"}>
-            {optionInitials(option.label)}
-          </AvatarFallback>
-        </Avatar>
-      ) : option.color ? (
-        <span
-          aria-hidden="true"
-          className={cn("shrink-0 rounded-full", touch ? "size-2.5" : "size-2")}
-          style={{ backgroundColor: option.color }}
-        />
-      ) : null}
-      <span className="truncate">{option.label}</span>
-    </button>
-  );
-}
-
-/**
- * A single- or multi-select facet. A popover of options with a check on each chosen row; the trigger
- * shows the picked labels inline (up to two, then a "{n} selected" summary). Single-select replaces
- * the prior value and closes; multi-select toggles and stays open. Values are keyed by {@code value}
- * (what the query binds); labels are what the user reads. Empty → no constraint.
- */
-export function OptionsFacet({
-  inline = false,
-  label,
-  options,
-  multi,
-  selected,
-  onChange,
-}: {
-  inline?: boolean;
-  label: string;
-  options: FilterOption[];
-  multi: boolean;
-  selected: string[];
-  onChange: (next: string[]) => void;
-}) {
-  const t = useMessages();
-  const [open, setOpen] = useState(false);
-  const touch = useTouchLayout();
-  const optionOf = (value: string) => options.find((o) => o.value === value);
-  const active = selected.length > 0;
-  // A long option list gets a search row (label match, case-insensitive); short lists stay a
-  // plain scan — an input over 4 statuses is noise. Query resets on close so reopening shows all.
-  const [query, setQuery] = useState("");
-  const searchable = options.length > FACET_SEARCH_THRESHOLD;
-  const q = query.trim().toLowerCase();
-  const visible = searchable && q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
-  const close = (next: boolean) => {
-    setOpen(next);
-    if (!next) setQuery("");
-  };
-  const toggle = (value: string) => {
-    if (multi) {
-      onChange(selected.includes(value) ? selected.filter((v) => v !== value) : [...selected, value]);
-    } else {
-      onChange(selected.includes(value) ? [] : [value]);
-      close(false);
-    }
-  };
-
-  if (inline) return <fieldset className="w-full min-w-0 space-y-2">
-    <legend className="text-xs font-medium text-muted-foreground">{label}</legend>
-    {searchable && <Input aria-label={`${t("list.searchLabel")} ${label}`} value={query} onChange={event => setQuery(event.target.value)} placeholder={t("list.searchLabel")} />}
-    <div className="flex max-h-64 flex-col gap-1 overflow-y-auto">
-      <Button size="sm" className="min-h-10 w-full justify-between rounded-field px-3 text-left" variant={!active ? "secondary" : "ghost"} aria-pressed={!active} tooltip={false} onClick={() => onChange([])}>{t("list.all")}<CheckMark checked={!active} /></Button>
-      {visible.map(option => <Button key={option.value} size="sm" className="min-h-10 w-full justify-between gap-3 whitespace-normal rounded-field px-3 text-left" variant={selected.includes(option.value) ? "secondary" : "ghost"} aria-pressed={selected.includes(option.value)} tooltip={false} onClick={() => toggle(option.value)}><span className="flex min-w-0 items-center gap-2">{option.color && <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{backgroundColor:option.color}} />}{option.label}</span><CheckMark checked={selected.includes(option.value)} /></Button>)}
-      {searchable && !visible.length && <p className="text-sm text-muted-foreground">{t("empty.noMatches")}</p>}
-    </div>
-  </fieldset>;
-
-  const trigger = (
-    <button type="button" className={facetTriggerCls(active)} onClick={touch ? () => setOpen(true) : undefined}>
-      <ListFilter className="size-3.5 shrink-0 opacity-60" />
-      <span className="whitespace-nowrap">{label}</span>
-      {active ? (
-        <>
-          <FacetDivider />
-          {selected.length <= 2 ? (
-            selected.map((v) => (
-              <FacetValueBadge key={v} color={optionOf(v)?.color}>
-                {optionOf(v)?.label ?? v}
-              </FacetValueBadge>
-            ))
-          ) : (
-            <FacetValueBadge>{t("list.selected", { count: selected.length })}</FacetValueBadge>
-          )}
-        </>
-      ) : null}
-    </button>
-  );
-
-  // Compact layouts: 44px option rows in a framed overlay instead of a small anchored popover.
-  if (touch) {
-    return (
-      <>
-        {trigger}
-        <FacetSheet open={open}
-          label={label}
-          onClose={() => close(false)}
-          footer={
-            <>
-              <SheetClearButton
-                onClick={() => {
-                  onChange([]);
-                  close(false);
-                }}
-              >
-                {t("list.clear")}
-              </SheetClearButton>
-              <SheetDoneButton onClick={() => close(false)}>{t("list.done")}</SheetDoneButton>
-            </>
-          }
-        >
-          <div className="px-2 py-2">
-            {searchable ? (
-              <div className="mx-1 mb-1.5 flex items-center gap-2 rounded-field bg-muted px-3">
-                <Search className="size-4 shrink-0 opacity-50" />
-                <input
-                  type="text"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder={t("list.search")}
-                  className="h-10 w-full bg-transparent text-[15px] outline-none placeholder:text-muted-foreground"
-                />
-              </div>
-            ) : null}
-            {searchable && visible.length === 0 ? (
-              <div className="px-3 py-4 text-center text-sm text-muted-foreground">
-                {t("empty.noMatches")}
-              </div>
-            ) : null}
-            {visible.map((o) => {
-              const on = selected.includes(o.value);
-              return (
-                <FacetOptionRow
-                  key={o.value}
-                  option={o}
-                  selected={on}
-                  multi={multi}
-                  touch
-                  onSelect={() => toggle(o.value)}
-                />
-              );
-            })}
-          </div>
-        </FacetSheet>
-      </>
-    );
-  }
-
-  return (
-    <Popover open={open} onOpenChange={close}>
-      <FacetTip hint={t("list.filterHint", { label })}>
-        <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      </FacetTip>
-      <PopoverContent align="start" className="w-64 p-1">
-        {searchable ? (
-          <div className="mb-1 flex items-center gap-2 border-b border-border px-2 pb-1.5 pt-1">
-            <Search className="size-3.5 shrink-0 opacity-50" />
-            <input
-              type="text"
-              autoFocus
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t("list.search")}
-              className="h-6 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-            />
-          </div>
-        ) : null}
-        <div className="max-h-72 overflow-y-auto">
-          {searchable && visible.length === 0 ? (
-            <div className="px-2 py-3 text-center text-xs text-muted-foreground">
-              {t("empty.noMatches")}
-            </div>
-          ) : null}
-          {visible.map((o) => {
-            const on = selected.includes(o.value);
-            return (
-              <FacetOptionRow
-                key={o.value}
-                option={o}
-                selected={on}
-                multi={multi}
-                onSelect={() => toggle(o.value)}
-              />
-            );
-          })}
-        </div>
-        {active ? (
-          <>
-            <div className="my-1 h-px bg-border" />
-            <button
-              type="button"
-              onClick={() => onChange([])}
-              className="w-full rounded-field px-2 py-1.5 text-center text-xs text-muted-foreground hover:bg-accent"
-            >
-              {t("list.clear")}
-            </button>
-          </>
-        ) : null}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-/**
- * A field-scoped text-match facet: the same chip grammar as the other facets (an inline filled input
- * here used to read as a second search box). The chip opens a popover holding the debounced input —
- * keystrokes commit (and re-query) after a short pause, so a contains/starts-with filter over a
- * high-cardinality column doesn't refetch on every character; Enter commits at once and closes.
- */
-function TextFacet({
-  label,
-  value,
-  onCommit,
-}: {
-  label: string;
-  value: string;
-  onCommit: (next: string) => void;
-}) {
-  const t = useMessages();
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState(value);
-  // Keep the input in sync if the committed value is reset externally (e.g. a clear-all).
-  useEffect(() => setText(value), [value]);
-  useEffect(() => {
-    const id = window.setTimeout(() => {
-      if (text !== value) onCommit(text);
-    }, 300);
-    return () => window.clearTimeout(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text]);
-  const active = !!value;
-  const touch = useTouchLayout();
-
-  const trigger = (
-    <button type="button" className={facetTriggerCls(active)} onClick={touch ? () => setOpen(true) : undefined}>
-      <Search className="size-3.5 shrink-0 opacity-60" />
-      <span className="whitespace-nowrap">{label}</span>
-      {active ? (
-        <>
-          <FacetDivider />
-          <FacetValueBadge>
-            <span className="max-w-28 truncate">{value}</span>
-          </FacetValueBadge>
-        </>
-      ) : null}
-    </button>
-  );
-
-  // Phones/tablets: a bottom sheet with a full-width input and Clear/Done — a popover input
-  // under the software keyboard is unusable.
-  if (touch) {
-    return (
-      <>
-        {trigger}
-        <FacetSheet open={open}
-          label={label}
-          onClose={() => setOpen(false)}
-          footer={
-            <>
-              <SheetClearButton
-                onClick={() => {
-                  setText("");
-                  onCommit("");
-                  setOpen(false);
-                }}
-              >
-                {t("list.clear")}
-              </SheetClearButton>
-              <SheetDoneButton
-                onClick={() => {
-                  onCommit(text);
-                  setOpen(false);
-                }}
-              >
-                {t("list.done")}
-              </SheetDoneButton>
-            </>
-          }
-        >
-          <div className="relative px-4 py-3">
-            <Search className="pointer-events-none absolute left-7 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input
-              autoFocus
-              value={text}
-              placeholder={label}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  onCommit(text);
-                  setOpen(false);
-                }
-              }}
-              className="h-11 rounded-field pl-10 text-[15px]"
-            />
-          </div>
-        </FacetSheet>
-      </>
-    );
-  }
-
-  // Desktop: the chip itself expands inline into the input — same morph as the list-wide search.
-  return <SearchChip label={label} value={value} onCommit={onCommit} openWidth={208} debounceMs={300} />;
-}
-
-/**
- * The list-wide search dressed as a facet chip — the exact TextFacet grammar (icon + label, the
- * committed query as a value badge, dashed→solid/accented borders), except clicking doesn't open a
- * popover: the chip itself animates out into an inline input, with the icon staying put as the
- * input's leading glyph. It collapses back on blur/Esc — the committed query then reads as a badge
- * in the collapsed chip, like any other applied facet. Width tweens between measured pixel values,
- * so the label-sized chip and the fixed-width input morph smoothly in both directions.
- */
-function SearchChip({
-  label,
-  value,
-  onCommit,
-  openWidth,
-  debounceMs = 0,
-  iconOnly = false,
-  solid = false,
-}: {
-  /** Collapsed-chip label, no ellipsis — the input's placeholder appends one on open. */
-  label: string;
-  value: string;
-  onCommit: (next: string) => void;
-  openWidth: number;
-  /** >0: keystrokes commit after this pause (TextFacet semantics); 0: every keystroke commits. */
-  debounceMs?: number;
-  /** Collapse to the icon alone (a committed query still shows its badge). */
-  iconOnly?: boolean;
-  /** A plain outline: the dashes mark an unset filter, and beside the filter menu there are none. */
-  solid?: boolean;
-}) {
-  // Starts open when a query was restored (e.g. from the URL)… and immediately blurs closed into
-  // the badge form, which is fine — the query stays visible either way.
-  const [open, setOpen] = useState(() => !!value);
-  // The draft text; equal to `value` unless a debounced commit is pending.
-  const [text, setText] = useState(value);
-  // Keep the draft in sync if the committed value is reset externally (e.g. a clear-all).
-  useEffect(() => setText(value), [value]);
-  useEffect(() => {
-    if (debounceMs <= 0) return;
-    const id = window.setTimeout(() => {
-      if (text !== value) onCommit(text);
-    }, debounceMs);
-    return () => window.clearTimeout(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text]);
-  const wrapRef = useRef<HTMLDivElement | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const chipRef = useRef<HTMLButtonElement | null>(null);
-  // The collapsed chip's natural width — the tween needs numbers on both ends (auto doesn't
-  // animate). Re-measured whenever the collapsed content changes (the value badge grows it);
-  // null until the first measure, which renders width:auto with no tween (first paint only).
-  // +2 covers the container's own left+right border, which the border-box width must include —
-  // without it the button's right padding is clipped by exactly the border width.
-  const [chipW, setChipW] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    if (!open && chipRef.current) setChipW(chipRef.current.offsetWidth + 2);
-  }, [open, value, iconOnly]);
-  const active = !!value;
-  return (
-    <div
-      ref={wrapRef}
-      className={cn(
-        "relative h-8 shrink-0 overflow-hidden rounded-control border transition-[width,border-color,background-color] duration-300 ease-out focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 focus-within:ring-offset-background",
-        open
-          ? "border-solid border-input bg-transparent"
-          : active
-            ? "border-solid border-input bg-accent text-foreground"
-            : cn(solid ? "border-solid" : "border-dashed", "border-input bg-transparent text-muted-foreground hover:border-solid hover:bg-accent hover:text-foreground")
-      )}
-      style={{ width: open ? openWidth : chipW ?? undefined }}
-    >
-      <button
-        ref={chipRef}
-        type="button"
-        onClick={() => {
-          setOpen(true);
-          // preventScroll: the browser would otherwise instantly yank the still-narrow chip into
-          // view mid-tween; the smooth scroll below reveals the full-width input instead, once
-          // the width transition has finished (300ms) — matters inside the scrolling facet rail.
-          requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
-          window.setTimeout(() => {
-            wrapRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
-          }, 320);
-        }}
-        tabIndex={open ? -1 : 0}
-        aria-expanded={open}
-        aria-label={label}
-        title={label}
-        className={cn(
-          // A touch more right padding than the px-3 facet chips: the leading icon shifts the
-          // label right, so a symmetric inset reads tighter on the trailing side.
-          "inline-flex h-full items-center gap-1.5 whitespace-nowrap text-xs font-medium outline-none",
-          iconOnly ? "px-3" : "pl-3 pr-4",
-          open && "pointer-events-none"
-        )}
-      >
-        <Search className="size-3.5 shrink-0 opacity-60" />
-        {iconOnly ? null : <span className={cn("transition-opacity duration-200", open && "opacity-0")}>{label}</span>}
-        {active ? (
-          <span className={cn("inline-flex items-center gap-1.5 transition-opacity duration-200", open && "opacity-0")}>
-            <FacetDivider />
-            <FacetValueBadge>
-              <span className="max-w-28 truncate">{value}</span>
-            </FacetValueBadge>
-          </span>
-        ) : null}
-      </button>
-      <Input
-        ref={inputRef}
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          if (debounceMs <= 0) onCommit(e.target.value);
-        }}
-        onBlur={() => {
-          if (text !== value) onCommit(text); // flush a pending debounced commit
-          setOpen(false);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            setText("");
-            onCommit("");
-            e.currentTarget.blur();
-          } else if (e.key === "Enter") {
-            e.currentTarget.blur();
-          }
-        }}
-        placeholder={`${label}…`}
-        tabIndex={open ? 0 : -1}
-        className={cn(
-          "absolute inset-0 h-full w-full rounded-none border-0 bg-transparent pl-8 pr-3 text-xs transition-opacity duration-200 focus-visible:ring-0 focus-visible:ring-offset-0",
-          open ? "opacity-100" : "pointer-events-none opacity-0"
-        )}
-      />
-    </div>
-  );
-}
-
-/** Short, locale-aware day label ("May 9") for a stored ISO date, shown inside the date-range chip. */
-function fmtDay(iso: string): string {
-  try {
-    return new Intl.DateTimeFormat(localeOutsideReact(), { month: "short", day: "numeric" }).format(
-      new Date(`${iso}T00:00`)
-    );
-  } catch {
-    return iso;
-  }
-}
-
-// (FacetSheet, SheetClearButton, SheetDoneButton, useTouchLayout live in ui/facet-sheet — the
-// dashboard's TimeRangeFacet shares the same touch shell.)
-
-/**
- * A number-range facet: one chip that opens two number inputs (from / to) over a numeric column.
- * Either bound may stay empty ("above 1000", "below 5"); both are inclusive. State is the same
- * {from,to} pair the date range uses, bound to {@code ge}/{@code le} — here plain decimals,
- * normalized (decimal comma → dot, spaces dropped) before they are committed. Typing commits after
- * a short pause so the list doesn't refetch per keystroke; Enter commits at once and closes.
- */
-function NumberRangeFacet({
-  label,
-  from,
-  to,
-  onChange,
-}: {
-  label: string;
-  from: string;
-  to: string;
-  onChange: (next: { from: string; to: string }) => void;
-}) {
-  const t = useMessages();
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState({ from, to });
-  // Keep the inputs in sync if the committed value is reset externally (e.g. a clear-all) — but
-  // leave text that already means the committed value alone, so a half-typed "12," isn't rewritten.
-  useEffect(
-    () =>
-      setDraft((d) =>
-        normalizeNumberBound(d.from) === from && normalizeNumberBound(d.to) === to ? d : { from, to }
-      ),
-    [from, to]
-  );
-  const commit = (next: { from: string; to: string }) => {
-    const clean = { from: normalizeNumberBound(next.from), to: normalizeNumberBound(next.to) };
-    if (clean.from !== from || clean.to !== to) onChange(clean);
-  };
-  useEffect(() => {
-    const id = window.setTimeout(() => commit(draft), 400);
-    return () => window.clearTimeout(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft.from, draft.to]);
-  const active = !!from || !!to;
-  const touch = useTouchLayout();
-  const clear = () => {
-    setDraft({ from: "", to: "" });
-    onChange({ from: "", to: "" });
-    setOpen(false);
-  };
-
-  const trigger = (
-    <button type="button" className={facetTriggerCls(active)} onClick={touch ? () => setOpen(true) : undefined}>
-      <ArrowLeftRight className="size-3.5 shrink-0 opacity-60" />
-      <span className="whitespace-nowrap">{label}</span>
-      {active ? (
-        <>
-          <FacetDivider />
-          <FacetValueBadge>{numberRangeLabel(from, to)}</FacetValueBadge>
-        </>
-      ) : null}
-    </button>
-  );
-  const input = (bound: "from" | "to", cls: string, autoFocus = false) => (
-    <Input
-      autoFocus={autoFocus}
-      inputMode="decimal"
-      aria-label={`${label}: ${t(bound === "from" ? "list.rangeFrom" : "list.rangeTo")}`}
-      placeholder={t(bound === "from" ? "list.rangeFrom" : "list.rangeTo")}
-      value={draft[bound]}
-      onChange={(e) => setDraft((d) => ({ ...d, [bound]: e.target.value }))}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          commit(draft);
-          setOpen(false);
-        }
-      }}
-      className={cls}
-    />
-  );
-
-  if (touch) {
-    return (
-      <>
-        {trigger}
-        <FacetSheet open={open}
-          label={label}
-          onClose={() => setOpen(false)}
-          footer={
-            <>
-              <SheetClearButton onClick={clear}>{t("list.clear")}</SheetClearButton>
-              <SheetDoneButton
-                onClick={() => {
-                  commit(draft);
-                  setOpen(false);
-                }}
-              >
-                {t("list.done")}
-              </SheetDoneButton>
-            </>
-          }
-        >
-          <div className="flex items-center gap-2 px-4 py-3">
-            {input("from", "h-11 rounded-field text-[15px]", true)}
-            <span aria-hidden="true" className="text-muted-foreground">–</span>
-            {input("to", "h-11 rounded-field text-[15px]")}
-          </div>
-        </FacetSheet>
-      </>
-    );
-  }
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <FacetTip hint={t("list.filterHint", { label })}>
-        <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      </FacetTip>
-      <PopoverContent align="start" className="w-auto p-2">
-        <div className="flex items-center gap-2">
-          {input("from", "h-8 w-28 text-xs", true)}
-          <span aria-hidden="true" className="text-muted-foreground">–</span>
-          {input("to", "h-8 w-28 text-xs")}
-        </div>
-        {active ? (
-          <div className="mt-2 flex justify-end border-t pt-2">
-            <button
-              type="button"
-              onClick={clear}
-              className="rounded-field px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-            >
-              {t("list.clear")}
-            </button>
-          </div>
-        ) : null}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-/**
- * A date-range facet: one chip that opens a popover with quick presets (Today, Last 7 days, This
- * month, …) beside a two-month range calendar — the pattern every analytics tool (Grafana, Stripe,
- * Linear) uses. Replaces the old two bare date inputs. State is the same {from,to} ISO pair the
- * query binds to {@code ge}/{@code le}; presets and the calendar both write both ends at once.
- */
-function DateRangeFacet({
-  label,
-  from,
-  to,
-  onChange,
-}: {
-  label: string;
-  from: string;
-  to: string;
-  onChange: (next: { from: string; to: string }) => void;
-}) {
-  const t = useMessages();
-  const [open, setOpen] = useState(false);
-  const active = !!from && !!to;
-  // filterState ISO strings ↔ the calendar's {start,end} CalendarDate range.
-  const range = (() => {
-    if (!from || !to) return null;
-    try {
-      return { start: parseDate(from), end: parseDate(to) };
-    } catch {
-      return null;
-    }
-  })();
-  const setRange = (start: CalendarDate, end: CalendarDate) =>
-    onChange({ from: start.toString(), to: end.toString() });
-  const now = today(getLocalTimeZone());
-  const presets: { label: string; start: CalendarDate; end: CalendarDate }[] = [
-    { label: t("list.dateToday"), start: now, end: now },
-    { label: t("list.dateYesterday"), start: now.subtract({ days: 1 }), end: now.subtract({ days: 1 }) },
-    { label: t("list.dateLast7"), start: now.subtract({ days: 6 }), end: now },
-    { label: t("list.dateLast30"), start: now.subtract({ days: 29 }), end: now },
-    { label: t("list.dateThisMonth"), start: startOfMonth(now), end: now },
-    { label: t("list.dateThisYear"), start: startOfYear(now), end: now },
-  ];
-  const touch = useTouchLayout();
-
-  const trigger = (
-    <button type="button" className={facetTriggerCls(active)} onClick={touch ? () => setOpen(true) : undefined}>
-      <CalendarDays className="size-3.5 shrink-0 opacity-60" />
-      <span className="whitespace-nowrap">{label}</span>
-      {active ? (
-        <>
-          <FacetDivider />
-          <FacetValueBadge>
-            {fmtDay(from)} – {fmtDay(to)}
-          </FacetValueBadge>
-        </>
-      ) : null}
-    </button>
-  );
-
-  // Phones/tablets: a bottom sheet — preset chips, one finger-sized month, a sticky
-  // Clear/Done footer — instead of an anchored two-month popover a thumb can't use.
-  if (touch) {
-    return (
-      <>
-        {trigger}
-        <FacetSheet open={open}
-          label={label}
-          onClose={() => setOpen(false)}
-          footer={
-            <>
-              <SheetClearButton
-                onClick={() => {
-                  onChange({ from: "", to: "" });
-                  setOpen(false);
-                }}
-              >
-                {t("list.clear")}
-              </SheetClearButton>
-              <SheetDoneButton onClick={() => setOpen(false)}>{t("list.done")}</SheetDoneButton>
-            </>
-          }
-        >
-          <div className="grid grid-cols-3 gap-2 px-4 pt-3">
-            {presets.map((p) => (
-              <button
-                key={p.label}
-                type="button"
-                onClick={() => {
-                  setRange(p.start, p.end);
-                  setOpen(false);
-                }}
-                className="h-9 rounded-field border border-input px-2 text-xs font-medium text-foreground transition-colors active:bg-accent"
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-          <div className="flex justify-center">
-            <RangeCalendar
-              aria-label={label}
-              value={range}
-              numberOfMonths={1}
-              touch
-              onChange={(v) => {
-                if (v) setRange(v.start as CalendarDate, v.end as CalendarDate);
-              }}
-            />
-          </div>
-        </FacetSheet>
-      </>
-    );
-  }
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <FacetTip hint={t("list.filterHint", { label })}>
-        <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      </FacetTip>
-      <PopoverContent align="start" className="w-auto p-0">
-        <div className="flex flex-col sm:flex-row">
-          <div className="flex flex-row gap-1 border-b p-2 sm:flex-col sm:border-b-0 sm:border-r">
-            {presets.map((p) => (
-              <button
-                key={p.label}
-                type="button"
-                onClick={() => {
-                  setRange(p.start, p.end);
-                  setOpen(false);
-                }}
-                className="whitespace-nowrap rounded-field px-2.5 py-1.5 text-left text-xs text-foreground hover:bg-accent"
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-          <div>
-            <RangeCalendar
-              aria-label={label}
-              value={range}
-              onChange={(v) => {
-                if (v) setRange(v.start as CalendarDate, v.end as CalendarDate);
-              }}
-            />
-            {active ? (
-              <div className="flex justify-end border-t px-3 py-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onChange({ from: "", to: "" });
-                    setOpen(false);
-                  }}
-                  className="rounded-field px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-                >
-                  {t("list.clear")}
-                </button>
-              </div>
-            ) : null}
-          </div>
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-/**
- * The group-by control as a facet chip — the same pill grammar as the filters (dashed prompt when
- * off, accent-tinted with the picked column shown as a badge when on) instead of an inline labelled
- * {@code <Select>}, so the whole bar speaks one visual language. The popover lists the groupable
- * columns radio-style; picking a date column keeps the popover open and reveals a Day/Month/Year
- * granularity segment.
- */
-function GroupByFacet({
-  groupable,
-  groupBy,
-  onGroupBy,
-  granularity,
-  onGranularity,
-}: {
-  groupable: GroupableColumn[];
-  groupBy: string;
-  onGroupBy: (v: string) => void;
-  granularity: "day" | "month" | "year";
-  onGranularity: (v: "day" | "month" | "year") => void;
-}) {
-  const t = useMessages();
-  const [open, setOpen] = useState(false);
-  const col = groupable.find((g) => g.columnName === groupBy);
-  const granLabels: Record<string, string> = {
-    day: t("list.granDay"),
-    month: t("list.granMonth"),
-    year: t("list.granYear"),
-  };
-  const touch = useTouchLayout();
-  const choose = (v: string) => {
-    onGroupBy(v);
-    // A date column stays open so the granularity segment (revealed below) is one click away.
-    if (!groupable.find((g) => g.columnName === v)?.date) setOpen(false);
-  };
-
-  const trigger = (
-    <button type="button" className={facetTriggerCls(!!groupBy)} onClick={touch ? () => setOpen(true) : undefined}>
-      <Rows3 className="size-3.5 shrink-0 opacity-60" />
-      <span className="whitespace-nowrap">{t("list.groupBy")}</span>
-      {col ? (
-        <>
-          <FacetDivider />
-          <FacetValueBadge>{col.label}</FacetValueBadge>
-          {col.date && granLabels[granularity] ? (
-            <FacetValueBadge>{granLabels[granularity]}</FacetValueBadge>
-          ) : null}
-        </>
-      ) : null}
-    </button>
-  );
-
-  // Phones/tablets: a bottom sheet of 44px radio rows; a date column reveals a large
-  // Day/Month/Year segment above the Done footer.
-  if (touch) {
-    return (
-      <>
-        {trigger}
-        <FacetSheet open={open}
-          label={t("list.groupBy")}
-          onClose={() => setOpen(false)}
-          footer={<SheetDoneButton onClick={() => setOpen(false)}>{t("list.done")}</SheetDoneButton>}
-        >
-          <div className="px-2 py-2">
-            {[{ columnName: "", label: t("list.groupNone"), date: false }, ...groupable].map((g) => {
-              const on = (groupBy || "") === g.columnName;
-              return (
-                <button
-                  key={g.columnName || "__none"}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => choose(g.columnName)}
-                  className="flex min-h-11 w-full items-center gap-3 rounded-field px-3 py-2 text-left text-[15px] transition-colors active:bg-accent"
-                >
-                  <span
-                    className={cn(
-                      "flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors",
-                      on ? "border-primary bg-primary text-primary-foreground" : "border-input"
-                    )}
-                  >
-                    <CheckMark checked={on} className="size-3.5" />
-                  </span>
-                  <span className="truncate">{g.label}</span>
-                </button>
-              );
-            })}
-          </div>
-          {col?.date ? (
-            <div className="flex items-center gap-2 border-t px-4 py-3">
-              {(["day", "month", "year"] as const).map((g) => (
-                <button
-                  key={g}
-                  type="button"
-                  onClick={() => onGranularity(g)}
-                  className={cn(
-                    "h-10 flex-1 rounded-control text-sm font-medium transition-colors",
-                    granularity === g
-                      ? "bg-accent text-foreground"
-                      : "text-muted-foreground active:bg-accent/60"
-                  )}
-                >
-                  {granLabels[g]}
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </FacetSheet>
-      </>
-    );
-  }
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <FacetTip hint={t("list.groupByHint")}>
-        <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      </FacetTip>
-      <PopoverContent align="start" className="w-64 p-1">
-        <div className="max-h-72 overflow-y-auto">
-          {[{ columnName: "", label: t("list.groupNone"), date: false }, ...groupable].map((g) => {
-            const on = (groupBy || "") === g.columnName;
-            return (
-              <button
-                key={g.columnName || "__none"}
-                type="button"
-                aria-pressed={on}
-                onClick={() => choose(g.columnName)}
-                className="flex w-full cursor-pointer items-center gap-2 rounded-field px-2 py-1.5 text-left text-sm hover:bg-accent"
-              >
-                <span
-                  className={cn(
-                    "flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors",
-                    on ? "border-primary bg-primary text-primary-foreground" : "border-input"
-                  )}
-                >
-                  <CheckMark checked={on} className="size-3" />
-                </span>
-                <span className="truncate">{g.label}</span>
-              </button>
-            );
-          })}
-        </div>
-        {col?.date ? (
-          <>
-            <div className="my-1 h-px bg-border" />
-            <div className="flex items-center gap-1 p-1">
-              {(["day", "month", "year"] as const).map((g) => (
-                <button
-                  key={g}
-                  type="button"
-                  onClick={() => onGranularity(g)}
-                  className={cn(
-                    "flex-1 rounded-control px-2 py-1 text-xs font-medium transition-colors",
-                    granularity === g
-                      ? "bg-accent text-foreground"
-                      : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
-                  )}
-                >
-                  {granLabels[g]}
-                </button>
-              ))}
-            </div>
-          </>
-        ) : null}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
 // A window bigger than one page cannot exceed the server's list ceiling.
 const MAX_WINDOW = 500;
 // Extra rows rendered above/below the viewport in infinite mode, so a fast scroll never flashes blank.
@@ -1613,41 +624,14 @@ const OVERSCAN = 8;
 const WINDOW_STEP = 4;
 const windowTop = (scrollTop: number, rowH: number) => Math.floor(scrollTop / (rowH * WINDOW_STEP)) * rowH * WINDOW_STEP;
 
-const NO_FILTERS: ListFilterControl[] = [];
-
-/**
- * The list's filters, with the choices of `optionsFrom` filters loaded from that catalog's records
- * (cached by TanStack Query, so every list filtering by the same catalog shares one read).
- */
-function useFilterOptions(filters: ListFilterControl[] | undefined): ListFilterControl[] {
-  const sources = useMemo(
-    () => [...new Set((filters ?? []).map((f) => f.optionsFrom).filter((s): s is string => !!s))],
-    [filters],
-  );
-  const results = useQueries({
-    queries: sources.map((catalog) => ({
-      queryKey: ["onno", catalog, "filter-options"],
-      queryFn: async (): Promise<FilterOption[]> =>
-        (await api.listCatalog(catalog))
-          .filter((r) => r.id != null && !r.deletionMark)
-          .map((r) => {
-            const photo = IDENTITY_AVATAR_FIELDS.map((f) => r[f]).find((v) => typeof v === "string" && v);
-            return { value: String(r.id), label: String(r.description || shortRecordNumber(r.code) || r.id), ...(photo ? { avatarUrl: String(photo) } : {}) };
-          }),
-    })),
-  }, queryClient);
-  const loaded = results.map((r) => r.data);
-  const key = loaded.map((d) => (d ? d.length : -1)).join(",");
-  return useMemo(() => {
-    if (!filters?.length) return NO_FILTERS;
-    if (!sources.length) return filters;
-    return filters.map((f) => {
-      const i = f.optionsFrom ? sources.indexOf(f.optionsFrom) : -1;
-      return i >= 0 && loaded[i] ? { ...f, options: loaded[i]! } : f;
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters, sources, key]);
+/** What a yes/no filter asks for; "No" covers a record that never had the field set, as its cell shows. */
+function booleanWhere(filter: ListFilterControl, chosen: string[]): WhereClause | null {
+  if (chosen.length !== 1) return null;
+  return chosen[0] === "true" ? { [filter.key]: true } : { or: [{ [filter.key]: false }, { [filter.key]: null }] };
 }
+
+/** About how wide a command's label draws as a row button, within the most a row gives it. */
+const labelButtonWidth = (label: string) => Math.min(160, Math.ceil(label.length * 7) + 18);
 
 export function EntityListView({
   list: listProp,
@@ -1739,8 +723,11 @@ export function EntityListView({
     return () => observer.disconnect();
   }, [toolbarElement]);
   const { app } = useAppConfig();
-  const filterMenu = toolbarOptions?.filterMenu ?? (app.listFilters === "menu" && !toolbarOptions?.filterSidebar);
-  const mobileControls = toolbarOptions?.filterSidebar || !filterMenu && (touchToolbar || (availableToolbarWidth != null && availableToolbarWidth < 560))
+  // Chips that do not fit beside the title and the actions fold into the one filter menu; see `foldAt`.
+  const [filtersFolded, setFiltersFolded] = useState(false);
+  const menuChosen = toolbarOptions?.filterMenu ?? (app.listFilters === "menu" && !toolbarOptions?.filterSidebar);
+  const filterMenu = menuChosen || filtersFolded;
+  const mobileControls = toolbarOptions?.filterSidebar || !menuChosen && (touchToolbar || (availableToolbarWidth != null && availableToolbarWidth < 560))
     && toolbarOptions?.compactPresentation === "sheet";
   const showControl = (key: string) => !toolbarOptions?.controls || toolbarOptions.controls.includes(key);
   const queryParamSig = JSON.stringify(queryParams ?? {});
@@ -1806,7 +793,7 @@ export function EntityListView({
   const [loadFailed, setLoadFailed] = useState(false);
   // "Open in list" (#410). A window opened on a record does not start at the top of the list: the
   // feed's prevCursor loads the rows above it as the body scrolls up (prepended, scroll position
-  // kept). `pendingFocus` is consumed by the first full load only; `focusedId` is the highlighted row.
+  // kept). `pendingFocus` is consumed by the first full load that answers; `focusedId` is the highlighted row.
   const pendingFocusRef = useRef<string | null>(list.focus ?? null);
   const messagesRef = useRef(t);
   messagesRef.current = t;
@@ -1862,6 +849,10 @@ export function EntityListView({
   useLayoutEffect(() => {
     measureRail();
   });
+  const scrollRail = (direction: 1 | -1) => {
+    const el = railRef.current;
+    el?.scrollBy({ left: direction * Math.max(120, el.clientWidth * 0.75), behavior: "smooth" });
+  };
   // Grouping: which column the list is grouped by ("" = flat), and — for a date column — the bucket
   // granularity. Picking a column swaps the flat table for the collapsible grouped view.
   const groupable = useMemo(() => list.groupable ?? [], [list.groupable]);
@@ -2015,12 +1006,12 @@ export function EntityListView({
     return icon && typeof icon !== "function" ? icon : "download";
   };
   // Stable reference so the fetch/reset effects don't churn when there are no filters.
-  const filters = useFilterOptions(list.filters);
+  const declaredFilters = useFilterOptions(list.filters);
 
   // Rebuild filter state from the URL (each filter's `f.<key>` param, mirroring the write below).
   // Unknown/blank params yield an empty {} for that filter, i.e. no constraint.
   const readFiltersFromUrl = useCallback(
-    (params: URLSearchParams, targetFilters: ListFilterControl[] = filters) =>
+    (params: URLSearchParams, targetFilters: ListFilterControl[] = declaredFilters) =>
       Object.fromEntries(
         targetFilters.map((f) => {
           const p = `f.${f.key}`;
@@ -2042,7 +1033,7 @@ export function EntityListView({
           return [f.key, eq ? { eq } : {}];
         })
       ),
-    [filters]
+    [declaredFilters]
   );
 
   // Current value of each declarative filter: {eq} for an options filter, {in} (picked values) for a
@@ -2050,16 +1041,17 @@ export function EntityListView({
   // one resets the grid and re-queries (see the reset effect below) — it narrows the rows, not just
   // the toolbar. Serialized into filterSig so effects can depend on its content.
   const [filterState, setFilterState] = useState<FilterState>(() =>
-    urlSynced ? readFiltersFromUrl(initialParams) : initialFilterState(filters, list.defaultFilters)
+    urlSynced ? readFiltersFromUrl(initialParams) : initialFilterState(declaredFilters, list.defaultFilters)
   );
   // Restore any URL-backed filter that was hidden at mount (e.g. _period while a register opened
   // on a dated slice) the moment that facet becomes active again.
-  const missingUrlFilters = urlSynced ? filters.filter((f) => !(f.key in filterState)) : [];
+  const missingUrlFilters = urlSynced ? declaredFilters.filter((f) => !(f.key in filterState)) : [];
   if (missingUrlFilters.length) {
     const currentParams = new URLSearchParams(route ? route.path.split("?")[1] ?? "" : window.location.search);
     const restored = readFiltersFromUrl(currentParams, missingUrlFilters);
     setFilterState((prev) => ({ ...restored, ...prev }));
   }
+  const filters = useSelectedOptions(declaredFilters, filterState);
   const filterSig = JSON.stringify(filterState);
   const filterStateRef = useRef(filterState);
   filterStateRef.current = filterState;
@@ -2160,20 +1152,64 @@ export function EntityListView({
   // Secondary commands drop their labels before they crowd the filters out of the rail.
   const iconCommands = compact || constrainedActions || (filters.length > 2 && toolbarWidth != null && toolbarWidth < 1280);
 
+  // The width at which the chips last fitted. Measured when the room or the set of filters changes, never
+  // because a value was picked: the chips must not leave from under an open choice.
+  const foldAt = useRef<number | null>(null);
+  const canFold = filters.length > 0 && !menuChosen && !phone && !mobileControls && !toolbarOptions?.filterSidebar
+    && toolbarOptions?.filterMenu !== false && !mapMode && toolbarPlacement !== "renderer";
+  const chipSet = filters.map((f) => f.label).join("\n");
+  useLayoutEffect(() => {
+    foldAt.current = null;
+    setFiltersFolded(false);
+  }, [chipSet, canFold, activeView]);
+  useLayoutEffect(() => {
+    const rail = railRef.current;
+    if (!canFold || !rail || toolbarWidth == null || selected.size) return;
+    if (filtersFolded) {
+      if (foldAt.current != null && toolbarWidth >= foldAt.current) setFiltersFolded(false);
+      return;
+    }
+    const missing = rail.scrollWidth - rail.clientWidth;
+    if (rail.clientWidth > 0 && missing > 1) {
+      foldAt.current = toolbarWidth + missing;
+      setFiltersFolded(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a picked value or a selection does not fold the chips
+  }, [toolbarWidth, chipSet, canFold, activeView, filtersFolded]);
+
+  const knownRows = (pageRows ?? []).filter((row): row is EntityRecord => !!row);
   // Column grid template: an authored px width, else a flexible track. A trailing fixed column
   // holds the per-row command buttons when any are placed on rows. The floor is 0 here because the
   // table's overall min-width (below) keeps the columns readable — when the card is narrower
   // than that, the table scrolls horizontally instead of cramming the columns.
   const DATA_COL_MIN = 150;
   // On a phone the short system identifiers give their spare width to the columns after them.
+  // In the picker a column nothing has filled yet keeps the room of its heading only. Once a value has
+  // been seen the column stays wide, so a search does not make the table jump.
+  const filledColumns = useRef(new Set<string>());
+  const columnPx = (c: ListColumn): number | null => {
+    const px = listColumnPixelWidth(c.width);
+    if (px != null || !selectMode || filledColumns.current.has(c.columnName) || !knownRows.length) return px;
+    if (c.render || knownRows.some((row) => selectMode.cellText?.(row, c) || rawCellValue(row, c, t))) {
+      filledColumns.current.add(c.columnName);
+      return null;
+    }
+    return Math.min(140, Math.max(64, c.label.length * 7 + 24));
+  };
   const columnMin = (c: ListColumn) =>
-    listColumnPixelWidth(c.width) ?? (compact && (c.columnName === "_number" || c.columnName === "_code") ? 84 : DATA_COL_MIN);
-  const ACTION_COL_W = rowButtonCommands.length ? rowButtonCommands.length * 36 + 8 : 0;
+    columnPx(c) ?? (compact && (c.columnName === "_number" || c.columnName === "_code") ? 84 : DATA_COL_MIN);
+  // A row button with no icon says its title instead, so the column makes room for the longest one.
+  const rowButtonWidth = (c: ListCommand) => {
+    if (c.icon && typeof c.icon !== "function") return 32;
+    return knownRows.reduce((width, row) => (commandIcon(c, row) ? width
+      : Math.max(width, labelButtonWidth(rowCommandState(row)?.[c.key]?.title || c.title))), c.icon ? 32 : labelButtonWidth(c.title));
+  };
+  const ACTION_COL_W = rowButtonCommands.length ? rowButtonCommands.reduce((sum, c) => sum + rowButtonWidth(c) + 4, 4) : 0;
   const showSelectionCheckboxes = list.selectionCheckboxes === true && openable;
   const template = (showSelectionCheckboxes ? "20px " : "") +
     columns
       .map((c) => {
-        const px = listColumnPixelWidth(c.width);
+        const px = columnPx(c);
         const share = columnMin(c) / DATA_COL_MIN;
         return px == null ? `minmax(0,${share}fr)` : `${px}px`;
       })
@@ -2187,17 +1223,18 @@ export function EntityListView({
     const id = r ? entityRowId(r) : null;
     return id != null && viewersById.has(id);
   });
-  const leftPad = listHasPresence && !phone ? "pl-11 pr-4" : "px-4";
+  // The picker keeps the gutter of the dialog around it.
+  const leftPad = picking ? "px-6" : listHasPresence && !phone ? "pl-11 pr-4" : "px-4";
 
   // Natural minimum width of the table: each column at its authored width (or DATA_COL_MIN),
-  // plus the action column, the 12px inter-column gaps and the 32px (px-4) row padding. When the
+  // plus the action column, the 12px inter-column gaps and the row padding (px-4, px-6 in the picker). When the
   // card is wider, the grid fills it (1fr expands); when narrower, this drives a horizontal scroll.
   const trackCount = columns.length + (ACTION_COL_W ? 1 : 0) + (showSelectionCheckboxes ? 1 : 0);
   const minTableWidth =
     columns.reduce((sum, c) => sum + columnMin(c), 0) +
     ACTION_COL_W + (showSelectionCheckboxes ? 20 : 0) +
     Math.max(0, trackCount - 1) * 12 +
-    32;
+    (picking ? 48 : 32);
 
   // Debounce the search box.
   useEffect(() => {
@@ -2218,12 +1255,17 @@ export function EntityListView({
       writeSortParams(params, sort, sortColumnForQuery);
     }
     if (search) params.set("q", search);
+    const conditions: WhereClause[] = [];
     // Declarative filters → eq/in/like/prefix/ge/le params (column,value); the server re-validates
     // the column. Several filters AND together; a multi-select sends one `in` per picked value.
     for (const f of filters) {
       const st = filterStateRef.current[f.key];
       if (!st) continue;
-      if (f.type === "dateRange" || f.type === "numberRange") {
+      if (f.boolean) {
+        // The typed predicate: `eq` compares text, and databases spell a boolean differently.
+        const condition = booleanWhere(f, st.in ?? (st.eq ? [st.eq] : []));
+        if (condition) conditions.push(condition);
+      } else if (f.type === "dateRange" || f.type === "numberRange") {
         if (st.from) params.append("ge", `${f.column},${st.from}`);
         if (st.to) params.append("le", `${f.column},${st.to}`);
       } else if (f.type === "multiOptions") {
@@ -2235,6 +1277,11 @@ export function EntityListView({
       } else if (st.eq) {
         params.append("eq", `${f.column},${st.eq}`);
       }
+    }
+    if (conditions.length) {
+      const base = params.get("where");
+      const all = base ? [JSON.parse(base) as WhereClause, ...conditions] : conditions;
+      params.set("where", JSON.stringify(all.length === 1 ? all[0] : { and: all }));
     }
     return params;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2321,7 +1368,6 @@ export function EntityListView({
       // refresh of a window that does not start at the top re-anchors on the first visible row, so
       // a live change neither yanks the list back to the top nor shifts what the user is reading.
       const requestedFocus = !soft ? pendingFocusRef.current : null;
-      if (!soft) pendingFocusRef.current = null;
       let keep: { id: string; offset: number } | null = null;
       if (requestedFocus) {
         params.set("focus", requestedFocus);
@@ -2356,6 +1402,8 @@ export function EntityListView({
       fetchFeed(`${feedBase}?${params.toString()}`)
         .then((data: FeedWindow) => {
           if (myGen !== gen.current) return;
+          // Used up by the answer, so a repeated or retried first load still asks for the record.
+          if (!soft) pendingFocusRef.current = null;
           setLoadFailed(false);
           setTotal(typeof data.total === "number" ? data.total : null);
           cursorRef.current = data.nextCursor ?? null;
@@ -2984,6 +2032,7 @@ export function EntityListView({
     [pageRows, pickRowState]
   );
   const countValue = total ?? (pageRows == null ? null : loadedRows.length);
+  useEffect(() => { selectModeRef.current?.onCount?.(countValue); }, [countValue]);
 
   // Select mode: a host-owned search box drives the list query.
   const hostQuery = selectMode?.query;
@@ -2994,23 +2043,34 @@ export function EntityListView({
   // Select mode: report each newly loaded batch, so the picker can resolve how to present it.
   const reportedRowsRef = useRef<EntityRecord[] | null>(null);
   useEffect(() => {
-    if (!picking || pageRows == null || reportedRowsRef.current === pageRows) return;
+    if (!picking || reportedRowsRef.current === pageRows) return;
     reportedRowsRef.current = pageRows;
     selectModeRef.current?.onRowsLoaded?.(pageRows);
   }, [picking, pageRows]);
+
+  // Select mode: the picker may hide most of a window. Until the rows it does offer fill the body
+  // there is nothing to scroll, so go on to the next window, one at a time; a failure waits for Retry.
+  const toppingUp = picking && !grouped && pageRows != null && hasMore;
+  useEffect(() => {
+    if (toppingUp && !loadingMore && !loadMoreFailed && (!loadedRows.length || loadedRows.length * rowH <= viewportH)) loadMore();
+  }, [toppingUp, loadingMore, loadMoreFailed, loadedRows, rowH, viewportH, loadMore]);
 
   // Select mode keyboard: ↑/↓ move the highlight over the drawn rows and Enter activates it, while
   // focus is inside this list (its search box included). The highlighted row is scrolled into view.
   useEffect(() => {
     if (!picking) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey) return;
+      if (e.defaultPrevented || e.isComposing || e.altKey || e.metaKey || e.ctrlKey) return;
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Enter") return;
       const root = rootRef.current;
       const scope = root?.closest("[data-onno-picker]") ?? root;
       if (!scope || !scope.contains(document.activeElement)) return;
       const mode = selectModeRef.current;
       if (!mode || grouped) return;
+      // A focused control keeps its own keys: Enter presses a sort header, a folder or a clear button.
+      if (document.activeElement?.closest("select, textarea, [contenteditable='true'], [role='combobox'], [role='treeitem'], [role^='menu']")) return;
+      const onButton = document.activeElement?.closest("button, a[href], [role='button']");
+      if (onButton && e.key === "Enter") return;
       const ids = loadedRows.map((r) => entityRowId(r));
       const current = mode.highlightedId == null ? -1 : ids.indexOf(mode.highlightedId);
       if (e.key === "Enter") {
@@ -3027,6 +2087,8 @@ export function EntityListView({
         : Math.max(0, current < 0 ? 0 : current - 1);
       mode.onHighlight(loadedRows[next]);
       const scroller = scrollRef.current;
+      // The keyboard is on the rows now, so Enter means the highlighted one.
+      if (onButton) scroller?.focus({ preventScroll: true });
       if (scroller) {
         const top = next * rowHRef.current;
         if (top < scroller.scrollTop) scroller.scrollTop = top;
@@ -3090,31 +2152,37 @@ export function EntityListView({
     // invalid HTML and would make the hint trigger a sort.
     return (
       <div key={c.columnName} className="group/col flex min-w-0 items-center gap-1">
-        <button
-          type="button"
-          onMouseDown={(event) => {
-            if (event.shiftKey && event.button === 0) {
-              event.preventDefault();
-              event.currentTarget.focus();
-            }
-          }}
-          onClick={(event) => toggleSort(c.columnName, event.shiftKey)}
-          className={cn(
-            "group/sort flex min-w-0 select-none items-center gap-1 truncate text-left text-xs font-medium",
-            active ? "text-foreground" : "text-muted-foreground hover:text-foreground"
-          )}
-          aria-label={c.label}
-          aria-description={active ? t("list.sortPriority", { priority: String(priority + 1) }) : undefined}
-          title={`${t("list.sortBy", { column: c.label })}. ${t("list.sortHint")}`}
-        >
-          <span className="truncate">{c.label}</span>
-          {active ? (
-            criterion.descending ? <ArrowDown className="size-3 shrink-0" /> : <ArrowUp className="size-3 shrink-0" />
-          ) : (
-            <ChevronsUpDown className="size-3 shrink-0 opacity-60 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/sort:opacity-60 [@media(hover:hover)]:group-focus-visible/sort:opacity-60" />
-          )}
-          {active && criteria.length > 1 ? <span className="tabular-nums" aria-label={t("list.sortPriority", { priority: String(priority + 1) })}>{priority + 1}</span> : null}
-        </button>
+        <TooltipProvider delayDuration={600}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onMouseDown={(event) => {
+                  if (event.shiftKey && event.button === 0) {
+                    event.preventDefault();
+                    event.currentTarget.focus();
+                  }
+                }}
+                onClick={(event) => toggleSort(c.columnName, event.shiftKey)}
+                className={cn(
+                  "group/sort flex min-w-0 select-none items-center gap-1 rounded-[4px] text-left text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  active ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+                )}
+                aria-label={c.label}
+                aria-description={active ? t("list.sortPriority", { priority: String(priority + 1) }) : undefined}
+              >
+                <span className="truncate">{c.label}</span>
+                {active ? (
+                  criterion.descending ? <ArrowDown className="size-3 shrink-0" /> : <ArrowUp className="size-3 shrink-0" />
+                ) : (
+                  <ChevronsUpDown className="size-3 shrink-0 opacity-60 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/sort:opacity-60 [@media(hover:hover)]:group-focus-visible/sort:opacity-60" />
+                )}
+                {active && criteria.length > 1 ? <span className="tabular-nums" aria-label={t("list.sortPriority", { priority: String(priority + 1) })}>{priority + 1}</span> : null}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top" align="start">{`${t("list.sortBy", { column: c.label })}. ${t("list.sortHint")}`}</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
         <ColumnHint text={c.hint} />
       </div>
     );
@@ -3301,7 +2369,8 @@ export function EntityListView({
           setRowMenu(null);
           setArmedDelete(false);
         };
-        const actionItem = (c: ListCommand) => {
+        const iconOf = (c: ListCommand) => commandIcon(c, batch ? null : rowMenu.row);
+        const actionItem = (c: ListCommand, reserve: boolean) => {
           // Per-record state only makes sense against the one clicked row; a batch shows the
           // static descriptor (each row's own availability is checked server-side).
           const st = batch
@@ -3320,8 +2389,8 @@ export function EntityListView({
                 close();
               }}
             >
-              <Icon name={commandIcon(c, batch ? null : rowMenu.row)} size={16} />
-              <span>{(!batch && st?.title) || c.title}</span>
+              <MenuIcon icon={iconOf(c)} reserve={reserve} />
+              <span className="min-w-0 truncate">{(!batch && st?.title) || c.title}</span>
             </ContextMenuItem>
           );
         };
@@ -3339,7 +2408,7 @@ export function EntityListView({
             {!onlyMenuActions && <ExtensionSlot name="entity.list.context-menu" context={{execute:async(key,input)=>{const c=allCommands.find(c=>c.key===key&&c.target!=="collection");if(!c)throw new Error("Unknown row command");if(batch)await runBatchCommand(c,[...selected],input as CommandFormValues,true);else await runCommand(c,rowMenu.id,input as CommandFormValues,true);},surface:"entity-list",kind,name,recordId:rowMenu.id,record:rowMenu.row,selectedIds:[...selected],permissions:{canWrite},refresh:reload,closeMenu:close,openRecord:(kind,name,id)=>openRoute(`onno://${kind}/${name}/${id}`)}} />}
             {onlyMenuActions ? (
               // Cell-menu mode: the pill's right-click IS the choice list — nothing else.
-              onlyMenuActions.map(actionItem)
+              onlyMenuActions.map((c) => actionItem(c, onlyMenuActions.some(iconOf)))
             ) : (
               <>
             {batch ? (
@@ -3393,10 +2462,11 @@ export function EntityListView({
               </>
             )}
             {flatCustom.length || submenus.length ? <ContextMenuSeparator /> : null}
-            {flatCustom.map(actionItem)}
+            {/* The built-in rows around these have icons, so a command without one keeps the room for it. */}
+            {flatCustom.map((c) => actionItem(c, true))}
             {submenus.map((g) => (
-              <ContextMenuSub key={g.label} label={<span>{g.label}</span>} width={200}>
-                {g.commands.map(actionItem)}
+              <ContextMenuSub key={g.label} icon={<MenuIcon reserve />} label={<span className="min-w-0 truncate">{g.label}</span>} width={200}>
+                {g.commands.map((c) => actionItem(c, g.commands.some(iconOf)))}
               </ContextMenuSub>
             ))}
             {!batch ? (
@@ -3468,7 +2538,7 @@ export function EntityListView({
   // its toolbar and table. A map, calendar or custom body draws its own surface, so it keeps a gutter.
   const tableBody = !mapMode && !scheduleMode && !(customMode && CustomRenderer);
   const fullBleed = surfaceMode && ownsSurfacePadding;
-  const oneCard = !fullBleed && tableBody;
+  const oneCard = !fullBleed && tableBody && !picking;
   const bodyGutter = fullBleed ? "p-4" : undefined;
   const relocateToolbar = toolbarPlacement === "renderer" && customMode && !!CustomRenderer;
   const shownFilters = filters
@@ -3483,7 +2553,7 @@ export function EntityListView({
     }
     if (f.type === "contains" || f.type === "startsWith") return { ...base, type: "text", value: state?.text ?? "", onChange: (text) => set({ text }) };
     const multi = f.type === "multiOptions";
-    return { ...base, options: f.options, multi, selected: multi ? state?.in ?? [] : state?.eq ? [state.eq] : [],
+    return { ...base, options: f.options, state: f.optionsState ?? (f.options.length ? undefined : "empty"), onRetry: f.retryOptions, searchCatalog: f.searchCatalog, multi, selected: multi ? state?.in ?? [] : state?.eq ? [state.eq] : [],
       onChange: (next) => set(multi ? { in: next } : { eq: next[0] ?? "" }) };
   })];
   const dockFilters = !!toolbarOptions?.filterSidebar && relocateToolbar && !touchToolbar && workspaceWidth >= 1100;
@@ -3537,6 +2607,11 @@ export function EntityListView({
                   if (!armedDelete) { setArmedDelete(true); return; }
                   setArmedDelete(false); void runBatchDelete([...selected]);
                 }}><Trash2 />{armedDelete ? t("batch.deleteConfirm", { n: selected.size }) : t("action.delete")}</Button> : null;
+  // What narrowed the list to nothing can be undone right there; a search the host owns is the host's.
+  const filtered = !!debounced || activeFilterCount > 0;
+  const emptyBody = <ListEmpty filtered={filtered}
+    onClearSearch={debounced && selectMode?.query === undefined ? () => setQuery("") : undefined}
+    onClearFilters={activeFilterCount > 0 ? clearAllFilters : undefined} />;
   const exportOffered = canExport && !picking && !mapMode && !scheduleMode;
   const rowsShown = !mapMode && !customMode && !scheduleMode;
   const phoneActions: PhoneListAction[] = phoneBar ? [
@@ -3546,11 +2621,8 @@ export function EntityListView({
     ...(exportOffered ? (["xlsx", "csv"] as const).map((format) => ({
       key: `__export-${format}`, label: `${t("list.export")} ${format.toUpperCase()}`, icon: format === "xlsx" ? FileSpreadsheet : FileText, busy: exportBusy, run: () => { void exportList(format); } })) : []),
   ] : [];
-  const searchField = <div className="relative min-w-0 flex-1">
-    <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-    <Input type="search" aria-label={t("list.searchLabel")} placeholder={t("list.searchLabel")} value={query} onChange={event => setQuery(event.target.value)}
-      className={cn("w-full pl-8 shadow-none [&::-webkit-search-cancel-button]:hidden", touchToolbar ? "h-10 text-base" : "h-8")} />
-  </div>;
+  const searchField = <SearchInput role={mobileControls ? undefined : "searchbox"} aria-label={t("list.searchLabel")} placeholder={t("list.searchLabel")} value={query} onValueChange={setQuery}
+    className={cn("min-w-0 flex-1", touchToolbar ? "h-10 text-base" : mobileControls ? "h-9" : "h-8")} />;
   const listToolbar = (
       <div data-list-toolbar="" className={relocateToolbar ? "shrink-0 min-w-0 border-b border-border/50 bg-card" : cn("shrink-0 overflow-hidden", !mobileControls && "border-b border-border bg-card", !mobileControls && !oneCard && !fullBleed && "mb-3 rounded-card border")}>
       {phoneBar ? <PhoneListBar gutter="px-4" embedded={!!list.embedded || inPage}
@@ -3567,10 +2639,10 @@ export function EntityListView({
             Balance/Movements toggle) sits between the fixed title and the count, so a changing
             count (or the "…" while it loads) never shifts the control the user is clicking. */}
         {phoneBar ? null : <div className={cn("mr-1 flex min-h-8 min-w-0 items-center gap-2", stackedRail && "flex-1", clipCount && "h-8 flex-wrap content-start gap-y-8 overflow-hidden")}>
-          {showControl("title") && toolbarOptions?.title !== false && <h1 className={cn("truncate whitespace-nowrap text-base font-medium text-foreground", stackedRail ? "min-w-0 leading-8" : "max-w-40")} title={list.title}>{list.title}</h1>}
+          {showControl("title") && toolbarOptions?.title !== false && <h1 className={cn("truncate whitespace-nowrap text-base font-medium text-foreground", stackedRail ? "min-w-0 leading-8" : "max-w-40")}>{list.title}</h1>}
           {headerExtra}
           {selected.size > 0 && <ExtensionSlot name="entity.list.selection" className="flex-nowrap" context={selectionContext} />}
-          {showControl("count") && toolbarOptions?.count !== false && !(stackedRail && selected.size > 0) && <span className="min-w-0 truncate text-xs tabular-nums text-muted-foreground">
+          {showControl("count") && toolbarOptions?.count !== false && !selectMode?.onCount && !(stackedRail && selected.size > 0) && <span className="min-w-0 truncate text-xs tabular-nums text-muted-foreground">
             {countValue == null ? "…" : t("list.count", { count: countValue })}
           </span>}
           {selectingAll ? <span role="status" className="text-xs text-muted-foreground">{t("list.selectingAll")}</span> : null}
@@ -3578,8 +2650,8 @@ export function EntityListView({
             <button
               type="button"
               onClick={clearSelection}
-              className="inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-control bg-primary/10 px-2 text-xs font-medium text-primary transition-colors hover:bg-primary/15"
-              title={t("list.clearSelection")}
+              className="inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-control bg-primary/10 px-2 text-xs font-medium text-foreground outline-none transition-colors hover:bg-primary/15 focus-visible:ring-2 focus-visible:ring-ring"
+              aria-description={t("list.clearSelection")}
             >
               {t("list.selected", { count: selected.size })}
               <X className="size-3" aria-hidden="true" />
@@ -3621,7 +2693,7 @@ export function EntityListView({
               {(list.selectionDownloads ?? []).filter(d => !builtInHidden(d.key)).map(d => (
                 <Button key={d.key} size="toolbar" variant="subtle" tooltip={false} disabled={pending.has(`download:${d.key}`)}
                   onClick={() => void runSelectionDownload(d, [...selected])}>
-                  {pending.has(`download:${d.key}`) ? <Loader2 className="animate-spin" /> : <Icon name={downloadIcon(d.key)} size={16} />}
+                  {pending.has(`download:${d.key}`) ? <Spinner /> : <Icon name={downloadIcon(d.key)} size={16} />}
                   {d.title}
                 </Button>
               ))}
@@ -3631,8 +2703,7 @@ export function EntityListView({
                   ? <span className="whitespace-nowrap pl-1 text-xs text-muted-foreground">{c.group}</span> : null}
                 <Button size="toolbar" variant="subtle" tooltip={c.description || false} disabled={state?.enabled === false || pending.has(`batch:${c.key}`)}
                   onClick={() => { setArmedDelete(false); void runBatchCommand(c, [...selected]); }}>
-                  {pending.has(`batch:${c.key}`) ? <Loader2 className="animate-spin" />
-                    : <Icon name={commandIcon(c, onlyRow ?? null)} size={16} />}
+                  {pending.has(`batch:${c.key}`) ? <Spinner /> : <MenuIcon icon={commandIcon(c, onlyRow ?? null)} />}
                   {state?.title || c.title}
                 </Button>
               </Fragment>)}
@@ -3687,6 +2758,9 @@ export function EntityListView({
                   key={f.key}
                   label={f.label}
                   options={f.options}
+                  state={f.optionsState}
+                  onRetry={f.retryOptions}
+                  searchCatalog={f.searchCatalog}
                   multi={multi}
                   selected={selected}
                   onChange={(next) =>
@@ -3708,40 +2782,30 @@ export function EntityListView({
             );
           })}
           {!mapMode && !filterMenu && !(phoneBar && selected.size) && activeFilterCount > 0 ? (
-            <button
-              type="button"
-              onClick={clearAllFilters}
-              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <X className="size-3.5" />
-              {t("list.clearAll")}
-            </button>
+            <Button variant="ghost" size="toolbar" tooltip={t("list.clearFilters")} onClick={clearAllFilters} className="shrink-0 px-2.5 text-muted-foreground hover:text-foreground">
+              <X />{t("list.clearAll")}
+            </Button>
           ) : null}
           </div>
-          {/* rail-edge fades — chips dissolve into the toolbar instead of cutting off clean,
-              signalling there's more to scroll. Only while that edge actually clips. The 1px
-              outset matches the scroller's negative margin so the fade hugs its true edge. */}
-          <div
-            aria-hidden="true"
-            className={cn(
-              "pointer-events-none absolute inset-y-0 -left-1 z-10 w-16 bg-gradient-to-r from-card from-25% via-card/80 to-transparent transition-opacity duration-200",
-              railEdges.left && !phoneBar ? "opacity-100" : "opacity-0"
-            )}
-          />
-          <div
-            aria-hidden="true"
-            className={cn(
-              "pointer-events-none absolute inset-y-0 -right-1 z-10 w-16 bg-gradient-to-l from-card from-25% via-card/80 to-transparent transition-opacity duration-200",
-              railEdges.right && !phoneBar ? "opacity-100" : "opacity-0"
-            )}
-          />
+          {/* Whatever still runs past an edge (a selection's commands, chips grown by their values)
+              dissolves into the toolbar under a button that brings it into view. The keyboard scrolls
+              by moving the focus, so the buttons are for the pointer. */}
+          {phoneBar ? null : ([["left", -1, ChevronLeft, "list.scrollBack"], ["right", 1, ChevronRight, "list.scrollOn"]] as const).map(([edge, direction, Arrow, label]) => (
+            <div key={edge} className={cn("pointer-events-none absolute inset-y-0 z-10 flex w-14 items-center from-card from-50% to-transparent transition-opacity duration-200",
+              edge === "left" ? "-left-1 bg-gradient-to-r" : "-right-1 justify-end bg-gradient-to-l", railEdges[edge] ? "opacity-100" : "opacity-0")}>
+              <button type="button" tabIndex={-1} aria-label={t(label)} aria-hidden={!railEdges[edge]} onClick={() => scrollRail(direction)}
+                className={cn("grid size-7 place-content-center rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground", railEdges[edge] && "pointer-events-auto")}>
+                <Arrow className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+          ))}
         </div>
 
         {/* right cluster — search, view toggle, collection commands, New */}
-        {phoneBar ? showControl("extensions") && <ExtensionSlot name="entity.list.actions" className="flex-nowrap pr-4" context={collectionContext} /> : <div className={cn("flex flex-nowrap items-center gap-2", stacked ? "w-full" : "ml-auto shrink-0")}>
+        {phoneBar ? showControl("extensions") && <ExtensionSlot name="entity.list.actions" className="flex-nowrap pr-4" context={collectionContext} /> : <div className={cn("flex flex-nowrap items-center gap-2", stacked ? "w-full" : "ml-auto shrink-0", compact && "max-w-full flex-wrap justify-end")}>
           {/* search — a facet-grammar chip that expands inline into the search input (SearchChip) */}
           {!mobileControls && !mapMode && list.searchable && showControl("search") && toolbarOptions?.search !== false ? (
-            stacked ? searchField : <SearchChip label={t("list.searchLabel")} value={query} onCommit={setQuery} openWidth={constrainedActions ? 160 : 208} iconOnly={stackedRail} solid={filterMenu} />
+            stacked ? searchField : <SearchChip label={t("list.searchLabel")} value={query} onCommit={setQuery} openWidth={constrainedActions ? 160 : 208} iconOnly={stackedRail} />
           ) : null}
           {filterItems.length ? <FilterMenu items={filterItems} footer={toolbarFooter} /> : null}
           {viewSwitcher}
@@ -3749,51 +2813,42 @@ export function EntityListView({
           {renderedCommands.map((c) => {
             const busy = pending.has(c.key);
             const primary = c.placement === "primary";
-            // Without its own icon a command would show the shared fallback dot, so it keeps its label.
-            const iconOnly = compact || (!primary && iconCommands && !!c.icon);
+            const icon = commandIcon(c);
+            // With no icon of its own the label is all there is to show.
+            const iconOnly = !!icon && (compact || (!primary && iconCommands));
             return (
-              <button
+              <Button
                 key={c.key}
                 type="button"
+                size="toolbar"
+                variant="ghost"
                 onClick={() => runCommand(c)}
                 disabled={busy}
                 className={cn(
-                  "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-control text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+                  "shrink-0 gap-1.5",
                   primary ? "bg-primary/10 text-foreground hover:bg-primary/15 [&>svg]:text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground",
-                  iconOnly ? "w-8 justify-center px-0" : "px-3"
+                  iconOnly ? "w-8 px-0" : "px-3"
                 )}
-                title={iconOnly && c.description ? `${c.title}: ${c.description}` : c.description || c.title}
+                tooltip={iconOnly && c.description ? `${c.title}: ${c.description}` : c.description || (iconOnly ? c.title : false)}
                 aria-label={c.title}
               >
-                {busy ? (
-                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Icon name={commandIcon(c)} size={16} />
-                )}
-                {iconOnly ? null : c.title}
-              </button>
+                {busy ? <Spinner /> : icon ? <Icon name={icon} size={16} /> : null}
+                {iconOnly ? null : <span className="max-w-56 truncate">{c.title}</span>}
+              </Button>
             );
           })}
           {list.newUrl && showControl("create") ? (
-            <button
-              type="button"
-              onClick={() => openRoute(list.newUrl!)}
-              className={cn(
-                "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-control bg-primary text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90",
-                compact ? "w-8 justify-center px-0" : "px-3"
-              )}
-              title={t("action.new")}
-              aria-label={t("action.new")}
-            >
-              <Plus className="size-4" aria-hidden="true" />
+            <Button type="button" size="toolbar" onClick={() => openRoute(list.newUrl!)} className={cn("shrink-0 gap-1.5", compact ? "w-8 px-0" : "px-3")}
+              tooltip={compact ? t("action.new") : false} aria-label={t("action.new")}>
+              <Plus aria-hidden="true" />
               {compact ? null : t("action.new")}
-            </button>
+            </Button>
           ) : null}
           {exportOffered ? (
             <DropdownMenu open={exportOpen} onOpenChange={setExportOpen} label={t("list.export")} width={160} trigger={
               <Button type="button" size="toolbar" variant="ghost" className="px-2 text-muted-foreground" disabled={exportBusy}
                 tooltip={t("tooltip.list.export")} aria-label={t("list.export")}>
-                {exportBusy ? <Loader2 className="animate-spin" /> : <Icon name="download" size={16} />}
+                {exportBusy ? <Spinner /> : <Icon name="download" size={16} />}
               </Button>}>
               <ContextMenuItem disabled={exportBusy} onSelect={() => void exportList("xlsx")}>
                 <FileSpreadsheet aria-hidden="true" /> XLSX
@@ -3829,10 +2884,7 @@ export function EntityListView({
         {sidebarCollapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
         {sidebarCollapsed && activeFilterCount + (queryParams?.eq?.length ?? 0) > 0 && <span className="absolute right-1 top-1 size-2 rounded-full bg-primary" />}
       </Button>}
-      {list.searchable && showControl("search") && toolbarOptions?.search !== false && <div className="relative min-w-0 flex-1">
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input aria-label={t("list.searchLabel")} placeholder={t("list.searchLabel")} value={query} onChange={event=>setQuery(event.target.value)} className="h-9 w-full border border-input bg-muted pl-9 text-base placeholder:text-sm shadow-none" />
-      </div>}
+      {list.searchable && showControl("search") && toolbarOptions?.search !== false && searchField}
       {dockFilters ? null : toolbarOptions?.filterSidebar ? <>
         {filterTrigger}
         <FacetSheet label={t("list.filters")} open={filterSheetOpen} onClose={() => setFilterSheetOpen(false)} footer={<SheetDoneButton onClick={() => setFilterSheetOpen(false)}>{t("list.done")}</SheetDoneButton>}>
@@ -3845,14 +2897,21 @@ export function EntityListView({
   </div> : listToolbar;
   const presentedToolbar = <div ref={setToolbarElement} data-toolbar-container="" className={cn("min-w-0 w-full", mobileControls && !relocateToolbar && (fullBleed ? "px-4 pb-2 pt-3" : oneCard ? "border-b border-border p-3" : "mb-3"))}>{toolbarPresentation}</div>;
 
+  // A picker whose dialog has the title, the search and the count leaves the toolbar nothing to hold.
+  const bareToolbar = picking && !!selectMode.onCount && !filterItems.length && !headerExtra && !toolbarContent && !viewSwitcher
+    && !(!mapMode && !filterMenu && shownFilters.length) && !(rowsShown && showControl("grouping") && groupable.length)
+    && !(showControl("title") && toolbarOptions?.title !== false) && !(list.searchable && showControl("search") && toolbarOptions?.search !== false)
+    && !renderedCommands.length && !(list.newUrl && showControl("create"));
+
   return (
-    // pointer-events:auto: a host wrapper may set pointer-events:none, which would disable hover,
-    // row clicks and the right-click menu.
-    // As its own route surface the list takes the full height from its top to the window bottom
-    // (equal padding all round) and scrolls only its list body inside — so the page never scrolls.
-    // Embedded in a page, it flows with the host page (which owns scrolling) and carries no
-    // outer spacing: PageDivBuilder owns the gap between sibling blocks and columns. Keeping that
-    // spacing out of the list lets its toolbar align with adjacent cards in composed layouts.
+    <OverflowTip>
+    {/* pointer-events:auto: a host wrapper may set pointer-events:none, which would disable hover,
+    row clicks and the right-click menu.
+    As its own route surface the list takes the full height from its top to the window bottom
+    (equal padding all round) and scrolls only its list body inside — so the page never scrolls.
+    Embedded in a page, it flows with the host page (which owns scrolling) and carries no
+    outer spacing: PageDivBuilder owns the gap between sibling blocks and columns. Keeping that
+    spacing out of the list lets its toolbar align with adjacent cards in composed layouts. */}
     <div
       ref={rootRef}
       className={cn(
@@ -3863,7 +2922,7 @@ export function EntityListView({
       style={surfaceMode && surfaceH != null
         ? { height: surfaceH, ...(bleeds ? { marginBottom: "calc(-1 * var(--onno-page-inset-bottom, 0px))" } : {}) } : undefined}
     >
-      {!relocateToolbar && presentedToolbar}
+      {relocateToolbar || bareToolbar ? null : presentedToolbar}
 
       {mapMode ? (
         // Only catalog/document lists ever declare a map config, so mapMode is never true for a
@@ -3906,15 +2965,13 @@ export function EntityListView({
           >
             {pageRows == null && !relocateToolbar ? (
               <div className="flex items-center justify-center py-10 text-sm text-muted-foreground">
-                <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />
+                <Spinner className="mr-2" />
                 {t("loading.generic")}
               </div>
             ) : loadFailed && !relocateToolbar ? (
               <ListLoadError onRetry={() => loadInitial(false)} />
             ) : loadedRows.length === 0 && !relocateToolbar ? (
-              <div className="px-4 py-10 text-center text-sm text-muted-foreground">
-                {debounced ? t("empty.noMatches") : t("empty.noRecords")}
-              </div>
+              emptyBody
             ) : (
               <CustomRenderer selectedIds={rendererSelectedIds}
                 setSelection={openable && !picking ? setRendererSelection : undefined}
@@ -3924,7 +2981,7 @@ export function EntityListView({
             )}
             {loadingMore && !ownsLoadingMore ? (
               <div role="status" className={cn("flex items-center justify-center gap-2 py-3 text-xs text-muted-foreground", surfaceMode && "pointer-events-none absolute bottom-0 inset-x-0")}>
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                <Spinner />
                 {t("list.loadingMore")}
               </div>
             ) : null}
@@ -3964,6 +3021,7 @@ export function EntityListView({
           toggleAllSelection={toggleAllSelection}
           openRowMenu={openRowMenu}
           selectMode={selectMode}
+          empty={emptyBody}
           phoneRow={phone ? phoneRow : undefined}
           selecting={selecting}
           holdRow={longPress}
@@ -3993,6 +3051,7 @@ export function EntityListView({
         <div
           ref={scrollRef}
           onScroll={onScroll}
+          tabIndex={picking ? -1 : undefined}
           data-scroll-body=""
           className={cn(
             "overflow-auto overscroll-contain",
@@ -4019,13 +3078,13 @@ export function EntityListView({
             {/* body — a virtual window, with spacers standing in for off-screen rows. */}
             {loadFailed ? (
               <ListLoadError onRetry={() => loadInitial(false)} />
-            ) : pageRows != null && loadedRows.length === 0 ? (
-              <div className="px-4 py-10 text-center text-sm text-muted-foreground">
-                {debounced ? t("empty.noMatches") : t("empty.noRecords")}
-              </div>
-            ) : pageRows == null && phone ? (
+            ) : toppingUp && loadMoreFailed && loadedRows.length === 0 ? (
+              <ListLoadError onRetry={loadMore} />
+            ) : pageRows != null && loadedRows.length === 0 && !toppingUp ? (
+              emptyBody
+            ) : loadedRows.length === 0 && phone ? (
               <PhoneRowSkeleton count={Math.min(pageSize, 10)} media={!!phoneRow.media} />
-            ) : pageRows == null ? (
+            ) : loadedRows.length === 0 ? (
               // Loading placeholder — static bars (no pulse), one card-row each.
               Array.from({ length: Math.min(pageSize, 10) }).map((_, i) => (
                 <div
@@ -4174,8 +3233,7 @@ export function EntityListView({
                         leftPad,
                         // Conditional formatting (`style`, `_style` for register compatibility);
                         // selection wins over it.
-                        !isSelected && rowStyleClass(entityRowTone(row, list.rowStyle)),
-                        isSelected && "bg-primary/10"
+                        !isSelected && rowStyleClass(entityRowTone(row, list.rowStyle))
                       )}
                       style={phone ? { height: rowH } : { minHeight: ROW_H, gridTemplateColumns: template }}
                     >
@@ -4236,24 +3294,22 @@ export function EntityListView({
                             const busy = pending.has(`${c.key}:${entityRowId(row)}`);
                             const disabled = busy || st?.enabled === false;
                             return (
-                              <button
+                              <Button
                                 key={c.key}
                                 type="button"
+                                variant="ghost"
                                 disabled={disabled}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   runCommand(c, entityRowId(row)!);
                                 }}
-                                className="inline-flex size-7 items-center justify-center rounded-control text-muted-foreground hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
-                                title={label}
+                                onDoubleClick={(e) => e.stopPropagation()}
+                                className={cn("h-7 shrink-0 text-xs text-muted-foreground hover:bg-accent hover:text-foreground [&_svg]:size-[15px]", icon ? "w-7 p-0" : "max-w-40 px-2")}
+                                tooltip={icon ? label : c.description || false}
                                 aria-label={label}
                               >
-                                {busy ? (
-                                  <Loader2 className="size-[15px] animate-spin" aria-hidden="true" />
-                                ) : (
-                                  <Icon name={icon} size={15} />
-                                )}
-                              </button>
+                                {busy ? <Spinner /> : icon ? <Icon name={icon} size={15} /> : <span className="truncate">{label}</span>}
+                              </Button>
                             );
                           })}
                         </div>
@@ -4264,11 +3320,13 @@ export function EntityListView({
               </div>
             )}
             {/* A slim "loading more" row while the next keyset window is in flight. */}
-            {loadingMore ? (
+            {!loadedRows.length ? null : loadingMore ? (
               <div className="flex items-center justify-center gap-2 border-t border-border/50 py-3 text-xs text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                <Spinner />
                 {t("list.loadingMore")}
               </div>
+            ) : toppingUp && loadMoreFailed ? (
+              <ListLoadError onRetry={loadMore} />
             ) : null}
           </div>
         </div>
@@ -4296,5 +3354,6 @@ export function EntityListView({
         />
       ) : null}
     </div>
+    </OverflowTip>
   );
 }

@@ -1,7 +1,7 @@
-import { Badge, Button, DialogShell, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, toast, locale, text as t, useLocale, useTranslate } from "@onno/ui";
+import { Badge, Button, DialogShell, Label, Notice, SearchInput, Spinner, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, toast, locale, text as t, useLocale, useTranslate } from "@onno/ui";
 import { useEffect, useRef, useState } from "react";
 import { useId } from "react";
-import { Loader2, MailSearch, Search } from "@onno/ui/icons";
+import { MailSearch, Search } from "@onno/ui/icons";
 import { restoreMailboxMessage, searchMailbox, type MailboxAccount, type MailboxMessage } from "./mailboxApi";
 
 function messageDate(value: MailboxMessage["date"]): string {
@@ -96,7 +96,7 @@ export function MailboxSearch({ open, onOpenChange, accounts, onOpenConversation
       <form role="search" className="grid gap-3 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] sm:items-end"
         onSubmit={(event: { preventDefault: () => void }) => { event.preventDefault(); void run({ account, query }); }}>
         <div className="grid min-w-0 gap-1.5">
-          <Label htmlFor={accountId} className="text-xs text-muted-foreground">{t("crm.mailbox.account")}</Label>
+          <Label htmlFor={accountId}>{t("crm.mailbox.account")}</Label>
           <Select value={account} onValueChange={(value: string) => setAccount(value)} disabled={accounts.length < 2}>
             <SelectTrigger id={accountId} className="w-full min-w-0"><SelectValue>{chosen?.label ?? account}</SelectValue></SelectTrigger>
             <SelectContent>{accounts.map(item => <SelectItem key={item.address} value={item.address}>
@@ -105,9 +105,9 @@ export function MailboxSearch({ open, onOpenChange, accounts, onOpenConversation
           </Select>
         </div>
         <div className="grid min-w-0 gap-1.5">
-          <Label htmlFor={queryId} className="text-xs text-muted-foreground">{t("crm.mailbox.query")}</Label>
-          <Input id={queryId} type="search" autoFocus value={query} aria-describedby={hintId} autoComplete="off" spellCheck={false}
-            placeholder={t("crm.mailbox.placeholder")} onChange={(event: { target: { value: string } }) => setQuery(event.target.value)} />
+          <Label htmlFor={queryId}>{t("crm.mailbox.query")}</Label>
+          <SearchInput id={queryId} role="searchbox" autoFocus value={query} onValueChange={setQuery} aria-label={t("crm.mailbox.query")} aria-describedby={hintId}
+            placeholder={t("crm.mailbox.placeholder")} />
         </div>
         <Button type="submit" disabled={!account || !query.trim() || loading}>
           <Search className="size-4" aria-hidden="true" />{t("crm.mailbox.search")}
@@ -117,11 +117,8 @@ export function MailboxSearch({ open, onOpenChange, accounts, onOpenConversation
       {chosen && !chosen.canModify && <p role="note" className="rounded-field border border-border bg-muted/50 px-3 py-2 text-xs text-muted-foreground">{t("crm.mailbox.readOnly")}</p>}
 
       {loading ? <p role="status" className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
-        <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />{t("crm.mailbox.searching")}
-      </p> : error ? <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-field border border-destructive/40 px-3 py-2 text-sm text-destructive">
-        <span className="min-w-0">{error}</span>
-        {searched && <Button type="button" size="toolbar" variant="subtle" onClick={() => void run(searched)}>{t("crm.mailbox.retry")}</Button>}
-      </div> : !searched ? <p className="py-8 text-center text-sm text-muted-foreground">{t("crm.mailbox.start")}</p>
+        <Spinner />{t("crm.mailbox.searching")}
+      </p> : error ? <Notice tone="danger" action={searched ? <Button type="button" size="toolbar" variant="ghost" tooltip={false} onClick={() => void run(searched)}>{t("crm.mailbox.retry")}</Button> : undefined}>{error}</Notice> : !searched ? <p className="py-8 text-center text-sm text-muted-foreground">{t("crm.mailbox.start")}</p>
       : !messages.length ? <p role="status" className="py-8 text-center text-sm text-muted-foreground">{t("crm.mailbox.empty")}</p>
       : <ul aria-label={t("crm.mailbox.results")} className="divide-y divide-border rounded-field border border-border">
         {messages.map(message => <li key={message.id} className="grid gap-2 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
@@ -133,7 +130,7 @@ export function MailboxSearch({ open, onOpenChange, accounts, onOpenConversation
             </div>
             <p className="truncate text-sm text-foreground">{message.subject || t("crm.mailbox.noSubject")}</p>
             {message.snippet && <p className="line-clamp-2 text-xs text-muted-foreground">{message.snippet}</p>}
-            {rowErrors[message.id] && <p role="alert" className="mt-1 text-xs text-destructive">{rowErrors[message.id]}</p>}
+            {rowErrors[message.id] && <p role="alert" className="mt-1 text-xs text-destructive-text">{rowErrors[message.id]}</p>}
           </div>
           <div className="flex justify-end">
             {message.conversationId
@@ -145,7 +142,7 @@ export function MailboxSearch({ open, onOpenChange, accounts, onOpenConversation
         </li>)}
       </ul>}
       {!loading && !error && nextPage && searched && <div className="flex flex-col items-center gap-2">
-        {moreError && <p role="alert" className="text-xs text-destructive">{moreError}</p>}
+        {moreError && <p role="alert" className="text-xs text-destructive-text">{moreError}</p>}
         <Button type="button" size="toolbar" variant="ghost" disabled={loadingMore} onClick={() => void run(searched, nextPage)}>
           {loadingMore ? t("crm.mailbox.loadingMore") : moreError ? t("crm.mailbox.retry") : t("crm.mailbox.loadMore")}
         </Button>

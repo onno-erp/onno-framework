@@ -47,9 +47,6 @@ public final class UiMessages {
         d.put("task.label", "Tasks");
         d.put("task.title", "My tasks");
         d.put("task.search", "Search tasks");
-        d.put("task.loading", "Loading tasks…");
-        d.put("task.retry", "Retry");
-        d.put("task.retryHint", "Load your tasks again");
         d.put("task.empty", "You have no open tasks.");
         d.put("task.noMatches", "No tasks match this view.");
         d.put("task.mine", "Mine");
@@ -155,6 +152,59 @@ public final class UiMessages {
         d.put("upload.failed", "Couldn't upload \"{name}\".");
         d.put("periodClose.closed", "{name} closed through {date}");
         d.put("periodClose.reopened", "{name} reopened");
+        d.put("periodClose.title", "Period close");
+        d.put("periodClose.description", "Documents dated on or before a close date cannot be created, changed, deleted, posted or unposted.");
+        d.put("periodClose.step.configure", "1. Configure");
+        d.put("periodClose.step.review", "2. Review");
+        d.put("periodClose.close", "Close period");
+        d.put("periodClose.reopen", "Reopen period");
+        d.put("periodClose.reopenLock", "Reopen");
+        d.put("periodClose.reviewClose", "Review closure");
+        d.put("periodClose.reviewReopen", "Review reopening");
+        d.put("periodClose.review", "Review");
+        d.put("periodClose.through", "Through {date}");
+        d.put("periodClose.remove", "Remove lock");
+        d.put("periodClose.hard", "Hard close");
+        d.put("periodClose.soft", "Soft close");
+        d.put("periodClose.impact.close", "Documents in this scope dated on or before {date} will be locked.");
+        d.put("periodClose.impact.closeHard", "Documents in this scope dated on or before {date} will be locked, including adjustments and overrides.");
+        d.put("periodClose.impact.remove", "This lock will be removed. Other locks still apply.");
+        d.put("periodClose.impact.soften", "The date stays the same and this hard close becomes a soft close.");
+        d.put("periodClose.impact.moveBack", "This lock will move back to {date} and become a soft close. Other locks still apply.");
+        d.put("periodClose.scope", "Applies to");
+        d.put("periodClose.scope.all", "All documents");
+        d.put("periodClose.scope.register", "Register · {name}");
+        d.put("periodClose.scope.organization", "Organization · {name}");
+        d.put("periodClose.scope.other", "Other scope…");
+        d.put("periodClose.scope.key", "Scope key");
+        d.put("periodClose.date", "Close through (inclusive)");
+        d.put("periodClose.newDate", "New close date (optional)");
+        d.put("periodClose.current", "Currently closed through {date}. Leave the date blank to remove this lock.");
+        d.put("periodClose.current.soften", "Keep the same date to convert it to a soft close.");
+        d.put("periodClose.date.later", "Pick an earlier date or clear it.");
+        d.put("periodClose.date.earlier", "To move the close date back, use Reopen on the active lock.");
+        d.put("periodClose.reason", "Reason for reopening");
+        d.put("periodClose.options", "Lock type and note");
+        d.put("periodClose.hard.hint", "Blocks authorized adjustments and overrides until reopened.");
+        d.put("periodClose.hard.locked", "To switch this lock to soft, use Reopen.");
+        d.put("periodClose.note", "Note (optional)");
+        d.put("periodClose.locks", "Active locks");
+        d.put("periodClose.empty", "No period is closed.");
+        d.put("periodClose.log", "Activity log");
+        d.put("periodClose.log.empty", "No recent changes.");
+        d.put("periodClose.log.close", "{scope}: closed through {date}");
+        d.put("periodClose.log.closeHard", "{scope}: hard-closed through {date}");
+        d.put("periodClose.log.reopen", "{scope}: reopened (was closed through {previous})");
+        d.put("periodClose.log.moveBack", "{scope}: now closed through {date} (was {previous})");
+        d.put("periodClose.log.override", "{scope}: override in the closed period: {document}");
+        d.put("periodClose.log.adjustment", "{scope}: adjustment in the closed period: {document}");
+        d.put("periodClose.op.CREATE", "created");
+        d.put("periodClose.op.UPDATE", "changed");
+        d.put("periodClose.op.DELETE", "deleted");
+        d.put("periodClose.op.POST", "posted");
+        d.put("periodClose.op.REPOST", "re-posted");
+        d.put("periodClose.op.UNPOST", "unposted");
+        d.put("periodClose.op.RESTORE", "recalculated");
 
         // CRM inbox widget (onno-crm-starter) — keep in sync with DEFAULT_MESSAGES.
         d.put("crm.activity.addSummary", "Add a call or meeting summary");
@@ -223,6 +273,7 @@ public final class UiMessages {
         d.put("crm.connections.adminManaged", "Managed by an administrator.");
         d.put("crm.connections.loadError", "Could not load connections. Try again.");
         d.put("crm.connections.retry", "Retry");
+        d.put("crm.connections.setupUnavailable", "Setup unavailable");
         d.put("crm.connections.loading", "Loading connections");
         d.put("crm.connections.yourAccounts", "Accounts");
         d.put("crm.connections.emptyTitle", "No accounts here yet");
@@ -308,6 +359,8 @@ public final class UiMessages {
         d.put("crm.zoom.dateTime", "Date and time");
         d.put("crm.zoom.duration", "Duration (minutes)");
         d.put("crm.zoom.durationError", "Choose a duration between 5 and 240 minutes.");
+        d.put("crm.zoom.hint", "Paste a link from Zoom. Saving adds the call to this client's history and prepares an invitation in the reply box. Send it when ready.");
+        d.put("crm.zoom.invitation", "Let's meet on Zoom on {when}.\nDuration: {minutes} minutes\n{link}");
         d.put("crm.zoom.hostError", "Use an HTTPS meeting link on zoom.us.");
         d.put("crm.zoom.invalidLink", "Paste a valid Zoom meeting link.");
         d.put("crm.zoom.link", "Zoom meeting link");
@@ -395,6 +448,13 @@ public final class UiMessages {
         d.put("crm.action.retry", "Retry");
         d.put("crm.contact.name", "Name");
         d.put("crm.contact.section", "Contact");
+        d.put("crm.contact.copy", "Copy {name}");
+        d.put("crm.contact.copied", "Copied");
+        d.put("crm.contact.loading", "Loading contact…");
+        d.put("crm.contact.unknown", "Unknown");
+        d.put("crm.contact.linked", "Linked by the provider");
+        d.put("crm.contact.unverified", "Entered by hand, not verified");
+        d.put("crm.contact.openSaved", "Open a saved customer to view contact details.");
         // Composer: the large window (ILES-16) and drafts kept per conversation (ILES-19).
         d.put("crm.composer.expand", "Open in a larger window");
         d.put("crm.composer.maximize", "Fill the screen");
@@ -645,11 +705,16 @@ public final class UiMessages {
         // Action buttons / row-menu items.
         d.put("action.new", "New");
         d.put("action.add", "Add");
-        d.put("form.tabularKeyboardHint", "Tab to move between fields · Enter to continue from a text or number field");
+        d.put("form.tabularKeyboardHint", "Tab goes to the next cell, Enter too and adds a row after the last one · ↑ ↓ change row · {open} opens the chosen record · {duplicate} duplicates the row, {remove} removes it · Cells copied from a spreadsheet can be pasted");
         d.put("form.rowActions", "Row actions");
         d.put("form.rowField", "Row {row}: {field}");
         d.put("form.removeRow", "Remove row {row}");
         d.put("form.rowRemoved", "Row removed");
+        d.put("form.duplicateRow", "Duplicate row {row}");
+        d.put("form.pasted", "Cells pasted: {count}");
+        d.put("form.pastedPartly", "Cells pasted: {count}. Not taken: {skipped} (references, locked columns or values that do not fit)");
+        d.put("form.undoPaste", "Undo paste");
+        d.put("tooltip.form.undoPaste", "Bring back the rows as they were before the paste");
         d.put("form.undoRemoveRow", "Undo remove");
         d.put("action.addRow", "Add row");
         d.put("action.cancel", "Cancel");
@@ -680,6 +745,8 @@ public final class UiMessages {
 
         // Record change history panel (@Catalog/@Document(history = true)).
         d.put("history.title", "History");
+        d.put("presence.viewers", "Viewing now: {count}");
+        d.put("presence.more", "{count} more");
         d.put("history.loading", "Loading…");
         d.put("history.empty", "No changes recorded yet.");
         d.put("history.loadError", "Could not load the history.");
@@ -756,6 +823,8 @@ public final class UiMessages {
         d.put("chart.other", "Other");
         d.put("recentRecords.title", "Recent records");
         d.put("calendar.today", "Today");
+        d.put("calendar.now", "Now");
+        d.put("calendar.time", "Time");
         d.put("calendar.month", "Month");
         d.put("calendar.week", "Week");
         d.put("calendar.previous", "Previous");
@@ -831,6 +900,7 @@ public final class UiMessages {
         // its own label via section(...).page("/settings", "…", "settings").)
         d.put("nav.dashboard", "Dashboard");
         d.put("home.greeting", "Welcome back, {name}");
+        d.put("home.report", "Report");
 
         // Notification center (bell beside the profile + right slide-over). Mirror messages.ts DEFAULT_MESSAGES.
         d.put("notifications.title", "Notifications");
@@ -845,6 +915,7 @@ public final class UiMessages {
         d.put("notifications.today", "Today");
         d.put("notifications.thisWeek", "Earlier this week");
         d.put("notifications.older", "Older");
+        d.put("notifications.type", "Type");
 
         // App shell / account island.
         d.put("shell.signedInAs", "Signed in as");
@@ -918,7 +989,6 @@ public final class UiMessages {
         d.put("password.repeat", "Repeat new password");
         d.put("password.minLength", "At least {n} characters.");
         d.put("password.mismatch", "The new passwords don't match.");
-        d.put("password.saving", "Saving…");
         d.put("form.documentDate.hint", "Left blank, it is set to the current time on save.");
         d.put("field.posted", "Status");
 
@@ -1018,6 +1088,12 @@ public final class UiMessages {
         d.put("list.filterHint", "Filter by {label}");
         d.put("list.clear", "Clear");
         d.put("list.clearAll", "Clear all");
+        d.put("list.noOptions", "No values to filter by");
+        d.put("list.optionsFailed", "Couldn't load the values.");
+        d.put("list.clearSearch", "Clear search");
+        d.put("list.clearFilters", "Clear filters");
+        d.put("list.scrollBack", "Scroll back");
+        d.put("list.scrollOn", "Scroll to the rest");
         d.put("list.done", "Done");
         d.put("list.rangeFrom", "From");
         d.put("list.rangeTo", "To");
@@ -1035,6 +1111,15 @@ public final class UiMessages {
         d.put("map.showingFirst", "showing the first {shown} of {total}");
         d.put("map.recordsHere", "{count} records here");
         d.put("map.more", "+{count} more");
+        d.put("map.draw.point", "Point");
+        d.put("map.draw.line", "Line");
+        d.put("map.draw.area", "Area");
+        d.put("map.draw.finish", "Finish");
+        d.put("map.draw.undo", "Undo");
+        d.put("map.draw.clear", "Clear");
+        d.put("map.draw.pointHint", "Click the map to drop points.");
+        d.put("map.draw.lineHint", "Click to add points; double-click or press Finish to complete. Drag a point to move it; right-click a shape to delete it.");
+        d.put("map.draw.hint", "Pick a tool to draw. Drag a point to move it; right-click a shape to delete it.");
 
         // Pane-level load failures (the web client's content-pane error surface), shaped by HTTP
         // status. "forbidden" is the access-denied surface a user sees opening an entity their role
@@ -1098,10 +1183,12 @@ public final class UiMessages {
         d.put("form.select", "Select {name}…");
         d.put("form.clearSelection", "Clear selection");
         d.put("form.noSelection", "No selection");
+        d.put("form.secretPlaceholder", "Enter to set, leave blank to keep the current one");
         d.put("form.hexColor", "Hex color");
         d.put("form.chooseColor", "Choose color");
         d.put("ref.selectedElsewhere", "Selected in another row");
         // A reference to a record the viewer may not open (record-level access policies).
+        d.put("ref.unavailable", "Not available");
         d.put("ref.restricted", "Restricted");
         d.put("ref.restrictedHint", "You don't have access to this record");
         d.put("ref.alreadySelected", "Already selected");
@@ -1123,6 +1210,8 @@ public final class UiMessages {
         d.put("ref.folder", "Folder");
         d.put("ref.folders", "Folders");
         d.put("ref.location", "Location");
+        d.put("ref.moreFolders", "Show more");
+        d.put("ref.chosen", "Selected: {name}");
         d.put("ref.pickEmpty", "Nothing to select here");
 
         // Client-side validation messages (mirrors the server's AttributeValidator).

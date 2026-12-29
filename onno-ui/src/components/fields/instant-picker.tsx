@@ -2,7 +2,7 @@ import { DateTimePicker, type DateTimePickerProps } from "./date-time-picker";
 import { displayTimeZone, instantToWall, wallToInstant } from "../../lib/time-zone";
 
 export interface InstantPickerProps extends DateTimePickerProps {
-  /** IANA zone to edit in; defaults to the display zone (`onno.ui.time-zone`, else the browser's). */
+  /** IANA zone to edit in, named after the time in the field; defaults to the display zone (`onno.ui.time-zone`, else the browser's). */
   timeZone?: string;
 }
 
@@ -15,16 +15,14 @@ export interface InstantPickerProps extends DateTimePickerProps {
 export function InstantPicker({ value, onChange, timeZone, ...props }: InstantPickerProps) {
   const zone = timeZone ?? displayTimeZone();
   return (
-    <div className="flex w-full items-center gap-2" title={zone}>
-      <DateTimePicker
-        {...props}
-        value={instantToWall(value, zone)}
-        onChange={(wall) => onChange(wallToInstant(wall, zone))}
-      />
-      <span className="shrink-0 text-xs text-muted-foreground" data-testid="instant-zone">
-        {zoneLabel(zone, value)}
-      </span>
-    </div>
+    <DateTimePicker
+      {...props}
+      value={instantToWall(value, zone)}
+      onChange={(wall) => onChange(wallToInstant(wall, zone))}
+      onPasteInstant={onChange}
+      timeZone={zone}
+      zoneLabel={zoneLabel(zone, value)}
+    />
   );
 }
 

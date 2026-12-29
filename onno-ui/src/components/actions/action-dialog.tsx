@@ -1,9 +1,10 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
-import { LoaderCircle } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { useMessages } from "../../providers/messages-provider";
 import { Button } from "../ui/button";
 import { DialogShell, type DialogShellSize } from "../ui/dialog-shell";
 import { Notice } from "../ui/blocks";
+import { Spinner } from "../ui/spinner";
 import { toast } from "../ui/toast";
 
 export interface ActionDialogProps {
@@ -59,13 +60,13 @@ export function ActionDialog({ open, onOpenChange, title, description, confirmLa
 
   return (
     <DialogShell open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next); }} title={title} description={description}
-      tone={destructive ? "warning" : "info"} size={size} icon={icon} role={destructive ? "alertdialog" : "dialog"}
+      tone={destructive ? "error" : "info"} size={size} icon={icon ?? (destructive ? <TriangleAlert aria-hidden="true" /> : undefined)} role={destructive ? "alertdialog" : "dialog"}
       dismissable={!busy}
       footer={<>
         <Button type="button" variant="ghost" disabled={busy} tooltip={false} onClick={() => onOpenChange(false)}>{t("action.cancel")}</Button>
         <Button type={body ? "submit" : "button"} form={body ? formId : undefined} onClick={body ? undefined : () => void submit()}
           variant={destructive ? "destructive" : "default"} disabled={busy || disabled} tooltip={false}>
-          {busy ? <LoaderCircle className="animate-spin motion-reduce:animate-none" /> : null}{confirmLabel}
+          {busy ? <Spinner /> : null}{confirmLabel}
         </Button>
       </>}>
       {body ? (

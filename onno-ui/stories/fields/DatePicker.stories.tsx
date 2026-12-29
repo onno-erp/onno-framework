@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { DatePicker, Label } from "@onno/ui";
 
-/** A `LocalDate` field: segmented keyboard entry plus a calendar popover. Value is "yyyy-MM-dd". */
+/** A `LocalDate` field: segmented keyboard entry, a pasted date, or a calendar popover. Value is "yyyy-MM-dd". */
 const meta = {
   title: "Fields/DatePicker",
   component: DatePicker,
@@ -29,7 +29,8 @@ export const Playground: Story = {
 
 export const Empty: Story = { args: { value: "" } };
 
-export const Required: Story = { args: { value: "", isRequired: true } };
+/** A required date has no clear button. */
+export const Required: Story = { args: { isRequired: true } };
 
 export const Invalid: Story = { args: { isInvalid: true } };
 

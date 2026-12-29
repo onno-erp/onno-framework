@@ -225,7 +225,7 @@ async function disconnect() {
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Write a message" })));
   fireEvent.click(screen.getByRole("button", { name: "Chat settings" }));
   expect(screen.getByText("Acme AI is connected as ann@example.invalid.")).toBeTruthy();
-  fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Disconnect" }));
 }
 
 it("returns to sign-in and says so when the provider did not confirm the disconnect", async () => {

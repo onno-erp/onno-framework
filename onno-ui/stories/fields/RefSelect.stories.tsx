@@ -7,7 +7,8 @@ import { mockApi } from "../../.storybook/msw";
 /**
  * The one reference picker (`Ref<T>` fields): a typeahead over the target catalog or document,
  * searched server-side, with "+ New", "Show all…" (the full list dialog), open and clear buttons.
- * `where` narrows the offered records (a cascading field).
+ * `where` narrows the offered records (a cascading field). The muted line under each name comes from
+ * `secondaryField`, else the target's `reference.secondary` customization, else its list columns.
  */
 const meta = {
   title: "Fields/RefSelect",
@@ -40,6 +41,12 @@ export const Book: Story = {
   render: (args) => <Controlled {...args} label="Book" clearable />,
 };
 
+/** Several fields tell records of one name apart; empty ones are skipped. */
+export const SeveralDetails: Story = {
+  args: { secondaryField: ["city", "email"] },
+  render: (args) => <Controlled {...args} label="Customer" clearable />,
+};
+
 /** A document target. */
 export const Order: Story = {
   args: { targetName: "Orders", refKind: "document" },
@@ -61,4 +68,10 @@ export const Disabled: Story = {
 export const NoOptions: Story = {
   beforeEach: mockApi(http.post("/api/ref-options/search", () => HttpResponse.json([]))),
   render: (args) => <Controlled {...args} label="Customer" placeholder="Nobody to pick" />,
+};
+
+/** The search failed: the options say so and offer another try. */
+export const Failed: Story = {
+  beforeEach: mockApi(http.post("/api/ref-options/search", () => HttpResponse.json({ status: 500 }, { status: 500 }))),
+  render: (args) => <Controlled {...args} label="Customer" />,
 };

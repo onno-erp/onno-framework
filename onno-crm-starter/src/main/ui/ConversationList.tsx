@@ -41,7 +41,7 @@ export function ConversationList({ children, active = true, hasMore, loadingMore
     {active && hasMore && loadMore && <div className="px-3 py-2 text-center">
       {/* Only a failure earns a control: there is nothing to press while paging is working. */}
       {loadMoreFailed ? <>
-        <p role="alert" className="mb-2 text-xs text-destructive">{t("crm.inbox.loadMoreError")}</p>
+        <p role="alert" className="mb-2 text-xs text-destructive-text">{t("crm.inbox.loadMoreError")}</p>
         <Button type="button" variant="ghost" size="sm" onClick={loadMore}>{t("crm.inbox.loadMoreRetry")}</Button>
       </> : <p role="status" className="text-xs text-muted-foreground">
         {loadingMore ? "Loading more conversations…" : " "}
@@ -105,7 +105,7 @@ export function InboxSkeleton() {
     <div className="crm-inbox-skeleton grid h-full min-h-0 gap-3 overflow-hidden">
       <section className="min-h-0 overflow-hidden rounded-panel border bg-card">
         <div className="space-y-4 border-b border-border/50 p-3">
-          <div className="text-sm font-semibold">{t("crm.inbox.conversations")}</div>
+          <div className="text-sm font-medium">{t("crm.inbox.conversations")}</div>
           <div aria-hidden="true" className="h-9 rounded-field bg-muted motion-safe:animate-pulse" />
         </div>
         <ConversationListSkeleton />

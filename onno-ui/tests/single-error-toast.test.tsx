@@ -198,7 +198,7 @@ describe("one failed request, one toast", () => {
       await screen.findByText("Review order O-42");
       fireEvent.click(screen.getByRole("button", { name: "Delegate" }));
       fireEvent.click(await screen.findByRole("button", { name: /Mina Lee/i }));
-      fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Covering annual leave" } });
+      fireEvent.change(screen.getByLabelText(/^Reason/), { target: { value: "Covering annual leave" } });
       fireEvent.click(screen.getByRole("button", { name: "Delegate" }));
 
       expect(await toastsAfterFailure()).toEqual([["Only the assignee can delegate"]]);

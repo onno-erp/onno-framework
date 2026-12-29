@@ -1,6 +1,9 @@
 import * as React from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";
 import { Check, ChevronDown, ChevronUp } from "lucide-react";
+import { ClearButton } from "./field-button";
+import { fieldFrameClass } from "./field-frame";
+import { optionRowClass } from "./option";
 import { Drawer } from "vaul";
 import { popupEntrance } from "./popup-motion";
 import { cn } from "../../lib/utils";
@@ -11,7 +14,8 @@ import { dialogBackdropClass, useDialogPortal } from "./dialog-portal";
 const SelectOpenContext = React.createContext<{
   drawerOpen: boolean;
   setOpen: (open: boolean) => void;
-}>({ drawerOpen: false, setOpen: () => {} });
+  disabled: boolean;
+}>({ drawerOpen: false, setOpen: () => {}, disabled: false });
 
 const Select = ({ open: openProp, defaultOpen, onOpenChange, ...props }: React.ComponentPropsWithoutRef<typeof SelectPrimitive.Root>) => {
   const overlay = useFacetOverlay();
@@ -55,7 +59,7 @@ const Select = ({ open: openProp, defaultOpen, onOpenChange, ...props }: React.C
   );
 
   return (
-    <SelectOpenContext.Provider value={{ drawerOpen, setOpen }}>
+    <SelectOpenContext.Provider value={{ drawerOpen, setOpen, disabled: !!props.disabled }}>
       <SelectPrimitive.Root open={framedOverlay ? mountedOpen : requestedOpen} onOpenChange={setOpen} {...props} />
     </SelectOpenContext.Provider>
   );
@@ -65,27 +69,50 @@ const SelectValue = SelectPrimitive.Value;
 
 /** Shared closed-trigger geometry for enum selects and searchable reference pickers. */
 export const selectTriggerClassName =
-  "onno-field flex h-9 w-full items-center justify-between whitespace-nowrap rounded-field border border-input bg-muted px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-destructive aria-[invalid=true]:focus:ring-destructive/40";
+  cn(fieldFrameClass, "flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap px-3 py-2");
 
 const SelectTrigger = React.forwardRef<
   React.ComponentRef<typeof SelectPrimitive.Trigger>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger>
->(({ className, children, ...props }, ref) => (
-  <SelectPrimitive.Trigger
-    ref={ref}
-    className={cn(
-      selectTriggerClassName,
-      "[&>span]:line-clamp-1",
-      className
-    )}
-    {...props}
-  >
-    {children}
-    <SelectPrimitive.Icon asChild>
-      <ChevronDown className="h-4 w-4 opacity-50" />
-    </SelectPrimitive.Icon>
-  </SelectPrimitive.Trigger>
-));
+  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger> & {
+    /** Shows a clear button in the field; null while a clearable field has no value to clear. */
+    onClear?: (() => void) | null;
+  }
+>(({ className, children, onClear, ...props }, ref) => {
+  const own = React.useRef<HTMLButtonElement | null>(null);
+  // `disabled` may sit on the Select as well as on its trigger.
+  const { disabled } = React.useContext(SelectOpenContext);
+  const clearable = !!onClear && !props.disabled && !disabled;
+  React.useImperativeHandle(ref, () => own.current!, []);
+  const trigger = (
+    <SelectPrimitive.Trigger
+      ref={own}
+      className={cn(
+        selectTriggerClassName,
+        "[&>span]:line-clamp-1",
+        className
+      )}
+      {...props}
+    >
+      {children}
+      {/* Keeps the label clear of the button laid over the field: a button may not hold another. */}
+      {clearable ? <i aria-hidden="true" className="ml-auto w-6 shrink-0" /> : null}
+      <SelectPrimitive.Icon asChild>
+        <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+      </SelectPrimitive.Icon>
+    </SelectPrimitive.Trigger>
+  );
+  // A field that can be cleared keeps its wrapper while empty, so clearing never remounts the trigger.
+  return onClear === undefined ? trigger : (
+    <div className="relative min-w-0">
+      {trigger}
+      {clearable ? (
+        <span className="absolute inset-y-0 right-8 flex items-center">
+          <ClearButton onClick={() => { onClear(); own.current?.focus(); }} />
+        </span>
+      ) : null}
+    </div>
+  );
+});
 SelectTrigger.displayName = SelectPrimitive.Trigger.displayName;
 
 const SelectScrollUpButton = React.forwardRef<
@@ -192,7 +219,7 @@ const SelectContent = React.forwardRef<
       <SelectPrimitive.Content
         ref={ref}
         className={cn(
-          "relative z-50 max-h-96 min-w-[8rem] overflow-hidden rounded-card border bg-popover text-popover-foreground shadow-raised",
+          "relative z-50 max-h-[min(24rem,var(--radix-select-content-available-height))] min-w-[8rem] max-w-[calc(100vw-1rem)] overflow-hidden rounded-card border bg-popover text-popover-foreground shadow-raised",
           popupEntrance,
           position === "popper" &&
             "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
@@ -225,7 +252,8 @@ const SelectItem = React.forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      "flex w-full cursor-default select-none items-center gap-2 rounded-field px-2 py-1.5 text-sm outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      optionRowClass,
+      "focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
       className
     )}
     {...props}

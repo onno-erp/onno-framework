@@ -4,9 +4,9 @@ import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, History, Lock, LockOpen } from "lucide-react";
 import { api, type PeriodCloseAuditEntry, type PeriodCloseState } from "../../lib/api";
 import { notifyError } from "../../lib/notify-error";
-import { SHORT_DATE } from "../../lib/format";
-import { formatTimestampDefault } from "../../lib/cell-format";
+import { DATE_TIME, SHORT_DATE } from "../../lib/format";
 import { useModel } from "../../lib/model-store";
+import type { Translate } from "../../lib/messages";
 import { Boundary } from "../pages/boundary";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -16,8 +16,10 @@ import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Textarea } from "../ui/textarea";
+import { Spinner } from "../ui/spinner";
 import { toast } from "../ui/toast";
 import { DatePicker } from "../fields/date-picker";
+import { WidgetError, WidgetSkeleton } from "./widget-state";
 
 /** Props of {@link PeriodClose}. */
 export interface PeriodCloseProps {
@@ -45,8 +47,9 @@ const disclosureChevronClassName = "ml-auto size-4 shrink-0 text-muted-foregroun
  * Place it on any page: `<PeriodClose />`. The server enforces who may manage periods.
  */
 export function PeriodClose(props: PeriodCloseProps) {
+  const t = useMessages();
   return (
-    <Boundary label={props.title || "Period close"}>
+    <Boundary label={props.title || t("periodClose.title")}>
       <PeriodCloseBody {...props} />
     </Boundary>
   );
@@ -59,6 +62,7 @@ function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
   const { date: formatDate } = useFormatters();
   const showDate = (value: string) => formatDate(value, SHORT_DATE) || value;
   const [state, setState] = useState<PeriodCloseState | null>(null);
+  const [failed, setFailed] = useState(false);
   const [audit, setAudit] = useState<PeriodCloseAuditEntry[]>([]);
   const [mode, setMode] = useState<Mode>("close");
   const [scope, setScope] = useState("global");
@@ -80,24 +84,26 @@ function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
   const selectedScope = mode === "reopen" ? scope : closeScope === customScopeOption ? customScope.trim() : closeScope;
   const currentLock = locks?.find((lock) => lock.scope === selectedScope);
   const previousDate = currentLock?.closedThrough;
-  const scopeLabel = currentLock?.label ?? labelScope(selectedScope);
+  const scopeLabel = currentLock?.label ?? labelScope(selectedScope, t);
   const reopening = mode === "reopen";
-  const action = reopening ? "Reopen period" : "Close period";
+  const action = t(reopening ? "periodClose.reopen" : "periodClose.close");
   const canReview = !!selectedScope && (reopening
     ? !!previousDate && !!reason.trim() && (!date || date < previousDate || (date === previousDate && currentLock?.state === "hard"))
     : !!date && (!previousDate || date >= previousDate) && (currentLock?.state !== "hard" || hard));
   const impact = !reopening
-    ? `Documents in this scope dated on or before ${showDate(date)} will be locked${hard ? ", including adjustments and overrides" : ""}.`
-    : !date ? "This lock will be removed. Other locks still apply."
-      : date === previousDate ? "The date stays the same and this hard close becomes a soft close."
-        : `This lock will move back to ${showDate(date)} and become a soft close. Other locks still apply.`;
+    ? t(hard ? "periodClose.impact.closeHard" : "periodClose.impact.close", { date: showDate(date) })
+    : !date ? t("periodClose.impact.remove")
+      : date === previousDate ? t("periodClose.impact.soften")
+        : t("periodClose.impact.moveBack", { date: showDate(date) });
 
   const load = useCallback(async () => {
+    setFailed(false);
     try {
       const next = await api.getPeriodClose();
       setState(next);
       setAudit(next.canManage ? await api.getPeriodCloseAudit(auditRows) : []);
     } catch (e) {
+      setFailed(true);
       notifyError(e);
     }
   }, [auditRows]);
@@ -142,11 +148,11 @@ function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{title || "Period close"}</CardTitle>
+        <CardTitle className="text-base tracking-normal">{title || t("periodClose.title")}</CardTitle>
         <CardDescription>
           {state?.canManage
-            ? <><span className={!reviewing ? "font-medium text-foreground" : undefined}>1. Configure</span> · <span className={reviewing ? "font-medium text-foreground" : undefined}>2. Review</span></>
-            : "Documents dated on or before a close date cannot be created, changed, deleted, posted or unposted."}
+            ? <><span className={!reviewing ? "font-medium text-foreground" : undefined}>{t("periodClose.step.configure")}</span> · <span className={reviewing ? "font-medium text-foreground" : undefined}>{t("periodClose.step.review")}</span></>
+            : t("periodClose.description")}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -162,16 +168,16 @@ function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
           >
             {reviewing ? (
               <div className="space-y-2 rounded-card border border-border bg-muted p-4" aria-live="polite">
-                <h3 className="text-sm font-medium">Review {reopening ? "reopening" : "closure"}</h3>
-                <p className="text-sm">{scopeLabel} · {date ? `Through ${showDate(date)}` : "Remove lock"}{!reopening && ` · ${hard ? "Hard close" : "Soft close"}`}</p>
+                <h3 className="text-sm font-medium">{t(reopening ? "periodClose.reviewReopen" : "periodClose.reviewClose")}</h3>
+                <p className="text-sm">{scopeLabel} · {date ? t("periodClose.through", { date: showDate(date) }) : t("periodClose.remove")}{!reopening && ` · ${t(hard ? "periodClose.hard" : "periodClose.soft")}`}</p>
                 <p className="text-sm text-muted-foreground">{impact}</p>
                 {reason.trim() && <p className="whitespace-pre-wrap break-words text-sm">{reason.trim()}</p>}
               </div>
             ) : (
               <>
-                {reopening && <h3 className="text-sm font-medium">Reopen period</h3>}
+                {reopening && <h3 className="text-sm font-medium">{t("periodClose.reopen")}</h3>}
                 <div className="space-y-2">
-                  <Label htmlFor={reopening ? undefined : `${id}-scope`}>Applies to</Label>
+                  <Label htmlFor={reopening ? undefined : `${id}-scope`}>{t("periodClose.scope")}</Label>
                   {reopening ? (
                     <p id={`${id}-scope`} className="text-sm">{scopeLabel}</p>
                   ) : (
@@ -179,48 +185,48 @@ function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
                       setScope(value);
                       setHard(locks?.some((lock) => lock.scope === value && lock.state === "hard") ?? false);
                     }}>
-                      <SelectTrigger id={`${id}-scope`} className="h-10 gap-2 pr-3 [&>svg]:shrink-0"><SelectValue /></SelectTrigger>
+                      <SelectTrigger id={`${id}-scope`} className="gap-2"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {scopeOptions.map((value) => (
-                          <SelectItem key={value} value={value}>{locks?.find((lock) => lock.scope === value)?.label ?? labelScope(value)}</SelectItem>
+                          <SelectItem key={value} value={value}>{locks?.find((lock) => lock.scope === value)?.label ?? labelScope(value, t)}</SelectItem>
                         ))}
-                        <SelectItem value={customScopeOption}>Other scope…</SelectItem>
+                        <SelectItem value={customScopeOption}>{t("periodClose.scope.other")}</SelectItem>
                       </SelectContent>
                     </Select>
                   )}
                   {!reopening && closeScope === customScopeOption && (
                     <div className="space-y-2">
-                      <Label htmlFor={`${id}-custom`}>Scope key</Label>
+                      <Label htmlFor={`${id}-custom`}>{t("periodClose.scope.key")}</Label>
                       <Input id={`${id}-custom`} placeholder="organization:…" value={customScope} onChange={(event) => setCustomScope(event.target.value)} />
                     </div>
                   )}
                 </div>
                 <div className="space-y-2">
-                  <Label id={`${id}-date-label`}>{reopening ? "New close date (optional)" : "Close through (inclusive)"}</Label>
+                  <Label id={`${id}-date-label`}>{t(reopening ? "periodClose.newDate" : "periodClose.date")}</Label>
                   <DatePicker value={date} onChange={setDate} aria-labelledby={`${id}-date-label`} />
                   {reopening && previousDate && (
                     <p className="text-sm text-muted-foreground">
-                      Currently closed through {showDate(previousDate)}. Leave the date blank to remove this lock.
-                      {currentLock?.state === "hard" && " Keep the same date to convert it to a soft close."}
+                      {t("periodClose.current", { date: showDate(previousDate) })}
+                      {currentLock?.state === "hard" && ` ${t("periodClose.current.soften")}`}
                     </p>
                   )}
                   {!!date && !!previousDate && (reopening
                     ? date > previousDate || (date === previousDate && currentLock?.state !== "hard")
                     : date < previousDate) && (
                     <p className="text-sm text-destructive-text">
-                      {reopening ? "Pick an earlier date or clear it." : "To move the close date back, use Reopen on the active lock."}
+                      {t(reopening ? "periodClose.date.later" : "periodClose.date.earlier")}
                     </p>
                   )}
                 </div>
                 {reopening ? (
                   <div className="space-y-2">
-                    <Label htmlFor={`${id}-reason`}>Reason for reopening</Label>
+                    <Label htmlFor={`${id}-reason`}>{t("periodClose.reason")}</Label>
                     <Textarea id={`${id}-reason`} required value={reason} onChange={(event) => setReason(event.target.value)} />
                   </div>
                 ) : (
                   <details open className="group rounded-card border border-border">
                     <summary className={disclosureClassName}>
-                      Lock type and note
+                      {t("periodClose.options")}
                       <ChevronDown className={disclosureChevronClassName} aria-hidden="true" />
                     </summary>
                     <div className="space-y-4 px-3 pb-3 pt-1">
@@ -233,15 +239,15 @@ function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
                           aria-describedby={`${id}-hard-help`}
                         />
                         <div className="space-y-1">
-                          <Label htmlFor={`${id}-hard`}>Hard close</Label>
+                          <Label htmlFor={`${id}-hard`}>{t("periodClose.hard")}</Label>
                           <p id={`${id}-hard-help`} className="text-sm text-muted-foreground">
-                            Blocks authorized adjustments and overrides until reopened.
-                            {currentLock?.state === "hard" && " To switch this lock to soft, use Reopen."}
+                            {t("periodClose.hard.hint")}
+                            {currentLock?.state === "hard" && ` ${t("periodClose.hard.locked")}`}
                           </p>
                         </div>
                       </div>
                       <div className="space-y-2">
-                        <Label htmlFor={`${id}-reason`}>Note (optional)</Label>
+                        <Label htmlFor={`${id}-reason`}>{t("periodClose.note")}</Label>
                         <Textarea id={`${id}-reason`} value={reason} onChange={(event) => setReason(event.target.value)} />
                       </div>
                     </div>
@@ -250,29 +256,29 @@ function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
               </>
             )}
             <div className="flex flex-wrap justify-end gap-2">
-              {reviewing && <Button type="button" variant="outline" tooltip={false} disabled={busy} onClick={() => setReviewing(false)}>Back</Button>}
-              {reopening && <Button type="button" variant="outline" tooltip={false} disabled={busy} onClick={() => resetForm("close")}>Cancel</Button>}
+              {reviewing && <Button type="button" variant="ghost" tooltip={false} disabled={busy} onClick={() => setReviewing(false)}>{t("action.back")}</Button>}
+              {reopening && <Button type="button" variant="ghost" tooltip={false} disabled={busy} onClick={() => resetForm("close")}>{t("action.cancel")}</Button>}
               <Button type="submit" disabled={busy || !canReview} tooltip={false}>
                 {reviewing
-                  ? <>{reopening ? <LockOpen aria-hidden="true" /> : <Lock aria-hidden="true" />}{action}</>
-                  : <>Review <ChevronRight aria-hidden="true" /></>}
+                  ? <>{busy ? <Spinner /> : reopening ? <LockOpen aria-hidden="true" /> : <Lock aria-hidden="true" />}{action}</>
+                  : <>{t("periodClose.review")} <ChevronRight aria-hidden="true" /></>}
               </Button>
             </div>
           </form>
         ) : null}
 
         <section className="overflow-hidden rounded-card border border-border" aria-labelledby={`${id}-locks`}>
-          <h3 id={`${id}-locks`} className="border-b border-border px-3 py-2 text-sm font-medium">Active locks</h3>
+          <h3 id={`${id}-locks`} className="border-b border-border px-3 py-2 text-sm font-medium">{t("periodClose.locks")}</h3>
           {locks?.length ? (
             <ul className="divide-y divide-border">
               {locks.map((lock) => (
                 <li key={lock.scope} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
                   <div className="min-w-0 break-words">
-                    <p className="font-medium">{lock.label ?? labelScope(lock.scope)}</p>
-                    <p className="text-muted-foreground">Through {lock.closedThrough && showDate(lock.closedThrough)}{lock.updatedBy && ` · ${lock.updatedBy}`}</p>
+                    <p className="font-medium">{lock.label ?? labelScope(lock.scope, t)}</p>
+                    <p className="text-muted-foreground">{lock.closedThrough && t("periodClose.through", { date: showDate(lock.closedThrough) })}{lock.updatedBy && ` · ${lock.updatedBy}`}</p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Badge variant={lock.state === "hard" ? "outline" : "secondary"}>{lock.state === "hard" ? "Hard close" : "Soft close"}</Badge>
+                    <Badge variant={lock.state === "hard" ? "outline" : "secondary"}>{t(lock.state === "hard" ? "periodClose.hard" : "periodClose.soft")}</Badge>
                     {state?.canManage && (
                       <Button type="button" size="sm" variant="ghost" tooltip={false} disabled={busy}
                         onClick={() => {
@@ -280,26 +286,28 @@ function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
                           document.getElementById(`${id}-form`)?.focus();
                         }}
                       >
-                        Reopen<span className="sr-only"> {lock.label ?? labelScope(lock.scope)}</span>
+                        {t("periodClose.reopenLock")}<span className="sr-only"> {lock.label ?? labelScope(lock.scope, t)}</span>
                       </Button>
                     )}
                   </div>
                 </li>
               ))}
             </ul>
-          ) : <p className="px-3 py-2 text-sm text-muted-foreground">{state ? "No period is closed." : "Loading…"}</p>}
+          ) : state ? <p className="px-3 py-2 text-sm text-muted-foreground">{t("periodClose.empty")}</p>
+            : failed ? <WidgetError className="py-4" onRetry={() => void load()} />
+              : <WidgetSkeleton className="m-3 h-9" />}
         </section>
 
         {state?.canManage && (
           <details className="group rounded-card border border-border">
             <summary className={disclosureClassName}>
               <History className="size-4 text-muted-foreground" aria-hidden="true" />
-              Activity log
+              {t("periodClose.log")}
               <ChevronDown className={disclosureChevronClassName} aria-hidden="true" />
             </summary>
             <ul className="space-y-2 px-3 pb-3 pt-1 text-sm text-muted-foreground">
-              {audit.map((entry) => <li key={entry.id}>{describe(entry)}</li>)}
-              {!audit.length && <li>No recent changes.</li>}
+              {audit.map((entry) => <li key={entry.id}>{describe(entry, t, formatDate)}</li>)}
+              {!audit.length && <li>{t("periodClose.log.empty")}</li>}
             </ul>
           </details>
         )}
@@ -308,27 +316,30 @@ function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
   );
 }
 
-function describe(entry: PeriodCloseAuditEntry): string {
-  const at = formatTimestampDefault(entry.at) ?? entry.at;
+function describe(entry: PeriodCloseAuditEntry, t: Translate, format: ReturnType<typeof useFormatters>["date"]): string {
+  const day = (value?: string | null) => format(value, SHORT_DATE) || value || "";
+  const scope = labelScope(entry.scope, t);
+  const dates = { scope, date: day(entry.closedThrough), previous: day(entry.previous) };
   let line: string;
   if (entry.action === "OVERRIDE" || entry.action === "ADJUSTMENT") {
-    line = `${entry.action === "OVERRIDE" ? "override" : "adjustment"}: ${(entry.operation ?? "change").toLowerCase()} ${entry.documentType ?? ""}`
-      + (entry.documentDate ? ` dated ${entry.documentDate.slice(0, 10)}` : "")
-      + ` (${entry.scope} closed through ${entry.closedThrough})`;
+    const operation = `periodClose.op.${entry.operation}`;
+    const verb = t(operation);
+    const document = [entry.documentType, day(entry.documentDate), verb === operation ? entry.operation : verb].filter(Boolean).join(", ");
+    line = t(entry.action === "OVERRIDE" ? "periodClose.log.override" : "periodClose.log.adjustment", { scope, document });
   } else if (entry.action === "CLOSE") {
-    line = `${entry.hard ? "hard-closed" : "closed"} ${entry.scope} through ${entry.closedThrough}`;
+    line = t(entry.hard ? "periodClose.log.closeHard" : "periodClose.log.close", dates);
   } else {
-    line = `reopened ${entry.scope}${entry.closedThrough ? `, now closed through ${entry.closedThrough}` : " fully"} (was ${entry.previous})`;
+    line = t(entry.closedThrough ? "periodClose.log.moveBack" : "periodClose.log.reopen", dates);
   }
-  return `${at} — ${line}${entry.actor ? ` by ${entry.actor}` : ""}${entry.reason ? `: ${entry.reason}` : ""}`;
+  return [format(entry.at, DATE_TIME) || entry.at, entry.actor, line, entry.reason].filter(Boolean).join(" · ");
 }
 
-function labelScope(scope: string): string {
-  if (scope === "global") return "All documents";
+function labelScope(scope: string, t: Translate): string {
+  if (scope === "global") return t("periodClose.scope.all");
   const [kind, ...parts] = scope.split(":");
   const name = parts.join(":");
   if (kind === "context") return name;
-  if (kind === "register") return `Register · ${name}`;
-  if (kind === "organization") return `Organization · ${name}`;
+  if (kind === "register") return t("periodClose.scope.register", { name });
+  if (kind === "organization") return t("periodClose.scope.organization", { name });
   return scope;
 }

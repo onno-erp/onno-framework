@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { useEffect, useId, useMemo, useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
 import { api } from "../../lib/api";
 import { useCommandFeedback } from "../../lib/command-feedback";
 import { cn } from "../../lib/utils";
+import { Notice } from "../ui/blocks";
+import { Spinner } from "../ui/spinner";
 import { DialogShell } from "../ui/dialog-shell";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -17,6 +19,7 @@ import {
 import { Textarea } from "../ui/textarea";
 import { DatePicker } from "../fields/date-picker";
 import { RefSelect } from "../fields/ref-select";
+import { LINE_ACTION_WIDTH, LINE_NUMBER_WIDTH, choiceWidth, lineHeaderWidth, lineTableWidth, type LineColumn } from "../entities/line-grid";
 import { useMessages } from "../../providers/messages-provider";
 import type { CommandFeedback } from "../../lib/types";
 
@@ -119,6 +122,8 @@ export function CommandFormDialog({
   const scalars = useMemo(() => fields.filter((f): f is CommandFormField => !isGroup(f)), [fields]);
   const groups = useMemo(() => fields.filter(isGroup), [fields]);
 
+  // Unique per dialog: an open record behind it has fields of its own.
+  const formId = useId();
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(scalars.map((f) => [f.key, f.value ?? ""]))
   );
@@ -223,28 +228,32 @@ export function CommandFormDialog({
 
   const locked = busy || submitting || seeding;
 
+  // The controls of the record form, with the same clear buttons, sizes and error borders.
   const cellControl = (
     f: CommandFormField,
     value: string,
     onChange: (v: string) => void,
-    autoFocus = false,
-    id?: string
+    { autoFocus = false, id, invalid = false, inRow = false }: { autoFocus?: boolean; id?: string; invalid?: boolean; inRow?: boolean } = {}
   ) => {
     // Scalars are also labelled by their <Label htmlFor>; row-group cells have only a column
-    // header div, so every control carries its field label as its accessible name.
+    // header, so every control carries its field label as its accessible name.
     const common = {
       id,
       value,
       disabled: locked,
       autoFocus,
       "aria-label": f.label,
+      "aria-required": f.required || undefined,
+      "aria-invalid": invalid || undefined,
     };
     if (f.type === "reference" && f.reference) {
       return (
         <RefSelect
           id={id}
           aria-label={f.label}
+          fieldLabel={f.label}
           disabled={locked}
+          invalid={invalid}
           targetName={f.reference}
           refKind={f.refKind ?? "catalog"}
           value={value || undefined}
@@ -254,7 +263,7 @@ export function CommandFormDialog({
       );
     }
     if (f.type === "longText") {
-      return <Textarea {...common} rows={2} onChange={(e) => onChange(e.target.value)} />;
+      return <Textarea {...common} rows={inRow ? 1 : 4} className={cn(inRow && "max-h-40 min-h-9 resize-none py-[7px] [field-sizing:content]")} onChange={(e) => onChange(e.target.value)} />;
     }
     if (f.type === "select") {
       return (
@@ -263,8 +272,10 @@ export function CommandFormDialog({
           disabled={locked}
           onValueChange={(next) => onChange(next === NO_SELECTION_VALUE ? "" : next)}
         >
-          <SelectTrigger id={id} autoFocus={autoFocus} aria-label={f.label}>
-            <SelectValue placeholder={t("form.select", { name: f.label })} />
+          <SelectTrigger id={id} autoFocus={autoFocus} aria-label={f.label} aria-invalid={invalid || undefined} aria-required={f.required || undefined}
+            onClear={f.required ? undefined : value ? () => onChange("") : null}>
+            {/* The value is given, not read from the option: on a phone the options mount only once opened. */}
+            <SelectValue placeholder={t("form.select", { name: f.label })}>{value || undefined}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             {!f.required ? (
@@ -280,110 +291,113 @@ export function CommandFormDialog({
       );
     }
     if (f.type === "date") {
-      return <DatePicker value={value} onChange={onChange} aria-label={f.label} isDisabled={locked} />;
+      return <DatePicker value={value} onChange={onChange} aria-label={f.label} isRequired={f.required} isDisabled={locked} isInvalid={invalid} />;
     }
     return (
       <Input
         {...common}
         type={f.type === "number" ? "number" : "text"}
+        // "any": a command declares no scale, and the browser's default step refuses decimals.
+        step={f.type === "number" ? "any" : undefined}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter") submit();
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) void submit();
         }}
       />
     );
   };
 
-  const scalarField = (f: CommandFormField, index: number) => (
-    <div key={f.key} className="space-y-1.5">
-      <Label htmlFor={`action-form-${f.key}`} className="text-xs text-muted-foreground">
-        {f.label}
-        {f.required ? <span className="text-destructive"> *</span> : null}
-      </Label>
-      {cellControl(f, values[f.key] ?? "", (v) => set(f.key, v), index === 0, `action-form-${f.key}`)}
-      {(feedback?.fieldErrors?.[f.key] ?? []).map((error) => (
-        <p key={error} className="mt-1 text-xs text-destructive" role="alert">{error}</p>
-      ))}
-    </div>
-  );
+  const requiredMark = <span aria-hidden="true" className="ml-1 text-destructive">*</span>;
+  const errorsOf = (key: string) => (feedback?.fieldErrors?.[key] ?? []).map((error) => (
+    <p key={error} className="text-xs text-destructive-text" role="alert">{error}</p>
+  ));
 
-  // Mirrors the entity form's TabularSectionEditor so an action's row group looks and behaves like a
-  // document's @TabularSection editor: a titled card, a header row of column labels, one compact flex
-  // line per row with the same cell controls, a hover-fade remove, and "Add row" under the last row
-  // (where the new row appears).
-  const groupAddRowBtn = (g: CommandFormGroup) => (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      tooltip={false}
-      disabled={locked}
-      onClick={() => addRow(g)}
-      className="mt-1 w-full justify-start border-dashed text-muted-foreground"
-    >
-      <Plus className="size-4" aria-hidden="true" />
-      {t("action.addRow")}
-    </Button>
-  );
-
-  const groupGrid = (g: CommandFormGroup) => (
-    <div key={g.key} className="rounded-card border border-border p-4 sm:p-5">
-      <div className="mb-3 flex items-center justify-between">
-        <h3 className="text-sm font-medium text-foreground">
-          {g.label}
-          {g.required ? <span className="ml-0.5 text-destructive">*</span> : null}
-        </h3>
+  const scalarField = (f: CommandFormField, index: number) => {
+    const id = `${formId}-${f.key}`;
+    return (
+      <div key={f.key} className="grid min-w-0 gap-1.5">
+        <Label htmlFor={id} className="min-w-0 break-words leading-tight">
+          {f.label}
+          {f.required ? requiredMark : null}
+        </Label>
+        {cellControl(f, values[f.key] ?? "", (v) => set(f.key, v),
+          { autoFocus: index === 0, id, invalid: !!feedback?.fieldErrors?.[f.key]?.length })}
+        {errorsOf(f.key)}
       </div>
-      {(rows[g.key] ?? []).length === 0 ? (
-        <>
-          <p className="text-sm text-muted-foreground">{t("empty.noRows")}</p>
-          {groupAddRowBtn(g)}
-        </>
-      ) : (
-        <div className="overflow-x-auto">
-          <div className="min-w-[28rem]">
-            {/* Column headers, aligned to the cells below via matching flex rules. */}
-            <div className="flex items-end gap-3 px-2 pb-1.5">
-              {g.columns.map((c) => (
-                <div key={c.key} className="min-w-0 grow basis-44 text-xs font-medium text-muted-foreground">
-                  {c.label}
-                  {c.required ? <span className="ml-0.5 text-destructive">*</span> : null}
-                </div>
-              ))}
-              <span className="w-8 shrink-0" aria-hidden="true" />
-            </div>
-            <div className="space-y-1">
-              {(rows[g.key] ?? []).map((row, ri) => (
-                <div
-                  key={ri}
-                  className="group flex items-center gap-3 rounded-sm px-2 py-1 transition-colors hover:bg-muted/40"
-                >
+    );
+  };
+
+  // The record form's line items: the same table, borderless cells, remove button and "Add row".
+  const groupGrid = (g: CommandFormGroup) => {
+    const list = rows[g.key] ?? [];
+    return (
+      <div key={g.key} className="onno-lines min-w-0 pt-2">
+        <h3 className="flex min-h-8 items-center pb-2 text-sm font-medium">
+          {g.label}
+          {g.required ? requiredMark : null}
+          <span className="ml-2 text-xs font-normal tabular-nums text-muted-foreground">{list.length}</span>
+        </h3>
+        <div className="overflow-x-auto border-y border-border">
+          <table className="w-full table-fixed border-collapse text-sm"
+            style={{ minWidth: lineTableWidth(g.columns.map(groupColumn), 1).min }}>
+            <caption className="sr-only">{g.label}</caption>
+            <colgroup>
+              <col style={{ width: LINE_NUMBER_WIDTH }} />
+              {g.columns.map((c) => <col key={c.key} style={{ width: groupColumn(c).grow ? undefined : groupColumn(c).width }} />)}
+              <col style={{ width: LINE_ACTION_WIDTH + 8 }} />
+            </colgroup>
+            <thead className="border-b border-border">
+              <tr>
+                <th scope="col" className="px-2 py-2 text-xs font-medium text-muted-foreground">#</th>
+                {g.columns.map((c) => (
+                  <th key={c.key} scope="col" className={cn("break-words px-[15px] py-2 align-bottom text-xs font-medium text-muted-foreground", c.type === "number" ? "text-right" : "text-left")}>
+                    {c.label}{c.required ? <span aria-hidden="true" className="ml-0.5 text-destructive">*</span> : null}
+                  </th>
+                ))}
+                <th scope="col"><span className="sr-only">{t("form.rowActions")}</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((row, ri) => (
+                <tr key={ri} className="border-t border-border/70 first:border-t-0">
+                  <th scope="row" className="px-2 py-0.5 align-top text-xs font-normal tabular-nums text-muted-foreground">
+                    <span className="flex h-9 items-center justify-center">{ri + 1}</span>
+                  </th>
                   {g.columns.map((c) => (
-                    <div key={c.key} className="min-w-0 grow basis-44">
-                      {cellControl(c, row[c.key] ?? "", (v) => setCell(g.key, ri, c.key, v))}
-                    </div>
+                    <td key={c.key} data-numeric={c.type === "number" || undefined} className="px-0.5 py-0.5 align-top"
+                      data-missing={(c.required && !(row[c.key] ?? "").trim()) || undefined}>
+                      {cellControl(c, row[c.key] ?? "", (v) => setCell(g.key, ri, c.key, v), { inRow: true })}
+                    </td>
                   ))}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    disabled={locked}
-                    onClick={() => removeRow(g, ri)}
-                    aria-label={t("form.removeRow", { row: ri + 1 })}
-                    tooltip={t("form.removeRow", { row: ri + 1 })}
-                    className="size-8 shrink-0 text-muted-foreground opacity-50 hover:text-destructive group-hover:opacity-100"
-                  >
-                    <Trash2 className="size-4" aria-hidden="true" />
-                  </Button>
-                </div>
+                  <td className="px-1 py-0.5 align-top">
+                    <Button
+                      data-remove-row={ri}
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      disabled={locked}
+                      onClick={() => removeRow(g, ri)}
+                      aria-label={t("form.removeRow", { row: ri + 1 })}
+                      tooltip={t("form.removeRow", { row: ri + 1 })}
+                      className="text-muted-foreground hover:text-destructive"
+                    >
+                      <Trash2 aria-hidden="true" />
+                    </Button>
+                  </td>
+                </tr>
               ))}
-            </div>
-            {groupAddRowBtn(g)}
-          </div>
+            </tbody>
+          </table>
         </div>
-      )}
-    </div>
-  );
+        <div className="grid justify-items-start gap-1.5 pt-2">
+          {errorsOf(g.key)}
+          <Button type="button" variant="ghost" size="toolbar" className="-ml-3" tooltip={t("tooltip.form.addRow")} disabled={locked} onClick={() => addRow(g)}>
+            <Plus aria-hidden="true" />{t("action.addRow")}
+          </Button>
+        </div>
+      </div>
+    );
+  };
 
   const formErrors = [...(feedback?.formErrors ?? []), ...(feedback?.details ?? [])];
   const inlineTitle = feedback?.title || null;
@@ -415,7 +429,7 @@ export function CommandFormDialog({
             disabled={!canSubmit || locked}
             onClick={() => void submit()}
           >
-            {locked ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+            {locked ? <Spinner /> : null}
             {title}
           </Button>
         </>
@@ -423,21 +437,20 @@ export function CommandFormDialog({
     >
       {seeding ? (
         <div className="flex min-h-24 items-center justify-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          <Spinner />
           {t("loading.working")}
         </div>
       ) : (
-        <fieldset disabled={locked} className="min-w-0 space-y-3">
+        <fieldset disabled={locked} className="grid min-w-0 gap-4">
           {inlineTitle || inlineMessage || formErrors.length ? (
-            <div className="rounded-field border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
-              {inlineTitle ? <p className="font-medium">{inlineTitle}</p> : null}
+            <Notice tone="danger" title={inlineTitle ?? undefined}>
               {inlineMessage ? <p>{inlineMessage}</p> : null}
               {formErrors.length ? (
-                <ul className={cn("list-disc pl-5", (inlineTitle || inlineMessage) && "mt-1")}>
+                <ul className={cn("list-disc pl-5", inlineMessage && "mt-1")}>
                   {formErrors.map((error) => <li key={error}>{error}</li>)}
                 </ul>
               ) : null}
-            </div>
+            </Notice>
           ) : null}
           {scalars.map((f, i) => scalarField(f, i))}
           {groups.map((g) => groupGrid(g))}
@@ -445,6 +458,12 @@ export function CommandFormDialog({
       )}
     </DialogShell>
   );
+}
+
+/** A row group's column, sized as in the record form's line items. */
+function groupColumn(c: CommandFormField): LineColumn {
+  const fixed = c.type === "number" ? 128 : c.type === "date" ? 168 : c.type === "select" ? choiceWidth(c.options ?? []) : undefined;
+  return { width: Math.max(fixed ?? 220, lineHeaderWidth(c.label, c.required ? 0.6 : 0)), grow: fixed === undefined };
 }
 
 /** A fresh row seeded from each column's default value. */

@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
-import { Filter, Loader2, Search, X } from "lucide-react";
+import { Filter } from "lucide-react";
 import { api } from "../../lib/api";
-import { cn } from "../../lib/utils";
+import { useEntityCustomizations } from "../../lib/app-config";
+import { applyList } from "../../lib/entity-customizations";
+import { pickerCustomizations, usePickerDescriptor, useReferencePresentation, type PickerDescriptor } from "../../lib/reference-options";
 import type { EntityRecord, RefOptionDecorations, RefOptionSearch } from "../../lib/types";
 import type { WhereClause } from "../../lib/measure";
 import { Button } from "../ui/button";
-import { dialogBackdropClass, DialogPortalContext, useOutsidePressGuard } from "../ui/dialog-portal";
+import { DialogShell } from "../ui/dialog-shell";
 import { useTouchLayout } from "../ui/facet-sheet";
+import { SearchInput } from "../ui/search-input";
+import { Spinner } from "../ui/spinner";
 import {
   EntityListView,
+  ListLoadError,
   entityRowId,
   type ListColumn,
   type ListDescriptor,
@@ -25,9 +29,6 @@ import {
   type Crumb,
 } from "../lists/folder-browser";
 import { useMessages } from "../../providers/messages-provider";
-
-/** The picker descriptor: an ordinary list descriptor plus whether the target has folders. */
-type PickerDescriptor = ListDescriptor & { hierarchical?: boolean };
 
 export interface RefPickerDialogProps {
   open: boolean;
@@ -47,6 +48,8 @@ export interface RefPickerDialogProps {
   excludedIds?: string[];
   /** The field's current value: the dialog opens on it (in its folder) with it highlighted. */
   value?: string | null;
+  /** The target field(s) that tell two records of one name apart in the footer (default: as the dropdown). */
+  secondaryField?: string | string[];
   /** Text already typed in the dropdown, carried into the dialog's search. */
   initialQuery?: string;
   onPick: (id: string, row: EntityRecord) => void;
@@ -68,39 +71,11 @@ function andWhere(a: WhereClause | undefined, b: WhereClause | undefined): Where
  * hierarchical catalog adds a folder tree and breadcrumbs; a search looks across every folder.
  */
 export function RefPickerDialog(props: RefPickerDialogProps) {
-  const { open, onClose } = props;
-  const touch = useTouchLayout();
-  const [portalContainer, setPortalContainer] = useState<HTMLDivElement | null>(null);
-  const shouldCloseOnInteractOutside = useOutsidePressGuard(open, portalContainer);
-  if (!open) return null;
-  return (
-    <ModalOverlay
-      isOpen
-      isDismissable
-      shouldCloseOnInteractOutside={shouldCloseOnInteractOutside}
-      onOpenChange={(next) => { if (!next) onClose(); }}
-      className={cn(
-        "fixed inset-0 z-[70] flex items-center justify-center",
-        dialogBackdropClass,
-        touch ? "p-0" : "p-4"
-      )}
-    >
-      <Modal
-        className={cn(
-          "flex w-full flex-col text-card-foreground outline-none",
-          touch ? "h-dvh max-w-none" : "h-[min(46rem,88dvh)] max-w-5xl"
-        )}
-      >
-        <DialogPortalContext.Provider value={portalContainer}>
-          <PickerBody {...props} touch={touch} />
-          <div ref={setPortalContainer} className="contents" />
-        </DialogPortalContext.Provider>
-      </Modal>
-    </ModalOverlay>
-  );
+  // Mounted only while open: every opening starts on the field's own value and query.
+  return props.open ? <PickerDialog {...props} /> : null;
 }
 
-function PickerBody({
+function PickerDialog({
   onClose,
   fieldLabel,
   targetKind,
@@ -110,18 +85,28 @@ function PickerBody({
   excludedIds = [],
   value,
   initialQuery = "",
+  secondaryField,
   onPick,
-  touch,
-}: RefPickerDialogProps & { touch: boolean }) {
+}: RefPickerDialogProps) {
   const t = useMessages();
+  const touch = useTouchLayout();
   const kind = targetKind === "document" ? "documents" : "catalogs";
   const whereKey = where ? JSON.stringify(where) : "";
-  const [descriptor, setDescriptor] = useState<PickerDescriptor | null>(null);
-  const [failed, setFailed] = useState(false);
+  const { data: served, isError: failed, refetch } = usePickerDescriptor(kind, targetName, true);
+  const customizations = useEntityCustomizations(kind, targetName);
+  const target = useReferencePresentation(kind, targetName, secondaryField, true);
+  // The target's own list, as the app customized it: its columns, their order, labels and formats.
+  const descriptor = useMemo<PickerDescriptor | null>(
+    () => (served ? { ...served, ...applyList(served, pickerCustomizations(customizations)) } : null),
+    [served, customizations],
+  );
+  const [total, setTotal] = useState<number | null>(null);
   const [query, setQuery] = useState(initialQuery);
   const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
-  const [highlighted, setHighlighted] = useState<EntityRecord | null>(null);
-  const [highlightedId, setHighlightedId] = useState<string | null>(value ?? null);
+  // The row the user moved to; until then the field's own value, or a search's first hit.
+  const [movedId, setMovedId] = useState<string | null>(value ?? null);
+  // The rows on screen and the query they answer; null while the list reads them.
+  const [result, setResult] = useState<{ query: string; rows: EntityRecord[] } | null>(null);
   const [path, setPath] = useState<Crumb[] | null>(null);
   const [focusId, setFocusId] = useState<string | null>(value ?? null);
   const [listKey, setListKey] = useState(0);
@@ -132,26 +117,20 @@ function PickerBody({
     return () => window.clearTimeout(id);
   }, [query]);
 
-  // The target's list descriptor, then (for a folder tree) the path to the current value.
+  // Where the dialog opens: for a folder tree, the folder holding the current value.
+  const root = served ? target.title : null;
   useEffect(() => {
+    if (!served || root == null) return;
     let cancelled = false;
-    api.getPickerList<PickerDescriptor>(kind, targetName)
-      .then(async (d) => {
-        if (cancelled) return;
-        const root: Crumb = { id: null, label: d.title };
-        if (d.hierarchical && kind === "catalogs") {
-          // One request for the value's whole path; the dialog opens in the value's folder.
-          const paths = value ? await loadFolderPaths(targetName, [value]).catch(() => new Map<string, Crumb[]>()) : null;
-          const own = value ? paths?.get(value) : undefined;
-          setPath([root, ...(own ? own.slice(0, -1) : [])]);
-        } else {
-          setPath([root]);
-        }
-        if (!cancelled) setDescriptor(d);
-      })
-      .catch(() => { if (!cancelled) setFailed(true); });
+    void (async () => {
+      const top: Crumb = { id: null, label: served.title || root };
+      // One request for the value's whole path.
+      const paths = served.hierarchical && kind === "catalogs" && value
+        ? await loadFolderPaths(targetName, [value]).catch(() => null) : null;
+      if (!cancelled) setPath((prev) => prev ?? [top, ...((value && paths?.get(value)?.slice(0, -1)) || [])]);
+    })();
     return () => { cancelled = true; };
-  }, [kind, targetName]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [served, kind, targetName]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const folderId = path && path.length ? path[path.length - 1].id : null;
   const searching = debouncedQuery.trim() !== "";
@@ -185,15 +164,21 @@ function PickerBody({
   contextRef.current = optionContext;
   // Only a field with an owner can have PickerOptions; without one the rows are offered as listed.
   const decorated = !!optionContext?.ownerName;
-  const highlightedIdRef = useRef(highlightedId);
-  highlightedIdRef.current = highlightedId;
-  const onRowsLoaded = useCallback((rows: EntityRecord[]) => {
-    // The value the dialog opened on is highlighted before its row is known: adopt it on arrival.
-    const opened = highlightedIdRef.current;
-    if (opened) {
-      const row = rows.find((r) => entityRowId(r) === opened);
-      if (row) setHighlighted((prev) => prev ?? row);
+  // Trimmed, as the list sends it.
+  const queryRef = useRef("");
+  queryRef.current = debouncedQuery.trim();
+  const onRowsLoaded = useCallback((rows: EntityRecord[] | null) => {
+    if (!rows) {
+      setResult(null);
+      return;
     }
+    const answered = queryRef.current;
+    setResult((prev) => {
+      // A further window or an expanded group adds to what the same query already showed.
+      const ids = new Set(rows.map(entityRowId));
+      const before = prev?.query === answered ? prev.rows.filter((row) => !ids.has(entityRowId(row))) : [];
+      return { query: answered, rows: [...before, ...rows] };
+    });
     if (searchingRef.current) locate(rows);
     if (!decorated) return;
     const ids = rows.map(entityRowId).filter((id): id is string => !!id && !requested.current.has(id));
@@ -242,8 +227,8 @@ function PickerBody({
   const openFolder = useCallback((crumbs: Crumb[]) => {
     setPath(crumbs);
     // The highlight belonged to the folder just left (or entered): nothing is selected anew.
-    setHighlightedId(null);
-    setHighlighted(null);
+    setMovedId(null);
+    setResult(null);
     setFocusId(null);
     setQuery("");
     setDebouncedQuery("");
@@ -257,7 +242,26 @@ function PickerBody({
     onClose();
   }, [onPick, onClose]);
 
+  // What was just typed has no rows yet: those on screen answer an earlier query.
+  const pending = (result?.query ?? debouncedQuery.trim()) !== query.trim();
+  // The highlight always belongs to the rows on screen. A search that lost it moves it to the first
+  // hit that can be picked, so typing and Enter are enough; that waits for the hits' PickerOptions.
+  const highlighted = useMemo(() => {
+    if (!result) return null;
+    const moved = movedId ? result.rows.find((row) => entityRowId(row) === movedId) : undefined;
+    if (moved && !rowState(moved)?.hidden) return moved;
+    if (!result.query) return null;
+    for (const row of result.rows) {
+      if (decorated && !decorations[entityRowId(row) ?? ""]) return null;
+      const state = rowState(row);
+      if (!state?.hidden && !state?.disabled) return row;
+    }
+    return null;
+  }, [result, movedId, rowState, decorated, decorations]);
+  const highlightedId = highlighted ? entityRowId(highlighted) : null;
+
   const activate = useCallback((row: EntityRecord) => {
+    if (pending) return;
     if (hierarchical && isFolder(row) && path) {
       const id = entityRowId(row);
       if (!id) return;
@@ -272,17 +276,15 @@ function PickerBody({
       return;
     }
     pick(row);
-  }, [hierarchical, path, searching, targetName, openFolder, pick]);
+  }, [pending, hierarchical, path, searching, targetName, openFolder, pick]);
 
   const selectMode: ListSelectMode = useMemo(() => ({
     highlightedId,
-    onHighlight: (row) => {
-      setHighlightedId(entityRowId(row));
-      setHighlighted(row);
-    },
+    onHighlight: (row) => setMovedId(entityRowId(row)),
     onActivate: activate,
     rowState,
     onRowsLoaded,
+    onCount: setTotal,
     query: debouncedQuery,
     cellText: (row: EntityRecord, col: ListColumn) =>
       col.columnName === LOCATION_COLUMN ? locations[entityRowId(row) ?? ""] ?? "" : undefined,
@@ -312,93 +314,85 @@ function PickerBody({
   }, [descriptor, path, hierarchical, searching, folderId, whereKey, focusId, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const highlightedState = highlighted ? rowState(highlighted) : undefined;
-  const canPick = !!highlighted && entityRowId(highlighted) === highlightedId && !highlightedState?.disabled
-    && !highlightedState?.hidden;
-  const title = t("ref.pickTitle", { name: fieldLabel || descriptor?.title || targetName });
-  const searchRef = useRef<HTMLInputElement | null>(null);
+  const canPick = !!highlighted && !pending && !highlightedState?.disabled;
 
   return (
-    <Dialog
-      data-onno-picker=""
-      className={cn(
-        "flex min-h-0 flex-1 flex-col overflow-hidden border border-border bg-popover shadow-raised outline-none",
-        touch ? "rounded-none" : "rounded-card"
-      )}
-    >
-      <header className="flex shrink-0 items-center gap-3 border-b border-border px-5 py-3">
-        <Heading slot="title" className="min-w-0 flex-1 truncate text-dialog font-medium text-foreground">{title}</Heading>
-        <Button type="button" variant="ghost" size="icon" tooltip={t("action.close")} onClick={onClose} aria-label={t("action.close")}
-          className="size-8 shrink-0 text-muted-foreground hover:text-foreground">
-          <X className="size-4" aria-hidden="true" />
-        </Button>
-      </header>
-
-      <div className="flex shrink-0 flex-col gap-2 border-b border-border px-5 py-3">
-        <label className="relative flex items-center">
-          <Search className="pointer-events-none absolute left-3 size-4 text-muted-foreground" aria-hidden="true" />
-          <input
-            ref={searchRef}
-            autoFocus
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={`${t("list.searchLabel")}…`}
-            aria-label={t("list.searchLabel")}
-            className="h-9 w-full rounded-field border border-input bg-transparent pl-9 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          />
-        </label>
-        {hierarchical && path ? (
-          <FolderBreadcrumbs path={path} onOpen={openFolder} dimmed={searching} />
-        ) : null}
-        {where ? (
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground" data-onno-picker-filter="">
-            <Filter className="size-3.5 shrink-0" aria-hidden="true" />
-            {t("ref.pickFiltered")}
+    <DialogShell
+      size="xl"
+      fill
+      title={t("ref.pickTitle", { name: fieldLabel || target.title })}
+      onOpenChange={(next) => { if (!next) onClose(); }}
+      footer={
+        <>
+          {/* What Select will take; until something is highlighted, how many there are. */}
+          <p className="mr-auto min-w-0 flex-1 truncate text-sm text-muted-foreground max-md:basis-full" data-onno-picker-status="" aria-live="polite">
+            {highlighted
+              ? [t("ref.chosen", { name: rowLabel(highlighted) }), ...target.details(highlighted)].join(" · ")
+              : total != null ? t("list.count", { count: total }) : null}
           </p>
+          <Button type="button" variant="ghost" tooltip={false} onClick={onClose}>{t("action.cancel")}</Button>
+          <Button type="button" tooltip={t(canPick ? "tooltip.ref.pick" : "tooltip.ref.pickBlocked")} disabled={!canPick} onClick={() => { if (highlighted) pick(highlighted); }}>
+            {t("ref.pick")}
+          </Button>
+        </>
+      }
+    >
+      {/* The list reads the arrows and Enter from anywhere in here; the footer's buttons keep their own. */}
+      <div data-onno-picker="" className="flex min-h-0 flex-1 flex-col">
+        <SearchInput
+          variant="menu"
+          autoFocus
+          className="px-6"
+          value={query}
+          onValueChange={setQuery}
+          aria-label={t("list.searchLabel")}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && event.nativeEvent.isComposing) event.preventDefault();
+          }}
+        />
+        {(hierarchical && path) || where ? (
+          <div className="flex shrink-0 flex-col gap-1.5 border-b border-border px-6 py-2">
+            {hierarchical && path ? (
+              <FolderBreadcrumbs path={path} onOpen={openFolder} dimmed={searching} />
+            ) : null}
+            {where ? (
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground" data-onno-picker-filter="">
+                <Filter className="size-3.5 shrink-0" aria-hidden="true" />
+                {t("ref.pickFiltered")}
+              </p>
+            ) : null}
+          </div>
         ) : null}
-      </div>
 
-      <div className="flex min-h-0 flex-1">
-        {hierarchical && path && !touch ? (
-          <FolderTree
-            catalog={targetName}
-            root={path[0]}
-            path={path}
-            onOpen={openFolder}
-            className="w-60 shrink-0 border-r border-border p-2"
-          />
-        ) : null}
-        {/* The list sits inset like the search box above it, never flush with the dialog edge or
-            the folder tree (the embedded list widget leaves its gutter to its host). */}
-        <div
-          className={cn(
-            "flex min-h-0 min-w-0 flex-1 flex-col pb-4 pt-3",
-            touch ? "px-3" : hierarchical ? "pl-4 pr-5" : "px-5"
-          )}
-          data-onno-picker-list=""
-        >
-          {failed ? (
-            <p className="p-6 text-sm text-muted-foreground">{t("ref.pickEmpty")}</p>
-          ) : list ? (
-            <EntityListView
-              key={listKey}
-              list={list}
-              selectMode={selectMode}
-              toolbarOptions={{ title: false, search: false, viewSwitcher: false }}
+        <div className="flex min-h-0 flex-1">
+          {hierarchical && path && !touch ? (
+            <FolderTree
+              catalog={targetName}
+              root={path[0]}
+              path={path}
+              onOpen={openFolder}
+              className="w-60 shrink-0 border-r border-border p-2 pl-4"
             />
-          ) : (
-            <div className="flex flex-1 items-center justify-center text-muted-foreground">
-              <Loader2 className="size-5 animate-spin" aria-hidden="true" />
-            </div>
-          )}
+          ) : null}
+          {/* The rows run from edge to edge; each keeps the dialog's gutter inside it. */}
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-onno-picker-list="">
+            {failed && !served ? (
+              <ListLoadError onRetry={() => void refetch()} />
+            ) : list ? (
+              <EntityListView
+                key={listKey}
+                list={list}
+                selectMode={selectMode}
+                toolbarOptions={{ title: false, search: false, viewSwitcher: false, count: false }}
+              />
+            ) : (
+              <div className="flex flex-1 items-center justify-center text-muted-foreground">
+                <Spinner className="size-5" />
+              </div>
+            )}
+          </div>
         </div>
       </div>
-
-      <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-border px-5 py-3">
-        <Button type="button" variant="ghost" tooltip={false} onClick={onClose}>{t("action.cancel")}</Button>
-        <Button type="button" tooltip={t(canPick ? "tooltip.ref.pick" : "tooltip.ref.pickBlocked")} disabled={!canPick} onClick={() => { if (highlighted) pick(highlighted); }}>
-          {t("ref.pick")}
-        </Button>
-      </footer>
-    </Dialog>
+    </DialogShell>
   );
 }

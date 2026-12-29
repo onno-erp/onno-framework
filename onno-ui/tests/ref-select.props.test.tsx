@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 const { getCatalogItem, searchRefOptions } = vi.hoisted(() => ({
@@ -20,6 +20,7 @@ vi.mock("@/components/ui/popover", () => ({
 }));
 
 import { RefSelect } from "@/components/fields/ref-select";
+import { ReferenceLabelsProvider, referenceLabels } from "@/lib/reference-labels";
 
 afterEach(() => {
   cleanup();
@@ -55,7 +56,7 @@ describe("RefSelect props for custom widgets", () => {
 
     render(<RefSelect aria-label="Supplier" targetName="Contacts" allowCreate={false} onChange={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Supplier" }));
-    expect(await screen.findByRole("button", { name: /Ann Bell/ })).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: /Ann Bell/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /New Contacts/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Show all…" })).toBeInTheDocument();
   });
@@ -80,5 +81,25 @@ describe("RefSelect props for custom widgets", () => {
     expect(trigger).toHaveTextContent("Marco Bellini");
     await Promise.resolve();
     expect(trigger).toHaveTextContent("Marco Bellini");
+  });
+
+  it("never shows a field that holds a value as an empty one", async () => {
+    let fail = (_: Error) => {};
+    getCatalogItem.mockReturnValue(new Promise((_, reject) => { fail = reject; }));
+    render(<RefSelect aria-label="Supplier" targetName="Contacts" placeholder="Pick one" value="c-9" onChange={vi.fn()} />);
+    const trigger = screen.getByRole("button", { name: "Supplier" });
+    expect(trigger).toHaveTextContent("Loading…");
+    expect(trigger).not.toHaveTextContent("Pick one");
+    fail(new Error("gone"));
+    await waitFor(() => expect(trigger).toHaveTextContent("Not available"));
+  });
+
+  it("names the value at once from the record it is drawn in", () => {
+    getCatalogItem.mockReturnValue(new Promise(() => {}));
+    const labels = referenceLabels({ items: [{ supplier: "c-9", supplierDisplay: "Ann Bell" }] });
+    render(<ReferenceLabelsProvider value={labels}>
+      <RefSelect aria-label="Supplier" targetName="Contacts" value="c-9" onChange={vi.fn()} />
+    </ReferenceLabelsProvider>);
+    expect(screen.getByRole("button", { name: "Supplier" })).toHaveTextContent("Ann Bell");
   });
 });

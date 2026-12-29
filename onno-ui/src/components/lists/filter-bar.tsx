@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Search, SlidersHorizontal, X } from "lucide-react";
+import { SlidersHorizontal, X } from "lucide-react";
 import { useMessages } from "../../providers/messages-provider";
 import { useTouchLayout, FacetSheet, SheetDoneButton } from "../ui/facet-sheet";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
-import { Input } from "../ui/input";
-import { DateRangeFacet } from "./date-range-facet";
-import { OptionsFacet } from "./entity-list";
+import { SearchInput } from "../ui/search-input";
+import { DateRangeFacet, OptionsFacet } from "./list-facets";
 
 export type FilterOption = { value: string; label: string; color?: string };
 
@@ -81,7 +80,7 @@ export function FilterBar<K extends string = string>({ filters, value, onChange,
           {filters.length ? (
             <Button variant="outline" size="icon" className="relative size-9 shrink-0 rounded-field" tooltip={t("list.filters")} aria-expanded={sheetOpen} onClick={() => setSheetOpen(true)}>
               <SlidersHorizontal />
-              {activeCount ? <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-pill bg-primary px-1 text-[10px] text-primary-foreground">{activeCount}</span> : null}
+              {activeCount ? <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-pill bg-primary px-1 text-[11px] leading-none text-primary-foreground">{activeCount}</span> : null}
             </Button>
           ) : null}
         </div>
@@ -121,12 +120,8 @@ function SearchBox({ value, placeholder, onCommit, className }: {
     return () => window.clearTimeout(timer);
   }, [text]);
   return (
-    <div className={cn("relative min-w-0", className)}>
-      <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-      <Input type="search" aria-label={t("list.searchLabel")} placeholder={placeholder} value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Enter" && text !== committed.current) { committed.current = text; onCommit(text); } }}
-        className="h-9 pl-9 max-md:text-base" />
-    </div>
+    <SearchInput role="searchbox" aria-label={t("list.searchLabel")} placeholder={placeholder} value={text} onValueChange={setText}
+      onKeyDown={(e) => { if (e.key === "Enter" && text !== committed.current) { committed.current = text; onCommit(text); } }}
+      className={cn("min-w-0 max-md:text-base", className)} />
   );
 }

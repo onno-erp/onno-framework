@@ -146,3 +146,15 @@ function FacetDemo({ multi }: { multi: boolean }) {
 export const OptionsFacetMulti: Story = { args, render: () => <FacetDemo multi /> };
 
 export const OptionsFacetSingle: Story = { args, render: () => <FacetDemo multi={false} /> };
+
+/** A choice filter with nothing to choose says so; one that failed to load offers a retry. */
+export const OptionsFacetWithoutChoices: Story = {
+  args,
+  render: () => (
+    <div className="flex items-center gap-3">
+      <OptionsFacet label="Nothing to choose" multi options={[]} selected={[]} onChange={() => {}} />
+      <OptionsFacet label="Loading" multi options={[]} selected={[]} onChange={() => {}} state="loading" />
+      <OptionsFacet label="Failed" multi options={[]} selected={[]} onChange={() => {}} state="failed" onRetry={() => {}} />
+    </div>
+  ),
+};

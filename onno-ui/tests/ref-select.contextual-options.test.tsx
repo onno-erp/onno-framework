@@ -80,7 +80,7 @@ describe("RefSelect contextual options (#272)", () => {
       })
     );
 
-    const disabled = await screen.findByRole("button", {
+    const disabled = await screen.findByRole("option", {
       name: /Sam Lee.*Overlaps event EV-12.*Unavailable/,
     });
     expect(disabled).toBeDisabled();
@@ -113,12 +113,12 @@ describe("RefSelect contextual options (#272)", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /Select Employees/ }));
 
-    const excluded = await screen.findByRole("button", {
+    const excluded = await screen.findByRole("option", {
       name: /Alex Morgan.*Selected in another row.*Already selected/,
     });
     expect(excluded).toBeDisabled();
 
-    fireEvent.click(screen.getByRole("button", { name: /Sam Lee/ }));
+    fireEvent.click(screen.getByRole("option", { name: /Sam Lee/ }));
     expect(onChange).toHaveBeenCalledWith("employee-2");
   });
 });

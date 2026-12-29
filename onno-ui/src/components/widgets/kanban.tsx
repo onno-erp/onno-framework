@@ -10,6 +10,7 @@ import {
 import { Lock } from "lucide-react";
 import { api } from "../../lib/api";
 import { notifyError } from "../../lib/notify-error";
+import { initials } from "../../lib/initials";
 import { toSnakeCase, cn } from "../../lib/utils";
 import type { EntityRecord } from "../../lib/types";
 import { useEntitySource } from "../../lib/entity-source";
@@ -31,6 +32,7 @@ import { useFormatters } from "../../hooks/use-formatters";
 import { useMessages } from "../../providers/messages-provider";
 import { pickAvatar, recordDetails, recordTitle, useRecordColumns, type RecordColumn } from "../../lib/record-presentation";
 import { RecordsTruncated } from "./records-truncated";
+import { WidgetError, WidgetSkeleton } from "./widget-state";
 
 /** A board of an entity's records in columns; documents drag between Draft and Posted. */
 export interface KanbanProps {
@@ -231,6 +233,7 @@ function KanbanBoard(props: KanbanProps) {
   const source = useEntitySource(entity, { where: props.where });
   const recordColumns = useRecordColumns(source);
   const [hasMore, setHasMore] = useState(false);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const request = useRef(0);
   const cancelLoad = useCallback(() => { request.current++; }, []);
   const model = useModel();
@@ -247,14 +250,22 @@ function KanbanBoard(props: KanbanProps) {
     if (seq !== request.current) return;
     setItems(page?.rows ?? []);
     setHasMore(page?.hasMore === true);
+    setStatus("ready");
   }, [source]);
+
+  // The first read shows its failure in the card; a later one keeps the cards it had and says so.
+  const firstLoad = useCallback(() => load().catch((failure) => {
+    setStatus((current) => (current === "ready" ? current : "error"));
+    notifyError(failure);
+  }), [load]);
 
   useEffect(() => {
     setItems([]);
     setHasMore(false);
-    void load().catch(notifyError);
+    setStatus("loading");
+    void firstLoad();
     return cancelLoad;
-  }, [load, cancelLoad]);
+  }, [firstLoad, cancelLoad]);
   useEntityEvents(entityTarget(source), () => { void load().catch(notifyError); });
 
   const dateField = dateFieldProp || "date";
@@ -357,7 +368,7 @@ function KanbanBoard(props: KanbanProps) {
         {/* Until the view's columns load (or if that request fails) nothing is placed, so the
             loaded count would read "first 0 records". */}
         <RecordsTruncated count={visibleCount} truncated={columns.length > 0 && (hasMore || visibleCount < items.length)} />
-        <DragDropContext onDragEnd={onDragEnd}>
+        {status === "error" ? <WidgetError className="py-6" onRetry={() => { setStatus("loading"); void firstLoad(); }} /> : <DragDropContext onDragEnd={onDragEnd}>
           <div className="flex gap-3 min-w-fit pb-1">
             {columns.map((col) => {
               const cards = items
@@ -387,7 +398,7 @@ function KanbanBoard(props: KanbanProps) {
                         </Badge>
                       </div>
                       <div className="flex flex-col gap-1.5 min-h-[40px]">
-                        {cards.length === 0 && !dropSnapshot.isDraggingOver && (
+                        {status === "loading" ? <WidgetSkeleton className="h-20" /> : cards.length === 0 && !dropSnapshot.isDraggingOver && (
                           <div className="rounded-field border border-dashed border-border/60 px-2 py-3 text-center text-[11px] text-muted-foreground">
                             {t("kanban.noItems")}
                           </div>
@@ -420,8 +431,12 @@ function KanbanBoard(props: KanbanProps) {
                                   onClick={() => {
                                     if (!dragSnapshot.isDragging) handleOpen();
                                   }}
+                                  // Space lifts the card (the drag library's key); Enter opens it.
+                                  onKeyDown={(event) => {
+                                    if (event.key === "Enter" && !dragSnapshot.isDragging) handleOpen();
+                                  }}
                                   className={cn(
-                                    "group select-none rounded-card border bg-card text-card-foreground p-3 shadow-sm transition-shadow",
+                                    "group select-none rounded-card border bg-card text-card-foreground p-3 shadow-sm outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring",
                                     "hover:shadow-md hover:border-foreground/20",
                                     canWrite && draggable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer",
                                     dragSnapshot.isDragging && "shadow-lg ring-1 ring-primary/30"
@@ -452,7 +467,7 @@ function KanbanBoard(props: KanbanProps) {
                                       <Avatar className="h-6 w-6 text-[10px]" title={avatar.label}>
                                         <AvatarImage src={avatar.url} alt={avatar.label ?? ""} />
                                         <AvatarFallback>
-                                          {(avatar.label ?? "?").slice(0, 2).toUpperCase()}
+                                          {initials(avatar.label)}
                                         </AvatarFallback>
                                       </Avatar>
                                     ) : (
@@ -475,7 +490,7 @@ function KanbanBoard(props: KanbanProps) {
               );
             })}
           </div>
-        </DragDropContext>
+        </DragDropContext>}
       </CardContent>
     </Card>
   );
