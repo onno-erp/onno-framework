@@ -12,7 +12,6 @@ import su.onno.service.ListFilter;
 import su.onno.service.ServiceException;
 
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -27,7 +26,7 @@ import java.util.Map;
 
 /** Read-only information-register surfaces and their scoped, paged grid feed. */
 @RestController
-public class InformationRegisterListController {
+public class InformationRegisterListController implements InformationRegisterPeriodBinding {
     private final MetadataRegistry registry;
     private final InformationRegisterQueryService query;
     private final AccessService access;
@@ -85,7 +84,7 @@ public class InformationRegisterListController {
             @RequestParam(required = false) String sort,
             @RequestParam(defaultValue = "desc") String dir,
             @RequestParam(required = false) String where,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime at,
+            @RequestParam(required = false) LocalDateTime at,
             HttpServletRequest request, AccessSubject subject) {
         var desc = require(name);
         access.requireRead(subject, desc);

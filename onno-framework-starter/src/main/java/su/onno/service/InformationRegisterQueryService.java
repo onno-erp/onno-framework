@@ -84,8 +84,8 @@ public class InformationRegisterQueryService {
         if (!scoped.isEmpty()) where.append(" AND (").append(scoped.sql()).append(")");
 
         KeysetWindow.Raw window = KeysetWindow.fetch(jdbi, desc.tableName(), where.toString(), q -> {
-                    if (from != null) SqlBind.value(q, "from", from);
-                    if (to != null) SqlBind.value(q, "to", to);
+                    if (from != null) SqlBind.value(q, "from", PeriodParser.ceilMicros(from));
+                    if (to != null) SqlBind.value(q, "to", PeriodParser.floorMicros(to));
                     SqlBind.values(q, scoped.bindings());
                 }, periodic ? "_period" : "_id", true, false,
                 new KeysetWindow.Position(cursor, null, null), limit,
@@ -126,7 +126,7 @@ public class InformationRegisterQueryService {
         LocalDateTime cutoff = at == null ? LocalDateTime.ofInstant(clock.instant(), ZoneId.systemDefault()) : at;
         List<Map<String, Object>> rows = jdbi.withHandle(h -> {
             var q = h.createQuery(sql.toString());
-            if (periodic) SqlBind.value(q, "at", cutoff);
+            if (periodic) SqlBind.value(q, "at", PeriodParser.floorMicros(cutoff));
             SqlBind.values(q, predicate.bindings());
             return q.map(TemporalRowMapper.INSTANCE).list();
         });
@@ -154,7 +154,7 @@ public class InformationRegisterQueryService {
         var page = KeysetWindow.collection(jdbi, sorting.source(desc.tableName(), desc.tableName()), "*", where, q -> {
             sorting.bind(q);
             SqlBind.values(q, predicate.bindings());
-            if (at != null) SqlBind.value(q, "infoAt", at);
+            if (at != null) SqlBind.value(q, "infoAt", PeriodParser.floorMicros(at));
         }, sorting.order(List.of("_id"), descending), sorting.collations(), cursor, limit,
                 sorting.context(su.onno.query.Cursor.context("information-list", desc.tableName(),
                         at, terms, predicate.sql(), predicate.bindings(), EntityQuerySupport.cursorSubject(subject))));
@@ -170,7 +170,7 @@ public class InformationRegisterQueryService {
         return jdbi.withHandle(h -> {
             var q = h.createQuery("SELECT COUNT(*) FROM " + desc.tableName() + " WHERE " + listWhere(desc, predicate, at));
             SqlBind.values(q, predicate.bindings());
-            if (at != null) SqlBind.value(q, "infoAt", at);
+            if (at != null) SqlBind.value(q, "infoAt", PeriodParser.floorMicros(at));
             return q.mapTo(Long.class).one();
         });
     }

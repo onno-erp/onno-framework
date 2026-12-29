@@ -81,6 +81,27 @@ class AggregateBucketsTest {
     }
 
     @Test
+    void emptyWindowsNeverProduceAFillerBucket() {
+        for (String time : List.of("2026-03-31", "2026-03-31T12:00", "2026-03-31T12:00:00.000000001")) {
+            var out = service.aggregateBuckets(AccessSubject.system(), orders,
+                    request("sum", col("amount"), col("placedAt"), "day", null, null,
+                            col("placedAt"), time, time));
+            assertThat((List<?>) out.get("buckets")).isEmpty();
+        }
+    }
+
+    @Test
+    void exclusiveEndOneNanosecondAfterNoonIncludesNoon() {
+        insert("new", null, LocalDateTime.of(2026, 3, 31, 12, 0), "10");
+        var out = service.aggregateBuckets(AccessSubject.system(), orders,
+                request("sum", col("amount"), col("placedAt"), "day", null, null,
+                        col("placedAt"), "2026-03-31T12:00", "2026-03-31T12:00:00.000000001"));
+        var buckets = (List<?>) out.get("buckets");
+        assertThat(buckets).hasSize(1);
+        assertThat(new BigDecimal(((Map<?, ?>) buckets.getFirst()).get("value").toString())).isEqualByComparingTo("10");
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void largestFirst_ranksBeforeTheCap() {
         // More groups than the cap, and the largest one sorts last by key.
@@ -140,6 +161,12 @@ class AggregateBucketsTest {
         assertThat(new BigDecimal(buckets.get(1).get("value").toString())).isEqualByComparingTo("30");
         assertThat(new BigDecimal(buckets.get(4).get("value").toString())).isEqualByComparingTo("40");
         assertThat((Boolean) out.get("truncated")).isFalse();
+
+        var dateWindow = service.aggregateBuckets(AccessSubject.system(), orders,
+                request("sum", col("amount"), col("placedAt"), "day", null, null,
+                        col("placedAt"), "2026-01-04", "2026-01-08"));
+        assertThat((List<?>) dateWindow.get("buckets")).hasSize(4);
+        assertThat(((Map<?, ?>) dateWindow.get("span")).get("max").toString()).startsWith("2026-01-05");
 
         // Span covers the windowed rows only — what the client sizes granularity from.
         Map<String, Object> span = (Map<String, Object>) out.get("span");

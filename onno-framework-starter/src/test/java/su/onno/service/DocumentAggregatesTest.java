@@ -28,6 +28,30 @@ class DocumentAggregatesTest {
     }
 
     @Test
+    void documentPageAndCountIncludeTheLastDay() {
+        var jdbi = Jdbi.create("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        var registry = new MetadataRegistry();
+        var orders = new MetadataScanner(new DefaultNamingStrategy()).scanDocument(Order.class);
+        registry.registerDocument(orders);
+        new SchemaGenerator(registry).execute(jdbi);
+        jdbi.useHandle(h -> {
+            for (String date : List.of("2026-03-31T15:00", "2026-04-01T00:00")) {
+                h.execute("INSERT INTO " + orders.tableName() + " (_id, _date) VALUES (?, ?)",
+                        UUID.randomUUID(), java.time.LocalDateTime.parse(date));
+            }
+        });
+
+        var query = new DocumentQueryService(registry, jdbi);
+        var subject = AccessSubject.system();
+        String day = "2026-03-31";
+        var page = query.keysetPage(subject, orders, null, 10, null, false, null, day, day,
+                null, null, null, null, null, null, null);
+        assertThat(page.rows()).hasSize(1);
+        assertThat(query.count(subject, orders, null, day, day,
+                null, null, null, null, null, null, null)).isEqualTo(1);
+    }
+
+    @Test
     void postedRevenueIncludesOnlyPostedOrders() {
         JdbcDataSource ds = new JdbcDataSource();
         ds.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
