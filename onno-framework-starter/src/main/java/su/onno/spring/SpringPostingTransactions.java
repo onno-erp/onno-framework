@@ -2,8 +2,11 @@ package su.onno.spring;
 
 import su.onno.posting.PostingTransactions;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -13,6 +16,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * would run before it commits.
  */
 public final class SpringPostingTransactions implements PostingTransactions {
+
+    private static final Logger log = LoggerFactory.getLogger(SpringPostingTransactions.class);
 
     private final TransactionTemplate standard;
     private final TransactionTemplate serializable;
@@ -34,6 +39,21 @@ public final class SpringPostingTransactions implements PostingTransactions {
             throw new IllegalStateException(
                     "A document cannot be saved and reposted inside another transaction; call it without one");
         }
-        (needsSerializable ? serializable : standard).executeWithoutResult(status -> work.run());
+        boolean[] committed = {false};
+        try {
+            (needsSerializable ? serializable : standard).executeWithoutResult(status -> {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCompletion(int completion) {
+                        committed[0] = completion == STATUS_COMMITTED;
+                    }
+                });
+                work.run();
+            });
+        } catch (RuntimeException | Error e) {
+            if (!committed[0]) throw e;
+            // A listener of the save failed after the commit; the document and its movements are stored.
+            log.error("A callback failed after a document was saved and reposted", e);
+        }
     }
 }

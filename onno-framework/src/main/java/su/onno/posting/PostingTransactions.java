@@ -10,7 +10,9 @@ public interface PostingTransactions {
 
     /**
      * Runs {@code work} in a new transaction, committing when it returns and rolling back when it
-     * throws. Must refuse to join a transaction the caller already opened.
+     * throws. Must refuse to join a transaction the caller already opened. Returns normally once the
+     * transaction has committed, also when something that ran after the commit failed: an exception
+     * tells the engine that nothing was stored.
      *
      * @param serializable whether the transaction needs SERIALIZABLE isolation, else the default one
      */

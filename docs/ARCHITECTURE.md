@@ -386,7 +386,10 @@ To change a posted document, save and repost it as one operation:
 share one transaction, so when the new content cannot be posted the stored document keeps its content,
 version and movements. Saving first and reposting in a second call leaves the new content stored beside
 the old movements when the repost is refused. The operation opens the transaction itself (serializable
-when a chronological register is involved) and refuses to run inside one of yours. After a refusal
+when a chronological register is involved) and refuses to run inside one of yours or inside an open
+Jdbi handle. The movements are computed from the document as stored, loaded again after the save, so a
+value the column rounded counts as rounded; `beforePost`, `afterPost` and `DocumentPostedEvent` get
+that instance. A listener that fails after the commit is logged and does not undo or repeat it. After a refusal
 the instance is as you passed it in, ready to be corrected. `PUT /api/documents/{name}/{id}?repost=true`
 does the same over REST and needs the post right; the record form uses it for a posted document.
 

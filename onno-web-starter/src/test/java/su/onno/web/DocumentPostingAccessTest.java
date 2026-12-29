@@ -100,7 +100,11 @@ class DocumentPostingAccessTest {
 
         access = new AccessService(registry, GRANTS);
         TestEntityStore.Stack stack = TestEntityStore.builder(ds, registry).numbers(new WriteLifecycleCommandServiceTest.SequentialNumbers()).cipher(new SecretCipher(null)).events(event -> { }).build();
-        PostingEngine engine = new PostingEngine(stack.jdbi(), registry, Map.of());
+        PostingEngine engine = new PostingEngine(stack.jdbi(), registry, Map.of(), null, null,
+                ids -> ids.stream().<su.onno.model.DocumentObject>mapMulti((id, found) -> registry.allDocuments().forEach(type -> {
+                    Object document = stack.store().find(type.javaClass(), id);
+                    if (document != null) found.accept((su.onno.model.DocumentObject) document);
+                })).toList());
         engine.setTransactions(new su.onno.spring.SpringPostingTransactions(
                 new org.springframework.jdbc.datasource.DataSourceTransactionManager(ds)));
         PostingService posting = new PostingService(engine);

@@ -40,7 +40,8 @@ Posting is typed Java. There is no string-mapped posting rule or validation expr
 - `handlePosting(PostingContext)` should only stage register movements. Normal posting invokes it
   before transactional persistence; preview and chronological restoration may replay it, and a
   deadlock or serialization failure repeats it (`onno.posting.max-attempts`) on the document as
-  `beforePost` left it. `beforePost`, `afterPost` and post events of the document run once. State
+  `beforePost` left it. `beforePost`, `afterPost` and post events of the document run once; only
+  `repost(document, save)` repeats the save, `beforePost` and the rules with the attempt. State
   kept outside the document (a counter, a call to another system) is not reset: do not keep any.
 - For external APIs, notifications, or other bean-backed side effects, listen for
   `DocumentPostedEvent` / `DocumentUnpostedEvent` with a Spring `@EventListener`.

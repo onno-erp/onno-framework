@@ -217,9 +217,11 @@ public class PostingEngine {
      *
      * <p>The save, {@code beforePost}, the business rules and {@code handlePosting} all run inside the
      * transaction, and all of them again when it is repeated after a deadlock or a serialization
-     * failure. {@code afterPost} and events run once, after the commit. After a failure the instance is
-     * back as it was passed in, so it can be corrected and passed again. A transaction the caller
-     * opened is refused.</p>
+     * failure. {@code beforePost}, the rules, {@code handlePosting}, {@code afterPost} and the posting
+     * events get the document as it was stored, loaded again after the save, not {@code document}
+     * itself. {@code afterPost} and events run once, after the commit. After a failure the instance is
+     * back as it was passed in, so it can be corrected and passed again. A transaction or a Jdbi handle
+     * the caller opened is refused.</p>
      */
     public void repost(DocumentObject document, Runnable save) {
         try {
@@ -268,14 +270,20 @@ public class PostingEngine {
             throw new FrameworkException(
                     "Saving and reposting together needs PostingTransactions, and none is configured");
         }
+        // On a handle the caller holds, the engine would wait for the row lock of a save on another connection.
+        if (jdbi.withHandle(Handle::isInTransaction)) throw insideAnotherTransaction();
         DocumentState changed = DocumentState.capture(document);
+        DocumentObject[] posted = new DocumentObject[1];
         // The new content decides which registers are involved, and it is known only after the save.
         boolean[] serializable = {!chronologicalRegistersForDocument(document.getId()).isEmpty()};
         Runnable attempt = () -> {
             changed.restore();
             transactions.run(serializable[0], () -> {
+                if (!jdbi.withHandle(Handle::isInTransaction)) throw insideAnotherTransaction();
                 save.run();
-                repostOnce(document, beforePosting(document), serializable[0]);
+                // Movements follow what is stored: a column may have rounded a value of the instance.
+                posted[0] = loadStored(document.getId());
+                repostOnce(posted[0], beforePosting(posted[0]), serializable[0]);
             });
         };
         try {
@@ -291,7 +299,22 @@ public class PostingEngine {
             changed.restore(); // the version and ids the rolled-back save assigned are not stored
             throw e;
         }
-        afterSuccessfulPost(document);
+        afterSuccessfulPost(posted[0]);
+    }
+
+    private static IllegalStateException insideAnotherTransaction() {
+        return new IllegalStateException("A document cannot be saved and reposted inside another transaction "
+                + "or an open Jdbi handle; call it without one");
+    }
+
+    private DocumentObject loadStored(UUID documentId) {
+        if (documentLoader == null) {
+            throw new FrameworkException(
+                    "Saving and reposting together needs a PostedDocumentLoader, and none is configured");
+        }
+        return jdbi.withHandle(handle -> documentLoader.load(handle, List.of(documentId))).stream()
+                .filter(stored -> documentId.equals(stored.getId())).findFirst()
+                .orElseThrow(() -> new DocumentStateException("Document " + documentId + " does not exist"));
     }
 
     /** @param mayRestore whether a chronological restoration can run here, or needs another transaction */

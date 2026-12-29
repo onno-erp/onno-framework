@@ -193,6 +193,8 @@ class PostingConcurrencyPostgresIT {
     }
 
     private static final List<Object> PUBLISHED = java.util.Collections.synchronizedList(new ArrayList<>());
+    /** An application's listener of the save's own events. */
+    private static volatile java.util.function.Consumer<Object> onSaved = event -> { };
     private static MetadataRegistry registry;
     private static TestEntityStore.Stack stack;
     private static PostingService posting;
@@ -227,7 +229,7 @@ class PostingConcurrencyPostgresIT {
         registry.registerAccumulation(scanner.scanRegister(Cost.class));
         new SchemaGenerator(registry).execute(Jdbi.create(dataSource));
 
-        stack = TestEntityStore.builder(dataSource, registry).build();
+        stack = TestEntityStore.builder(dataSource, registry).events(event -> onSaved.accept(event)).build();
         Jdbi jdbi = stack.jdbi();
         stock = new RegisterPersistence<>(jdbi, registry.getRegisterDescriptor(Stock.class));
         cost = new RegisterPersistence<>(jdbi, registry.getRegisterDescriptor(Cost.class));
@@ -259,6 +261,7 @@ class PostingConcurrencyPostgresIT {
         if (pause != null) pause.resume.countDown();
         pause = null;
         CONNECTION_HOOK.remove();
+        onSaved = event -> { };
     }
 
     // --- a save against a change of the posting state
@@ -570,6 +573,67 @@ class PostingConcurrencyPostgresIT {
         });
         assertThat(activeStock(id)).singleElement()
                 .satisfies(m -> assertThat(m.quantity).isEqualByComparingTo("10"));
+    }
+
+    @Test
+    @Timeout(20)
+    void savingAndRepostingOnACallersJdbiHandleIsRefusedBeforeTheSave() {
+        UUID id = posted(delivery("10")).getId();
+        Delivery changed = load(Delivery.class, id);
+        changed.lines.getFirst().quantity = new BigDecimal("12");
+        int[] saves = {0};
+        Runnable repost = () -> posting.repost(changed, () -> {
+            saves[0]++;
+            save(changed);
+        });
+
+        stack.jdbi().useTransaction(handle -> assertThatThrownBy(repost::run)
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("open Jdbi handle"));
+        stack.jdbi().useHandle(handle -> {
+            handle.execute("SELECT 1");
+            assertThatThrownBy(repost::run)
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("open Jdbi handle");
+        });
+
+        assertThat(saves[0]).isZero();
+        repost.run();
+        assertThat(activeStock(id)).singleElement()
+                .satisfies(m -> assertThat(m.quantity).isEqualByComparingTo("12"));
+    }
+
+    @Test
+    void savingAndRepostingComputesTheMovementsFromTheStoredValues() {
+        posted(costReceipt(1, "10", "1000"));
+        UUID id = posted(costIssue(2, "2")).getId();
+        CostIssue changed = load(CostIssue.class, id);
+        changed.quantity = new BigDecimal("1.0004");
+
+        posting.repost(changed, () -> save(changed));
+
+        assertThat(load(CostIssue.class, id).quantity).isEqualByComparingTo("1.000");
+        assertThat(issuedAmount(id)).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    void aListenerThatFailsAfterTheCommitDoesNotUndoOrRepeatASavedRepost() {
+        UUID id = posted(delivery("10")).getId();
+        Delivery changed = load(Delivery.class, id);
+        int version = changed.getVersion();
+        changed.lines.getFirst().quantity = new BigDecimal("12");
+        PUBLISHED.clear();
+        onSaved = event -> {
+            if (event instanceof su.onno.events.EntityChangedEvent) {
+                throw new IllegalStateException("listener", new SQLException("aborted", "40001"));
+            }
+        };
+
+        posting.repost(changed, () -> save(changed));
+
+        assertThat(changed.getVersion()).isEqualTo(version + 1);
+        assertThat(load(Delivery.class, id).getVersion()).isEqualTo(version + 1);
+        assertThat(PUBLISHED).filteredOn(DocumentPostedEvent.class::isInstance).hasSize(1);
+        assertThat(activeStock(id)).singleElement()
+                .satisfies(m -> assertThat(m.quantity).isEqualByComparingTo("12"));
     }
 
     @Test
