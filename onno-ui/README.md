@@ -165,7 +165,8 @@ Ctrl+Shift+Z or Ctrl+Y does it again: create, save, delete, duplicate and paste,
 or a batch, and drags in a calendar or board. In a form it first steps through the unsaved edits. A text
 field keeps its own undo while the cursor is in it. The history holds the last 100 actions and ends with a
 reload or sign-out. Commands, settings, comments and tags are not covered. Neither are post, unpost
-and save-and-post, changes to a posted document, changed secrets and a few other cases listed in
+and save-and-post, a save that changes a posted document's own fields or lines, a save that changes a
+secret and a few other cases listed in
 [Undo and redo](../docs/HEADLESS_READ_API.md#undo-and-redo): ⌘Z then says that the change can't be undone.
 It also leaves a record alone while an open form holds unsaved edits of it, and asks to save or discard those.
 

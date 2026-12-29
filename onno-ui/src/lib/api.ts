@@ -172,7 +172,8 @@ async function undoable<T>(url: string, init: RequestInit, opts?: FetchOptions):
   try {
     const answer = await fetchJson<(T & { "@undo"?: UndoSteps }) | undefined>(url, { ...init, headers: { "X-Onno-Undo": "true" } }, opts);
     const { "@undo": change, ...rest } = answer ?? {};
-    written(change);
+    // The server always answers a recorded write with a body, `{}` when nothing was changed.
+    written(answer == null ? "unknown" : change);
     return (change ? rest : answer) as T;
   } catch (error) {
     // Only a refusal says that nothing was written: a lost or unreadable answer does not.
@@ -990,7 +991,7 @@ export const api = {
     }, opts),
   /**
    * Saves and reposts a posted document as one operation: when it cannot be reposted, nothing is saved.
-   * Like any posting it cannot be undone.
+   * Like any posting it cannot be undone, and it resolves to `{}` when the caller may no longer see the document.
    */
   updateAndRepostDocument: (name: string, id: string, data: EntityRecord, opts?: FetchOptions) =>
     undoable<EntityRecord>(`${BASE}/documents/${name}/${id}?repost=true`, {

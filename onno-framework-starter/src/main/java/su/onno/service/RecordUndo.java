@@ -66,7 +66,7 @@ public class RecordUndo {
         Map<String, Object> result = UndoLog.during(log, write);
         var out = new LinkedHashMap<String, Object>(result == null ? Map.of() : result);
         out.putAll(answer(log));
-        return out.isEmpty() ? result : out;
+        return out; // Never null: a client cannot tell an empty answer from a lost one.
     }
 
     private Map<String, Object> answer(UndoLog log) {

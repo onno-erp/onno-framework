@@ -300,7 +300,8 @@ Undo (⌘Z / ⇧⌘Z) covers every record write made through the hooks or `api`;
 Undo button after a page's own write, or several writes as one step, wrap them in
 `undoTogether(async (undo) => { … })`, pass `{ undo }` to each `api` call and finish with
 `toastUndoable("Books deleted", undo)`. For parallel calls use `Promise.allSettled` and report the failed
-ones. A step holding a change that cannot be taken back (a post or unpost, a posted document, a secret) gets no button.
+ones. A step holding a change that cannot be taken back (a post or unpost, a posted
+document's own fields or lines, a changed secret) gets no button.
 
 Never open your own `EventSource`. Entity data needs nothing; for comments, presence, tasks and
 other non-entity events use `useUiEvents(listener, { types, entityName })`. Format with

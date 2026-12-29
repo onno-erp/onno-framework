@@ -54,6 +54,7 @@ class UndoConsistencyTest {
     @Autowired MetadataRegistry registry;
     @Autowired CatalogCommandService catalogs;
     @Autowired PlatformTransactionManager transactions;
+    @Autowired su.onno.security.SecretCipher cipher;
 
     private final ObjectMapper json = new ObjectMapper();
     private MockMvc mvc;
@@ -251,6 +252,16 @@ class UndoConsistencyTest {
     }
 
     @Test
+    void aWriteThatChangedNothingAnswersWithABody() {
+        String path = "/api/catalogs/UdCustomers/" + customer("gone");
+        assertThat(send("STAFF", HttpMethod.DELETE, path, null).steps()).isNotEmpty();
+        Answer again = send("STAFF", HttpMethod.DELETE, path, null);
+        assertThat(again.status).as(again.body.toString()).isEqualTo(200);
+        assertThat(again.body.isObject()).isTrue();
+        assertThat(again.body).isEmpty();
+    }
+
+    @Test
     void savingAndRepostingInOneRequestHasNoUndo() {
         String id = order(Map.of("note", "a", "lines", List.of(Map.of("quantity", 1))));
         Answer draft = repost("STAFF", id, Map.of("note", "b"));
@@ -302,6 +313,19 @@ class UndoConsistencyTest {
         assertIrreversible(save(id, Map.of("token", "t")));
         assertIrreversible(save(id, Map.of("cards", List.of(Map.of("label", "x", "pin", "1234")))));
         assertThat(save(id, Map.of("note", "b")).steps()).isNotEmpty();
+    }
+
+    @Test
+    void aCreateThatSetASecretComesBackWithIt() {
+        Answer created = send("STAFF", HttpMethod.POST, ORDERS, Map.of("note", "a", "token", "t"));
+        java.util.function.Supplier<String> secret = () -> cipher.decrypt(jdbi.withHandle(h ->
+                h.createQuery("SELECT token FROM " + table + " WHERE _id = :id")
+                        .bind("id", UUID.fromString(created.id())).mapTo(String.class).one()));
+        Answer undone = undo("STAFF", created);
+        assertThat(read(created.id()).get("deletionMark").asBoolean()).isTrue();
+        assertThat(undo("STAFF", undone).status).isEqualTo(200);
+        assertThat(read(created.id()).get("deletionMark").asBoolean()).isFalse();
+        assertThat(secret.get()).isEqualTo("t");
     }
 
     @Test
@@ -478,7 +502,7 @@ class UndoConsistencyTest {
             if (body != null) request.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
             var response = mvc.perform(request).andReturn().getResponse();
             String text = response.getContentAsString();
-            return new Answer(response.getStatus(), json.readTree(text.isEmpty() ? "{}" : text));
+            return new Answer(response.getStatus(), json.readTree(text));
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }

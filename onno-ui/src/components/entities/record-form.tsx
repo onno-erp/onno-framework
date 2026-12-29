@@ -8,6 +8,7 @@ import { findEntity, useModel } from "../../lib/model-store";
 import { useRoomForTitle } from "../../lib/use-room-for-title";
 import { useViewport } from "../../lib/viewport";
 import { closeRoute, openRoute } from "../../lib/navigation";
+import { isHidden } from "../../lib/hidden-record";
 import { ExtensionSlot } from "../../lib/ui-extensions";
 import type { ExtensionContext } from "../../lib/extension-types";
 import { useCallback, useEffect, useLayoutEffect, useContext, useMemo, useRef, useState, useId, memo, type ClipboardEvent, type KeyboardEvent, type ReactNode, type ComponentType } from "react";
@@ -965,6 +966,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
           : await api.createCatalogItem(name, payload, { silent: true, undo });
       }
       const savedId = String(isEdit ? id : saved.id);
+      let hidden = isHidden(saved);
       // Confirm the save before posting, so a posting failure reported below is the toast in front.
       // Posting leaves nothing to undo.
       if (isEdit && thenPost) toast.success(t("toast.saved"));
@@ -974,7 +976,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       // record still opens — the user can fix it and post again.
       if (thenPost && !reposting && kind === "documents") {
         try {
-          await api.postDocument(name, savedId, { undo });
+          hidden = isHidden(await api.postDocument(name, savedId, { undo }));
         } catch (error) {
           // Reported once: the api layer leaves a network error, field errors or typed feedback
           // to us. The saved record then opens as above.
@@ -984,11 +986,18 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       undoHistory.close(undo);
       if (!onScreen.current) {
         // Left while saving: the record is stored, and what is on screen now is not this form's to close.
-        if (!isEdit && !quickCreate.consume(kind, name, savedId)) toastUndoable(t("toast.saved"), undo);
+        if (!isEdit && (hidden || !quickCreate.consume(kind, name, savedId))) toastUndoable(t("toast.saved"), undo);
         return;
       }
       dirty.clear(); // saved — nothing left for the discard guard to protect
       resetRelations();
+      if (hidden) {
+        // Stored, but no longer the user's to see: there is no record to show here or to open.
+        if (!isEdit) toast.success(t("toast.saved"));
+        setSaving(false);
+        closeRoute(formPath);
+        return;
+      }
       if (isEdit) {
         // The record route is the form: keep it open and re-seed from the authoritative saved row.
         applyRecord(saved);

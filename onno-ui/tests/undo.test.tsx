@@ -6,6 +6,7 @@ vi.mock("@/components/ui/toast", () => ({
 }));
 
 import { RecordForm, type FormDescriptor } from "@/components/entities/record-form";
+import { RecordActions } from "@/components/actions/record-actions";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { listenForNavigation } from "@/lib/navigation";
@@ -22,11 +23,14 @@ let sent: string[][];
 let answer: () => Response | Promise<Response>;
 /** Whether writes are answered without a way back. */
 let plain = false;
+/** Whether posting takes the record out of the caller's sight: its answer is then `@undo` alone. */
+let hides = false;
 let version = 0;
 
 beforeEach(() => {
   sent = [];
   plain = false;
+  hides = false;
   answer = () => json(change(`back ${sent.length}`));
   Element.prototype.getClientRects = () => [{}] as unknown as DOMRectList;
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
@@ -37,7 +41,10 @@ beforeEach(() => {
     if (url.endsWith("/validate")) return json({ valid: true, fieldErrors: {}, formErrors: [] });
     version++;
     const written = change(`${init?.method} ${version}`);
-    if (/\/(un)?post$|\?repost=true$/.test(url)) delete (written["@undo"] as { steps?: string }).steps;
+    if (/\/(un)?post$|\?repost=true$/.test(url)) {
+      delete (written["@undo"] as { steps?: string }).steps;
+      if (hides) return json({ "@undo": { records: [] } });
+    }
     return json({ id: "1", ok: 1, failed: [], total: 1, ...(plain ? {} : written) });
   }));
   version = 0;
@@ -296,6 +303,84 @@ it("offers no undo for a posted document saved from its form", async () => {
   await undo();
   expect(toast.warning).toHaveBeenCalledWith("This change can't be undone", expect.anything());
   expect(sent).toEqual([]);
+});
+
+it("takes an empty success for a write that nobody can vouch for", async () => {
+  const normal = vi.mocked(fetch).getMockImplementation()!;
+  for (const empty of [() => new Response(null, { status: 204 }), () => new Response("")]) {
+    await undoTogether(async (undo) => {
+      await api.updateDocument("orders", "1", {}, { undo });
+      vi.mocked(fetch).mockImplementationOnce(async () => empty());
+      expect(await api.deleteDocument("orders", "2", { undo })).toBeUndefined();
+    });
+    expect(undoHistory.top()?.blocked).toBe(true);
+    await undo();
+  }
+  expect(sent).toEqual([]);
+  // `{}` says that nothing was changed.
+  vi.mocked(fetch).mockImplementation(async (url, init) => init?.method === "DELETE" ? json({}) : normal(url, init));
+  await undoTogether(async (undo) => {
+    await api.updateDocument("orders", "1", {}, { undo });
+    await api.deleteDocument("orders", "2", { undo });
+  });
+  expect(undoHistory.top()?.blocked).toBe(false);
+});
+
+it.each([["Re-post", true], ["Post", false]])("%s that hides the record closes its form", async (action, posted) => {
+  hides = true;
+  const { paths, stop } = closed();
+  render(<RecordForm form={{ ...form, meta: { ...form.meta, postable: true }, initial: { ...form.initial, posted } }} />);
+  fireEvent.change(screen.getByDisplayValue("old"), { target: { value: "new" } });
+  fireEvent.click(screen.getByRole("button", { name: action }));
+  await waitFor(() => expect(paths).toEqual(["/documents/orders/1"]));
+  expect(toast.success).toHaveBeenCalledExactlyOnceWith("Saved");
+  // Until the shell has closed it, the form shows what was saved, not blank fields.
+  expect(screen.getByDisplayValue("new")).toBeTruthy();
+  expect(screen.getByDisplayValue("Dune")).toBeTruthy();
+  stop();
+});
+
+it("a new document that posting hides is not opened", async () => {
+  hides = true;
+  const opened: string[] = [];
+  const paths: string[] = [];
+  const stop = listenForNavigation({ open: (path) => void opened.push(path), close: (path) => void paths.push(path) });
+  const { id: _, ...initial } = form.initial as Record<string, unknown>;
+  render(<RecordForm form={{ ...form, id: null, meta: { ...form.meta, postable: true }, initial }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Post" }));
+  await waitFor(() => expect(paths).toEqual(["/documents/orders/new"]));
+  expect(toast.success).toHaveBeenCalledExactlyOnceWith("Saved");
+  expect(opened).toEqual([]);
+  stop();
+});
+
+it.each(["post", "unpost"])("closes a record that the %s action hid, unless it has unsaved edits", async (action) => {
+  const { paths, stop } = closed();
+  render(<>
+    <RecordActions items={[{ label: "Run", url: `onno://${action}/orders/1`, placement: "primary" }]} />
+    <RecordForm form={form} />
+  </>);
+  const run = async (times: number) => {
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(times));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Run" })).toBeEnabled());
+  };
+  await run(1);
+  expect(paths).toEqual([]);
+  hides = true;
+  fireEvent.change(screen.getByDisplayValue("old"), { target: { value: "new" } });
+  await run(2);
+  expect(paths).toEqual([]);
+  stop();
+});
+
+it.each(["post", "unpost"])("closes a clean record that the %s action hid", async (action) => {
+  hides = true;
+  const { paths, stop } = closed();
+  render(<RecordActions items={[{ label: "Run", url: `onno://${action}/orders/1`, placement: "primary" }]} />);
+  fireEvent.click(screen.getByRole("button", { name: "Run" }));
+  await waitFor(() => expect(paths).toEqual(["/documents/orders/1"]));
+  stop();
 });
 
 it("an undo that cannot be redone offers no redo", async () => {

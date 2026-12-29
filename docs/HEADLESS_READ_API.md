@@ -756,14 +756,17 @@ hold on to it for as long as undo should be offered.
 - `@undo` without `steps` means that something was changed which cannot be taken back. A client that
   groups writes must then offer no undo for the group, since the rest would only take back a part. This
   is the answer to:
-  - a change that involved a secret or a reference the caller may not see, and a save that sent lines
-    holding one;
+  - a save that changes a secret, or a reference the caller may not see, and a save that sent lines
+    holding one. A create that sets a secret can be undone: undo marks the record deleted, redo clears the
+    mark, and the secret stays as it is;
   - every `post` and `unpost`, and `PUT …?repost=true`: posting does not raise the document's version, so nothing shows whose
     movements are in the registers. Post or unpost the document again instead;
-  - a save of a posted document;
+  - a save that changes a posted document's own fields or lines. When only its `@relations` rows changed,
+    they can be put back;
   - a write by someone who may not read the entity, or that took the record out of their sight.
     A posting then answers with `@undo` alone, without the record.
-- `@undo` is absent when nothing was changed. When a write got no answer or an unreadable one, it may have
+- `@undo` is absent when nothing was changed; the answer still has a body, `{}` at least. When a write got
+  no answer, an empty or an unreadable one, it may have
   been carried out: treat it like an `@undo` without `steps`.
 - Only the caller's own writes are recorded, not what hooks and event listeners write besides. Commands
   (`Commands` beans), settings, comments and tags are not recorded either.

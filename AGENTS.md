@@ -1475,8 +1475,9 @@ orders nothing. Logical entity names are checked against the generated model. Ph
   The server side is stateless (`X-Onno-Undo`, `POST /api/undo`) and runs through the command services;
   a new generic write runs through `UndoLog.command` and reports states read under the row lock. An undo
   step is refused when the record is no longer as the change left it, never reconciled. What cannot be
-  taken back exactly (posting, reposting, unposting, a save of a posted document, a secret) reports
-  `cannotUndo`: its `@undo` has no `steps`, and no other write of the same group is offered either.
+  taken back exactly (posting, reposting, unposting, a save that changes a posted document's own fields or
+  lines, a save that changes a secret) reports `cannotUndo`: its `@undo` has no `steps`, and no other
+  write of the same group is offered either.
   Commands are not covered.
 - **Links**: `openRecord("Orders", id)`, `openRoute(links.list("Orders", { where }))`; `onno://`
   links (`onno://documents/orders/<id>`, `…/new?customer=<id>`) name what to open for web and
