@@ -132,11 +132,11 @@ describe("composed record pages", () => {
           note: "custom text",
           lines: [{ book: "replacement" }],
         }),
-        { silent: true },
+        expect.objectContaining({ silent: true }),
       ),
     );
     await waitFor(() =>
-      expect(postDocument).toHaveBeenCalledWith("receipts", "receipt-1"),
+      expect(postDocument).toHaveBeenCalledWith("receipts", "receipt-1", expect.anything()),
     );
     await waitFor(() =>
       expect(tracker!.isDirty("/documents/receipts/receipt-1")).toBe(false),
@@ -157,7 +157,7 @@ describe("composed record pages", () => {
         "receipts",
         "receipt-1",
         expect.objectContaining({ supplier: "new-supplier", lines: [] }),
-        { silent: true },
+        expect.objectContaining({ silent: true }),
       ),
     );
   });

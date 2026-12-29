@@ -2,6 +2,7 @@ import { whereParam, type WhereClause } from "./measure";
 import { toast } from "../components/ui/toast";
 import { ApiError, parseApiError } from "./api-error";
 export { ApiError, parseApiError } from "./api-error";
+import { undoHistory, type UndoEntry, type UndoSteps } from "./undo-history";
 import type {
   AppConfig,
   Branding,
@@ -153,6 +154,22 @@ const inFlightGets = new Map<string, Promise<unknown>>();
  */
 export interface FetchOptions {
   silent?: boolean;
+  /**
+   * Record writes only. Every write can be taken back with ⌘Z on its own; pass one entry to several
+   * writes and they are taken back together. `false` keeps the write out of the undo history.
+   */
+  undo?: UndoEntry | false;
+}
+
+/** A record write that can be taken back: the server's steps go to the undo history, not to the caller. */
+async function undoable<T>(url: string, init: RequestInit, opts?: FetchOptions): Promise<T> {
+  if (opts?.undo === false) return fetchJson<T>(url, init, opts);
+  const session = undoHistory.session();
+  const answer = await fetchJson<(T & { "@undo"?: UndoSteps }) | undefined>(url, { ...init, headers: { "X-Onno-Undo": "true" } }, opts);
+  if (!answer?.["@undo"]) return answer as T;
+  const { "@undo": change, ...rest } = answer;
+  if (session === undoHistory.session()) undoHistory.add(change, opts?.undo);
+  return rest as T;
 }
 
 function fetchJson<T>(url: string, init?: RequestInit, opts?: FetchOptions): Promise<T> {
@@ -230,12 +247,13 @@ async function request(url: string, init?: RequestInit): Promise<Response> {
 async function fetchBatch(
   url: string,
   ids: string[],
-  body: (chunk: string[]) => Record<string, unknown>
+  body: (chunk: string[]) => Record<string, unknown>,
+  send: <T>(url: string, init: RequestInit) => Promise<T> = fetchJson
 ): Promise<BatchResult> {
   // Preserve the endpoint's validation for an empty request, and avoid needless aggregation for the
   // overwhelmingly common one-chunk case.
   if (ids.length <= BATCH_REQUEST_LIMIT) {
-    return fetchJson<BatchResult>(url, {
+    return send<BatchResult>(url, {
       method: "POST",
       body: JSON.stringify(body(ids)),
     });
@@ -244,7 +262,7 @@ async function fetchBatch(
   const combined: BatchResult = { ok: 0, failed: [], total: 0 };
   for (let offset = 0; offset < ids.length; offset += BATCH_REQUEST_LIMIT) {
     const chunk = ids.slice(offset, offset + BATCH_REQUEST_LIMIT);
-    const result = await fetchJson<BatchResult>(url, {
+    const result = await send<BatchResult>(url, {
       method: "POST",
       body: JSON.stringify(body(chunk)),
     });
@@ -908,20 +926,20 @@ export const api = {
   getCatalogItem: (name: string, id: string) =>
     fetchJson<EntityRecord>(`${BASE}/catalogs/${name}/${id}`),
   createCatalogItem: (name: string, data: EntityRecord, opts?: FetchOptions) =>
-    fetchJson<EntityRecord>(`${BASE}/catalogs/${name}`, {
+    undoable<EntityRecord>(`${BASE}/catalogs/${name}`, {
       method: "POST",
       body: JSON.stringify(data),
     }, opts),
   updateCatalogItem: (name: string, id: string, data: EntityRecord, opts?: FetchOptions) =>
-    fetchJson<EntityRecord>(`${BASE}/catalogs/${name}/${id}`, {
+    undoable<EntityRecord>(`${BASE}/catalogs/${name}/${id}`, {
       method: "PUT",
       body: JSON.stringify(data),
     }, opts),
   deleteCatalogItem: (name: string, id: string, opts?: FetchOptions) =>
-    fetchJson<void>(`${BASE}/catalogs/${name}/${id}`, { method: "DELETE" }, opts),
+    undoable<void>(`${BASE}/catalogs/${name}/${id}`, { method: "DELETE" }, opts),
   /** Server-side copy of a record: same attributes, fresh id/code. Backs the list's ⌘V paste. */
-  duplicateCatalogItem: (name: string, id: string) =>
-    fetchJson<EntityRecord>(`${BASE}/catalogs/${name}/${id}/duplicate`, { method: "POST" }),
+  duplicateCatalogItem: (name: string, id: string, opts?: FetchOptions) =>
+    undoable<EntityRecord>(`${BASE}/catalogs/${name}/${id}/duplicate`, { method: "POST" }, opts),
 
   // Document CRUD. Date-ranged widgets read one bounded keyset window from the list feed.
   listDocuments: (name: string, from?: string, to?: string, where?: WhereClause, page?: RecordsPage) => {
@@ -949,20 +967,20 @@ export const api = {
     fetchJson<{ record: EntityRecord; actions: RecordActionDescriptor[]; commands?: CommandDescriptor[]; readOnly: boolean; canPost?: boolean }>(
       `${BASE}/ui/record-refresh/${kind}/${encodeURIComponent(name)}/${id}`, undefined, { silent: true }),
   createDocument: (name: string, data: EntityRecord, opts?: FetchOptions) =>
-    fetchJson<EntityRecord>(`${BASE}/documents/${name}`, {
+    undoable<EntityRecord>(`${BASE}/documents/${name}`, {
       method: "POST",
       body: JSON.stringify(data),
     }, opts),
   updateDocument: (name: string, id: string, data: EntityRecord, opts?: FetchOptions) =>
-    fetchJson<EntityRecord>(`${BASE}/documents/${name}/${id}`, {
+    undoable<EntityRecord>(`${BASE}/documents/${name}/${id}`, {
       method: "PUT",
       body: JSON.stringify(data),
     }, opts),
-  deleteDocument: (name: string, id: string) =>
-    fetchJson<void>(`${BASE}/documents/${name}/${id}`, { method: "DELETE" }),
+  deleteDocument: (name: string, id: string, opts?: FetchOptions) =>
+    undoable<void>(`${BASE}/documents/${name}/${id}`, { method: "DELETE" }, opts),
   /** Server-side copy of a document (attributes + line items, unposted, dated now). Backs ⌘V paste. */
-  duplicateDocument: (name: string, id: string) =>
-    fetchJson<EntityRecord>(`${BASE}/documents/${name}/${id}/duplicate`, { method: "POST" }),
+  duplicateDocument: (name: string, id: string, opts?: FetchOptions) =>
+    undoable<EntityRecord>(`${BASE}/documents/${name}/${id}/duplicate`, { method: "POST" }, opts),
   /**
    * Dry-run the write lifecycle server-side against the form's current values — live validation.
    * No id validates a create; with an id the values overlay the stored record, like a PUT. Silent:
@@ -1036,8 +1054,14 @@ export const api = {
       (chunk) => ({ ids: chunk, inputs: inputs ?? {} })
     ),
   /** Soft-delete many records; chunks at 500 and returns one combined batch summary. */
-  batchDelete: (kind: "catalogs" | "documents", name: string, ids: string[]) =>
-    fetchBatch(`${BASE}/${kind}/${name}/batch-delete`, ids, (chunk) => ({ ids: chunk })),
+  batchDelete: (kind: "catalogs" | "documents", name: string, ids: string[], opts?: FetchOptions) =>
+    fetchBatch(`${BASE}/${kind}/${name}/batch-delete`, ids, (chunk) => ({ ids: chunk }),
+      (url, init) => undoable(url, init, opts)),
+  /** Take back writes by the steps they were answered with, the latest first; resolves to the steps that redo them. */
+  applyUndo: async (steps: string[]): Promise<UndoSteps | undefined> =>
+    (await fetchJson<{ "@undo"?: UndoSteps }>(`${BASE}/undo`, {
+      method: "POST", headers: { "X-Onno-Undo": "true" }, body: JSON.stringify({ steps }),
+    }, { silent: true }))["@undo"],
   // Comments — a discussion thread on any catalog/document detail (see CommentController). Reads
   // and posts are gated server-side on read access to the owning entity; the author is stamped
   // from the session, never sent by the client.
@@ -1130,10 +1154,10 @@ export const api = {
     });
   },
 
-  postDocument: (name: string, id: string) =>
-    fetchJson<EntityRecord>(`${BASE}/documents/${name}/${id}/post`, { method: "POST" }),
-  unpostDocument: (name: string, id: string) =>
-    fetchJson<EntityRecord>(`${BASE}/documents/${name}/${id}/unpost`, { method: "POST" }),
+  postDocument: (name: string, id: string, opts?: FetchOptions) =>
+    undoable<EntityRecord>(`${BASE}/documents/${name}/${id}/post`, { method: "POST" }, opts),
+  unpostDocument: (name: string, id: string, opts?: FetchOptions) =>
+    undoable<EntityRecord>(`${BASE}/documents/${name}/${id}/unpost`, { method: "POST" }, opts),
 
   // Register reads. `where` selects movement rows (movements, turnover) or balance rows (balance);
   // rows come back in the logical vocabulary (field names, `period`, `recorder`, `movementType`).

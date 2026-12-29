@@ -629,6 +629,13 @@ export const DEFAULT_MESSAGES: Record<string, string> = {
   "action.duplicate": "Duplicate",
   "action.openInList": "Open in list",
   "action.delete": "Delete",
+  "action.undo": "Undo",
+  "action.redo": "Redo",
+  "undo.undone": "Undone",
+  "undo.redone": "Redone",
+  "undo.records": "{n} records",
+  "undo.stale": "Changed in the meantime, so it can't be undone",
+  "toast.deleted": "Deleted",
   "action.open": "Open",
   "action.copyLink": "Copy link",
   "workspace.back": "Back",
@@ -1021,10 +1028,10 @@ export const DEFAULT_MESSAGES: Record<string, string> = {
   // Delete-confirmation dialogs.
   "confirm.delete.document.title": "Delete document?",
   "confirm.delete.document.message":
-    "This document will be marked for deletion. You can't undo this from here.",
+    "This document will be marked for deletion. You can undo it right after.",
   "confirm.delete.item.title": "Delete item?",
   "confirm.delete.item.message":
-    "This item will be marked for deletion. You can't undo this from here.",
+    "This item will be marked for deletion. You can undo it right after.",
 
   // Forms / ref pickers.
   "form.saveError": "Couldn't save: {error}",

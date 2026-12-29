@@ -106,12 +106,24 @@ public class DocumentCommandService {
     // post/unpost events and anything a lifecycle hook saves on this thread is attributed to them.
 
     public Map<String, Object> create(DocumentDescriptor desc, Map<String, Object> requestBody, AccessSubject subject) {
-        return HistoryActors.callAs(HistoryActor.of(subject), () -> createRecord(desc, requestBody, subject));
+        return HistoryActors.callAs(HistoryActor.of(subject), () -> {
+            Map<String, Object> created = createRecord(desc, requestBody, subject);
+            if (UndoLog.current() != null) UndoLog.current().created(undoable(desc, subject), created);
+            return created;
+        });
     }
 
     public Map<String, Object> update(DocumentDescriptor desc, UUID id, Map<String, Object> requestBody,
                                        AccessSubject subject) {
-        return HistoryActors.callAs(HistoryActor.of(subject), () -> updateRecord(desc, id, requestBody, subject));
+        return HistoryActors.callAs(HistoryActor.of(subject), () -> {
+            UndoLog undo = UndoLog.current();
+            if (undo == null) return updateRecord(desc, id, requestBody, subject);
+            access.requireWrite(subject, desc);
+            Map<String, Object> before = query.get(subject, desc, id);
+            Map<String, Object> updated = updateRecord(desc, id, requestBody, subject);
+            undo.updated(undoable(desc, subject), before, updated, requestBody);
+            return updated;
+        });
     }
 
     public Map<String, Object> post(DocumentDescriptor desc, UUID id, AccessSubject subject) {
@@ -132,6 +144,10 @@ public class DocumentCommandService {
      */
     public Map<String, Object> restore(DocumentDescriptor desc, UUID id, AccessSubject subject) {
         return HistoryActors.callAs(HistoryActor.of(subject), () -> restoreRecord(desc, id, subject));
+    }
+
+    private UndoLog.Entity undoable(DocumentDescriptor desc, AccessSubject subject) {
+        return UndoLog.Entity.of(desc, lockedFields(desc, subject));
     }
 
     private Map<String, Object> createRecord(DocumentDescriptor desc, Map<String, Object> requestBody, AccessSubject subject) {
@@ -265,10 +281,15 @@ public class DocumentCommandService {
         access.requirePost(subject, desc);
         guard.requireInScope(desc.javaClass(), desc.tableName(), id, subject, AccessMode.WRITE);
         DocumentObject doc = loadLive(desc, id);
-        if (doc.isPosted()) {
+        boolean again = doc.isPosted();
+        if (again) {
             postingService.repost(doc);
         } else {
             postingService.post(doc);
+        }
+        // Whoever may post but not unpost gets no undo that could only be refused.
+        if (UndoLog.current() != null && (again || access.canUnpost(subject, desc))) {
+            UndoLog.current().posted(desc, id, Objects.toString(doc.getNumber(), ""), again);
         }
         return query.get(subject, desc, id);
     }
@@ -283,7 +304,11 @@ public class DocumentCommandService {
         properties.requireWritable();
         access.requireUnpost(subject, desc);
         guard.requireInScope(desc.javaClass(), desc.tableName(), id, subject, AccessMode.WRITE);
-        postingService.unpost(loadLive(desc, id));
+        DocumentObject doc = loadLive(desc, id);
+        postingService.unpost(doc);
+        if (UndoLog.current() != null && access.canPost(subject, desc)) {
+            UndoLog.current().unposted(desc, id, Objects.toString(doc.getNumber(), ""));
+        }
         return query.get(subject, desc, id);
     }
 
@@ -317,6 +342,9 @@ public class DocumentCommandService {
         // validation. A post that lands meanwhile is caught under a row lock.
         try {
             store.delete(stored);
+            if (UndoLog.current() != null) {
+                UndoLog.current().deleted(undoable(desc, subject), id, Objects.toString(stored.getNumber(), ""));
+            }
         } catch (PostedDocumentDeletionException posted) {
             throw new ServiceException(ServiceException.Status.CONFLICT, "Unpost the document before deleting it");
         } catch (OptimisticLockingFailureException stale) {
@@ -329,7 +357,8 @@ public class DocumentCommandService {
         access.requireWrite(subject, desc);
         guard.requireInScope(desc.javaClass(), desc.tableName(), id, subject, AccessMode.WRITE);
         DocumentObject doc = load(desc, id);
-        if (doc.isDeletionMark()) {
+        boolean deleted = doc.isDeletionMark();
+        if (deleted) {
             doc.setDeletionMark(false);
             try {
                 save(desc, doc, subject);
@@ -337,7 +366,9 @@ public class DocumentCommandService {
                 throw new OptimisticLockException("Document was changed by another transaction: " + id, stale);
             }
         }
-        return query.get(subject, desc, id);
+        Map<String, Object> restored = query.get(subject, desc, id);
+        if (deleted && UndoLog.current() != null) UndoLog.current().restored(undoable(desc, subject), restored);
+        return restored;
     }
 
     /**

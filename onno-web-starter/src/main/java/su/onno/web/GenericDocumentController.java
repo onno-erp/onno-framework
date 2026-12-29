@@ -7,6 +7,7 @@ import su.onno.service.CommandService;
 import su.onno.service.DocumentCommandService;
 import su.onno.service.DocumentQueryService;
 import su.onno.service.EntityJsonRepresentation;
+import su.onno.service.UndoLog;
 import su.onno.access.AccessSubject;
 import su.onno.metadata.DocumentDescriptor;
 import su.onno.posting.PostingPreview;
@@ -59,6 +60,18 @@ public class GenericDocumentController {
         this.relations = relations;
     }
 
+    private su.onno.service.RecordUndo undo;
+
+    /** Answers a write with the steps that take it back, when the client asks for them. Optional, like the relations. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setUndo(su.onno.service.RecordUndo undo) {
+        this.undo = undo;
+    }
+
+    private Map<String, Object> undoable(java.util.function.Supplier<Map<String, Object>> write) {
+        return UndoController.recording(undo, write);
+    }
+
     private Map<String, Object> withRelations(DocumentDescriptor desc, Map<String, Object> body, AccessSubject subject,
                                               java.util.function.Supplier<Map<String, Object>> write) {
         var related = su.onno.service.RelationWriteService.extract(body);
@@ -87,8 +100,8 @@ public class GenericDocumentController {
                                       AccessSubject subject) {
         DocumentDescriptor desc = query.require(name);
         EntityJsonRepresentation.Mode mode = EntityJsonRepresentation.parse(representation);
-        return EntityJsonRepresentation.document(desc,
-                withRelations(desc, body, subject, () -> commands.create(desc, body, subject)), mode);
+        return undoable(() -> EntityJsonRepresentation.document(desc,
+                withRelations(desc, body, subject, () -> commands.create(desc, body, subject)), mode));
     }
 
     /**
@@ -110,8 +123,8 @@ public class GenericDocumentController {
         Map<String, Object> body = new LinkedHashMap<>();
         DuplicateCopySupport.copyWriteBody(
                 row, desc.attributes(), desc.tabularSections(), locked, mediaProperties, body);
-        return EntityJsonRepresentation.document(desc, commands.create(desc, body, subject),
-                mode);
+        return undoable(() -> EntityJsonRepresentation.document(desc, commands.create(desc, body, subject),
+                mode));
     }
 
     @PutMapping("/{name}/{id}")
@@ -121,8 +134,8 @@ public class GenericDocumentController {
                                       AccessSubject subject) {
         DocumentDescriptor desc = query.require(name);
         EntityJsonRepresentation.Mode mode = EntityJsonRepresentation.parse(representation);
-        return EntityJsonRepresentation.document(desc,
-                withRelations(desc, body, subject, () -> commands.update(desc, id, body, subject)), mode);
+        return undoable(() -> EntityJsonRepresentation.document(desc,
+                withRelations(desc, body, subject, () -> commands.update(desc, id, body, subject)), mode));
     }
 
     /**
@@ -148,8 +161,8 @@ public class GenericDocumentController {
                                     AccessSubject subject) {
         DocumentDescriptor desc = query.require(name);
         EntityJsonRepresentation.Mode mode = EntityJsonRepresentation.parse(representation);
-        return EntityJsonRepresentation.document(desc, commands.post(desc, id, subject),
-                mode);
+        return undoable(() -> EntityJsonRepresentation.document(desc, commands.post(desc, id, subject),
+                mode));
     }
 
     @GetMapping("/{name}/{id}/posting-preview")
@@ -163,13 +176,16 @@ public class GenericDocumentController {
                                       AccessSubject subject) {
         DocumentDescriptor desc = query.require(name);
         EntityJsonRepresentation.Mode mode = EntityJsonRepresentation.parse(representation);
-        return EntityJsonRepresentation.document(desc, commands.unpost(desc, id, subject),
-                mode);
+        return undoable(() -> EntityJsonRepresentation.document(desc, commands.unpost(desc, id, subject),
+                mode));
     }
 
     @DeleteMapping("/{name}/{id}")
-    public void delete(@PathVariable String name, @PathVariable UUID id, AccessSubject subject) {
-        commands.delete(query.require(name), id, subject);
+    public Map<String, Object> delete(@PathVariable String name, @PathVariable UUID id, AccessSubject subject) {
+        return undoable(() -> {
+            commands.delete(query.require(name), id, subject);
+            return null;
+        });
     }
 
     /**
@@ -184,6 +200,13 @@ public class GenericDocumentController {
                                            @RequestBody Map<String, Object> body, AccessSubject subject) {
         DocumentDescriptor desc = query.require(name);
         List<UUID> ids = CommandService.idList(body);
-        return batch.run(ids, rid -> commands.delete(desc, rid, subject));
+        return undoable(() -> {
+            // The batch runs on other threads.
+            UndoLog log = UndoLog.current();
+            return batch.run(ids, rid -> UndoLog.during(log, () -> {
+                commands.delete(desc, rid, subject);
+                return null;
+            }));
+        });
     }
 }

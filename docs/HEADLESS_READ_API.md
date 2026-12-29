@@ -715,6 +715,33 @@ command: `BeforeDeleteHandler`, then the mark (version bumped, delete events), w
 or validation. Deleting a posted document answers `409`; unpost it first (`batch-delete` reports it
 as a failed id).
 
+## Undo and redo
+
+Send `X-Onno-Undo: true` with a generic catalog or document write (create, update, duplicate, delete,
+`batch-delete`, `post`, `unpost`) and the answer also carries what takes it back:
+
+```json
+{ "id": "…", "@undo": { "steps": "<opaque string>",
+  "records": [{ "change": "updated", "kind": "documents", "name": "orders", "id": "…", "title": "SO-00000012" }] } }
+```
+
+`POST /api/undo` with `{"steps": ["<latest write>", "<earlier write>"]}` carries the steps out. Sent with
+the same header, its own `@undo` is the redo. The server keeps nothing: treat `steps` as opaque and
+hold on to it for as long as undo should be offered.
+
+- Steps are ordinary writes with the caller's *current* rights: write, post and unpost grants, record
+  scope, protected fields, hooks, rules, period close and record history all apply. An edited or
+  forged step can do nothing its sender could not do through the write endpoints.
+- An update puts back only the fields it changed, so other people's edits to other fields stay. When
+  the same field has changed since, or the record was deleted, the answer is `409` with code
+  `undo_stale` and the record is left alone.
+- Undoing a create marks the record deleted; undoing a delete clears the mark. Saves, deletes and
+  restores of one request share a transaction. Posting steps each run in their own, as `post` does, so
+  a request that mixes them can stop halfway.
+- `@undo` is absent when nothing can be taken back: a save that changed nothing, one that replaced a
+  secret or a reference the caller may not see, or a post by someone without the `unpost` grant.
+- Commands (`Commands` beans), settings, comments and tags are not recorded.
+
 ## Reacting to changes
 
 Server-side consumers (cache/ISR revalidation, search indexing, outbox relays) should not poll. Every

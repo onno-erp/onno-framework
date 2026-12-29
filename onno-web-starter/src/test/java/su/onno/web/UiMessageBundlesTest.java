@@ -33,7 +33,7 @@ class UiMessageBundlesTest {
         assertThat(ru).isNotEmpty();
         assertThat(ru).containsEntry("action.save", "Записать");
         assertThat(ru).containsEntry("confirm.delete.document.message",
-                "Документ будет помечен на удаление. Отменить это здесь нельзя.");
+                "Документ будет помечен на удаление. Сразу после этого удаление можно отменить.");
         // Placeholders are preserved verbatim.
         assertThat(ru.get("list.count")).isEqualTo("Строк: {count}");
         // An escaped leading space survives (\ (копия)).

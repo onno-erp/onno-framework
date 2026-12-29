@@ -114,7 +114,7 @@ describe("public record SDK", () => {
         "receipts",
         "receipt-1",
         expect.objectContaining({ note: "Edited" }),
-        { silent: true },
+        expect.objectContaining({ silent: true }),
       ),
     );
     await screen.findByText("Clean record");
@@ -166,7 +166,7 @@ describe("public record SDK", () => {
     fireEvent.click(screen.getByText("Change region"));
     fireEvent.click(screen.getByText("Custom save"));
     await waitFor(() => expect(updateDocument).toHaveBeenCalledWith("receipts", "receipt-1",
-      expect.objectContaining({ region: "south", supplier: null }), { silent: true }));
+      expect.objectContaining({ region: "south", supplier: null }), expect.objectContaining({ silent: true })));
   });
 
   it("shares cascading reference filters and server picker context", () => {

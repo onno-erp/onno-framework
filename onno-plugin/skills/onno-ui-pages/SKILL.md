@@ -295,6 +295,10 @@ export function SelectedOrders({ ids }: { ids: string[] }) {
 }
 ```
 
+Undo (⌘Z / ⇧⌘Z) covers every record write made through the hooks or `api`; do not build your own. For an
+Undo button after a page's own write, or several writes as one step, pass one `new UndoEntry()` as
+`{ undo: entry }` to each `api` call and finish with `toastUndoable("Books deleted", entry)`.
+
 Never open your own `EventSource`. Entity data needs nothing; for comments, presence, tasks and
 other non-entity events use `useUiEvents(listener, { types, entityName })`. Format with
 `formatMoney(value, "USD")`, `formatDate(value, options?)`, `displayOf(record, "customer")`.

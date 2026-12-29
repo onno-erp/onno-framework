@@ -54,7 +54,7 @@ async function deleteFromRecord() {
   render(<MemoryRouter initialEntries={["/catalogs/categories/folder-1"]}><AppShell /></MemoryRouter>);
   fireEvent.click(await screen.findByRole("button", { name: "Delete folder" }));
   fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
-  await waitFor(() => expect(deleteCatalogItem).toHaveBeenCalledExactlyOnceWith("categories", "folder-1"));
+  await waitFor(() => expect(deleteCatalogItem).toHaveBeenCalledExactlyOnceWith("categories", "folder-1", expect.anything()));
 }
 
 it("shows a parent validation failure once and keeps the rejected folder open", async () => {

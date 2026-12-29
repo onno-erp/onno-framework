@@ -2,6 +2,8 @@ import { daySortColumn, parseSort, serializeSort, sortColumns, toggleListSort, w
 
 import { shortRecordNumber } from "../../lib/record-number";
 import { openRoute } from "../../lib/navigation";
+import { toastUndoable } from "../../lib/undo";
+import { UndoEntry } from "../../lib/undo-history";
 import type { ListRoute } from "../../lib/list-route";
 import { notifyError } from "../../lib/notify-error";
 import { ResponsiveActionPanel } from "../ui/responsive-action-panel";
@@ -2846,11 +2848,13 @@ export function EntityListView({
       setPending((s) => new Set(s).add(k));
       const toastId = toast.loading(t("batch.running", { label: t("action.delete"), n: ids.length }));
       try {
-        const r = await api.batchDelete(kind as "catalogs" | "documents", name, ids);
-        (r.ok === r.total ? toast.success : toast.error)(
-          t("batch.deleted", { ok: r.ok, n: r.total }),
-          { id: toastId }
-        );
+        const entry = new UndoEntry();
+        const r = await api.batchDelete(kind as "catalogs" | "documents", name, ids, { undo: entry });
+        const title = t("batch.deleted", { ok: r.ok, n: r.total });
+        if (r.ok === r.total) {
+          toast.dismiss(toastId);
+          toastUndoable(title, entry);
+        } else toast.error(title, { id: toastId });
         clearSelection();
         reload();
       } catch (error) {
@@ -3115,11 +3119,12 @@ export function EntityListView({
         // Why copies failed, for the summary below: only what the api layer did not toast itself
         // (a network error, field errors, typed feedback), each reason once.
         const reasons = new Set<string>();
+        const entry = new UndoEntry();
         try {
           for (const id of ids) {
             try {
-              if (kind === "documents") await api.duplicateDocument(name, id);
-              else await api.duplicateCatalogItem(name, id);
+              if (kind === "documents") await api.duplicateDocument(name, id, { undo: entry });
+              else await api.duplicateCatalogItem(name, id, { undo: entry });
               ok++;
             } catch (error) {
               // A lapsed session ends the paste with no summary: the auth recovery takes over.
@@ -3138,7 +3143,9 @@ export function EntityListView({
             {reasons.size > SHOWN_REASONS ? <p className="onno-toast__message">…</p> : null}
           </div>
         ) : undefined;
-        (ok === ids.length ? toast.success : toast.error)(t("clipboard.pasted", { ok, n: ids.length }), { description });
+        const title = t("clipboard.pasted", { ok, n: ids.length });
+        if (ok === ids.length) toastUndoable(title, entry);
+        else toast.error(title, { description });
         reload();
       })();
     };

@@ -96,7 +96,7 @@ describe("RecordForm read-only controls and bindings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Write" }));
     await waitFor(() => expect(updateCatalogItem).toHaveBeenCalledWith(
       "Widgets", "w-1", expect.objectContaining({ title: "After", lines: [{ id: "line-1" }] }),
-      { silent: true },
+      expect.objectContaining({ silent: true }),
     ));
   });
 
@@ -112,7 +112,7 @@ describe("RecordForm read-only controls and bindings", () => {
     fireEvent.change(title, { target: { value: "Next edit" } });
     fireEvent.click(screen.getByRole("button", { name: "Write" }));
     await waitFor(() => expect(updateCatalogItem).toHaveBeenNthCalledWith(
-      2, "Widgets", "w-1", expect.objectContaining({ title: "Next edit", lines: [] }), { silent: true },
+      2, "Widgets", "w-1", expect.objectContaining({ title: "Next edit", lines: [] }), expect.objectContaining({ silent: true }),
     ));
   });
 
@@ -129,7 +129,7 @@ describe("RecordForm read-only controls and bindings", () => {
     expect(screen.getByDisplayValue("100")).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Write" }));
     await waitFor(() => expect(updateCatalogItem).toHaveBeenNthCalledWith(
-      2, "Widgets", "w-1", expect.objectContaining({ title: "Fixed", lines: [{ id: "line-1" }] }), { silent: true },
+      2, "Widgets", "w-1", expect.objectContaining({ title: "Fixed", lines: [{ id: "line-1" }] }), expect.objectContaining({ silent: true }),
     ));
   });
 
@@ -248,7 +248,7 @@ describe("RecordForm read-only controls and bindings", () => {
       expect(createCatalogItem).toHaveBeenCalledWith(
         "Widgets",
         expect.objectContaining({ title: "Hello", lines: [{ note: "N1" }] }),
-        { silent: true }
+        expect.objectContaining({ silent: true })
       )
     );
     expect(createCatalogItem.mock.calls[0][1]).not.toHaveProperty("codeTag");

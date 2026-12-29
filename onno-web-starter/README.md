@@ -250,6 +250,13 @@ specified in [docs/HEADLESS_READ_API.md](../docs/HEADLESS_READ_API.md).
 | DELETE | `/{name}/{id}` | Soft delete (`BeforeDeleteHandler`, no `beforeWrite`/validation); a posted document answers `409` — unpost it first. |
 | POST | `/{name}/validate`, `/{name}/{id}/validate` | Dry run of the write path; nothing persists. |
 
+### Undo — `/api/undo`
+
+Catalog and document writes sent with `X-Onno-Undo: true` answer with `@undo.steps`;
+`POST /api/undo` `{steps: […latest first]}` takes them back with the caller's current rights. A field
+changed by someone else since answers `409` (`undo_stale`). The React UI uses this for ⌘Z. See
+[Undo and redo](../docs/HEADLESS_READ_API.md#undo-and-redo).
+
 ### Accumulation registers — `/api/registers`
 
 | Method | Path | Notes |

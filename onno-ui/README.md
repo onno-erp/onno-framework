@@ -160,6 +160,25 @@ Everything an app can import is in [`src/index.ts`](src/index.ts); the types are
 | Text | `useTranslate`, `useLocale`, `text`, `locale`, `formatMoney`, `formatDate`, `displayOf`. |
 | Mobile, outlets | `useMobileDetail`, `usePageSlide`, `ExtensionSlot`. |
 
+**Undo and redo.** ⌘Z / Ctrl+Z takes back the last record change made in this browser tab, and ⇧⌘Z,
+Ctrl+Shift+Z or Ctrl+Y does it again: create, save, delete, duplicate, paste, post and unpost, one record
+or a batch, and drags in a calendar or board. In a form it first steps through the unsaved edits. A text
+field keeps its own undo while the cursor is in it. The history holds the last 100 actions and ends with a
+reload or sign-out. Commands, settings, comments and tags are not covered.
+
+Pages get this for free: the write hooks and `api` record every record write. To offer the Undo button in
+a toast, or to make several writes one step, pass a `UndoEntry`:
+
+```tsx
+import { api, toastUndoable, UndoEntry } from "@onno/ui";
+
+const entry = new UndoEntry();
+await Promise.all(ids.map((id) => api.deleteCatalogItem("Books", id, { undo: entry })));
+toastUndoable("Books deleted", entry);
+```
+
+`{ undo: false }` keeps a write out of the history. `undo()` and `redo()` are the shortcuts as functions.
+
 **Loading heavy components.** `Chart`, `Calendar`, `Kanban`, `EntityMap` and `Gauge` load their
 implementations on first render through `React.lazy`. Each has its own loading and error boundary.
 The localized retry button creates a fresh lazy component and resets that widget's error boundary,

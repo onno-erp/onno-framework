@@ -2,9 +2,10 @@ import { useMessages } from "../../providers/messages-provider";
 import type { Translate } from "../../lib/messages";
 import type { IconSource } from "../../lib/icons";
 import { openRoute } from "../../lib/navigation";
+import { toastUndoable } from "../../lib/undo";
+import { UndoEntry } from "../../lib/undo-history";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Ellipsis, Loader2 } from "lucide-react";
-import { toast } from "../ui/toast";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import {
   CommandFormDialog,
@@ -75,9 +76,10 @@ async function runAsync(url: string, inputs: CommandFormValues | undefined, feed
   if (r.startsWith("post/") || r.startsWith("unpost/")) {
     const unpost = r.startsWith("unpost/");
     const [, name, id] = r.split("/"); // [post|unpost, name, id]
-    if (unpost) await api.unpostDocument(name, id);
-    else await api.postDocument(name, id);
-    toast.success(t(unpost ? "toast.unposted" : "toast.posted"));
+    const entry = new UndoEntry();
+    if (unpost) await api.unpostDocument(name, id, { undo: entry });
+    else await api.postDocument(name, id, { undo: entry });
+    toastUndoable(t(unpost ? "toast.unposted" : "toast.posted"), entry);
     return;
   }
   const [, kind, name, key, id] = r.split("/"); // [command, kind, name, key, id]
@@ -112,6 +114,8 @@ export function RecordActions({ items, beforeMenu }: { items: RecordAction[]; be
       return n;
     });
     return runAsync(it.url, inputs, feedback, t)
+      // Done: an open menu would keep ⌘Z from the action it just ran.
+      .then(() => setOpen(false))
       .catch((error) => {
         feedback.notifyError(error);
       })

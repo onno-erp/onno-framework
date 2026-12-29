@@ -74,7 +74,7 @@ describe("RecordForm color fields", () => {
         "palettes",
         "palette-1",
         expect.objectContaining({ color: "#aabbcc" }),
-        { silent: true }
+        expect.objectContaining({ silent: true })
       )
     );
   });

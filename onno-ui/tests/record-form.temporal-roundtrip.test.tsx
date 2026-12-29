@@ -68,7 +68,7 @@ describe("RecordForm temporal round trips (#267)", () => {
 
     await waitFor(() => expect(updateCatalogItem).toHaveBeenCalledWith(
       "Profiles", "profile-1", expect.objectContaining({ items: [{ id: "row-1", note: "After" }] }),
-      { silent: true },
+      expect.objectContaining({ silent: true }),
     ));
     expect(updateCatalogItem.mock.calls[0][2]).not.toHaveProperty("externalCode");
   });
@@ -96,7 +96,7 @@ describe("RecordForm temporal round trips (#267)", () => {
         "episodes",
         "episode-1",
         expect.objectContaining({ observedAt: "2026-01-16T04:00:00.000" }),
-        { silent: true }
+        expect.objectContaining({ silent: true })
       )
     );
   });
@@ -123,7 +123,7 @@ describe("RecordForm temporal round trips (#267)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Write" }));
     await waitFor(() => expect(updateCatalogItem).toHaveBeenCalledWith(
       "Profiles", "profile-1", expect.objectContaining({ filters: [{ property: "duration" }, { property: "level" }] }),
-      { silent: true }
+      expect.objectContaining({ silent: true })
     ));
   });
 
@@ -161,7 +161,7 @@ describe("RecordForm temporal round trips (#267)", () => {
           startsAt: "2026-01-16T04:00:00.000",
           slots: [expect.objectContaining({ happensAt: "2026-01-16T05:30:00" })],
         }),
-        { silent: true }
+        expect.objectContaining({ silent: true })
       )
     );
   });

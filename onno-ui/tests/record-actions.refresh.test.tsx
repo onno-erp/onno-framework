@@ -86,6 +86,8 @@ describe("a command's refresh reaches its entity through the query cache (#447)"
     expect(refreshed).toHaveBeenCalledWith("documents/orders", ["o1"]);
     expect(runCommand).toHaveBeenCalledWith("documents", "orders", "advance", "o1",
       placement === "form" ? { note: "Test" } : undefined);
+    // A menu left open would keep ⌘Z from the action it just ran.
+    if (placement === "menu") await waitFor(() => expect(screen.queryByRole("button", { name: "Advance" })).toBeNull());
     // The panes neither refetch their views nor remount: drafts survive.
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(screen.getAllByLabelText("Draft")).toEqual([draft, otherDraft]);

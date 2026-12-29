@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Button, toast } from "@onno/ui";
+import { api, Button, redo, toast, toastUndoable, undo, UndoEntry } from "@onno/ui";
 
 /**
  * Transient notifications, rendered by the shell's Toaster. Use `toast.success/info/warning/error`
@@ -43,6 +43,28 @@ export const WithActions: Story = {
     >
       Delete with undo
     </Button>
+  ),
+};
+
+/**
+ * A record change that can be taken back. Pass one `UndoEntry` to every write of the action, then
+ * `toastUndoable`. The button does the same as ⌘Z (`undo`) and ⇧⌘Z (`redo`).
+ */
+export const Undoable: Story = {
+  render: () => (
+    <div className="flex gap-2">
+      <Button
+        onClick={async () => {
+          const entry = new UndoEntry();
+          await api.deleteCatalogItem("Books", "1", { undo: entry });
+          toastUndoable("Book deleted", entry);
+        }}
+      >
+        Delete book
+      </Button>
+      <Button variant="outline" onClick={() => void undo()}>Undo</Button>
+      <Button variant="outline" onClick={() => void redo()}>Redo</Button>
+    </div>
   ),
 };
 

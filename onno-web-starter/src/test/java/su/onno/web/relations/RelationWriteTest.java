@@ -174,6 +174,32 @@ class RelationWriteTest {
     }
 
     @Test
+    void undoPutsTheRecordAndItsLinksBack() throws Exception {
+        String anna = doctor("Anna");
+        String jon = doctor("Jon");
+        String mia = doctor("Mia");
+        UUID clinic = clinicWith(List.of(Map.of("doctor", anna, "role", "Lead"), Map.of("doctor", jon)));
+        UUID annaRow = rowFor(byDoctor(clinic), anna);
+
+        var saved = send(put("/api/catalogs/RlClinics/" + clinic).header("X-Onno-Undo", "true"), Map.of(
+                "city", "Oslo",
+                "@relations", List.of(relation(List.of(
+                        Map.of("id", annaRow.toString(), "doctor", anna, "role", "Chief"),
+                        Map.of("doctor", mia))))), 200);
+        var steps = ((Map<?, ?>) saved.get("@undo")).get("steps");
+        var undone = send(post("/api/undo").header("X-Onno-Undo", "true"), Map.of("steps", List.of(steps)), 200);
+
+        assertThat(city(clinic)).isNull();
+        assertThat(rows(clinic)).extracting(r -> r.get("doctor") + "/" + r.get("role"))
+                .containsExactlyInAnyOrder(anna + "/Lead", jon + "/null");
+
+        send(post("/api/undo"), Map.of("steps", List.of(((Map<?, ?>) undone.get("@undo")).get("steps"))), 200);
+        assertThat(city(clinic)).isEqualTo("Oslo");
+        assertThat(rows(clinic)).extracting(r -> r.get("doctor") + "/" + r.get("role"))
+                .containsExactlyInAnyOrder(anna + "/Chief", mia + "/null");
+    }
+
+    @Test
     void linksHiddenFromTheCallerAreLeftAlone() throws Exception {
         String anna = doctor("Anna");
         String jon = doctor("Jon");
