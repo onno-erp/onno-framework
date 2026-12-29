@@ -282,7 +282,7 @@ public class PostingEngine {
                 if (!jdbi.withHandle(Handle::isInTransaction)) throw insideAnotherTransaction();
                 save.run();
                 // Movements follow what is stored: a column may have rounded a value of the instance.
-                posted[0] = loadStored(document.getId());
+                posted[0] = loadStored(document);
                 repostOnce(posted[0], beforePosting(posted[0]), serializable[0]);
             });
         };
@@ -307,14 +307,13 @@ public class PostingEngine {
                 + "or an open Jdbi handle; call it without one");
     }
 
-    private DocumentObject loadStored(UUID documentId) {
+    private DocumentObject loadStored(DocumentObject document) {
         if (documentLoader == null) {
             throw new FrameworkException(
                     "Saving and reposting together needs a PostedDocumentLoader, and none is configured");
         }
-        return jdbi.withHandle(handle -> documentLoader.load(handle, List.of(documentId))).stream()
-                .filter(stored -> documentId.equals(stored.getId())).findFirst()
-                .orElseThrow(() -> new DocumentStateException("Document " + documentId + " does not exist"));
+        return jdbi.withHandle(handle -> documentLoader.load(handle, document.getClass(), document.getId()))
+                .orElseThrow(() -> new DocumentStateException("Document " + document.getId() + " does not exist"));
     }
 
     /** @param mayRestore whether a chronological restoration can run here, or needs another transaction */

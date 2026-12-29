@@ -16,7 +16,7 @@ Posting is typed Java. There is no string-mapped posting rule or validation expr
 
 - Save the document and let it commit, then post. Do not wrap save + post in one Spring
   `@Transactional` method.
-- Post, repost, preview and chronological restoration do not invoke `beforeWrite` or save
+- Apart from the save passed to `repost(doc, save)`, post, repost, preview and chronological restoration do not invoke `beforeWrite` or save
   document attributes/tabular sections. Compute persisted derived fields in the ordinary save
   pipeline, and keep posting-only calculations in local variables (or non-persisted fields)
   rather than mutating persistent document fields, since `AfterPostHandler`/`DocumentPostedEvent`
@@ -26,7 +26,8 @@ Posting is typed Java. There is no string-mapped posting rule or validation expr
 - To change a posted document, use `posting.repost(doc, () -> repository.save(doc))`, outside any
   transaction. It saves and reposts in one transaction, so a refusal (for example, goods of a moved
   receipt were already issued) keeps the old content and movements. `save(...)` followed by
-  `repost(doc)` keeps the new content when the repost is refused.
+  `repost(doc)` keeps the new content when the repost is refused. Posting hooks and events get the
+  document as stored, loaded again after the save, not the instance you passed.
 - Post the version you loaded: `post`/`repost` throw `OptimisticLockException` if another save
   committed since, and saving an instance loaded before a post/unpost throws
   `OptimisticLockingFailureException`. Reload and retry; never set `posted` on a stored document.

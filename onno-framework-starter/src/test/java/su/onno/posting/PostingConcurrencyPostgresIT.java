@@ -237,18 +237,35 @@ class PostingConcurrencyPostgresIT {
         repositories.put(Stock.class, new RegisterRepositoryImpl<>(stock, Stock.class));
         repositories.put(Cost.class, new RegisterRepositoryImpl<>(cost, Cost.class));
         PostingEngine engine = new PostingEngine(jdbi, registry, repositories, null, PUBLISHED::add,
-                ids -> ids.stream()
+                loader(dataSource));
+        engine.setTransactions(new SpringPostingTransactions(new DataSourceTransactionManager(dataSource)));
+        posting = new PostingService(engine);
+        commands = new DocumentCommandService(registry, jdbi, new WebProperties(), posting,
+                new DocumentQueryService(registry, jdbi), new AccessService(registry), stack.store());
+    }
+
+    /** The production lookup of one document, without any typed repository; restoration finds them by type. */
+    private static PostedDocumentLoader loader(javax.sql.DataSource dataSource) {
+        var production = new su.onno.spring.SpringPostedDocumentLoader(registry, stack.context(), dataSource);
+        return new PostedDocumentLoader() {
+            @Override
+            public List<DocumentObject> load(java.util.Collection<UUID> ids) {
+                return ids.stream()
                         .<DocumentObject>mapMulti((id, found) -> {
                             for (DocumentDescriptor type : registry.allDocuments()) {
                                 Object document = stack.store().find(type.javaClass(), id);
                                 if (document != null) found.accept((DocumentObject) document);
                             }
                         })
-                        .toList());
-        engine.setTransactions(new SpringPostingTransactions(new DataSourceTransactionManager(dataSource)));
-        posting = new PostingService(engine);
-        commands = new DocumentCommandService(registry, jdbi, new WebProperties(), posting,
-                new DocumentQueryService(registry, jdbi), new AccessService(registry), stack.store());
+                        .toList();
+            }
+
+            @Override
+            public java.util.Optional<DocumentObject> load(org.jdbi.v3.core.Handle handle,
+                                                           Class<? extends DocumentObject> type, UUID id) {
+                return production.load(handle, type, id);
+            }
+        };
     }
 
     @AfterAll
@@ -599,6 +616,26 @@ class PostingConcurrencyPostgresIT {
         repost.run();
         assertThat(activeStock(id)).singleElement()
                 .satisfies(m -> assertThat(m.quantity).isEqualByComparingTo("12"));
+    }
+
+    @Test
+    void savingAndRepostingPostsTheTypeItWasGivenWhenAnotherOneHasTheSameId() {
+        UUID id = UUID.randomUUID();
+        for (DocumentObject document : List.of(delivery("10"), costReceipt(1, "10", "100"))) {
+            document.setId(id);
+            save(document);
+        }
+        posting.post(load(Delivery.class, id));
+        CostReceipt changed = load(CostReceipt.class, id);
+        assertThatThrownBy(() -> posting.repost(changed, () -> save(changed)))
+                .as("the receipt is a draft, only the delivery is posted").isInstanceOf(DocumentStateException.class);
+
+        Delivery delivery = load(Delivery.class, id);
+        delivery.lines.getFirst().quantity = new BigDecimal("12");
+        posting.repost(delivery, () -> save(delivery));
+        assertThat(activeStock(id)).singleElement()
+                .satisfies(m -> assertThat(m.quantity).isEqualByComparingTo("12"));
+        assertThat(load(CostReceipt.class, id).isPosted()).isFalse();
     }
 
     @Test
