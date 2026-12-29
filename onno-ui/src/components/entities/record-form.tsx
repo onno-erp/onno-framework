@@ -323,6 +323,18 @@ function cascadesOn(attr: AttributeMeta, field: string): boolean {
   return !!attr.refFilterBy && Object.values(attr.refFilterBy).includes(field);
 }
 
+/** The editable columns a row value narrows, the ones the form does not show included. */
+function dependentCells(attributes: AttributeMeta[], field: string): string[] {
+  return attributes.filter((a) => !a.readOnly && a.fieldName !== field && cascadesOn(a, field)).map((a) => a.fieldName);
+}
+
+/** A row with one new value: pickers that value narrows start over. */
+function withCell(attributes: AttributeMeta[], row: EntityRecord, field: string, value: unknown): EntityRecord {
+  const next = { ...row, [field]: value };
+  for (const other of dependentCells(attributes, field)) delete next[other];
+  return next;
+}
+
 export type RecordFieldBinding = {
   name: string;
   label: string;
@@ -859,19 +871,11 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
     if (attributes.some((attr) => attr.fieldName === key && attr.readOnly)) return;
     dirty.mark();
     // Same-row cascade: a cell other cells' filterBy reads clears them in this row only.
-    const dependentCols = attributes
-      .filter((a) => !a.readOnly && a.fieldName !== key && cascadesOn(a, key))
-      .map((a) => a.fieldName);
-    const changed = new Set([key, ...dependentCols].map((column) => `${section}[${idx}].${column}`));
+    const changed = new Set([key, ...dependentCells(attributes, key)].map((column) => `${section}[${idx}].${column}`));
     clearErrors((path) => changed.has(path));
     setRowsBySection((prev) => ({
       ...prev,
-      [section]: (prev[section] ?? []).map((row, i) => {
-        if (i !== idx) return row;
-        const r = { ...row, [key]: value };
-        for (const c of dependentCols) delete r[c];
-        return r;
-      }),
+      [section]: (prev[section] ?? []).map((row, i) => i === idx ? withCell(attributes, row, key, value) : row),
     }));
   };
 
@@ -1382,7 +1386,7 @@ export function TabularSectionEditor({
   while (rowKeys.current.length < rows.length) rowKeys.current.push(String(nextKey.current++));
   rowKeys.current.length = rows.length;
   const [removed, setRemoved] = useState<{ row: EntityRecord; index: number; key: string } | null>(null);
-  const [pasted, setPasted] = useState<{ taken: number; skipped: number; before: EntityRecord[] } | null>(null);
+  const [pasted, setPasted] = useState<{ taken: number; cleared: number; skipped: number; changed: boolean; before: EntityRecord[] } | null>(null);
   useLayoutEffect(() => { setRemoved(null); setPasted(null); }, [draftId]);
   // Both undos put back old values, so they end with any change made elsewhere: a new header value that
   // the cells depend on, a reload. The header counts by itself, as it may find no cell left to clear.
@@ -1542,6 +1546,14 @@ export function TabularSectionEditor({
     const cells = parseClipboardCells(text);
     const locale = localeOutsideReact();
     if (cells.length === 1 && cells[0].length === 1) {
+      // The control would round a number too long to hold, unnoticed.
+      if (target instanceof HTMLInputElement && target.type === "number" && /^\s*-?\d+\s*$/.test(text)
+          && cellFromText(columns[column], cells[0][0], locale) === undefined) {
+        event.preventDefault();
+        setRemoved(null);
+        setPasted({ taken: 0, cleared: 0, skipped: 1, changed: false, before: rows });
+        return;
+      }
       // One value is the control's own business, unless it cannot read it ("1 234,50" in a number).
       const plain = target instanceof HTMLTextAreaElement || target.getAttribute("role") === "spinbutton"
         || (target instanceof HTMLInputElement && (target.type !== "number" || /^\s*-?\d+\s*$/.test(text)));
@@ -1556,10 +1568,14 @@ export function TabularSectionEditor({
     event.preventDefault();
     const next = [...rows];
     let taken = 0;
+    let cleared = 0;
     let skipped = 0;
+    let changed = false;
+    const plain = (value: unknown) => value == null || value === false ? "" : value;
     cells.forEach((line, r) => {
       const at = row + r;
-      if (at >= next.length && canAdd && at < rows.length + MAX_PASTED_ROWS) next.push({});
+      // Blank lines past the last row add nothing by themselves.
+      if (canAdd && at < rows.length + MAX_PASTED_ROWS && line.some((raw) => raw.trim())) while (next.length <= at) next.push({});
       line.forEach((raw, c) => {
         const attr = columns[column + c];
         const value = attr && next[at] ? cellFromText(attr, raw, locale) : undefined;
@@ -1567,15 +1583,17 @@ export function TabularSectionEditor({
           if (raw.trim()) skipped++;
           return;
         }
-        next[at] = { ...next[at], [attr.fieldName]: value };
-        // As when typed: a picker narrowed by this cell starts over.
-        for (const other of columns) if (!other.readOnly && other !== attr && cascadesOn(other, attr.fieldName)) delete next[at][other.fieldName];
         if (raw.trim()) taken++;
+        // The value already there: nothing to change, nor to start over in the cells it narrows.
+        if (plain(value) === plain(next[at][attr.fieldName])) return;
+        next[at] = withCell(section.attributes, next[at], attr.fieldName, value);
+        changed = true;
+        if (!raw.trim()) cleared++;
       });
     });
-    if (taken) changeRows(next);
+    if (changed) changeRows(next);
     setRemoved(null);
-    setPasted({ taken, skipped, before: rows });
+    setPasted(taken || cleared || skipped ? { taken, cleared, skipped, changed, before: rows } : null);
   };
   const editCell = (row: number, key: string, value: unknown) => {
     if (pasted) setPasted(null);
@@ -1754,8 +1772,10 @@ export function TabularSectionEditor({
           <Button ref={undoButton} type="button" variant="ghost" size="toolbar" tooltip={t("tooltip.form.undoRemoveRow")} onClick={undo}><Undo2 className="size-4" />{t("form.undoRemoveRow")}</Button>
         </div>}
         {pasted && <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span role="status">{t(pasted.skipped ? "form.pastedPartly" : "form.pasted", { count: pasted.taken, skipped: pasted.skipped })}</span>
-          {pasted.taken > 0 && <Button type="button" variant="ghost" size="toolbar" tooltip={t("tooltip.form.undoPaste")}
+          <span role="status">{pasted.taken || pasted.skipped
+            ? t(pasted.skipped ? "form.pastedPartly" : "form.pasted", { count: pasted.taken, skipped: pasted.skipped })
+            : t("form.pastedBlank", { count: pasted.cleared })}</span>
+          {pasted.changed && <Button type="button" variant="ghost" size="toolbar" tooltip={t("tooltip.form.undoPaste")}
             onClick={() => { rowKeys.current.length = pasted.before.length; changeRows(pasted.before); setPasted(null); addButton.current?.focus(); }}><Undo2 className="size-4" />{t("form.undoPaste")}</Button>}
         </div>}
       </div>}

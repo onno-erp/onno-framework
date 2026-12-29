@@ -65,7 +65,11 @@ export function parseClipboardCells(text: string): string[][] {
   return rows;
 }
 
-function parseNumber(text: string, locale: string | undefined): number | undefined {
+/** The digits that carry a number's value, without its sign, point and outer zeros. */
+const significantDigits = (plain: string) => plain.replace(/e.*$|[-.]/g, "").replace(/^0+|0+$/g, "");
+
+/** `exact` refuses a number that a JavaScript number, which the form holds, would round. */
+function parseNumber(text: string, locale: string | undefined, exact: boolean): number | undefined {
   let s = text.replace(/[\s\u00a0\u202f'’]/g, "").replace(/^\u2212/, "-");
   const comma = s.lastIndexOf(",");
   const dot = s.lastIndexOf(".");
@@ -80,7 +84,10 @@ function parseNumber(text: string, locale: string | undefined): number | undefin
     if (comma >= 0) s = separator("decimal") !== "," && /^-?\d{1,3}(,\d{3})+$/.test(s) ? s.replace(/,/g, "") : s.replace(",", ".");
     else if (separator("group") === "." && /^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
   }
-  return /^-?(?:\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : undefined;
+  if (!/^-?(?:\d+\.?\d*|\.\d+)$/.test(s)) return undefined;
+  const number = Number(s);
+  if (!Number.isFinite(number)) return undefined;
+  return exact && significantDigits(s) !== significantDigits(number.toExponential()) ? undefined : number;
 }
 
 const TRUE = /^(?:true|yes|y|1|x|\+|✓|да|истина)$/i;
@@ -103,8 +110,8 @@ export function cellFromText(attr: AttributeMeta, raw: string, locale?: string):
   }
   if (!text) return "";
   if (isNumberType(type)) {
-    const number = parseNumber(text, locale);
-    return number !== undefined && /^(?:BigInteger|Integer|int|Long|long|Short|short)$/.test(type) && !Number.isInteger(number) ? undefined : number;
+    const number = parseNumber(text, locale, !/^(?:double|float)$/i.test(type));
+    return /^(?:BigInteger|Integer|int|Long|long|Short|short)$/.test(type) && !Number.isSafeInteger(number) ? undefined : number;
   }
   if (type === "LocalTime") {
     const [, hour, minute] = /^([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/.exec(text) ?? [];

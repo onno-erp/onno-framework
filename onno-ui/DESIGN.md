@@ -449,6 +449,7 @@ are in `line-grid.ts`, which the row groups of `CommandFormDialog` size their co
 - **Paste.** Tab-separated cells land from the focused cell on and add rows (300 at most in one paste).
   Text, number, date, boolean and enum (by label) cells take a value that fits; references, uploads and
   locked columns do not, and the footer says how many were not taken, with Undo.
+  Blank cells clear what they land on. A number with more digits than the form can hold is not taken.
   Undo of a paste or a removal goes away once the rows, or a header value they depend on, change elsewhere.
 - Row keys must survive insertion/removal so neighboring picker state and focus stay attached to the same
   row. Row actions are Duplicate and Remove, muted. Localize them through `UiMessages`.

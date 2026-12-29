@@ -1,4 +1,4 @@
-import { isValidElement, useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
+import { Fragment, isValidElement, useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
 import { Calendar, ChevronRight, CircleDashed, Hash, ListFilter, Plus, Type, X } from "lucide-react";
 import { Icon, type IconSource } from "../../lib/icons";
 import { cn } from "../../lib/utils";
@@ -13,9 +13,9 @@ import { useTouchLayout } from "../ui/facet-sheet";
 import { Input } from "../ui/input";
 import { SearchInput } from "../ui/search-input";
 import { DateRangePanel, fmtDay } from "./date-range-facet";
-import { matchingOptions, useOptionSearch } from "./filter-options";
+import { matchingOptions, useOptionSearch, type OptionLookup } from "./filter-options";
 import { numberRangeLabel, normalizeNumberBound } from "./list-defaults";
-import { FilterOptionsMessage, type FilterOptionsState } from "./list-facets";
+import { FilterOptionsMessage, moreMatches, useMoreRowFocus, type FilterOptionsState } from "./list-facets";
 
 /** An icon by name or component, or a ready element (a brand logo). */
 export type FilterMenuIcon = IconSource | ReactElement;
@@ -170,6 +170,21 @@ function NumbersPanel({ item, onDone }: { item: Extract<FilterMenuItem, { type: 
 /** More choices than this get a field to narrow them. */
 const SEARCH_FROM = 9;
 
+/** Reads on in a search with more matches than are shown. `of` names the filter where the menu mixes several. */
+function MoreRow({ lookup, of }: { lookup: OptionLookup | undefined; of?: string }) {
+  const more = moreMatches(lookup, useMessages());
+  return more ? <MoreItem more={more} of={of} /> : null;
+}
+
+function MoreItem({ more, of }: { more: NonNullable<ReturnType<typeof moreMatches>>; of?: string }) {
+  const ref = useMoreRowFocus();
+  return (
+    <ContextMenuItem ref={ref} data-menu-action="" aria-busy={more.busy || undefined} closeOnSelect={false} onSelect={more.run} className="text-muted-foreground">
+      {of ? <><span className="shrink-0">{of}</span><ChevronRight aria-hidden="true" className="-mx-1 !size-3" /></> : null}{more.label}
+    </ContextMenuItem>
+  );
+}
+
 /** One filter's rows: its choices, or the control its type takes. */
 function FilterRows({ item, onDone }: { item: FilterMenuItem; onDone: () => void }) {
   const t = useMessages();
@@ -186,7 +201,7 @@ function FilterRows({ item, onDone }: { item: FilterMenuItem; onDone: () => void
           <OptionGlyph option={option} /><span className="min-w-0 truncate">{option.label}</span>
         </ContextMenuCheckboxItem>
       ))}
-      {found.length ? null : <FilterOptionsMessage state={item.state ?? remote?.state} onRetry={item.state ? item.onRetry : remote?.onRetry} searching={!!query.trim() && item.options.length > 0} className="py-3" />}
+      {found.length || remote?.hasMore ? <MoreRow lookup={remote} /> : <FilterOptionsMessage state={item.state ?? remote?.state} onRetry={item.state ? item.onRetry : remote?.onRetry} searching={!!query.trim() && item.options.length > 0} className="py-3" />}
     </>;
   }
   if (item.type === "text") return <TextPanel item={item} onDone={onDone} />;
@@ -253,7 +268,8 @@ export function FilterMenu({ items, shortcut = true, trigger: look = "icon", foo
   const filters = rest.filter(named);
   const search = useOptionSearch(open ? rest.map((item) => (isOptions(item) ? item.searchCatalog : undefined)) : [], query);
   const lookups = rest.filter(isOptions).map((item) => search(item.searchCatalog));
-  const choices = q ? rest.filter(isOptions).flatMap((item, i) => matchingOptions(item.options, query, lookups[i]?.options).map((option) => ({ item, option }))) : [];
+  const choices = q ? rest.filter(isOptions).map((item, i) => ({ item, lookup: lookups[i], options: matchingOptions(item.options, query, lookups[i]?.options) }))
+    .filter(({ options, lookup }) => options.length || lookup?.hasMore) : [];
   const active = items.some(filterMenuItemActive);
 
   return (
@@ -280,16 +296,17 @@ export function FilterMenu({ items, shortcut = true, trigger: look = "icon", foo
           <FilterRows item={item} onDone={() => change(false)} />
         </ContextMenuSub>
       ))}
-      {choices.map(({ item, option }) => (
-        <ContextMenuCheckboxItem key={`${item.key}/${option.value}`} checked={item.selected.includes(option.value)} onSelect={() => toggleOption(item, option.value)}>
+      {choices.map(({ item, options, lookup }) => <Fragment key={item.key}>
+        {options.map((option) => <ContextMenuCheckboxItem key={option.value} checked={item.selected.includes(option.value)} onSelect={() => toggleOption(item, option.value)}>
           <Glyph icon={itemIcon(item)} /><span className="shrink-0 text-muted-foreground">{item.label}</span>
           <ChevronRight aria-hidden="true" className="-mx-1 !size-3 text-muted-foreground" /><OptionGlyph option={option} /><span className="min-w-0 truncate">{option.label}</span>
-        </ContextMenuCheckboxItem>
-      ))}
+        </ContextMenuCheckboxItem>)}
+        <MoreRow lookup={lookup} of={item.label} />
+      </Fragment>)}
       {switches.length + filters.length + choices.length ? null
         : <FilterOptionsMessage state={lookups.find((lookup) => lookup?.state)?.state} onRetry={lookups.find((lookup) => lookup?.state === "failed")?.onRetry} searching className="py-3" />}
-      {active ? <><ContextMenuSeparator /><ContextMenuItem onSelect={() => items.filter(filterMenuItemActive).forEach(clearItem)}><X aria-hidden="true" className="text-muted-foreground" />{t("list.clearAll")}</ContextMenuItem></> : null}
-      {footer ? <><ContextMenuSeparator />{footer}</> : null}
+      {active ? <><ContextMenuSeparator /><ContextMenuItem data-menu-action="" onSelect={() => items.filter(filterMenuItemActive).forEach(clearItem)}><X aria-hidden="true" className="text-muted-foreground" />{t("list.clearAll")}</ContextMenuItem></> : null}
+      {footer ? <><ContextMenuSeparator /><div data-menu-action="">{footer}</div></> : null}
     </DropdownMenu>
   );
 }

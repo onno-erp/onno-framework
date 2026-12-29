@@ -294,10 +294,14 @@ export type ListSelectMode = {
   /** Per-row presentation; a hidden row is not drawn at all. */
   rowState?: (row: EntityRecord) => PickRowState | undefined;
   /**
-   * Every newly loaded batch of rows (flat windows and expanded groups alike), and `null` when the
-   * list starts over (another search, filter or sort) and the rows reported before are gone.
+   * All rows loaded now, each time they change: a further window, an expanded group or a live refresh.
+   * A row missing from the latest call is gone.
    */
-  onRowsLoaded?: (rows: EntityRecord[] | null) => void;
+  onRowsLoaded?: (rows: EntityRecord[]) => void;
+  /** The list starts over (another search, filter or sort): the rows reported before are gone, new ones are on their way. */
+  onRowsReset?: () => void;
+  /** Set while the host could not resolve the rows: the list says so with this retry and looks no further for rows to offer. */
+  loadError?: { onRetry: () => void };
   /** The search query, when the host owns the search box (it then hides the toolbar's own). */
   query?: string;
   /** Host-supplied text for a cell (e.g. a computed column); undefined renders the cell as usual. */
@@ -801,6 +805,8 @@ export function EntityListView({
   const prevCursorRef = useRef<string | null>(null);
   const [hasPrevious, setHasPrevious] = useState(false);
   const loadingPrevRef = useRef(false);
+  const [loadingPrev, setLoadingPrev] = useState(false);
+  const [loadPrevFailed, setLoadPrevFailed] = useState(false);
   // Rows prepended above the first loaded window, so row keys stay stable while the list grows upward.
   const [headOffset, setHeadOffset] = useState(0);
   // The list can be squeezed narrow (e.g. a master-detail split) while the viewport stays wide,
@@ -1355,6 +1361,7 @@ export function EntityListView({
       loadingMoreRef.current = false;
       setLoadingMore(false);
       setLoadMoreFailed(false);
+      setLoadPrevFailed(false);
       if (!soft) {
         setLoadFailed(false);
         cursorRef.current = null;
@@ -1460,6 +1467,8 @@ export function EntityListView({
   const loadPrevious = useCallback(() => {
     if (loadingPrevRef.current || !prevCursorRef.current) return;
     loadingPrevRef.current = true;
+    setLoadingPrev(true);
+    setLoadPrevFailed(false);
     const myGen = gen.current;
     const params = buildParams();
     params.set("limit", String(pageSize));
@@ -1484,9 +1493,10 @@ export function EntityListView({
         setHeadOffset((offset) => offset + above.length);
         setPageRows([...above, ...current]);
       })
-      .catch(() => {})
+      .catch(() => { if (myGen === gen.current) setLoadPrevFailed(true); })
       .finally(() => {
         loadingPrevRef.current = false;
+        setLoadingPrev(false);
       });
   }, [feedBase, pageSize, buildParams]);
 
@@ -2040,20 +2050,29 @@ export function EntityListView({
     if (hostQuery !== undefined) setQuery(hostQuery);
   }, [hostQuery]);
 
-  // Select mode: report each newly loaded batch, so the picker can resolve how to present it.
+  // Select mode: report the loaded rows, so the picker can resolve how to present them. The grouped
+  // view loads and reports its own.
   const reportedRowsRef = useRef<EntityRecord[] | null>(null);
   useEffect(() => {
-    if (!picking || reportedRowsRef.current === pageRows) return;
-    reportedRowsRef.current = pageRows;
-    selectModeRef.current?.onRowsLoaded?.(pageRows);
-  }, [picking, pageRows]);
+    const rows = grouped ? null : pageRows;
+    if (!picking || reportedRowsRef.current === rows) return;
+    reportedRowsRef.current = rows;
+    if (rows) selectModeRef.current?.onRowsLoaded?.(rows);
+    else if (!grouped) selectModeRef.current?.onRowsReset?.();
+  }, [picking, grouped, pageRows]);
 
   // Select mode: the picker may hide most of a window. Until the rows it does offer fill the body
-  // there is nothing to scroll, so go on to the next window, one at a time; a failure waits for Retry.
-  const toppingUp = picking && !grouped && pageRows != null && hasMore;
+  // there is nothing to scroll, so go on to the next window, one at a time, then to those above a
+  // list opened on a record; a failure waits for Retry.
+  const toppingUp = picking && !grouped && pageRows != null && (hasMore || hasPrevious);
+  const topUpRetry = selectMode?.loadError?.onRetry
+    ?? (!toppingUp ? undefined : hasMore ? (loadMoreFailed ? loadMore : undefined) : loadPrevFailed ? loadPrevious : undefined);
+  const topUpHeld = topUpRetry != null || loadingMore || loadingPrev;
   useEffect(() => {
-    if (toppingUp && !loadingMore && !loadMoreFailed && (!loadedRows.length || loadedRows.length * rowH <= viewportH)) loadMore();
-  }, [toppingUp, loadingMore, loadMoreFailed, loadedRows, rowH, viewportH, loadMore]);
+    if (!toppingUp || topUpHeld || (loadedRows.length > 0 && loadedRows.length * rowH > viewportH)) return;
+    if (hasMore) loadMore();
+    else loadPrevious();
+  }, [toppingUp, topUpHeld, hasMore, loadedRows, rowH, viewportH, loadMore, loadPrevious]);
 
   // Select mode keyboard: ↑/↓ move the highlight over the drawn rows and Enter activates it, while
   // focus is inside this list (its search box included). The highlighted row is scrolled into view.
@@ -3078,8 +3097,8 @@ export function EntityListView({
             {/* body — a virtual window, with spacers standing in for off-screen rows. */}
             {loadFailed ? (
               <ListLoadError onRetry={() => loadInitial(false)} />
-            ) : toppingUp && loadMoreFailed && loadedRows.length === 0 ? (
-              <ListLoadError onRetry={loadMore} />
+            ) : topUpRetry && loadedRows.length === 0 ? (
+              <ListLoadError onRetry={topUpRetry} />
             ) : pageRows != null && loadedRows.length === 0 && !toppingUp ? (
               emptyBody
             ) : loadedRows.length === 0 && phone ? (
@@ -3122,7 +3141,6 @@ export function EntityListView({
                         aria-disabled={pick?.disabled || undefined}
                         data-onno-pick-row={recordId ?? ""}
                         data-onno-selected={highlighted ? "true" : undefined}
-                        data-onno-focused={recordId != null && recordId === focusedId && !highlighted ? "true" : undefined}
                         title={pick?.reason || undefined}
                         onClick={() => selectMode.onHighlight(row)}
                         onDoubleClick={() => {
@@ -3325,8 +3343,8 @@ export function EntityListView({
                 <Spinner />
                 {t("list.loadingMore")}
               </div>
-            ) : toppingUp && loadMoreFailed ? (
-              <ListLoadError onRetry={loadMore} />
+            ) : topUpRetry ? (
+              <ListLoadError onRetry={topUpRetry} />
             ) : null}
           </div>
         </div>

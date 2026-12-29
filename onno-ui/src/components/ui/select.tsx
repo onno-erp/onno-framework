@@ -1,6 +1,7 @@
 import * as React from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";
-import { Check, ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp } from "lucide-react";
+import { CheckMark } from "./checkbox";
 import { ClearButton } from "./field-button";
 import { fieldFrameClass } from "./field-frame";
 import { optionRowClass } from "./option";
@@ -259,7 +260,7 @@ const SelectItem = React.forwardRef<
     {...props}
   >
     <SelectPrimitive.ItemText className="flex min-w-0 items-center">{children}</SelectPrimitive.ItemText>
-    <SelectPrimitive.ItemIndicator aria-hidden="true" className="ml-auto shrink-0 pl-2"><Check className="size-4" /></SelectPrimitive.ItemIndicator>
+    <SelectPrimitive.ItemIndicator aria-hidden="true" className="ml-auto shrink-0 pl-2"><CheckMark checked /></SelectPrimitive.ItemIndicator>
   </SelectPrimitive.Item>
 ));
 SelectItem.displayName = SelectPrimitive.Item.displayName;

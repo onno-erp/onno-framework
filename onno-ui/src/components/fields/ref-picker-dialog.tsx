@@ -105,7 +105,7 @@ function PickerDialog({
   const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
   // The row the user moved to; until then the field's own value, or a search's first hit.
   const [movedId, setMovedId] = useState<string | null>(value ?? null);
-  // The rows on screen and the query they answer; null while the list reads them.
+  // The rows loaded and the query they answer; null while the list reads them.
   const [result, setResult] = useState<{ query: string; rows: EntityRecord[] } | null>(null);
   const [path, setPath] = useState<Crumb[] | null>(null);
   const [focusId, setFocusId] = useState<string | null>(value ?? null);
@@ -160,6 +160,8 @@ function PickerDialog({
   // ---- decorations: which loaded rows the dropdown would offer, and how ----
   const [decorations, setDecorations] = useState<Record<string, { offered: boolean; d?: RefOptionDecorations["decorations"][string] }>>({});
   const requested = useRef(new Set<string>());
+  // Rows whose PickerOptions could not be read: whether the field offers them is unknown.
+  const [undecided, setUndecided] = useState<ReadonlySet<string>>(new Set());
   const contextRef = useRef(optionContext);
   contextRef.current = optionContext;
   // Only a field with an owner can have PickerOptions; without one the rows are offered as listed.
@@ -167,23 +169,11 @@ function PickerDialog({
   // Trimmed, as the list sends it.
   const queryRef = useRef("");
   queryRef.current = debouncedQuery.trim();
-  const onRowsLoaded = useCallback((rows: EntityRecord[] | null) => {
-    if (!rows) {
-      setResult(null);
-      return;
-    }
-    const answered = queryRef.current;
-    setResult((prev) => {
-      // A further window or an expanded group adds to what the same query already showed.
-      const ids = new Set(rows.map(entityRowId));
-      const before = prev?.query === answered ? prev.rows.filter((row) => !ids.has(entityRowId(row))) : [];
-      return { query: answered, rows: [...before, ...rows] };
-    });
-    if (searchingRef.current) locate(rows);
-    if (!decorated) return;
+  const decorate = useCallback((rows: EntityRecord[]) => {
     const ids = rows.map(entityRowId).filter((id): id is string => !!id && !requested.current.has(id));
     if (!ids.length) return;
     ids.forEach((id) => requested.current.add(id));
+    setUndecided((prev) => (ids.some((id) => prev.has(id)) ? new Set([...prev].filter((id) => !ids.includes(id))) : prev));
     const ctx = contextRef.current;
     api.decorateRefOptions({
       targetKind, targetName, ownerKind: ctx?.ownerKind, ownerName: ctx?.ownerName, where,
@@ -197,14 +187,21 @@ function PickerDialog({
         return next;
       });
     }).catch(() => {
-      // Undecidable: keep them unselectable rather than offer what the dropdown might not.
-      setDecorations((prev) => {
-        const next = { ...prev };
-        for (const id of ids) next[id] = { offered: false };
-        return next;
-      });
+      // Undecidable: not offered, since the dropdown might not, but not refused either. Ask again.
+      ids.forEach((id) => requested.current.delete(id));
+      setUndecided((prev) => new Set([...prev, ...ids]));
     });
-  }, [decorated, whereKey, targetKind, targetName, locate]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [whereKey, targetKind, targetName]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onRowsLoaded = useCallback((rows: EntityRecord[]) => {
+    setResult({ query: queryRef.current, rows });
+    if (searchingRef.current) locate(rows);
+    if (decorated) decorate(rows);
+  }, [decorated, decorate, locate]);
+  const onRowsReset = useCallback(() => setResult(null), []);
+  const loadError = useMemo(() => {
+    const unread = (result?.rows ?? []).filter((row) => undecided.has(entityRowId(row) ?? ""));
+    return unread.length ? { onRetry: () => decorate(unread) } : undefined;
+  }, [result, undecided, decorate]);
 
   const rowState = useCallback((row: EntityRecord): PickRowState | undefined => {
     const id = entityRowId(row);
@@ -215,13 +212,13 @@ function PickerDialog({
     }
     if (decorated) {
       const entry = decorations[id];
-      if (!entry) return { disabled: true, badge: folderBadge }; // still resolving
+      if (!entry) return undecided.has(id) ? { hidden: true } : { disabled: true, badge: folderBadge }; // still resolving
       if (!entry.offered) return { hidden: true };
       const d = entry.d;
       if (d) return { disabled: d.disabled, reason: d.reason, badge: d.badge ?? folderBadge, tone: d.tone, color: d.color };
     }
     return folderBadge ? { badge: folderBadge } : undefined;
-  }, [decorated, decorations, excludedIds, hierarchical, t]);
+  }, [decorated, decorations, undecided, excludedIds, hierarchical, t]);
 
   // ---- navigation ----
   const openFolder = useCallback((crumbs: Crumb[]) => {
@@ -284,11 +281,13 @@ function PickerDialog({
     onActivate: activate,
     rowState,
     onRowsLoaded,
+    onRowsReset,
+    loadError,
     onCount: setTotal,
     query: debouncedQuery,
     cellText: (row: EntityRecord, col: ListColumn) =>
       col.columnName === LOCATION_COLUMN ? locations[entityRowId(row) ?? ""] ?? "" : undefined,
-  }), [highlightedId, activate, rowState, onRowsLoaded, debouncedQuery, locations]);
+  }), [highlightedId, activate, rowState, onRowsLoaded, onRowsReset, loadError, debouncedQuery, locations]);
 
   const list = useMemo<ListDescriptor | null>(() => {
     if (!descriptor || !path) return null;
@@ -313,8 +312,10 @@ function PickerDialog({
     };
   }, [descriptor, path, hierarchical, searching, folderId, whereKey, focusId, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const highlightedState = highlighted ? rowState(highlighted) : undefined;
-  const canPick = !!highlighted && !pending && !highlightedState?.disabled;
+  // Named only once its PickerOptions have answered: they may yet hide it.
+  const named = highlighted && (!decorated || decorations[highlightedId ?? ""]) ? highlighted : null;
+  const namedState = named ? rowState(named) : undefined;
+  const canPick = !!named && !pending && !namedState?.disabled;
 
   return (
     <DialogShell
@@ -326,12 +327,21 @@ function PickerDialog({
         <>
           {/* What Select will take; until something is highlighted, how many there are. */}
           <p className="mr-auto min-w-0 flex-1 truncate text-sm text-muted-foreground max-md:basis-full" data-onno-picker-status="" aria-live="polite">
-            {highlighted
-              ? [t("ref.chosen", { name: rowLabel(highlighted) }), ...target.details(highlighted)].join(" · ")
+            {named
+              ? namedState?.disabled
+                ? [rowLabel(named), namedState.reason].filter(Boolean).join(" · ")
+                : [t("ref.chosen", { name: rowLabel(named) }), ...target.details(named)].join(" · ")
               : total != null ? t("list.count", { count: total }) : null}
           </p>
           <Button type="button" variant="ghost" tooltip={false} onClick={onClose}>{t("action.cancel")}</Button>
-          <Button type="button" tooltip={t(canPick ? "tooltip.ref.pick" : "tooltip.ref.pickBlocked")} disabled={!canPick} onClick={() => { if (highlighted) pick(highlighted); }}>
+          <Button
+            type="button"
+            tooltip={namedState?.disabled
+              ? namedState.reason || t("tooltip.ref.pickUnavailable")
+              : t(canPick ? "tooltip.ref.pick" : "tooltip.ref.pickBlocked")}
+            disabled={!canPick}
+            onClick={() => { if (named) pick(named); }}
+          >
             {t("ref.pick")}
           </Button>
         </>

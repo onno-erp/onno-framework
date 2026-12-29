@@ -1,6 +1,6 @@
 import { openRoute } from "../../lib/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Check, ChevronDown, ExternalLink, List, Plus, X } from "lucide-react";
+import { ChevronDown, ExternalLink, List, Plus, X } from "lucide-react";
 import { api } from "../../lib/api";
 import { initials } from "../../lib/initials";
 import { referenceName, useReferencePresentation, type ReferencePresentation } from "../../lib/reference-options";
@@ -12,6 +12,7 @@ import { selectTriggerClassName } from "../ui/select";
 import { FacetSheet, useTouchLayout } from "../ui/facet-sheet";
 import { Avatar, AvatarImage, AvatarFallback } from "../ui/avatar";
 import { Button } from "../ui/button";
+import { CheckMark } from "../ui/checkbox";
 import { ClearButton, FieldButton } from "../ui/field-button";
 import { OptionGroupLabel, OptionListMessage, optionRowClass } from "../ui/option";
 import { SearchInput } from "../ui/search-input";
@@ -562,7 +563,13 @@ function RefSelectOptions({
             {settled ? t("empty.noMatches") : <><Spinner />{t("loading.searching")}</>}
           </OptionListMessage>
         ) : null}
-        <div role="listbox" id={listId} aria-label={target.title}>
+        <div
+          role="listbox"
+          id={listId}
+          aria-label={target.title}
+          // Options of an earlier question take no clicks; they dim only once the answer is slow.
+          className={cn("transition-opacity duration-150", !settled && "pointer-events-none opacity-50 delay-200")}
+        >
           {rows.map((item, index) => {
             const id = optionId(item);
             // The server leads an empty-query search with the user's recent picks (#409): head
@@ -604,7 +611,7 @@ function RefSelectOptions({
                     badgeColor={excluded ? "" : String(item._optionColor ?? "")}
                     reason={reason}
                   />
-                  {chosen ? <Check className="size-4 shrink-0" aria-hidden="true" /> : null}
+                  <CheckMark checked={chosen} />
                 </button>
               </div>
             );

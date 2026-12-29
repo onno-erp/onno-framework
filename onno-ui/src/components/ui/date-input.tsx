@@ -22,10 +22,13 @@ import type {
   DateRangePickerProps as AriaDateRangePickerProps,
 } from "react-aria-components";
 import {
+  CalendarDate,
+  GregorianCalendar,
   Time,
   now,
   parseDate,
   parseTime,
+  toCalendar,
   toCalendarDate,
   toCalendarDateTime,
   toTime,
@@ -153,11 +156,11 @@ interface FieldPartsProps {
   maxValue?: DateValue | null;
   timeZone: string;
   zoneLabel?: string;
-  onPasteInstant?: (iso: string) => void;
+  onInstant?: (iso: string) => void;
 }
 
 /** What is inside the field shell. It reads the segments' state, which knows half-typed values. */
-function FieldParts({ withCalendar, isRequired, isDisabled, isReadOnly, placeholder, minValue, maxValue, timeZone, zoneLabel, onPasteInstant }: FieldPartsProps) {
+function FieldParts({ withCalendar, isRequired, isDisabled, isReadOnly, placeholder, minValue, maxValue, timeZone, zoneLabel, onInstant }: FieldPartsProps) {
   const picker = React.useContext(DatePickerStateContext)!;
   const field = React.useContext(DateFieldStateContext)!;
   const locked = !!isDisabled || !!isReadOnly;
@@ -169,9 +172,17 @@ function FieldParts({ withCalendar, isRequired, isDisabled, isReadOnly, placehol
   const hour = picker.hasTime ? typed("hour") : undefined;
   const time = hour == null ? null : new Time(hour, typed("minute") ?? 0);
 
+  const [year, month, day] = [typed("year"), typed("month"), typed("day")];
+  const typedDay = year == null || month == null || day == null ? null
+    : toCalendar(new CalendarDate(field.calendar, year, month, day), new GregorianCalendar());
+
   const commit = (date: DateValue, at: Time | null) => {
-    const day = toCalendarDate(date);
-    picker.setValue(picker.hasTime ? toCalendarDateTime(day, at ?? defaultTime(placeholder)) : day);
+    const chosen = toCalendarDate(date);
+    const next = picker.hasTime ? toCalendarDateTime(chosen, at ?? defaultTime(placeholder)) : chosen;
+    // The same wall time again would resolve a stored moment anew, and could move it by an hour.
+    const complete = !field.segments.some((segment) => segment.isEditable && segment.isPlaceholder);
+    if (complete && picker.value?.compare(next) === 0) return;
+    picker.setValue(next);
   };
 
   const onPaste = (event: React.ClipboardEvent) => {
@@ -180,10 +191,10 @@ function FieldParts({ withCalendar, isRequired, isDisabled, isReadOnly, placehol
     // Several cells or lines, the last one's own line break aside: a line grid takes those.
     if (/[\t\r\n]/.test(raw.replace(/\r?\n$/, ""))) return;
     let text = raw.trim();
-    const instant = onPasteInstant && normalizeInstant(text);
+    const instant = onInstant && normalizeInstant(text);
     if (instant) {
       event.preventDefault();
-      onPasteInstant(instant);
+      onInstant(instant);
       return;
     }
     if (picker.hasTime && isInstantString(text)) text = instantToWall(text, timeZone);
@@ -222,8 +233,10 @@ function FieldParts({ withCalendar, isRequired, isDisabled, isReadOnly, placehol
               <Dialog className="outline-none">
                 <PickerPanel
                   time={time}
+                  typedDay={typedDay}
                   clearable={clearable}
                   commit={commit}
+                  onInstant={onInstant}
                   timeZone={timeZone}
                   minValue={minValue}
                   maxValue={maxValue}
@@ -240,15 +253,20 @@ function FieldParts({ withCalendar, isRequired, isDisabled, isReadOnly, placehol
 /** The popover: the calendar, the time beside it (below it on a phone), and the shortcuts. */
 function PickerPanel({
   time,
+  typedDay,
   clearable,
   commit,
+  onInstant,
   timeZone,
   minValue,
   maxValue,
 }: {
   time: Time | null;
+  /** The day in the field, also while it still lacks a time and so is no value yet. */
+  typedDay: CalendarDate | null;
   clearable: boolean;
   commit: (date: DateValue, time: Time | null) => void;
+  onInstant?: (iso: string) => void;
   timeZone: string;
   minValue?: DateValue | null;
   maxValue?: DateValue | null;
@@ -257,11 +275,12 @@ function PickerPanel({
   const picker = React.useContext(DatePickerStateContext)!;
   const calendar = React.useContext(CalendarContext);
   const { value, hasTime } = picker;
+  const day = typedDay ?? value;
   const current = today(timeZone);
   const currentBlocked = (!!minValue && current.compare(toCalendarDate(minValue)) < 0)
     || (!!maxValue && current.compare(toCalendarDate(maxValue)) > 0);
 
-  const pickTime = (next: Time) => commit(value ?? current, next);
+  const pickTime = (next: Time) => commit(day ?? current, next);
 
   return (
     <>
@@ -269,6 +288,9 @@ function PickerPanel({
         <CalendarContext.Provider
           value={{
             ...calendar,
+            value: day,
+            // The month it opens on; the placeholder's would win over the value.
+            ...(day && { defaultFocusedValue: day }),
             // With a time to choose the popover stays open and the day lands in the field at once.
             onChange: (date: DateValue) => {
               commit(date, time);
@@ -286,7 +308,7 @@ function PickerPanel({
             onSlot={(slot) => {
               pickTime(slot);
               // The day was there already: nothing is left to choose.
-              if (value) picker.close();
+              if (day) picker.close();
             }}
             onDone={picker.close}
           />
@@ -305,7 +327,8 @@ function PickerPanel({
         <Button
           variant="ghost" size="toolbar" tooltip={false} disabled={currentBlocked}
           onClick={() => {
-            commit(current, hasTime ? toTime(now(timeZone)).set({ second: 0, millisecond: 0 }) : null);
+            if (hasTime && onInstant) onInstant(new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString());
+            else commit(current, hasTime ? toTime(now(timeZone)).set({ second: 0, millisecond: 0 }) : null);
             picker.close();
           }}
         >
@@ -384,7 +407,7 @@ function TimePanel({
                 className={cn(
                   optionRowClass,
                   "shrink-0 justify-center tabular-nums max-sm:w-auto",
-                  on && "bg-primary text-primary-foreground hover:bg-primary focus-visible:bg-primary"
+                  on && "bg-primary text-primary-foreground hover:bg-primary focus-visible:bg-primary focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-foreground"
                 )}
               >
                 {slot.toString().slice(0, 5)}
@@ -405,8 +428,8 @@ interface DateInputProps<T extends DateValue>
   timeZone?: string;
   /** A short zone name shown quietly after the time, for values that are absolute moments. */
   zoneLabel?: string;
-  /** Takes a pasted absolute moment as it is; as wall time a repeated hour would be ambiguous. */
-  onPasteInstant?: (iso: string) => void;
+  /** Takes a known absolute moment, pasted or "Now", as it is; as wall time a repeated hour would be ambiguous. */
+  onInstant?: (iso: string) => void;
 }
 
 export function DateInput<T extends DateValue>({
@@ -414,7 +437,7 @@ export function DateInput<T extends DateValue>({
   withCalendar = true,
   timeZone = displayTimeZone(),
   zoneLabel,
-  onPasteInstant,
+  onInstant,
   ...props
 }: DateInputProps<T>) {
   return (
@@ -432,7 +455,7 @@ export function DateInput<T extends DateValue>({
             maxValue={props.maxValue}
             timeZone={timeZone}
             zoneLabel={zoneLabel}
-            onPasteInstant={onPasteInstant}
+            onInstant={onInstant}
           />
         </AriaDateField>
       </Group>

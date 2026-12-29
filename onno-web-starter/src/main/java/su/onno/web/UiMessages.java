@@ -712,6 +712,7 @@ public final class UiMessages {
         d.put("form.rowRemoved", "Row removed");
         d.put("form.duplicateRow", "Duplicate row {row}");
         d.put("form.pasted", "Cells pasted: {count}");
+        d.put("form.pastedBlank", "Cells cleared: {count}");
         d.put("form.pastedPartly", "Cells pasted: {count}. Not taken: {skipped} (references, locked columns or values that do not fit)");
         d.put("form.undoPaste", "Undo paste");
         d.put("tooltip.form.undoPaste", "Bring back the rows as they were before the paste");
@@ -789,6 +790,7 @@ public final class UiMessages {
         d.put("tooltip.error.retry", "Load this screen again");
         d.put("tooltip.ref.pick", "Use the highlighted record");
         d.put("tooltip.ref.pickBlocked", "Highlight a record first");
+        d.put("tooltip.ref.pickUnavailable", "This record cannot be selected here");
         d.put("tooltip.form.addRow", "Append an empty row to this table");
         d.put("tooltip.form.undoRemoveRow", "Put the removed row back");
         d.put("tooltip.tags.add", "Attach a tag to this record");

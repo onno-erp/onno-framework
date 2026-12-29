@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { EntityListView, type ListDescriptor } from "@/components/lists/entity-list";
 import { OptionsFacet, SearchChip } from "@/components/lists/list-facets";
+import { FilterMenu } from "@/components/lists/filter-menu";
 import { applyListOptions } from "@/lib/entity-customizations";
 import { queryClient } from "@/lib/query";
 
@@ -82,6 +83,65 @@ describe("entity list filters", () => {
     queryClient.clear();
     render(<EntityListView list={{ ...list, defaultFilters: { manager: ["e500"] } }} />);
     expect(await screen.findByRole("button", { name: /Managed by.*Zoe Last/ })).toBeInTheDocument();
+  });
+
+  describe("with 700 employees of one name", () => {
+    const all = Array.from({ length: 700 }, (_, i) => ({ id: `e${i}`, description: "Ann Lee" }));
+    let searches: string[];
+    let refuse: string | null;
+    beforeEach(() => {
+      searches = [];
+      refuse = null;
+      // As the server: at most `limit` rows from the cursor on, and where the next window starts.
+      managers = ({ searchParams: q }) => {
+        const from = Number(q.get("cursor") ?? 0);
+        if (q.has("q")) {
+          searches.push(q.get("cursor") ?? "");
+          if (refuse && refuse === q.get("cursor")) return json({}, 500);
+        }
+        const matches = q.has("ids") ? all.filter((r) => q.get("ids") === r.id) : all;
+        const end = from + Number(q.get("limit") ?? 100);
+        return json({ rows: matches.slice(from, end), hasMore: end < matches.length, nextCursor: end < matches.length ? String(end) : null });
+      };
+    });
+    const list = applyListOptions(base, { filters: [{ field: "manager", label: "Managed by", optionsFrom: "Employees" }] });
+
+    it("reads on past the first window of matches in the facet", async () => {
+      render(<EntityListView list={list} />);
+      await screen.findByText("First");
+      fireEvent.click(screen.getByRole("button", { name: "Managed by" }));
+      fireEvent.change(await screen.findByRole("textbox", { name: "Search Managed by" }), { target: { value: "ann" } });
+      const names = () => [...document.querySelectorAll<HTMLElement>("[data-choice]")];
+      fireEvent.click(await screen.findByText("Show more", undefined, { timeout: 10_000 }));
+      await waitFor(() => expect(names()).toHaveLength(700), { timeout: 10_000 });
+      expect(searches).toEqual(["", "500"]);
+      expect(screen.queryByText("Show more")).toBeNull();
+      fireEvent.click(names()[699]);
+      await waitFor(() => expect(feeds.at(-1)!.search).toContain("e699"));
+    }, 60_000);
+
+    it("reads on in the filter menu, tries a failed window again and keeps the focus", async () => {
+      const onChange = vi.fn();
+      refuse = "500";
+      render(<FilterMenu items={[{ key: "manager", label: "Managed by", multi: true, options: [], searchCatalog: "Employees", selected: [], onChange, list: true, state: "empty" }]} />);
+      fireEvent.click(screen.getByRole("button", { name: "Add filter" }), { detail: 1 });
+      fireEvent.change(screen.getByRole("textbox", { name: "Add filter…" }), { target: { value: "ann" } });
+      const names = () => [...document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]')];
+      const more = await screen.findByText(/Show more/, undefined, { timeout: 10_000 });
+      expect(names()).toHaveLength(500);
+      more.focus();
+      fireEvent.click(more);
+      const retry = await screen.findByText(/Try again/, undefined, { timeout: 10_000 });
+      expect(names()).toHaveLength(500);
+      expect(retry).toHaveFocus();
+      refuse = null;
+      fireEvent.click(retry);
+      await waitFor(() => expect(names()).toHaveLength(700), { timeout: 10_000 });
+      // All matches are there: the row is gone, and the arrows go on from the one above it.
+      expect(names()[499]).toHaveFocus();
+      fireEvent.click(names()[650]);
+      expect(onChange).toHaveBeenLastCalledWith(["e650"]);
+    }, 60_000);
   });
 
   it("walks the choices with the arrows and takes the first match on Enter", () => {

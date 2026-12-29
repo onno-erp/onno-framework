@@ -474,7 +474,10 @@ const ContextMenuCheckboxItem = React.forwardRef<
 ));
 ContextMenuCheckboxItem.displayName = "ContextMenuCheckboxItem";
 
-/** A field at the top of a long menu or submenu, to narrow its rows. Enter takes the first row, the arrows move into them. */
+/**
+ * A field at the top of a long menu or submenu, to narrow its rows. Enter takes the first row, the arrows move
+ * into them. Mark what is not a result ("Clear all", a footer) with `data-menu-action`: Enter passes it by.
+ */
 const ContextMenuSearch = React.forwardRef<
   HTMLInputElement,
   Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> & { value: string; onValueChange: (value: string) => void; hint?: React.ReactNode }
@@ -494,7 +497,7 @@ const ContextMenuSearch = React.forwardRef<
         onKeyDown?.(e);
         if (e.defaultPrevented || e.key !== "Enter" || e.nativeEvent.isComposing) return;
         e.preventDefault();
-        if (value.trim()) menuItems(menuOf(e.currentTarget))[0]?.click();
+        if (value.trim()) menuItems(menuOf(e.currentTarget)).find((row) => !row.closest("[data-menu-action]"))?.click();
       }}
       className={cn("w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground [@media(pointer:coarse)]:text-base", className)}
       {...props}

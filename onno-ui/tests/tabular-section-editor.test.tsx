@@ -214,6 +214,28 @@ describe("Tabular section editing", () => {
       { clipboardData: { getData: () => "23.04.2019\t14:30" } });
     expect(screen.getByTestId("rows").textContent).toBe('[{"at":"2019-04-23T00:00","time":"14:30"}]');
   });
+  it("clears cells with blank ones, which can be undone, and adds no rows for them", () => {
+    const initial = [{ product: "A", quantity: 0 }, { product: "B", quantity: 2 }];
+    render(<Editor initial={initial} />);
+    const paste = () => fireEvent.paste(field(1, "product"), { clipboardData: { getData: () => "\t\r\n\t\r\n\t\r\n" } });
+    paste();
+    expect(screen.getByTestId("rows").textContent).toBe('[{"product":"","quantity":""},{"product":"","quantity":""}]');
+    expect(screen.getByText("Cells cleared: 4")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Undo paste" }));
+    expect(screen.getByTestId("rows").textContent).toBe(JSON.stringify(initial));
+    paste();
+    paste();
+    expect(screen.queryByRole("button", { name: "Undo paste" })).toBeNull();
+  });
+  it("does not take a number it would round, alone or among cells", () => {
+    render(<Editor meta={{ ...section, attributes: [attribute("quantity", { javaType: "Long" }), attribute("product")] }} initial={[{ quantity: 1 }]} />);
+    const paste = (text: string) => fireEvent.paste(field(1, "quantity"), { clipboardData: { getData: () => text } });
+    expect(paste("9007199254740993")).toBe(false);
+    expect(screen.getByText(/^Cells pasted: 0\. Not taken: 1/)).toBeInTheDocument();
+    paste("9007199254740993\tPaper");
+    expect(screen.getByText(/^Cells pasted: 1\. Not taken: 1/)).toBeInTheDocument();
+    expect(screen.getByTestId("rows").textContent).toBe('[{"quantity":1,"product":"Paper"}]');
+  });
   it("shows an empty locked cell as text", () => {
     render(<Editor readOnly initial={[{ product: "" }]} />);
     expect(within(screen.getByRole("group", { name: "Row 1: product" })).queryByRole("textbox")).toBeNull();
@@ -265,6 +287,23 @@ describe("Line grid values and widths", () => {
     } finally {
       publishDisplayTimeZone(undefined);
     }
+  });
+  it("refuses numbers whose digits would be lost", () => {
+    const read = (javaType: string, text: string) => cellFromText(attribute("n", { javaType }), text, "en");
+    for (const type of ["Long", "BigInteger"]) {
+      expect(read(type, "9007199254740991")).toBe(9007199254740991);
+      expect(read(type, "-9007199254740991")).toBe(-9007199254740991);
+      expect(read(type, "9007199254740992")).toBeUndefined();
+      expect(read(type, "9007199254740993")).toBeUndefined();
+    }
+    expect(read("BigDecimal", "1234567890123.45")).toBe(1234567890123.45);
+    expect(read("BigDecimal", "90071992547409.93001")).toBeUndefined();
+    expect(read("BigDecimal", "0.30000000000000004")).toBe(0.30000000000000004);
+    expect(read("BigDecimal", "0.0000001200")).toBe(0.00000012);
+    expect(read("BigDecimal", "1,200.00")).toBe(1200);
+    expect(read("BigDecimal", "0.00")).toBe(0);
+    expect(read("Double", "0.12345678901234567890")).toBe(0.12345678901234568);
+    for (const type of ["Double", "BigDecimal", "Long"]) expect(read(type, "9".repeat(400))).toBeUndefined();
   });
   it("gives spare width to text and references unless the customization says otherwise", () => {
     expect(lineColumn(attribute("name")).grow).toBe(true);

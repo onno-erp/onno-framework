@@ -19,7 +19,7 @@ export function InstantPicker({ value, onChange, timeZone, ...props }: InstantPi
       {...props}
       value={instantToWall(value, zone)}
       onChange={(wall) => onChange(wallToInstant(wall, zone))}
-      onPasteInstant={onChange}
+      onInstant={onChange}
       timeZone={zone}
       zoneLabel={zoneLabel(zone, value)}
     />

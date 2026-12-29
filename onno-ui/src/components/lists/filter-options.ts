@@ -8,9 +8,11 @@ import type { EntityRecord } from "../../lib/types";
 import { useMessages } from "../../providers/messages-provider";
 import type { FilterOption, ListFilterControl } from "./entity-list";
 import type { FilterState } from "./list-defaults";
-import type { FilterOptionsState } from "./list-facets";
 
 const NO_FILTERS: ListFilterControl[] = [];
+
+/** The server's most for one read. */
+const OPTIONS_WINDOW = 500;
 
 const toOptions = (rows: EntityRecord[]): FilterOption[] =>
   rows.filter((r) => r.id != null && !r.deletionMark).map((r) => {
@@ -35,7 +37,7 @@ export function useFilterOptions(filters: ListFilterControl[] | undefined): List
     queries: sources.map((catalog) => ({
       queryKey: ["onno", catalog, "filter-options"],
       queryFn: async () => {
-        const page = await api.listCatalogPage(catalog, undefined, { limit: 500 });
+        const page = await api.listCatalogPage(catalog, undefined, { limit: OPTIONS_WINDOW });
         return { options: toOptions(page.rows ?? []), more: !!page.hasMore };
       },
     })),
@@ -86,9 +88,23 @@ export function useSelectedOptions(filters: ListFilterControl[], state: FilterSt
   }, [filters, key]);
 }
 
-type OptionLookup = { options: FilterOption[]; state?: FilterOptionsState; onRetry: () => void };
+export type OptionLookup = {
+  options: FilterOption[];
+  /** The window asked for last is on its way, or did not come. */
+  state?: "loading" | "failed";
+  /** There are more matches than the windows read so far. */
+  hasMore: boolean;
+  onMore: () => void;
+  onRetry: () => void;
+};
 
-/** Looks the typed text up in catalogs too big to list whole; the result answers per catalog. */
+// As many as the options hold already: a shorter window would only repeat them, and "Show more" with it.
+const SEARCH_WINDOW = OPTIONS_WINDOW;
+
+/**
+ * Looks the typed text up in catalogs too big to list whole; the result answers per catalog, a window
+ * at a time.
+ */
 export function useOptionSearch(catalogs: readonly (string | undefined)[], query: string): (catalog?: string) => OptionLookup | undefined {
   const text = query.trim();
   const [settled, setSettled] = useState("");
@@ -96,26 +112,44 @@ export function useOptionSearch(catalogs: readonly (string | undefined)[], query
     const timer = window.setTimeout(() => setSettled(text), 250);
     return () => window.clearTimeout(timer);
   }, [text]);
+  // Where the further windows start, per catalog; they belong to one text.
+  const [asked, setAsked] = useState<{ text: string; cursors: Record<string, string[]> }>({ text: "", cursors: {} });
   const names = [...new Set(catalogs.filter((c): c is string => !!c))];
+  const windows = names.flatMap((catalog) =>
+    [null, ...(asked.text === text ? asked.cursors[catalog] ?? [] : [])].map((cursor) => ({ catalog, cursor })));
   const results = useQueries({
-    queries: names.map((catalog) => ({
-      queryKey: ["onno", catalog, "filter-options", text],
+    queries: windows.map(({ catalog, cursor }) => ({
+      queryKey: ["onno", catalog, "filter-options", text, cursor],
       enabled: !!text && settled === text,
       queryFn: async () => {
-        const found = toOptions(await api.listCatalogWindow(catalog, new URLSearchParams({ q: text, limit: "100" })));
+        const params = new URLSearchParams({ q: text, limit: String(SEARCH_WINDOW) });
+        if (cursor) params.set("cursor", cursor);
+        const page = await api.listCatalogWindowPage(catalog, params);
+        const options = toOptions(page.rows ?? []);
         // Known by the time one is picked, so its chip has a name at once.
-        for (const option of found) queryClient.setQueryData(optionKey(catalog, option.value), option);
-        return found;
+        for (const option of options) queryClient.setQueryData(optionKey(catalog, option.value), option);
+        return { options, next: page.hasMore ? page.nextCursor ?? null : null };
       },
     })),
   }, queryClient);
   return (catalog) => {
-    const result = catalog && text ? results[names.indexOf(catalog)] : undefined;
-    if (!result) return undefined;
+    const pages = catalog && text ? results.filter((_, i) => windows[i].catalog === catalog) : [];
+    if (!catalog || !pages.length) return undefined;
+    const missing = pages.find((page) => !page.data);
+    const next = missing ? null : pages[pages.length - 1].data?.next ?? null;
     return {
-      options: result.data ?? [],
-      state: result.data ? undefined : result.isError && !result.isFetching ? "failed" : "loading",
-      onRetry: () => { void result.refetch(); },
+      options: pages.flatMap((page) => page.data?.options ?? []),
+      state: !missing ? undefined : missing.isError && !missing.isFetching ? "failed" : "loading",
+      hasMore: !!next,
+      onMore: () => {
+        if (!next) return;
+        setAsked((prev) => {
+          const cursors = prev.text === text ? prev.cursors : {};
+          const known = cursors[catalog] ?? [];
+          return known.includes(next) ? prev : { text, cursors: { ...cursors, [catalog]: [...known, next] } };
+        });
+      },
+      onRetry: () => { void missing?.refetch(); },
     };
   };
 }
@@ -125,5 +159,6 @@ export function matchingOptions<T extends { value: string; label: string }>(opti
   const q = query.trim().toLowerCase();
   if (!q) return [...options];
   const matches = options.filter((o) => o.label.toLowerCase().includes(q));
-  return [...matches, ...found.filter((o) => !matches.some((m) => m.value === o.value))];
+  const listed = new Set(matches.map((o) => o.value));
+  return [...matches, ...found.filter((o) => !listed.has(o.value))];
 }

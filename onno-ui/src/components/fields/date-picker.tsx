@@ -24,8 +24,8 @@ export interface DatePickerProps {
   timeZone?: string;
   /** A short zone name shown quietly after the time ("GMT+3"). */
   zoneLabel?: string;
-  /** Takes a pasted absolute moment as it is, instead of its wall time. */
-  onPasteInstant?: (iso: string) => void;
+  /** Takes a known absolute moment, pasted or "Now", as it is, instead of its wall time. */
+  onInstant?: (iso: string) => void;
 }
 
 function parseValue(value: string | undefined, includeTime: boolean):

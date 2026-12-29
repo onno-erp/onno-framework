@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import { ArrowLeftRight, ListFilter, Rows3, Search } from "lucide-react";
 import { initials } from "../../lib/initials";
 import { cn } from "../../lib/utils";
+import type { Translate } from "../../lib/messages";
 import { useMessages } from "../../providers/messages-provider";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 import { Button } from "../ui/button";
@@ -15,7 +16,7 @@ import { Segmented } from "../ui/segmented";
 import { Spinner } from "../ui/spinner";
 import type { FilterOption, GroupableColumn } from "./entity-list";
 import { FacetDivider, FacetShell, FacetTip, FacetValueBadge } from "./facet-shell";
-import { matchingOptions, useOptionSearch } from "./filter-options";
+import { matchingOptions, useOptionSearch, type OptionLookup } from "./filter-options";
 import { normalizeNumberBound, numberRangeLabel } from "./list-defaults";
 
 export { DateRangeFacet } from "./date-range-facet";
@@ -30,11 +31,12 @@ const FACET_SEARCH_THRESHOLD = 8;
  */
 function onChoiceKeyDown(event: KeyboardEvent<HTMLElement>) {
   if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
-  const rows = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-choice]")];
+  // "Show more" is on the arrows' way, but Enter in the field only takes a choice.
+  const rows = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-choice], [data-more]")];
   const search = event.currentTarget.querySelector("input");
   const at = rows.indexOf(event.target as HTMLElement);
   if (event.target === search) {
-    if (event.key === "Enter" && search.value.trim()) rows[0]?.click();
+    if (event.key === "Enter" && search.value.trim()) rows.find((row) => row.hasAttribute("data-choice"))?.click();
     else if (event.key === "ArrowDown") rows[0]?.focus();
     else return;
   } else if (at < 0) return;
@@ -102,6 +104,35 @@ export function FilterOptionsMessage({ state, onRetry, searching, className }: {
   return <OptionListMessage className={className}>{t(searching ? "empty.noMatches" : "list.noOptions")}</OptionListMessage>;
 }
 
+/** What the row under a search's matches says and does: read on, wait, or try again. Absent when all matches are there. */
+export function moreMatches(lookup: OptionLookup | undefined, t: Translate): { label: ReactNode; busy: boolean; run: () => void } | null {
+  if (lookup?.state === "loading") return { label: <><Spinner />{t("list.loadingMore")}</>, busy: true, run: () => {} };
+  if (lookup?.state === "failed") return { label: `${t("list.optionsFailed")} ${t("error.retry")}`, busy: false, run: lookup.onRetry };
+  return lookup?.hasMore ? { label: t("list.showMore"), busy: false, run: lookup.onMore } : null;
+}
+
+/** Hands the focus to the row above when the "Show more" row leaves with it, so the arrows go on from there. */
+export function useMoreRowFocus() {
+  const ref = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const row = ref.current;
+    return () => {
+      if (row && document.activeElement === row) (row.previousElementSibling as HTMLElement | null)?.focus({ preventScroll: true });
+    };
+  }, []);
+  return ref;
+}
+
+function MoreRow({ label, busy, run }: NonNullable<ReturnType<typeof moreMatches>>) {
+  const ref = useMoreRowFocus();
+  return (
+    <button ref={ref} type="button" data-more="" aria-busy={busy || undefined} onClick={run}
+      className={cn(optionRowClass, "justify-center text-muted-foreground")}>
+      {label}
+    </button>
+  );
+}
+
 /**
  * A single- or multi-select facet. The trigger shows the picked labels (up to two, then a count).
  * Single-select replaces the prior value and closes; multi-select toggles and stays open. Values are
@@ -146,12 +177,14 @@ export function OptionsFacet({ inline = false, label, options, multi, selected, 
       aria-label={`${t("list.searchLabel")} ${label}`}
       className={inline ? undefined : touch ? "mx-2" : "-mx-1 -mt-1 mb-1"} />
   ) : null;
+  const more = moreMatches(remote, t);
   const rows = <>
-    {visible.length ? null
+    {visible.length || remote?.hasMore ? null
       : <FilterOptionsMessage state={state ?? remote?.state} onRetry={state ? onRetry : remote?.onRetry} searching={searchable} className={inline ? "py-3" : undefined} />}
     {visible.map((o, i) => (
       <ChoiceRow key={o.value} selected={selected.includes(o.value)} multi={multi} next={i === 0 && !!query.trim()} onSelect={() => toggle(o.value)}><OptionLabel option={o} /></ChoiceRow>
     ))}
+    {more && (visible.length || remote?.hasMore) ? <MoreRow {...more} /> : null}
   </>;
 
   if (inline) return (

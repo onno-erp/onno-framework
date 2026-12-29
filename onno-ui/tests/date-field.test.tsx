@@ -102,6 +102,53 @@ describe("the date popover", () => {
     expect(onChange).toHaveBeenLastCalledWith(`${now}T09:00`);
   });
 
+  it.each(["slot", "typed"])("keeps a typed date without a time when the time is chosen in the popover: %s", async (how) => {
+    const { onChange, segment } = field(DateTimePicker, "");
+    for (const [type, digits] of [["day", "23"], ["month", "04"], ["year", "2019"]]) {
+      act(() => segment(type).focus());
+      for (const data of digits) {
+        const input = new InputEvent("beforeinput", { data, inputType: "insertText", bubbles: true, cancelable: true });
+        await act(async () => { segment(type).dispatchEvent(input); });
+      }
+    }
+    expect(onChange).not.toHaveBeenCalled();
+    const dialog = await open();
+    expect(day("2019-04-23").closest('[role="gridcell"]')).toHaveAttribute("aria-selected", "true");
+    if (how === "slot") {
+      fireEvent.click(screen.getByRole("option", { name: "14:30" }));
+      expect(onChange).toHaveBeenLastCalledWith("2019-04-23T14:30");
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    } else {
+      for (const type of ["hour", "minute"]) {
+        const part = dialog.querySelector<HTMLElement>(`[data-type="${type}"]`)!;
+        act(() => part.focus());
+        fireEvent.keyDown(part, { key: "ArrowUp" });
+      }
+      expect(onChange.mock.lastCall![0]).toMatch(/^2019-04-23T\d\d:\d\d$/);
+    }
+  });
+
+  it("keeps the stored moment when the time or day it has is chosen again", async () => {
+    const { onChange } = field((props) => <InstantPicker {...props} timeZone="America/New_York" />, "2026-11-01T06:30:00Z");
+    await open();
+    fireEvent.click(day("2026-11-01"));
+    fireEvent.click(screen.getByRole("option", { name: "01:30" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("takes Now as the moment it is in the hour a clock change repeats", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-01T06:30:42Z") });
+    try {
+      const { onChange } = field((props) => <InstantPicker {...props} timeZone="America/New_York" />, "");
+      await open();
+      fireEvent.click(screen.getByRole("button", { name: "Now" }));
+      expect(onChange).toHaveBeenLastCalledWith("2026-11-01T06:30:00.000Z");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("has Now and Clear, and no Clear for a required field", async () => {
     const { onChange } = field(DateTimePicker, "2026-09-09T14:37");
     await open();

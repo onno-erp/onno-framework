@@ -26,12 +26,14 @@ function list(extra: Partial<ListDescriptor> = {}): ListDescriptor {
 const pickRow = (text: string) => screen.getByText(text).closest("[data-onno-pick-row]") as HTMLElement;
 
 /** A host that owns the highlight, as the picker dialog does. */
-function Picker({ states = {}, onActivate, onRowsLoaded, onFolder, query }: {
+function Picker({ states = {}, onActivate, onRowsLoaded, onRowsReset, onFolder, query, focus }: {
+  focus?: string;
   query?: string;
   states?: Record<string, PickRowState>;
   onActivate: (row: EntityRecord) => void;
   onFolder?: () => void;
-  onRowsLoaded?: (rows: EntityRecord[] | null) => void;
+  onRowsLoaded?: (rows: EntityRecord[]) => void;
+  onRowsReset?: () => void;
 }) {
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const mode: ListSelectMode = {
@@ -40,13 +42,14 @@ function Picker({ states = {}, onActivate, onRowsLoaded, onFolder, query }: {
     onActivate,
     rowState: (row) => states[String(row.id)],
     onRowsLoaded,
+    onRowsReset,
     query,
   };
   return (
     <div data-onno-picker="">
       <input aria-label="Find" />
       <button type="button" onClick={onFolder}>Folder</button>
-      <EntityListView list={list()} selectMode={mode} toolbarOptions={{ search: false }} />
+      <EntityListView list={list({ focus })} selectMode={mode} toolbarOptions={{ search: false }} />
     </div>
   );
 }
@@ -197,13 +200,37 @@ describe("list select mode (#411)", () => {
   });
 
   it("tells the host when the rows it was shown are gone", async () => {
-    const onRowsLoaded = vi.fn();
-    const view = render(<Picker onActivate={vi.fn()} onRowsLoaded={onRowsLoaded} query="" />);
+    const calls: string[] = [];
+    // An array every time: hosts map over it.
+    const host = {
+      onActivate: vi.fn(),
+      onRowsLoaded: (batch: EntityRecord[]) => { calls.push(batch.map((row) => row.id).join()); },
+      onRowsReset: () => { calls.push("reset"); },
+    };
+    const view = render(<Picker {...host} query="" />);
     await screen.findByText("Row 1");
-    onRowsLoaded.mockClear();
-    view.rerender(<Picker onActivate={vi.fn()} onRowsLoaded={onRowsLoaded} query="x" />);
-    await waitFor(() => expect(onRowsLoaded).toHaveBeenCalledTimes(2));
-    expect(onRowsLoaded.mock.calls.map(([batch]) => batch?.length ?? null)).toEqual([null, 5]);
+    expect(calls).toEqual(["r1,r2,r3,r4,r5"]);
+    view.rerender(<Picker {...host} query="x" />);
+    await waitFor(() => expect(calls).toEqual(["r1,r2,r3,r4,r5", "reset", "r1,r2,r3,r4,r5"]));
+  });
+
+  it("looks above a list opened on a record when nothing below it can be offered", async () => {
+    let fail = true;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (!new URL(String(input), "http://localhost").searchParams.get("before")) {
+        return response({ rows: rows(2), hasMore: false, nextCursor: null, focus: "r1", hasPrevious: true, prevCursor: "p1" });
+      }
+      return fail ? new Response("{}", { status: 500 })
+        : response({ rows: [{ id: "r0", description: "Row 0" }], hasMore: false, nextCursor: null, hasPrevious: false, prevCursor: null });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Picker onActivate={vi.fn()} states={hidden} focus="r1" />);
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.queryByText("No records")).toBeNull();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes("before="))).toHaveLength(1);
+    fail = false;
+    fireEvent.click(retry);
+    expect(await screen.findByText("Row 0")).toBeInTheDocument();
   });
 
   it("leaves an ordinary list untouched: rows open their record", async () => {

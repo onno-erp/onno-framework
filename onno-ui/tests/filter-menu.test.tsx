@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ContextMenuItem } from "@/components/ui/context-menu";
 import { FilterChips, FilterMenu, type FilterMenuItem } from "@/components/lists/filter-menu";
 
 vi.mock("@/lib/viewport", async (original) => ({ ...(await original<object>()), useViewport: () => "desktop" }));
@@ -38,6 +39,35 @@ describe("FilterMenu", () => {
     expect(chip("unread")).toHaveTextContent(/^Unread$/);
     fireEvent.click(within(chip("unread")!).getByRole("button", { name: "Remove filter Unread" }));
     expect(document.querySelector("[data-expand-surface=y]")).toHaveAttribute("data-state", "closed");
+  });
+
+  it("leaves the set filters alone on Enter when nothing matches, or nothing has come yet", async () => {
+    const onChange = vi.fn();
+    const footer = vi.fn();
+    let answer!: (response: Response) => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { answer = resolve; })));
+    const items = (searchCatalog?: string): FilterMenuItem[] => [
+      { key: "owner", label: "Owner", multi: true, options: [{ value: "a", label: "Ada" }], list: true, searchCatalog, selected: ["a"], onChange },
+    ];
+    const settings = <ContextMenuItem onSelect={footer}>Settings</ContextMenuItem>;
+    const view = render(<FilterMenu items={items()} footer={settings} />);
+    const field = openMenu();
+    fireEvent.change(field, { target: { value: "zzz" } });
+    expect(screen.getByText("No matches")).toBeInTheDocument();
+    fireEvent.keyDown(field, { key: "Enter" });
+
+    view.rerender(<FilterMenu items={items("Employees")} footer={settings} />);
+    fireEvent.change(field, { target: { value: "zoe" } });
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(footer).not.toHaveBeenCalled();
+
+    answer(new Response(JSON.stringify({ rows: [{ id: "z", description: "Zoe" }], hasMore: false, nextCursor: null })));
+    await screen.findByRole("menuitemcheckbox", { name: /Zoe/ });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(["a", "z"]);
+    vi.unstubAllGlobals();
   });
 
   it("sets several choices and several filters without closing; a new chip goes after the others", () => {

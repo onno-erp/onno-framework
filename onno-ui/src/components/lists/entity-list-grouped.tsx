@@ -164,6 +164,10 @@ export function GroupedList({
   const [expanded, setExpanded] = useState<Record<number, GroupRows>>({});
   const selectModeRef = useRef(selectMode);
   selectModeRef.current = selectMode;
+  // Select mode: the picker knows the rows of the open groups, and no others.
+  useEffect(() => {
+    selectModeRef.current?.onRowsLoaded?.(Object.values(expanded).flatMap((group) => group.rows));
+  }, [expanded]);
   const aggSig = JSON.stringify(aggregates);
 
   // (Re)fetch the group headers whenever the grouping, granularity, or the shared query changes.
@@ -222,7 +226,6 @@ export function GroupedList({
       fetch(`${feedBase}?${p.toString()}`, { credentials: "include" })
         .then((r) => (r.ok ? r.json() : parseApiError(r).then((error) => Promise.reject(error))))
         .then((data: { rows: EntityRecord[]; nextCursor: string | null; hasMore: boolean }) => {
-          if (data.rows?.length) selectModeRef.current?.onRowsLoaded?.(data.rows);
           setExpanded((prev) => {
             const cur = prev[index];
             if (!cur) return prev; // collapsed while the fetch was in flight
