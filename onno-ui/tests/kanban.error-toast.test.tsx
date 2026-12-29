@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { setModel } from "@/lib/model-store";
+import { api } from "@/lib/api";
 import { invalidateEntity } from "@/lib/query";
 
 // #505: dragging a card across columns posts/unposts the document; a failure shows exactly one
@@ -99,13 +100,16 @@ it("ignores the failure of a question it no longer asks", async () => {
 
 it("offers a retry when a live event took over the first read, which then failed", async () => {
   const cards = heldCards();
+  const reads = vi.spyOn(api, "listDocumentsPage");
   render(<Kanban title="Orders" entity="Orders" />);
   await waitFor(() => expect(cards).toHaveLength(1));
   act(() => invalidateEntity("/documents/orders"));
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 400)); });
+  // The second read shares the first one's request, which is still open.
+  await waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
   for (const card of cards) await fail(card);
   expect(await screen.findByRole("button", { name: /try again/i })).toBeInTheDocument();
   expect(toast.error).toHaveBeenCalledTimes(1);
+  reads.mockRestore();
 });
 
 describe("Kanban move failure (#505)", () => {

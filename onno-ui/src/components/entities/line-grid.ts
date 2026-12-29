@@ -154,7 +154,7 @@ export function cellFromText(attr: AttributeMeta, raw: string, locale?: string):
     if (type === "Instant" && isInstantString(text)) return normalizeInstant(text) || undefined;
     const order = new Intl.DateTimeFormat(locale).formatToParts().map((part) => part.type)
       .filter((part) => part === "day" || part === "month" || part === "year");
-    const wall = type !== "LocalDate" && isInstantString(text) ? instantToWall(text, displayTimeZone()) : text;
+    const wall = type !== "LocalDate" && isInstantString(text) ? instantToWall(normalizeInstant(text), displayTimeZone()) : text;
     const parsed = parsePastedDate(wall, order as Parameters<typeof parsePastedDate>[1]);
     if (!parsed) return undefined;
     if (type === "LocalDate") return parsed.date;

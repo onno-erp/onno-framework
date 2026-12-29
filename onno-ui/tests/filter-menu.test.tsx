@@ -103,6 +103,14 @@ describe("FilterMenu", () => {
     fireEvent.change(openMenu(), { target: { value: "smith" } });
     expect(screen.getByText("Couldn't load the values.", { exact: false })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    cleanup();
+    render(<FilterMenu items={[
+      { key: "person", label: "Person", options: [], state: "failed", selected: [], onChange: vi.fn() },
+      { key: "clinic", label: "Clinic", options: [], state: "failed", onRetry, selected: [], onChange: vi.fn() },
+    ]} />);
+    fireEvent.change(openMenu(), { target: { value: "smith" } });
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalledTimes(2);
   });
 
   it("sets several choices and several filters without closing; a new chip goes after the others", () => {

@@ -156,6 +156,14 @@ describe("the date popover", () => {
     }
   });
 
+  it("takes a pasted moment with any offset, and none on a day that does not exist", () => {
+    const { onChange, segment } = field((props) => <InstantPicker {...props} timeZone="UTC" />, "2026-01-16T01:00:00Z");
+    paste(segment("day"), "2026-02-00T10:00:00Z");
+    expect(onChange).not.toHaveBeenCalled();
+    paste(segment("day"), "2026-03-01T10:00:00-03:30");
+    expect(onChange).toHaveBeenLastCalledWith("2026-03-01T13:30:00.000Z");
+  });
+
   it("has Now and Clear, and no Clear for a required field", async () => {
     const { onChange } = field(DateTimePicker, "2026-09-09T14:37");
     await open();

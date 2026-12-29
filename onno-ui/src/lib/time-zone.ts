@@ -44,11 +44,16 @@ export function isInstantString(value: string): boolean {
 
 /** A moment with any offset as the ISO UTC string a form holds, or "" when it is not a real one. */
 export function normalizeInstant(value: string): string {
-  try {
-    return isInstantString(value) ? parseAbsolute(value, "UTC").toAbsoluteString() : "";
-  } catch {
-    return "";
-  }
+  // Not parseAbsolute: it applies the minutes of "-03:30" with the wrong sign and accepts February 0.
+  const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::(\d{2})(?:\.(\d+))?)?(?:Z|([+-])(\d{2}):?(\d{2}))$/.exec(value);
+  if (!match) return "";
+  const [, minute, second = "00", fraction = "", sign, hours = "0", minutes = "0"] = match;
+  const wall = `${minute}:${second}.${fraction.slice(0, 3).padEnd(3, "0")}Z`;
+  const time = Date.parse(wall);
+  // A day or an hour that does not exist reads as another one, or as nothing.
+  if (Number.isNaN(time) || new Date(time).toISOString() !== wall || Number(hours) > 18 || Number(minutes) > 59) return "";
+  const offset = (Number(hours) * 60 + Number(minutes)) * 60_000;
+  return new Date(sign === "-" ? time + offset : time - offset).toISOString();
 }
 
 /**

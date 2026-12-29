@@ -444,7 +444,7 @@ describe("reference picker dialog (#411)", () => {
     const base = server();
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
       String(input).includes("/api/list/catalogs/Items") && String(input).includes("q=")
-        ? json({ rows: gone ? [LOOSE] : [SAW, LOOSE], hasMore: false, nextCursor: null }) : base(input, init)));
+        ? json({ rows: String(input).includes("q=sx") ? [] : gone ? [LOOSE] : [SAW, LOOSE], hasMore: false, nextCursor: null }) : base(input, init)));
     open({ value });
     await waitFor(() => expect(pickRow("Hammer")).toBeTruthy());
     fireEvent.change(screen.getByLabelText("Search"), { target: { value: "s" } });
@@ -456,6 +456,51 @@ describe("reference picker dialog (#411)", () => {
     await waitFor(() => expect(status()).not.toHaveTextContent("Saw"));
     expect(document.querySelector("[data-onno-pick-row]")).toBeTruthy();
     expect(select()).toBeDisabled();
+
+    // Asked again after another search, it is a new search: its first hit is taken.
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "sx" } });
+    await waitFor(() => expect(document.querySelector("[data-onno-pick-row]")).toBeNull());
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "s" } });
+    await waitFor(() => expect(status()).toHaveTextContent("Loose"));
+  });
+
+  it("takes the first hit again when the hits are sorted anew", async () => {
+    let gone = false;
+    const base = server();
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+      gone && String(input).includes("/api/list/catalogs/Items") ? json({ rows: [LOOSE], hasMore: false, nextCursor: null }) : base(input, init)));
+    open({ initialQuery: "s" });
+    await waitFor(() => expect(select()).toBeEnabled());
+    expect(status()).not.toHaveTextContent("Loose");
+    gone = true;
+    fireEvent.click(screen.getByRole("button", { name: /^Name/ }));
+    await waitFor(() => expect(status()).toHaveTextContent("Loose"));
+  });
+
+  it("returns to the field's own value when the search is cleared", async () => {
+    vi.stubGlobal("fetch", server());
+    open({ value: "i-saw" });
+    await waitFor(() => expect(status()).toHaveTextContent("Saw"));
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "ham" } });
+    await waitFor(() => expect(status()).toHaveTextContent("Hammer"));
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "" } });
+    await waitFor(() => expect(status()).toHaveTextContent("Saw"));
+    expect(select()).toBeEnabled();
+  });
+
+  it("moves to the first offered hit when PickerOptions hide the field's own value", async () => {
+    let answer: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { answer = resolve; });
+    const base = server({ decorate: (ids) => ({ offered: ids.filter((id) => id !== "i-saw"), decorations: {} }) });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("/decorate")) await gate;
+      return base(input, init);
+    }));
+    open({ value: "i-saw", initialQuery: "s", optionContext: rental });
+    await waitFor(() => expect(pickRow("Saw")).toHaveAttribute("data-onno-selected", "true"));
+    answer();
+    await waitFor(() => expect(select()).toBeEnabled());
+    expect(status()).not.toHaveTextContent("Saw");
   });
 
   it("does not name the current value before its PickerOptions have answered", async () => {

@@ -310,7 +310,13 @@ describe("Line grid values and widths", () => {
     try {
       expect(cellFromText(at, "2026-11-01T06:30:00Z", "en")).toBe("2026-11-01T06:30:00.000Z");
       expect(cellFromText(at, "2026-11-01T01:30:00-0400", "en")).toBe("2026-11-01T05:30:00.000Z");
-      expect(cellFromText(at, "2026-02-31T00:00:00Z", "en")).toBeUndefined();
+      for (const type of ["Instant", "LocalDateTime"]) {
+        for (const text of ["2026-02-31T00:00:00Z", "2026-02-00T00:00:00Z"]) {
+          expect(cellFromText(attribute("at", { javaType: type }), text, "en")).toBeUndefined();
+        }
+      }
+      expect(cellFromText(at, "2026-03-01T10:00:00-03:30", "en")).toBe("2026-03-01T13:30:00.000Z");
+      expect(cellFromText(attribute("at", { javaType: "LocalDateTime" }), "2026-03-01T10:00:00-03:30", "en")).toMatch(/^2026-03-01T08:30/);
     } finally {
       publishDisplayTimeZone(undefined);
     }

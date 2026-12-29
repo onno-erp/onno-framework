@@ -275,6 +275,8 @@ export function FilterMenu({ items, shortcut = true, trigger: look = "icon", foo
   const choices = q ? rest.filter(isOptions).map((item, i) => ({ item, lookup: lookups[i], options: matchingOptions(item.options, query, lookups[i]?.options) }))
     .filter(({ options, lookup }) => options.length || lookup?.hasMore) : [];
   const found = switches.length + filters.length + choices.length > 0;
+  // One message for them all: a failure that can be tried again before one that cannot.
+  const unread = lookups.find((lookup) => lookup?.state === "failed" && lookup.onRetry) ?? lookups.find((lookup) => lookup?.state);
   // Beside matches, a filter still being searched, or whose search failed, says so under its own name.
   const waiting = found && q ? rest.filter(isOptions).map((item, i) => ({ item, lookup: lookups[i] }))
     .filter(({ item, lookup }) => lookup?.state && !choices.some((choice) => choice.item === item)) : [];
@@ -313,7 +315,7 @@ export function FilterMenu({ items, shortcut = true, trigger: look = "icon", foo
       </Fragment>)}
       {waiting.map(({ item, lookup }) => <MoreRow key={item.key} lookup={lookup} of={item.label} />)}
       {found ? null
-        : <FilterOptionsMessage state={lookups.find((lookup) => lookup?.state)?.state} onRetry={lookups.find((lookup) => lookup?.state === "failed")?.onRetry} searching className="py-3" />}
+        : <FilterOptionsMessage state={unread?.state} onRetry={unread?.onRetry} searching className="py-3" />}
       {active ? <><ContextMenuSeparator /><ContextMenuItem data-menu-action="" onSelect={() => items.filter(filterMenuItemActive).forEach(clearItem)}><X aria-hidden="true" className="text-muted-foreground" />{t("list.clearAll")}</ContextMenuItem></> : null}
       {footer ? <><ContextMenuSeparator /><div data-menu-action="">{footer}</div></> : null}
     </DropdownMenu>

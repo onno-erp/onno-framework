@@ -201,7 +201,7 @@ function FieldParts({ withCalendar, isRequired, isDisabled, isReadOnly, placehol
       onInstant(instant);
       return;
     }
-    if (picker.hasTime && isInstantString(text)) text = instantToWall(text, timeZone);
+    if (picker.hasTime && isInstantString(text)) text = instantToWall(normalizeInstant(text), timeZone);
     const order = field.segments.map((segment) => segment.type).filter((type) => type === "day" || type === "month" || type === "year");
     const pasted = parsePastedDate(text, order as SegmentOrder);
     if (!pasted) return;

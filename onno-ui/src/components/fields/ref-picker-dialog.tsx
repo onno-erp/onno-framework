@@ -103,9 +103,10 @@ function PickerDialog({
   const [total, setTotal] = useState<number | null>(null);
   const [query, setQuery] = useState(initialQuery);
   const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
-  // The row the highlight was put on, and the query it was among the answers to: by the user, by the
-  // field's own value, or (`auto`) as a search's first hit.
-  const [moved, setMoved] = useState<{ id: string; query: string | null; auto?: boolean } | null>(value ? { id: value, query: null } : null);
+  // The row the user chose; until then the field's own value. It outlives a search.
+  const [chosenId, setChosenId] = useState<string | null>(value ?? null);
+  // The row the current search settled on: a refresh that takes it away selects no other.
+  const [pin, setPin] = useState<{ query: string; id: string } | null>(null);
   // The rows loaded and the query they answer; null while the list reads them.
   const [result, setResult] = useState<{ query: string; rows: EntityRecord[] } | null>(null);
   const [path, setPath] = useState<Crumb[] | null>(null);
@@ -198,7 +199,8 @@ function PickerDialog({
     if (searchingRef.current) locate(rows);
     if (decorated) decorate(rows);
   }, [decorated, decorate, locate]);
-  const onRowsReset = useCallback(() => setResult(null), []);
+  // The list reads anew (another search, sort or filter): what the last answer settled on is over.
+  const onRowsReset = useCallback(() => { setResult(null); setPin(null); }, []);
   const loadError = useMemo(() => {
     const unread = (result?.rows ?? []).filter((row) => undecided.has(entityRowId(row) ?? ""));
     return unread.length ? { onRetry: () => decorate(unread) } : undefined;
@@ -225,7 +227,8 @@ function PickerDialog({
   const openFolder = useCallback((crumbs: Crumb[]) => {
     setPath(crumbs);
     // The highlight belonged to the folder just left (or entered): nothing is selected anew.
-    setMoved(null);
+    setChosenId(null);
+    setPin(null);
     setResult(null);
     setFocusId(null);
     setQuery("");
@@ -247,25 +250,26 @@ function PickerDialog({
   // Only a new search does: a row that a refresh took away leaves nothing selected, not another record.
   const highlighted = useMemo(() => {
     if (!result) return null;
-    const same = moved?.query === result.query;
-    const row = moved && (same || !moved.auto) ? result.rows.find((r) => entityRowId(r) === moved.id) : undefined;
+    const pinned = result.query && pin?.query === result.query ? pin.id : null;
+    const id = pinned ?? chosenId;
+    const row = id ? result.rows.find((r) => entityRowId(r) === id) : undefined;
     if (row && !rowState(row)?.hidden) return row;
-    if (!result.query || same) return null;
+    if (!result.query || pinned) return null;
     for (const row of result.rows) {
       if (decorated && !decorations[entityRowId(row) ?? ""]) return null;
       const state = rowState(row);
       if (!state?.hidden && !state?.disabled) return row;
     }
     return null;
-  }, [result, moved, rowState, decorated, decorations]);
+  }, [result, pin, chosenId, rowState, decorated, decorations]);
   const highlightedId = highlighted ? entityRowId(highlighted) : null;
   const answered = result?.query;
+  // Settled only once the row's PickerOptions have answered: they may yet hide it.
+  const settledId = highlightedId && (!decorated || decorations[highlightedId]) ? highlightedId : null;
   useEffect(() => {
-    if (!highlightedId || answered == null) return;
-    // A row that stays highlighted through a new search belongs to that search from then on.
-    setMoved((prev) => (prev?.id !== highlightedId ? { id: highlightedId, query: answered, auto: true }
-      : prev.query === answered ? prev : { ...prev, query: answered }));
-  }, [highlightedId, answered]);
+    if (answered == null) return;
+    setPin((prev) => (answered && prev?.query === answered ? prev : answered && settledId ? { query: answered, id: settledId } : null));
+  }, [settledId, answered]);
 
   const activate = useCallback((row: EntityRecord) => {
     if (pending) return;
@@ -287,7 +291,11 @@ function PickerDialog({
 
   const selectMode: ListSelectMode = useMemo(() => ({
     highlightedId,
-    onHighlight: (row) => { const id = entityRowId(row); setMoved(id ? { id, query: answered ?? null } : null); },
+    onHighlight: (row) => {
+      const id = entityRowId(row);
+      setChosenId(id);
+      setPin(id && answered ? { query: answered, id } : null);
+    },
     onActivate: activate,
     rowState,
     onRowsLoaded,
@@ -323,7 +331,7 @@ function PickerDialog({
   }, [descriptor, path, hierarchical, searching, folderId, whereKey, focusId, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Named only once its PickerOptions have answered: they may yet hide it.
-  const named = highlighted && (!decorated || decorations[highlightedId ?? ""]) ? highlighted : null;
+  const named = settledId ? highlighted : null;
   const namedState = named ? rowState(named) : undefined;
   const canPick = !!named && !pending && !namedState?.disabled;
 
