@@ -542,8 +542,16 @@ class PostingConcurrencyPostgresIT {
 
         CostReceipt changed = load(CostReceipt.class, id);
         changed.skipped = false;
-        posting.repost(changed, () -> save(changed));
+        int[] saves = {0};
+        PUBLISHED.clear();
+        posting.repost(changed, () -> {
+            saves[0]++;
+            save(changed);
+        });
 
+        assertThat(saves[0]).as("once more, serializable").isEqualTo(2);
+        assertThat(PUBLISHED).filteredOn(event -> event instanceof DocumentPostedEvent posted
+                && posted.document().getId().equals(id)).hasSize(1);
         assertThat(load(CostReceipt.class, id).skipped).isFalse();
         assertThat(issuedAmount(issue)).isEqualByComparingTo("80");
     }
