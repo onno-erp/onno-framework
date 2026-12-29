@@ -1,16 +1,11 @@
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
+import { initials } from "../../lib/initials";
 import { cn } from "../../lib/utils";
+import { useMessages } from "../../providers/messages-provider";
 import type { PresenceViewer } from "../../lib/api";
 
 const MAX_AVATARS = 5;
-
-/** Up to two initials from a display name. */
-export function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
-}
 
 /** Deterministic avatar tint from the user id, so the same person keeps the same colour everywhere. */
 export function tint(userId: string): string {
@@ -47,6 +42,7 @@ export function PresenceAvatars({
   label?: string;
   className?: string;
 }) {
+  const t = useMessages();
   if (viewers.length === 0) return null;
   const shown = viewers.slice(0, max);
   const overflow = viewers.length - shown.length;
@@ -57,7 +53,7 @@ export function PresenceAvatars({
     <div
       className={cn("flex items-center gap-2 text-xs text-muted-foreground", className)}
       role="status"
-      aria-label={`${viewers.length} ${viewers.length === 1 ? "person" : "people"} viewing`}
+      aria-label={t("presence.viewers", { count: viewers.length })}
     >
       <TooltipProvider delayDuration={150}>
         <div className={overlap ? "flex -space-x-1" : "flex gap-1"}>
@@ -86,12 +82,12 @@ export function PresenceAvatars({
                   style={dim}
                   className="border border-border"
                   role="img"
-                  aria-label={`${overflow} more viewers`}
+                  aria-label={t("presence.more", { count: overflow })}
                 >
                   <AvatarFallback style={{ fontSize }}>+{overflow}</AvatarFallback>
                 </Avatar>
               </TooltipTrigger>
-              <TooltipContent>{`+${overflow} more`}</TooltipContent>
+              <TooltipContent>{viewers.slice(max).map((v) => v.displayName).join(", ")}</TooltipContent>
             </Tooltip>
           )}
         </div>

@@ -19,10 +19,11 @@ import type {
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { CheckMark } from "./checkbox";
+import { optionRowClass } from "./option";
 import { useAppLocale, useMessages } from "../../providers/messages-provider";
 
 const navBtnCls =
-  "inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground data-[disabled]:opacity-50 data-[disabled]:cursor-not-allowed";
+  "inline-flex h-7 w-7 items-center justify-center rounded-field text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground data-[disabled]:opacity-50 data-[disabled]:cursor-not-allowed";
 
 function monthNames(locale?: string): string[] {
   return Array.from({ length: 12 }, (_, i) =>
@@ -61,6 +62,17 @@ const rangeCellCls = cn(
   "[&[data-selection-start][data-selection-end]]:rounded-md"
 );
 
+/** Arrow keys, Home and End over the `role="option"` buttons of a list, which is one tab stop. */
+export function moveOptionFocus(event: React.KeyboardEvent<HTMLElement>) {
+  const options = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="option"]')];
+  const at = options.indexOf(document.activeElement as HTMLElement);
+  const to = { ArrowDown: at + 1, ArrowRight: at + 1, ArrowUp: at - 1, ArrowLeft: at - 1, Home: 0, End: options.length - 1 }[event.key];
+  if (to === undefined) return;
+  event.preventDefault();
+  event.stopPropagation();
+  options[Math.max(0, Math.min(options.length - 1, to))]?.focus();
+}
+
 interface CalendarHeaderProps {
   className?: string;
 }
@@ -86,6 +98,7 @@ function HeaderDropdown({
   const [open, setOpen] = React.useState(false);
   const rootRef = React.useRef<HTMLDivElement>(null);
   const listRef = React.useRef<HTMLDivElement>(null);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
 
   React.useEffect(() => {
     if (!open) return;
@@ -96,6 +109,7 @@ function HeaderDropdown({
       if (e.key === "Escape") {
         e.stopPropagation(); // close only this dropdown, not the popover around the calendar
         setOpen(false);
+        triggerRef.current?.focus();
       }
     };
     document.addEventListener("pointerdown", onDown);
@@ -106,21 +120,24 @@ function HeaderDropdown({
     };
   }, [open]);
 
-  // Open with the current value in view, not the top of a 130-year list.
+  // Open on the current value, in view and focused, not at the top of a 130-year list. Only the list
+  // scrolls: scrollIntoView would move the popover and the page as well.
   React.useEffect(() => {
-    if (open) {
-      listRef.current
-        ?.querySelector('[data-on="true"]')
-        ?.scrollIntoView({ block: "center" });
-    }
+    const list = listRef.current;
+    const current = list?.querySelector<HTMLElement>('[data-on="true"]');
+    if (!open || !list || !current) return;
+    list.scrollTop = current.offsetTop - (list.clientHeight - current.offsetHeight) / 2;
+    current.focus({ preventScroll: true });
   }, [open]);
 
   const current = options.find((o) => o.value === Number(value));
   return (
     <div ref={rootRef} className="relative">
       <button
+        ref={triggerRef}
         type="button"
         aria-label={ariaLabel}
+        aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-field px-2 text-sm font-medium text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring"
@@ -133,7 +150,8 @@ function HeaderDropdown({
           ref={listRef}
           role="listbox"
           aria-label={ariaLabel}
-          className="absolute left-1/2 top-full z-10 mt-1 max-h-64 w-max min-w-32 -translate-x-1/2 overflow-y-auto rounded-card border bg-popover p-1 shadow-raised"
+          onKeyDown={moveOptionFocus}
+          className="absolute left-1/2 top-full z-10 mt-1 max-h-56 w-max min-w-32 -translate-x-1/2 overflow-y-auto rounded-card border bg-popover p-1 shadow-raised"
         >
           {options.map((o) => {
             const on = o.value === Number(value);
@@ -144,14 +162,13 @@ function HeaderDropdown({
                 role="option"
                 aria-selected={on}
                 data-on={on}
+                tabIndex={on ? 0 : -1}
                 onClick={() => {
                   onPick(o.value);
                   setOpen(false);
+                  triggerRef.current?.focus();
                 }}
-                className={cn(
-                  "flex w-full items-center justify-between gap-2 rounded-field px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-accent",
-                  on ? "font-medium text-foreground" : "text-foreground/80"
-                )}
+                className={cn(optionRowClass, "justify-between", on && "font-medium")}
               >
                 {o.label}
                 <CheckMark checked={on} className="size-3.5 text-primary" />
@@ -233,7 +250,7 @@ export function Calendar<T extends DateValue>({
       className={cn("select-none p-3", className)}
     >
       <CalendarTopBar />
-      <CalendarGrid className={gridCls}>
+      <CalendarGrid weekdayStyle="short" className={gridCls}>
         <CalendarGridHeader>
           {(day) => (
             <CalendarHeaderCell className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -274,7 +291,7 @@ export function RangeCalendar<T extends DateValue>({
       <CalendarTopBar />
       <div className={cn("flex gap-4", touch && "justify-center")}>
         {Array.from({ length: numberOfMonths }, (_, i) => (
-          <CalendarGrid key={i} offset={{ months: i }} className={gridCls}>
+          <CalendarGrid key={i} weekdayStyle="short" offset={{ months: i }} className={gridCls}>
             <CalendarGridHeader>
               {(day) => (
                 <CalendarHeaderCell className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">

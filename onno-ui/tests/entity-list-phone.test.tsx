@@ -127,7 +127,7 @@ describe("a list on a phone", () => {
     viewers.set("one", [{ userId: "u", displayName: "Mara Ellis" }]);
     render(<EntityListView list={list()} />);
     await screen.findByText("Ada");
-    expect(within(rowOf("Ada")).getByRole("status", { name: "1 person viewing" })).toBeInTheDocument();
+    expect(within(rowOf("Ada")).getByRole("status", { name: "Viewing now: 1" })).toBeInTheDocument();
     expect(rowOf("Ben").className).toBe(rowOf("Ada").className);
     expect(rowOf("Ben")).toHaveClass("px-4");
   });

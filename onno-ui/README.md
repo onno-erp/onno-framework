@@ -153,7 +153,7 @@ Everything an app can import is in [`src/index.ts`](src/index.ts); the types are
 | Model | `useModel()`, `useHasRole(...roles)`, `useHasPermission(permission)`. |
 | Page blocks | `Page`, `Row`, `RecordPage`, `RecordFields`, `RecordLines`, `PageHeader`, `useTabTitle` (a page's own tab name; `PageHeader` and records set it themselves), `DefaultView`, `DefaultHome`, `EntityList` (an entity's full list; controllable: `where`, `defaultGroupBy`/`groupBy`, `sort`, `view`, `search`, `selection` with `on…Change`; `calendar`/`timeline` views). `RecordPage` takes `className` (on the body under the sticky header) and `history` (default: when the entity records history). |
 | Widgets | `Stat`, `Sparkline`, `Gauge`, `Chart`, `TimeRange`, `RecentRecords`, `Kanban`, `Calendar`, `EntityMap`, `Setting`, `TaskInbox`, `UserAccounts`, `ChangePassword`, `PeriodClose` (period-close administration), `RecordHistory` (one record's change history). Typed per entity; they read data themselves and follow the page's time range. `Chart`, `Stat` and `Sparkline` also plot data the page already has: `<Chart data={rows} x="day" value="reach" />`, `<Stat value={n} previous={m} points={[…]} />`, `<Sparkline points={[…]} />`; a dated `data` chart follows and zooms the page's time range too, and `useTimeRange()` with `rangeDays(range)` gives a page the window to load. |
-| Controls | `Button`, `Badge`, `Input`, `Label`, `Textarea`, `Checkbox`, `Switch`, `Segmented`, `Tabs`, `Card…`, `Popover…`, `Select…`, `ContextMenu…`, `DialogShell`, `ResponsiveActionPanel`, `WorkspaceToolbar`, `DatePicker`, `DateTimePicker`, `TimePicker`, `InstantPicker`, `ColorPicker`, `RefSelect`, `EntityTags`, `EntityTagMenu`, `CommentComposer`, `CommentBody`, `EntityListView`, `OptionsFacet`, `toast`, `HintIcon`. |
+| Controls | `Button`, `Badge`, `Input`, `Label`, `Textarea`, `Checkbox`, `Switch`, `Segmented`, `Tabs`, `Card…`, `Popover…`, `Select…`, `SearchInput`, `FieldButton`, `ClearButton`, `Spinner`, `optionRowClass`, `OptionGroupLabel`, `OptionListMessage`, `initials` (the parts of an own field or option list), `ContextMenu…`, `DialogShell`, `ResponsiveActionPanel`, `WorkspaceToolbar`, `DatePicker`, `DateTimePicker`, `TimePicker`, `InstantPicker`, `ColorPicker`, `RefSelect`, `EntityTags`, `EntityTagMenu`, `CommentComposer`, `CommentBody`, `EntityListView`, `OptionsFacet`, `toast`, `HintIcon`. |
 | Data | `useRecords(entity, { where, sort, limit })`, `useRecord`, `useAggregate(measure, by)`, `useBalance`, `useTurnover`, `useMovements` (every window of the register feed), `useInformationRegister`, `useConstant`, `useSetConstants`, `useCreateRecord`, `useUpdateRecord`, `useDeleteRecord`, `usePostDocument`, `useUnpostDocument`, `useCommand(entity, key)`, `useCommandPresentations(kind, name)` (the entity's `commands` customization, merged, for a surface that lists commands itself); `api` (register reads `getMovements`/`getBalance`/`getTurnover` return one `{ rows, nextCursor, hasMore }` window; `allRegisterRows` follows the cursor), `queryClient` and TanStack Query's `useQuery`/`useMutation`. |
 | Measures | `count`, `sum`, `avg`, `min`, `max` — `sum("Orders", "total", { posted: true })`. |
 | Live events | `useUiEvents(listener, filter)`, `subscribeUiEvents` — for comments, presence, tasks; entity data refreshes by itself. The stream has no replay: with `resync: true` in the filter the listener also gets `{ type: "resync" }` after a gap, to refetch what it holds. |
@@ -219,10 +219,10 @@ record as it reads mid-sentence, `"order"`: forms and tabs then say "New order" 
 component, `selectionCheckboxes`, `groupsExpanded`), `form` (`fields`: the header fields shown, in order),
 `fields` — presentation only, keyed by field (`"section.field"` for line columns; `code`/`description`
 too): label, hidden/hideInList/hideInForm, group,
-width, input, format, `render`, placeholder, hint, `refSecondary`, `filterBy` for a cascading
+width, input, format, `render`, placeholder, hint, `refSecondary` (one target field or several), `filterBy` for a cascading
 picker, openButton/clearButton, `commandGroup` for a cell's right-click menu), `rowStyle`, `commands` (placement `"primary" | "menu" | "row" |
 "hidden"`, icon — also for the built-ins `post`, `unpost`, `duplicate`, `delete`, `openInList` and
-modules' `print-*`), `recordPanels`, `icon`, `comments`, `relations` (a many-to-many join entity's rows edited like a tabular section and saved with the record: `{ entity: "Supplier Offers", via: "supplier", columns: ["book", "purchasePrice"] }`). Relation editors load every cursor window before enabling edits; saving therefore preserves links beyond the first 500 rows. Failed or invalid continuations never produce a partial replacement payload. The commands themselves, their inputs and
+modules' `print-*`), `recordPanels`, `icon`, `comments`, `reference` (`{ secondary: ["city", "email"] }`: what every picker of this entity shows under each name; a field's own `refSecondary` wins, and without either the first informative list columns show), `relations` (a many-to-many join entity's rows edited like a tabular section and saved with the record: `{ entity: "Supplier Offers", via: "supplier", columns: ["book", "purchasePrice"] }`). Relation editors load every cursor window before enabling edits; saving therefore preserves links beyond the first 500 rows. Failed or invalid continuations never produce a partial replacement payload. The commands themselves, their inputs and
 who may run them are the server's (`Commands` beans).
 
 On a phone a list shows each record as two lines instead of a table row, from the same `columns`: an image,
@@ -239,7 +239,8 @@ Build them with `links` and open them with `openRoute`.
 **Icons** are imported Lucide components, shipped through `@onno/ui/icons` (or import directly
 from `lucide-react` when it is your dependency). Use `icon: Truck` in registrations, navigation,
 and command presentation; icon name strings do not type-check. A command may choose a component
-per row: `icon: (order) => order.posted ? CircleCheck : Pencil`.
+per row: `icon: (order) => order.posted ? CircleCheck : Pencil`. Without an icon a command shows its
+title, never a placeholder glyph.
 
 ```tsx
 import { Icon, Truck } from "@onno/ui/icons";

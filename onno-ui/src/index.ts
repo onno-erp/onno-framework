@@ -339,6 +339,13 @@ export { useMobileDetail } from "./components/shell/mobile-navigation-frame";
 /** A named outlet for the app's `defineApp({ extensions })` contributions. */
 export { ExtensionSlot } from "./lib/ui-extensions";
 
+// ---- small parts every surface draws the same way ----------------------------------------------
+export { SearchInput, type SearchInputProps } from "./components/ui/search-input";
+export { FieldButton, ClearButton } from "./components/ui/field-button";
+export { optionRowClass, OptionGroupLabel, OptionListMessage } from "./components/ui/option";
+export { Spinner } from "./components/ui/spinner";
+export { initials } from "./lib/initials";
+
 // ---- navigation composition ------------------------------------------------------------------
 export { Navigation, NavigationSection } from "./components/shell/navigation";
 export const NavigationLink = navigationBlocks.NavigationLink as (props: import("./public-types").NavigationLinkProps) => El;

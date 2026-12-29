@@ -1,11 +1,14 @@
 import { ExtensionSlot } from "../../lib/ui-extensions";
 import { navigationLinks } from "../../lib/navigation-tree";
-import { NavigationHost, DefaultNavigation } from "./navigation";
+import { NavigationHost, DefaultNavigation, SCREEN_ICON } from "./navigation";
 import { createContext, useContext } from "react";
 import { Bell, LogOut, Moon, Sun } from "lucide-react";
 import { Icon } from "../../lib/icons";
 import { UnreadBadge, UnreadDot } from "../collaboration/notification-indicators";
+import { initials } from "../../lib/initials";
 import { cn } from "../../lib/utils";
+import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
+import { Button } from "../ui/button";
 import { useSlidingPill } from "../../lib/use-sliding-pill";
 import type { Translate } from "../../lib/messages";
 import type { ShellData, ShellNavItem, ShellNavSection } from "../../lib/view-types";
@@ -101,7 +104,7 @@ export function BottomTabBar({ compact }: { compact: boolean }) {
               )}
             >
               <span className="relative motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-active/tab:scale-90">
-                <Icon name={item.icon || "circle"} size={20} />
+                <Icon name={item.icon || SCREEN_ICON} size={20} />
                 {item.path === "/menu" ? (
                   <span className="absolute -right-1 -top-0.5 size-2"><UnreadDot /></span>
                 ) : null}
@@ -149,29 +152,24 @@ export function MobileMenu() {
       {account ? (
         <div className="mt-4 overflow-hidden rounded-card border border-border bg-card">
           <div className="flex items-center gap-3 px-4 py-3">
-            {account.avatarUrl ? (
-              <img src={account.avatarUrl} alt="" className="size-8 rounded-full object-cover" />
-            ) : null}
+            <Avatar className="size-8">
+              {account.avatarUrl ? <AvatarImage src={account.avatarUrl} alt="" /> : null}
+              <AvatarFallback>{initials(account.displayName)}</AvatarFallback>
+            </Avatar>
             <div className="min-w-0 flex-1">
               <div className="text-xs font-medium text-muted-foreground">{t("shell.signedInAs")}</div>
               <div className="truncate text-sm">{account.displayName}</div>
             </div>
-            <button
-              type="button"
-              aria-label={t("shell.theme")}
-              className="grid size-9 place-items-center rounded-control text-muted-foreground hover:bg-muted"
+            <Button type="button" variant="ghost" size="icon" className="size-11 text-muted-foreground" tooltip={t("shell.theme")}
               onClick={() => onAction("onno://theme/toggle")}
             >
               {resolvedTheme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
-            </button>
-            <button
-              type="button"
-              aria-label={t("shell.signOut")}
-              className="grid size-9 place-items-center rounded-control text-muted-foreground hover:bg-muted"
+            </Button>
+            <Button type="button" variant="ghost" size="icon" className="size-11 text-muted-foreground" tooltip={t("shell.signOut")}
               onClick={() => onAction("onno://logout")}
             >
               <LogOut className="size-4" />
-            </button>
+            </Button>
           </div>
           <ExtensionSlot name="shell.account.settings" context={{ surface: "account", permissions: {} }} />
         </div>

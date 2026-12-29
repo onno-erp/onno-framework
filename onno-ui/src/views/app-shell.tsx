@@ -46,6 +46,9 @@ import {
   type WorkspaceTab,
 } from "./workspace-navigation";
 import { invalidateEntity } from "../lib/query";
+import { ChromeButton } from "../components/shell/chrome-button";
+import { SCREEN_ICON } from "../components/shell/navigation";
+import { ENTITY_KIND_ICONS } from "../lib/app-model";
 import { NEW_TAB_SHORTCUT, NewTabPalette } from "../components/shell/new-tab-palette";
 import { newTabDestinations } from "../lib/new-tab-destinations";
 import type { OpenPlacement } from "../lib/open-placement";
@@ -191,11 +194,9 @@ function iconForPath(pathname: string, icons: Record<string, IconSource> | undef
   if (authored) return authored;
 
   if (path === "/") return "house";
-  if (kind === "catalogs") return "book-open";
-  if (kind === "documents") return "file-text";
-  if (kind === "registers") return "chart-column";
+  if (kind === "catalogs" || kind === "documents" || kind === "registers") return ENTITY_KIND_ICONS[kind];
   if (kind === "settings") return "settings";
-  return "panel-top";
+  return SCREEN_ICON;
 }
 
 // A catalog/document list route opened on a record: "/{kind}/{name}?focus={id}" (#410).
@@ -1798,18 +1799,17 @@ function Shell() {
                 const Arrow = direction === "back" ? ArrowLeft : ArrowRight;
                 const shortcut = direction === "back" ? "Alt+←" : "Alt+→";
                 return (
-                  <button
+                  <ChromeButton
                     key={direction}
-                    type="button"
-                    aria-label={label}
-                    title={`${label} (${shortcut})`}
+                    label={label}
+                    tooltip={`${label} (${shortcut})`}
                     disabled={!enabled}
                     data-history-direction={direction}
-                    className="grid size-7 place-items-center rounded-field text-muted-foreground outline-none transition hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-35"
+                    className="disabled:opacity-35 disabled:hover:bg-transparent"
                     onClick={() => stepHistory(pane.id, direction)}
                   >
-                    <Arrow className="size-4" aria-hidden="true" />
-                  </button>
+                    <Arrow aria-hidden="true" />
+                  </ChromeButton>
                 );
               })}
             </div>

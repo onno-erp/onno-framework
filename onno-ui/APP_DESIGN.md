@@ -38,6 +38,11 @@ An entity's own records are `<EntityList entity="Orders" />`; its form is the de
 | charts | `Chart`, `Sparkline`, `Gauge`, with `TimeRange` for the period |
 | a dropdown | `SelectField`; `RefSelect` for records; `Segmented` for 2 to 4 short options |
 | dates and times | `DatePicker`, `DateTimePicker`, `TimePicker` |
+| a search box | `SearchInput` (it has its own X) |
+| an X or a small icon inside a control | `ClearButton`, `FieldButton` |
+| the parts of a custom option list | `optionRowClass`, `OptionGroupLabel`, `OptionListMessage` |
+| waiting inside a control or a row | `Spinner` |
+| the letters of a missing photo | `initials` |
 | a form row | `Field` around one control; `FieldGrid` for pairs |
 | confirm or ask before acting | `ActionDialog` |
 | loading, error, empty | `QueryState`, or pass the query to `DataTable rows` |

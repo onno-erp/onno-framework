@@ -1,12 +1,12 @@
 import {
   CalendarDate,
   CalendarDateTime,
-  getLocalTimeZone,
   parseDate,
   parseDateTime,
   today,
 } from "@internationalized/date";
 import { DateInput } from "../ui/date-input";
+import { displayTimeZone } from "../../lib/time-zone";
 
 export interface DatePickerProps {
   value?: string;
@@ -20,6 +20,12 @@ export interface DatePickerProps {
   isRequired?: boolean;
   isInvalid?: boolean;
   className?: string;
+  /** IANA zone whose clock "Today" and "Now" follow; defaults to the display zone. */
+  timeZone?: string;
+  /** A short zone name shown quietly after the time ("GMT+3"). */
+  zoneLabel?: string;
+  /** Takes a known absolute moment, pasted or "Now", as it is, instead of its wall time. */
+  onInstant?: (iso: string) => void;
 }
 
 function parseValue(value: string | undefined, includeTime: boolean):
@@ -64,8 +70,8 @@ function formatValue(
  * paged back ten months to reach the current one. Computed per render rather than hoisted to a
  * module constant, so a tab left open overnight rolls over with the day.
  */
-function placeholderFor(includeTime: boolean): CalendarDate | CalendarDateTime {
-  const now = today(getLocalTimeZone());
+function placeholderFor(includeTime: boolean, timeZone: string): CalendarDate | CalendarDateTime {
+  const now = today(timeZone);
   // Only the date rolls forward. The time segments stay at the start of the working day: seeding
   // them with the current clock reads as a deliberate 14:37 rather than as an empty field.
   return includeTime
@@ -73,7 +79,7 @@ function placeholderFor(includeTime: boolean): CalendarDate | CalendarDateTime {
     : now;
 }
 
-export function DatePicker({ value, onChange, includeTime = false, ...props }: DatePickerProps) {
+export function DatePicker({ value, onChange, includeTime = false, timeZone = displayTimeZone(), ...props }: DatePickerProps) {
   const parsed = parseValue(value, includeTime);
   return (
     <DateInput
@@ -83,7 +89,8 @@ export function DatePicker({ value, onChange, includeTime = false, ...props }: D
       granularity={includeTime ? "minute" : "day"}
       hourCycle={24}
       shouldForceLeadingZeros
-      placeholderValue={placeholderFor(includeTime)}
+      placeholderValue={placeholderFor(includeTime, timeZone)}
+      timeZone={timeZone}
     />
   );
 }

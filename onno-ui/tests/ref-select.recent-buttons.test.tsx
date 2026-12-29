@@ -152,6 +152,6 @@ describe("RefSelect open and clear buttons (#409)", () => {
     const gap = trigger.querySelector("[data-onno-inline-gap]");
     expect(gap).toHaveClass("w-[50px]");
     // The gap sits before the chevron, so the chevron stays at the trigger's right edge.
-    expect(gap?.nextElementSibling).toHaveClass("lucide-chevrons-up-down");
+    expect(gap?.nextElementSibling).toHaveClass("lucide-chevron-down");
   });
 });

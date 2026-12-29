@@ -38,7 +38,7 @@ export const orders = {
     return null;
   },
   commands: {
-    // Inline on every row (the server titles it per order, "→ Shipped"), plus the menus.
+    // Inline on every row (the server titles it per order, "Mark as shipped"), plus the menus.
     advance: { placement: "row", icon: ArrowRight },
     cancel: { icon: Ban },
     requestApproval: "hidden",

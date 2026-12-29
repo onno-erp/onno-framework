@@ -47,18 +47,22 @@ export function DataTable<T>({ columns, rows: source, rowKey, rowTo, onRowClick,
   const phone = useViewport() === "mobile";
   const query = "data" in source ? source : null;
   const rows = query ? query.data : (source as readonly T[]);
-  if (!rows) return query?.error ? <ErrorState error={query.error} onRetry={query.refetch ? () => void query.refetch!() : undefined} /> : <LoadingState />;
-  if (!rows.length) return <>{empty ?? <EmptyState title={t("empty.noRecords")} />}</>;
+  if (!rows && query?.error) return <ErrorState error={query.error} onRetry={query.refetch ? () => void query.refetch!() : undefined} />;
+  if (!rows && phone) return <LoadingState />;
+  if (rows && !rows.length) return <>{empty ?? <EmptyState title={t("empty.noRecords")} />}</>;
 
   const groups: { name: string | null; rows: T[] }[] = [];
-  for (const row of rows) {
+  for (const row of rows ?? []) {
     const name = groupBy ? groupBy(row) : null;
     const last = groups[groups.length - 1];
     if (last && last.name === name) last.rows.push(row);
     else groups.push({ name, rows: [row] });
   }
   const clickable = !!(rowTo || onRowClick);
-  const open = (row: T) => { if (rowTo) openRoute(rowTo(row)); else onRowClick?.(row); };
+  const open = (row: T, newTab = false) => {
+    if (rowTo) { if (newTab) openRoute(rowTo(row), { newWorkspaceTab: true }); else openRoute(rowTo(row)); }
+    else onRowClick?.(row);
+  };
 
   if (phone) {
     const titleKey = (columns.find((c) => c.phone === "title") ?? columns[0]).key;
@@ -112,17 +116,26 @@ export function DataTable<T>({ columns, rows: source, rowKey, rowTo, onRowClick,
   }
 
   // A link or button inside a cell keeps its own click.
-  const onRow = (row: T) => (event: MouseEvent) => {
-    if ((event.target as HTMLElement).closest("a,button,input,label,[role=button]")) return;
-    open(row);
+  const ownClick = (event: MouseEvent) => !!(event.target as HTMLElement).closest("a,button,input,textarea,select,label,[role=button]");
+  const onRow = (row: T) => (event: MouseEvent) => { if (!ownClick(event)) open(row, event.metaKey || event.ctrlKey); };
+  // A middle press opens a new workspace tab, as in an entity list.
+  const onAux = (row: T) => (event: MouseEvent) => {
+    if (event.button !== 1 || ownClick(event)) return;
+    event.preventDefault();
+    open(row, true);
   };
   const onKey = (row: T) => (event: KeyboardEvent) => {
-    if (event.key === "Enter" && event.target === event.currentTarget) open(row);
+    if ((event.key !== "Enter" && event.key !== " ") || event.target !== event.currentTarget) return;
+    event.preventDefault();
+    open(row, event.metaKey || event.ctrlKey);
   };
-  const cell = "px-3 py-2.5 align-middle first:pl-4 last:pr-4";
+  // Rows as tall as an entity list's, with the same lines and hover. One long text wraps and does not
+  // push the other columns out.
+  const cell = "h-10 max-w-[28rem] break-words px-3 py-2 align-middle first:pl-4 last:pr-4";
   return (
     <div className={cn("w-full overflow-x-auto", className)}>
-      <table className="w-full border-collapse text-sm">
+      {rows ? null : <span role="status" className="sr-only">{t("loading.generic")}</span>}
+      <table aria-busy={!rows || undefined} className="w-full border-collapse text-sm">
         <thead>
           <tr className="border-b border-border">
             {columns.map((c) => (
@@ -131,20 +144,29 @@ export function DataTable<T>({ columns, rows: source, rowKey, rowTo, onRowClick,
             ))}
           </tr>
         </thead>
+        {rows ? null : (
+          <tbody aria-hidden="true">
+            {Array.from({ length: 5 }, (_, i) => (
+              <tr key={i} className="border-b border-border/50 last:border-b-0">
+                {columns.map((c) => <td key={c.key} className={cell}><span className={cn("block h-3.5 w-2/3 rounded bg-accent", c.align === "end" && "ml-auto")} /></td>)}
+              </tr>
+            ))}
+          </tbody>
+        )}
         {groups.map((group, g) => (
           <tbody key={g}>
             {group.name != null ? (
               <tr className={cn("border-b border-border bg-muted/40", g > 0 && "border-t")}><th scope="rowgroup" colSpan={columns.length} className="px-4 py-1.5 text-left text-xs font-medium text-foreground">{group.name}</th></tr>
             ) : null}
             {group.rows.map((row) => (
-              <tr key={rowKey(row)} tabIndex={clickable ? 0 : undefined} onClick={clickable ? onRow(row) : undefined} onKeyDown={clickable ? onKey(row) : undefined}
-                className={cn("border-b border-border last:border-b-0", clickable && "cursor-pointer outline-none transition-colors hover:bg-accent focus-visible:bg-accent")}>
+              <tr key={rowKey(row)} tabIndex={clickable ? 0 : undefined} onClick={clickable ? onRow(row) : undefined} onAuxClick={rowTo ? onAux(row) : undefined} onKeyDown={clickable ? onKey(row) : undefined}
+                className={cn("border-b border-border/50 last:border-b-0", clickable && "cursor-pointer outline-none hover:bg-foreground/[0.045] focus-visible:bg-foreground/[0.045] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring")}>
                 {columns.map((c) => <td key={c.key} className={cn(cell, c.align === "end" && "text-right tabular-nums")}>{c.cell(row)}</td>)}
               </tr>
             ))}
           </tbody>
         ))}
-        {footer ? (
+        {footer && rows ? (
           <tfoot><tr className="border-t border-border bg-muted/50 font-medium">
             {columns.map((c) => <td key={c.key} className={cn(cell, c.align === "end" && "text-right tabular-nums")}>{footer[c.key]}</td>)}
           </tr></tfoot>

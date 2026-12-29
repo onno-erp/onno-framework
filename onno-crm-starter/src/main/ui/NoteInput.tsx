@@ -1,5 +1,5 @@
 import { text as t, useTranslate } from "@onno/ui";
-import { Button, Popover, PopoverAnchor, PopoverContent, Textarea } from "@onno/ui";
+import { optionRowClass, OptionListMessage, Popover, PopoverAnchor, PopoverContent, Spinner, Textarea } from "@onno/ui";
 import { useEffect, useRef, useState } from "react";
 import type { ClipboardEvent, KeyboardEvent, MouseEvent } from "react";
 import { useAutoGrow } from "./useAutoGrow";
@@ -121,17 +121,17 @@ export function NoteInput({value, disabled, onChange, onSubmit, draftKey, autoGr
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); onSubmit(); }
   };
   return <Popover open={!!query} onOpenChange={(open: boolean) => { if (!open) setQuery(null); }}>
-    <PopoverContent side="top" align="start" sideOffset={8} className="w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-32px)] p-1.5"
+    <PopoverContent side="top" align="start" sideOffset={8} className="w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-32px)] p-1"
       onOpenAutoFocus={(event: Event) => event.preventDefault()} onCloseAutoFocus={(event: Event) => event.preventDefault()}>
-      {loading || error || !options.length ? <p role="status" className="px-2 py-2 text-xs text-muted-foreground">{loading ? "Searching…" : error ? t("crm.note.referencesError") : t("crm.note.noMatches")}</p> :
+      {loading || error || !options.length ? <OptionListMessage className="py-3">{loading ? <><Spinner />{t("loading.searching")}</> : error ? t("crm.note.referencesError") : t("crm.note.noMatches")}</OptionListMessage> :
         <div role="listbox" aria-label={t("crm.note.references")} className="max-h-48 overflow-y-auto">
-          {options.map((option, index) => <Button variant="ghost" type="button" role="option" aria-selected={index === active}
+          {options.map((option, index) => <button type="button" role="option" data-active={index === active} aria-selected={index === active}
             key={`${option.kind}/${option.name}/${option.id}`} onMouseDown={(event: MouseEvent<HTMLButtonElement>) => {event.preventDefault(); choose(option);}}
             onMouseEnter={() => setActive(index)}
-            className={`h-auto whitespace-normal font-normal flex w-full items-center gap-2 rounded-field px-2 py-2 text-left text-xs ${index === active ? "bg-accent text-accent-foreground" : "hover:bg-accent/50"}`}>
+            className={optionRowClass}>
             {option.avatarUrl && <img src={option.avatarUrl} alt="" className="size-6 rounded-full object-cover" />}
-            <span className="min-w-0 flex-1 truncate">{option.display}</span><span className="text-muted-foreground">{option.entity}</span>
-          </Button>)}
+            <span className="min-w-0 flex-1 truncate">{option.display}</span><span className="text-xs text-muted-foreground">{option.entity}</span>
+          </button>)}
         </div>}
     </PopoverContent>
     <PopoverAnchor asChild><div data-composer-note className={fill ? "flex min-h-0 flex-1 flex-col" : undefined}><Textarea ref={input} value={value} disabled={disabled} maxLength={8000} autoFocus={autoFocus}

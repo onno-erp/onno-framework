@@ -143,7 +143,7 @@ describe("RecordForm read-only controls and bindings", () => {
         attr("price", "String", { readOnly: true }), attr("token", "String", { secret: true }),
       ] }] },
     }} />);
-    const password = () => screen.getByPlaceholderText(/leave blank to keep current/);
+    const password = () => screen.getByPlaceholderText(/leave blank to keep the current one/);
     expect(password()).toHaveValue("");
     fireEvent.click(screen.getByRole("button", { name: "Write" }));
     await waitFor(() => expect(updateCatalogItem.mock.calls[0][2].lines).toEqual([
@@ -227,7 +227,7 @@ describe("RecordForm read-only controls and bindings", () => {
     expect(screen.getByRole("button", { name: "Clear" })).toBeDisabled();
 
     // RefSelect trigger disabled.
-    expect(await screen.findByRole("button", { name: "Owner One" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: /Owner One/ })).toBeDisabled();
 
     // React Aria DatePicker & TimePicker spinbuttons explicitly marked disabled + calendar button disabled.
     const spinbuttons = screen.getAllByRole("spinbutton");

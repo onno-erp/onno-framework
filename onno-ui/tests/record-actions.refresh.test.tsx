@@ -78,7 +78,7 @@ describe("a command's refresh reaches its entity through the query cache (#447)"
     fireEvent.change(draft, { target: { value: "My unfinished work" } });
 
     if (placement === "menu") fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Advance" }));
+    fireEvent.click(await screen.findByRole(placement === "menu" ? "menuitem" : "button", { name: "Advance" }));
     if (placement === "form") fireEvent.click(screen.getByRole("button", { name: "Submit action form" }));
 
     // Only the command's entity hears about it, naming the record the command ran on.
@@ -90,6 +90,28 @@ describe("a command's refresh reaches its entity through the query cache (#447)"
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(screen.getAllByLabelText("Draft")).toEqual([draft, otherDraft]);
     expect(draft).toHaveValue("My unfinished work");
+  });
+
+  it("walks the overflow menu with the arrows and by letter, and keeps it open while a command runs", async () => {
+    let finish!: () => void;
+    runCommand.mockReturnValue(new Promise((resolve) => { finish = () => resolve({ refresh: false }); }));
+    const command = (label: string): RecordAction => ({ label, url: `onno://command/documents/orders/${label.toLowerCase()}/o1`, placement: "menu" });
+    const long = "Send the confirmation letter to everyone who takes part in this order";
+    render(<MemoryRouter><RecordActions items={[command("Advance"), { ...command("Cancel"), disabled: true }, command("Print"), command(long)]} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    const row = (name: string) => screen.getByRole("menuitem", { name });
+    await waitFor(() => expect(row("Advance")).toHaveFocus());
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(row("Print")).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "s" });
+    expect(row(long)).toHaveFocus();
+    expect(screen.getByText(long)).not.toHaveClass("truncate");
+    fireEvent.click(row("Print"));
+    fireEvent.click(row("Print"));
+    expect(row("Print")).toHaveAttribute("aria-busy", "true");
+    expect(runCommand).toHaveBeenCalledOnce();
+    finish();
+    await waitFor(() => expect(row("Print")).not.toHaveAttribute("aria-busy"));
   });
 
   it("leaves the entity alone when the command asks for no refresh", async () => {

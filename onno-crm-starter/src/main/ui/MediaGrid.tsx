@@ -37,7 +37,7 @@ export function MediaGrid({ images }: { images: MediaItem[] }) {
             className={`relative block cursor-zoom-in overflow-hidden border-0 bg-muted p-0 ${wide ? "col-span-2 aspect-[2/1]" : "aspect-square"}`}>
             <img src={image.url} alt={image.filename} loading="lazy" className="size-full object-cover" />
             {more && (
-              <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-lg font-semibold text-white">
+              <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-lg font-medium text-white">
                 +{hidden + 1}
               </span>
             )}

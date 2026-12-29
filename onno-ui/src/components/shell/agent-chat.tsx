@@ -1,5 +1,5 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type FormEvent } from "react";
-import { ArrowUp, Ellipsis, LoaderCircle, MessageCircle, Paperclip, Square, Trash2 } from "lucide-react";
+import { ArrowUp, Ellipsis, MessageCircle, Paperclip, Square } from "lucide-react";
 import { agentErrorKey, api, type AgentConversation, type AgentConversationSummary, type AgentFile, type AgentModel, type AgentMode, type AgentPermissions, type AgentReplyEvent } from "../../lib/api";
 import { ApiError } from "../../lib/api-error";
 import { describeActivity, useAgentWorkspace, type AgentWorkspaceView } from "../../lib/agent-workspace";
@@ -7,7 +7,8 @@ import type { Translate } from "../../lib/messages";
 import { openRoute } from "../../lib/navigation";
 import { useMessages } from "../../providers/messages-provider";
 import { Button } from "../ui/button";
-import { DialogShell } from "../ui/dialog-shell";
+import { ActionDialog } from "../actions/action-dialog";
+import { Spinner } from "../ui/spinner";
 import { Textarea } from "../ui/textarea";
 import { cn } from "../../lib/utils";
 import { FloatingWindow, windows } from "../ui/window-manager";
@@ -19,7 +20,7 @@ import { AgentPermissionSettings } from "./agent-permissions";
 import { storedPermissions, storePermissions } from "../../lib/agent-permissions";
 import { TWO_COLUMN_WIDTH } from "../../lib/side-panel";
 import { AgentComposerOptions, offersModelChoice } from "./agent-composer-options";
-import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
+import { ContextMenuItem, ContextMenuLabel, DropdownMenu } from "../ui/context-menu";
 
 const PlainReply = memo(({ text }: { text: string; writing?: boolean; destination?: AgentWorkspaceView["destination"]; onFollow?: () => void }) =>
   <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{text}</p>);
@@ -178,7 +179,6 @@ export function AgentChat({ open, onOpenChange, account, workspace, permissions:
   const [activeId, setActiveId] = useState("");
   const [ready, setReady] = useState(false);
   const [toDelete, setToDelete] = useState<AgentConversationSummary | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const [replies, setReplies] = useState<Record<string, Reply>>({});
   const [unreadIds, setUnreadIds] = useState<ReadonlySet<string>>(new Set());
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -402,23 +402,15 @@ export function AgentChat({ open, onOpenChange, account, workspace, permissions:
   }
 
   async function remove() {
-    if (!toDelete || deleting) return;
+    if (!toDelete) return;
     const { id } = toDelete;
-    setDeleting(true);
-    try {
-      await api.deleteAgentConversation(id);
-      chatsVersion.current++;
-      setChats(previous => previous.filter(chat => chat.id !== id));
-      closeTab(id);
-      setDetails(previous => withoutEntry(previous, id));
-      setDrafts(previous => withoutEntry(previous, id));
-      setErrors(previous => withoutEntry(previous, id));
-    } catch (reason) {
-      showError(reason, activeId);
-    } finally {
-      setDeleting(false);
-      setToDelete(null);
-    }
+    await api.deleteAgentConversation(id);
+    chatsVersion.current++;
+    setChats(previous => previous.filter(chat => chat.id !== id));
+    closeTab(id);
+    setDetails(previous => withoutEntry(previous, id));
+    setDrafts(previous => withoutEntry(previous, id));
+    setErrors(previous => withoutEntry(previous, id));
   }
 
   function updateReply(id: string, change: (reply: Reply) => Reply) {
@@ -598,19 +590,14 @@ export function AgentChat({ open, onOpenChange, account, workspace, permissions:
   const tabs: AgentTab[] = tabIds.map(id => ({ id, label: labelOf(id), loading: busyIds.has(id), unread: unreadIds.has(id) }));
   const hasTab = tabIds.includes(activeId);
   const actions = account &&
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button size="icon" variant="ghost" tooltip={t("agent.settings")} aria-label={t("agent.settings")}
-          className="size-8 text-muted-foreground hover:text-foreground">
-          <Ellipsis />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-auto max-w-72 p-1">
-        {account.email && <p className="break-words px-3 py-1.5 text-xs text-muted-foreground">{t("agent.connectedAs", { email: account.email })}</p>}
-        <Button type="button" variant="ghost" size="sm" tooltip={false} disabled={account.disconnecting || busyIds.size > 0}
-          onClick={() => void account.onDisconnect()}>{t("agent.disconnect")}</Button>
-      </PopoverContent>
-    </Popover>;
+    <DropdownMenu label={t("agent.settings")} trigger={
+      <Button size="icon" variant="ghost" tooltip={t("agent.settings")} aria-label={t("agent.settings")}
+        className="size-8 text-muted-foreground hover:text-foreground">
+        <Ellipsis />
+      </Button>}>
+      {account.email && <ContextMenuLabel className="max-w-72 break-words">{t("agent.connectedAs", { email: account.email })}</ContextMenuLabel>}
+      <ContextMenuItem disabled={account.disconnecting || busyIds.size > 0} onSelect={() => void account.onDisconnect()}>{t("agent.disconnect")}</ContextMenuItem>
+    </DropdownMenu>;
 
   return <>
     <AgentBar barRef={barRef} newChatRef={newChatRef} newChatActive={open && !activeId} onNewChat={() => toggleChat("")}
@@ -677,7 +664,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, permissions:
                 <AgentMarkdown text={pending.text} writing destination={view.destination} onFollow={makeWay} />
               </Suspense></div>}
               {(!pending.text || pending.activity) && <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-                <LoaderCircle aria-hidden className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" />
+                <Spinner className="size-3.5" />
                 <span className="min-w-0 truncate">{describeActivity(pending.activity, view.titleOf, t)}</span>
               </p>}
             </>}
@@ -685,7 +672,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, permissions:
         </div>
         {/* Concentric corners: the window's radius less this 8px inset (border included) is the composer's. */}
         <form onSubmit={(event: FormEvent) => { event.preventDefault(); void send(draft); }} className="shrink-0 space-y-2 p-[7px] pt-0">
-          {(error || account?.error) && <p role="alert" className="px-2 text-sm text-destructive">{error ? t(error) : account?.error}</p>}
+          {(error || account?.error) && <p role="alert" className="px-2 text-sm text-destructive-text">{error ? t(error) : account?.error}</p>}
           <div className="rounded-[calc(var(--radius-card)-0.5rem)] border border-border bg-muted p-1 focus-within:border-ring/60">
             {draft.files.length > 0 && <div className="p-1 pb-0.5"><AgentFileList files={draft.files} onRemove={removeFile} /></div>}
             <div className={cn(!hasOptions && "flex items-end")}>
@@ -741,14 +728,8 @@ export function AgentChat({ open, onOpenChange, account, workspace, permissions:
         </form>
       </div>
     </FloatingWindow>
-    {toDelete && <DialogShell role="alertdialog" size="sm" tone="error" icon={<Trash2 aria-hidden="true" />}
+    {toDelete && <ActionDialog open onOpenChange={open => { if (!open) setToDelete(null); }} destructive
       title={t("agent.deleteChat")} description={t("agent.deleteConfirm", { title: toDelete.title || t("agent.newChat") })}
-      dismissable={!deleting} onOpenChange={value => { if (!value && !deleting) setToDelete(null); }}
-      footer={<>
-        <Button type="button" variant="ghost" tooltip={false} autoFocus disabled={deleting}
-          onClick={() => setToDelete(null)}>{t("action.cancel")}</Button>
-        <Button type="button" variant="destructive" tooltip={false} disabled={deleting}
-          onClick={() => void remove()}>{t("action.delete")}</Button>
-      </>} />}
+      confirmLabel={t("action.delete")} onConfirm={remove} />}
   </>;
 }

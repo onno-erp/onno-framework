@@ -9,7 +9,7 @@ import type { EventResizeDoneArg } from "@fullcalendar/interaction";
 import { addDays, format, isSameDay, startOfDay } from "date-fns";
 import { useFormatters } from "../../hooks/use-formatters";
 import { CLOCK_TIME } from "../../lib/format";
-import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { api, parseApiError } from "../../lib/api";
 import { notifyError } from "../../lib/notify-error";
 import { openRoute } from "../../lib/navigation";
@@ -18,6 +18,7 @@ import { findEntity, useModel } from "../../lib/model-store";
 import { cn, toSnakeCase } from "../../lib/utils";
 import type { EntityRecord } from "../../lib/types";
 import { Button } from "../ui/button";
+import { Spinner } from "../ui/spinner";
 import { Segmented } from "../ui/segmented";
 import { useMessages } from "../../providers/messages-provider";
 import {
@@ -166,7 +167,7 @@ function ScheduleHeader({ title, onStep, onToday, loading, children }: {
       </div>
       <Button variant="outline" size="sm" className="h-7 px-2" tooltip={t("tooltip.calendar.today")} onClick={onToday}>{t("calendar.today")}</Button>
       <h3 className="min-w-0 truncate text-sm font-medium capitalize" aria-live="polite">{title}</h3>
-      {loading && <Loader2 className="size-3.5 animate-spin text-muted-foreground" aria-label={t("loading.generic")} />}
+      {loading && <Spinner className="size-3.5 text-muted-foreground" label={t("loading.generic")} />}
       <div className="ml-auto flex items-center gap-2">{children}</div>
     </div>
   );
@@ -577,7 +578,7 @@ export function ListTimelineView({ kind, name, feedBase, query, canWrite, config
             <div className="sticky top-0 z-20 flex border-b border-border bg-card" role="row">
               <div className="sticky left-0 z-10 shrink-0 bg-card" style={{ width: AXIS_W }} />
               {lanes.map((lane) => (
-                <div key={lane.id} role="columnheader" title={lane.label}
+                <div key={lane.id} role="columnheader"
                   className={cn("min-w-0 flex-1 truncate border-l border-border px-2 py-1.5 text-xs font-medium", !lane.id && "text-muted-foreground")}
                   style={{ minWidth: LANE_MIN_W }}>
                   {lane.label}
@@ -619,7 +620,7 @@ export function ListTimelineView({ kind, name, feedBase, query, canWrite, config
                     return (
                       <div key={b.id} role="button" tabIndex={0} data-onno-block={b.id}
                         aria-label={`${title} ${times}`}
-                        title={`${title}\n${times}`}
+                        data-tip={dragging ? undefined : `${title}\n${times}`}
                         onClick={() => open(b.id)}
                         onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(b.id); } }}
                         onPointerDown={(e) => onPointerDown(e, original, "move")}

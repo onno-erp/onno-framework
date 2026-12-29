@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, History, X } from "lucide-react";
+import { ChevronDown, History } from "lucide-react";
 import { api, type HistoryChangeView, type HistoryEntryView } from "../../lib/api";
 import { formatTimestampDefault } from "../../lib/cell-format";
 import { useEntityEvents } from "../../hooks/use-entity-events";
 import { useMessages } from "../../providers/messages-provider";
 import type { Translate } from "../../lib/messages";
 import { Button } from "../ui/button";
-import { Drawer, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from "../ui/drawer";
+import { Spinner } from "../ui/spinner";
+import { Drawer, DrawerContent, DrawerTitleBar, DrawerTrigger } from "../ui/drawer";
 
 /** Props of {@link RecordHistory}. */
 export type RecordHistoryProps = { target: HistoryTarget };
@@ -157,13 +158,8 @@ export function RecordHistoryDrawer({ target, open, onOpenChange, trigger }: Rec
     <Drawer open={open} onOpenChange={onOpenChange} swipeDirection="right">
       {trigger}
       <DrawerContent className="bottom-3 right-3 top-3 w-[420px] max-w-[calc(100vw-1.5rem)] rounded-panel">
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-5 py-4">
-          <DrawerTitle className="text-base font-medium">{title}</DrawerTitle>
-          <DrawerClose render={<Button variant="ghost" size="icon" className="size-8" tooltip={t("action.close")} aria-label={t("action.close")} />}>
-            <X aria-hidden="true" />
-          </DrawerClose>
-        </div>
-        <RecordHistoryEntries target={target} open={open} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4" />
+        <DrawerTitleBar title={title} />
+        <RecordHistoryEntries target={target} open={open} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-6 pt-1" />
       </DrawerContent>
     </Drawer>
   );
@@ -219,9 +215,12 @@ function RecordHistoryEntries({ target, open, className }: RecordHistoryProps & 
   return open ? (
     <div className={className}>
       {failed && entries === null ? (
-        <p className="text-sm text-muted-foreground">{t("history.loadError")}</p>
+        <div role="alert" className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
+          <span>{t("history.loadError")}</span>
+          <Button variant="ghost" size="toolbar" tooltip={false} onClick={() => { setFailed(false); load(); }}>{t("error.retry")}</Button>
+        </div>
       ) : entries === null ? (
-        <p className="text-sm text-muted-foreground">{t("history.loading")}</p>
+        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner />{t("history.loading")}</p>
       ) : entries.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("history.empty")}</p>
       ) : (
@@ -232,14 +231,9 @@ function RecordHistoryEntries({ target, open, className }: RecordHistoryProps & 
             ))}
           </ol>
           {nextCursor ? (
-            <button
-              type="button"
-              onClick={loadMore}
-              disabled={loadingMore}
-              className="mt-3 rounded-control border border-border px-3 py-1.5 text-sm text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-            >
-              {loadingMore ? t("history.loading") : t("history.more")}
-            </button>
+            <Button type="button" variant="outline" size="sm" className="mt-3" tooltip={false} disabled={loadingMore} onClick={loadMore}>
+              {loadingMore ? <Spinner /> : null}{t("history.more")}
+            </Button>
           ) : null}
         </>
       )}

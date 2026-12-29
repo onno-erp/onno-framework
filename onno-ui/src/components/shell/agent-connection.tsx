@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent } from "react";
-import { ClipboardPaste, ExternalLink, LoaderCircle, MessageCircle } from "lucide-react";
+import { ClipboardPaste, ExternalLink, MessageCircle } from "lucide-react";
 import { agentErrorKey, api, type AgentStatus } from "../../lib/api";
 import { shellBackend } from "../../lib/shell-backend";
 import type { Translate } from "../../lib/messages";
@@ -8,6 +8,7 @@ import { useShellLayout } from "../../views/app-shell";
 import { Button } from "../ui/button";
 import { DialogShell } from "../ui/dialog-shell";
 import { Input } from "../ui/input";
+import { Spinner } from "../ui/spinner";
 import { AgentBar } from "./agent-bar";
 import { AgentChat } from "./agent-chat";
 import { joinDrafts, type Draft } from "./agent-files";
@@ -217,8 +218,7 @@ export function AgentConnection({ onReserve, columns }: { onReserve?: (width: nu
       },
     }} />;
 
-  const alert = error && <p role="alert" id={addressError} className="text-sm text-destructive">{error}</p>;
-  const spinner = <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />;
+  const alert = error && <p role="alert" id={addressError} className="text-sm text-destructive-text">{error}</p>;
   // Which step the user is on: we cannot see the other tab, only that they left and came back.
   const started = done || !!authorizeUrl;
   const onPasteStep = returned || !!address || !!error;
@@ -233,7 +233,7 @@ export function AgentConnection({ onReserve, columns }: { onReserve?: (width: nu
       description={t(status.workspace ? "agent.connect.description.workspace" : "agent.connect.description")}
       footer={<>
         {started && <p role="status" className="mr-auto flex items-center gap-2 text-sm text-muted-foreground">
-          {done ? null : busy ? spinner : <span aria-hidden className="grid size-4 place-items-center">
+          {done ? null : busy ? <Spinner /> : <span aria-hidden className="grid size-4 place-items-center">
             <span className="size-2 animate-pulse rounded-full bg-primary motion-reduce:animate-none" />
           </span>}
           {t(done ? "agent.connected.next" : busy ? "agent.connecting" : "agent.waiting")}
@@ -242,7 +242,7 @@ export function AgentConnection({ onReserve, columns }: { onReserve?: (width: nu
         {started
           ? <Button key="finish" type="submit" form={addressForm} tooltip={false} disabled={done || busy || !address.trim()}>{t("agent.finish")}</Button>
           : <Button key="start" type="button" tooltip={false} autoFocus disabled={busy} aria-busy={busy || undefined}
-            onClick={() => void start()}>{busy ? spinner : <ExternalLink aria-hidden />}{t("agent.continue")}</Button>}
+            onClick={() => void start()}>{busy ? <Spinner /> : <ExternalLink aria-hidden />}{t("agent.continue")}</Button>}
       </>}>
       <form id={addressForm} className="space-y-4" onSubmit={(event: FormEvent) => { event.preventDefault(); void finish(address); }}>
         {!started && alert}

@@ -2,7 +2,7 @@ import { useEntityEvents } from "../../hooks/use-entity-events";
 import { openRoute } from "../../lib/navigation";
 import { ListSelectionCheckbox, selectLoaded } from "./list-selection-checkbox";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type Ref, type SetStateAction } from "react";
-import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn, enumDotStyle, rowStyleClass } from "../../lib/utils";
 import { useFormatters } from "../../hooks/use-formatters";
 import { SHORT_DATE, type Formatters } from "../../lib/format";
@@ -10,9 +10,13 @@ import { formatValue } from "../../lib/cell-format";
 import type { EntityRecord } from "../../lib/types";
 import type { RowTone } from "../../lib/entity-customizations";
 import { useMessages } from "../../providers/messages-provider";
+import { Button } from "../ui/button";
+import { Spinner } from "../ui/spinner";
 import { parseApiError } from "../../lib/api-error";
 import {
   ListCell,
+  ListEmpty,
+  ListLoadError,
   PickRowBadge,
   ROW_H,
   StatusLabel,
@@ -52,7 +56,7 @@ type GroupHeader = {
   expand: ExpandParam[];
 };
 /** Per-group lazy row state: the loaded rows, the cursor for the next window, and load flags. */
-type GroupRows = { rows: EntityRecord[]; cursor: string | null; hasMore: boolean; loading: boolean };
+type GroupRows = { rows: EntityRecord[]; cursor: string | null; hasMore: boolean; loading: boolean; failed?: boolean };
 
 /**
  * The grouped rendering of a list: one collapsible header per {@code GROUP BY} value (or date
@@ -99,6 +103,7 @@ export function GroupedList({
   startChoosing,
   toggleChosen,
   bodyInset,
+  empty,
 }: {
   /** Set on a phone: rows are two lines laid out by it, without a table header. */
   phoneRow?: PhoneRowLayout;
@@ -109,6 +114,8 @@ export function GroupedList({
   toggleChosen?: (id: string, row: EntityRecord) => void;
   /** Room the scroll body ends with, under the phone's floating navigation. */
   bodyInset?: CSSProperties;
+  /** What the body says when no group is left. */
+  empty?: ReactNode;
   renderColumnHeader?: (column: ListColumn) => ReactNode;
   /** The app's conditional row tint. */
   rowStyle?: (row: EntityRecord) => RowTone;
@@ -149,18 +156,25 @@ export function GroupedList({
   const { date } = useFormatters();
   const [groups, setGroups] = useState<GroupHeader[] | null>(null);
   const [capped, setCapped] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   // Set when a fresh set of headers lands and groupsExpanded is on; cleared once opened.
   const autoExpand = useRef(false);
   // Loaded rows per expanded group, keyed by group index; absent = collapsed.
   const [expanded, setExpanded] = useState<Record<number, GroupRows>>({});
   const selectModeRef = useRef(selectMode);
   selectModeRef.current = selectMode;
+  // Select mode: the picker knows the rows of the open groups, and no others.
+  useEffect(() => {
+    selectModeRef.current?.onRowsLoaded?.(Object.values(expanded).flatMap((group) => group.rows));
+  }, [expanded]);
   const aggSig = JSON.stringify(aggregates);
 
   // (Re)fetch the group headers whenever the grouping, granularity, or the shared query changes.
   useEffect(() => {
     let alive = true;
     setGroups(null);
+    setFailed(false);
     setExpanded({});
     const p = new URLSearchParams(paramsBase);
     p.set("groupBy", groupBy);
@@ -178,16 +192,16 @@ export function GroupedList({
         autoExpand.current = !!groupsExpanded;
       })
       .catch(() => {
-        if (alive) {
-          setGroups([]);
-          setCapped(false);
-        }
+        if (!alive) return;
+        setGroups([]);
+        setCapped(false);
+        setFailed(true);
       });
     return () => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [feedBase, groupBy, granularity, paramsBase, aggSig, groupsExpanded]);
+  }, [feedBase, groupBy, granularity, paramsBase, aggSig, groupsExpanded, attempt]);
 
   // Live updates: the flat table patches/reloads itself off the entity's change signal, but this
   // grouped view owns its own data, so it must listen too — otherwise a grouped-by-default list
@@ -212,7 +226,6 @@ export function GroupedList({
       fetch(`${feedBase}?${p.toString()}`, { credentials: "include" })
         .then((r) => (r.ok ? r.json() : parseApiError(r).then((error) => Promise.reject(error))))
         .then((data: { rows: EntityRecord[]; nextCursor: string | null; hasMore: boolean }) => {
-          if (data.rows?.length) selectModeRef.current?.onRowsLoaded?.(data.rows);
           setExpanded((prev) => {
             const cur = prev[index];
             if (!cur) return prev; // collapsed while the fetch was in flight
@@ -230,7 +243,7 @@ export function GroupedList({
         .catch(() =>
           setExpanded((prev) => {
             const cur = prev[index];
-            return cur ? { ...prev, [index]: { ...cur, loading: false, hasMore: false } } : prev;
+            return cur ? { ...prev, [index]: { ...cur, loading: false, failed: true } } : prev;
           })
         );
     },
@@ -278,6 +291,7 @@ export function GroupedList({
         }
         const next: Record<number, GroupRows> = {};
         setGroups(fresh);
+        setFailed(false);
         setCapped(data.capped);
         fresh.forEach((g, i) => {
           if (!oldRowsByLabel.has(g.label) || g.expand.length === 0) return;
@@ -375,8 +389,10 @@ export function GroupedList({
                 <span className="block h-3.5 w-40 rounded bg-accent" />
               </div>
             ))
+          ) : failed ? (
+            <ListLoadError onRetry={() => setAttempt((n) => n + 1)} />
           ) : groups.length === 0 ? (
-            <div className="px-4 py-10 text-center text-sm text-muted-foreground">{t("empty.noRecords")}</div>
+            empty ?? <ListEmpty />
           ) : (
             groups.map((g, i) => {
               const state = expanded[i];
@@ -549,8 +565,7 @@ export function GroupedList({
                           leftPad,
                           // Conditional formatting (`style`, with `_style` compatibility);
                           // selection wins over it.
-                          !isSelected && rowStyleClass(entityRowTone(row, rowStyle)),
-                          isSelected && "bg-primary/10"
+                          !isSelected && rowStyleClass(entityRowTone(row, rowStyle))
                         )}
                         style={phoneRow ? { height: PHONE_ROW_H } : { minHeight: ROW_H, gridTemplateColumns: template }}
                       >
@@ -588,19 +603,25 @@ export function GroupedList({
                   })}
                   {open && state.loading ? (
                     <div className={cn("flex items-center gap-2 border-b border-border/50 py-2.5 text-xs text-muted-foreground", leftPad)}>
-                      <Loader2 className="size-4 animate-spin" /> {t("list.loadingMore")}
+                      <Spinner /> {t("list.loadingMore")}
                     </div>
-                  ) : open && state.hasMore ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setExpanded((prev) => (prev[i] ? { ...prev, [i]: { ...prev[i], loading: true } } : prev));
-                        loadGroupRows(i, g, state.cursor);
-                      }}
-                      className={cn("w-full border-b border-border/50 py-2.5 text-left text-xs font-medium text-primary hover:underline", leftPad)}
-                    >
-                      {t("list.showMore")}
-                    </button>
+                  ) : open && (state.hasMore || state.failed) ? (
+                    <div className={cn("flex items-center gap-2 border-b border-border/50 py-1.5 text-xs text-muted-foreground", leftPad)}>
+                      {state.failed ? <span role="alert">{t("list.loadError")}</span> : null}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="toolbar"
+                        className={cn(!state.failed && "-ml-3")}
+                        tooltip={false}
+                        onClick={() => {
+                          setExpanded((prev) => (prev[i] ? { ...prev, [i]: { ...prev[i], loading: true, failed: false } } : prev));
+                          loadGroupRows(i, g, state.cursor);
+                        }}
+                      >
+                        {t(state.failed ? "error.retry" : "list.showMore")}
+                      </Button>
+                    </div>
                   ) : null}
                 </div>
               );

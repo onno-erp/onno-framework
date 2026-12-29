@@ -6,6 +6,7 @@ import { cn } from "../../lib/utils";
 import type { Translate } from "../../lib/messages";
 import type { ShellNavSection } from "../../lib/view-types";
 export type { ShellNavItem, ShellNavSection } from "../../lib/view-types";
+import { ChromeButton } from "./chrome-button";
 import { ExpandSurface } from "../ui/expand-surface";
 import { DefaultNavigation } from "./navigation";
 
@@ -47,17 +48,9 @@ export function useSidebar(): SidebarState & { toggle: () => void } {
 export function SidebarToggle({ expanded, onToggle, t }: { expanded: boolean; onToggle: () => void; t: Translate }) {
   const label = t(expanded ? "shell.collapseNavigation" : "shell.expandNavigation");
   return (
-    <button
-      type="button"
-      data-sidebar-toggle=""
-      onClick={onToggle}
-      aria-label={label}
-      aria-expanded={expanded}
-      title={label}
-      className="grid size-7 shrink-0 place-items-center rounded-field text-muted-foreground outline-none transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <PanelLeft className="size-4" aria-hidden="true" />
-    </button>
+    <ChromeButton data-sidebar-toggle="" label={label} aria-expanded={expanded} onClick={onToggle}>
+      <PanelLeft aria-hidden="true" />
+    </ChromeButton>
   );
 }
 

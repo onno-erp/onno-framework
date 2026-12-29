@@ -10,9 +10,9 @@ import { useViewport } from "../../lib/viewport";
 import { closeRoute, openRoute } from "../../lib/navigation";
 import { ExtensionSlot } from "../../lib/ui-extensions";
 import type { ExtensionContext } from "../../lib/extension-types";
-import { useCallback, useEffect, useLayoutEffect, useContext, useMemo, useRef, useState, useId, memo, type ReactNode, type ComponentType } from "react";
+import { useCallback, useEffect, useLayoutEffect, useContext, useMemo, useRef, useState, useId, memo, type ClipboardEvent, type KeyboardEvent, type ReactNode, type ComponentType } from "react";
 import { toast } from "../ui/toast";
-import { CircleCheck, Undo2, Plus, RefreshCw, Trash2, Copy, RotateCcw, List, CircleDot, History } from "lucide-react";
+import { CircleCheck, Undo2, Plus, RefreshCw, Trash2, Copy, RotateCcw, List, History } from "lucide-react";
 import { SECRET_SET, type AttributeMeta, type EntityRecord, type SystemColumnMeta, type TabularSectionMeta } from "../../lib/types";
 import { useEntityEvents } from "../../hooks/use-entity-events";
 import type { WhereClause } from "../../lib/measure";
@@ -43,11 +43,14 @@ import {
   SelectValue,
 } from "../ui/select";
 import { RefSelect, type RefSelectProps } from "../fields/ref-select";
+import { OptionLabel } from "../fields/select-field";
 import { RestrictedRef, isRestrictedRef } from "../fields/restricted-ref";
 import { DatePicker } from "../fields/date-picker";
 import { DateTimePicker } from "../fields/date-time-picker";
 import { TimePicker } from "../fields/time-picker";
 import { InstantPicker } from "../fields/instant-picker";
+import { LINE_ACTION_WIDTH, LINE_NUMBER_WIDTH, cellFromText, lineColumn, lineTableWidth, losesNumber, parseClipboardCells } from "./line-grid";
+import { localeOutsideReact } from "../../lib/messages-outside-react";
 import { lazyComponent } from "../../lib/lazy-component";
 import { ImagePicker, GalleryPicker } from "../fields/image-picker";
 import { FilePicker } from "../fields/file-picker";
@@ -55,6 +58,7 @@ import { ColorPicker } from "../fields/color-picker";
 import { Textarea } from "../ui/textarea";
 import { useMessages } from "../../providers/messages-provider";
 import type { Translate } from "../../lib/messages";
+import { ReferenceLabelsProvider, referenceLabels } from "../../lib/reference-labels";
 import { useQuickCreate } from "../../lib/quick-create";
 import { useFormDirty } from "../../lib/dirty-forms";
 import { useTabTitle } from "../../lib/tab-titles";
@@ -310,13 +314,25 @@ function referenceProps(attr: AttributeMeta, value: unknown, onChange: (value: u
     targetName: attr.refTarget!, refKind: attr.refKind, secondaryField: attr.refSecondary,
     where: cascadeWhere(attr.refFilterBy, values), optionContext, excludedIds,
     value: value as string | null | undefined, clearable: attr.refClearButton ?? !attr.required,
-    openButton: attr.refOpenButton ?? true, fieldLabel: attr.displayName, onChange,
+    openButton: attr.refOpenButton ?? true, fieldLabel: attr.displayName, placeholder: attr.placeholder || undefined, onChange,
   };
 }
 
 // True when this attribute's picker cascades on `field` (one of its filterBy sources).
 function cascadesOn(attr: AttributeMeta, field: string): boolean {
   return !!attr.refFilterBy && Object.values(attr.refFilterBy).includes(field);
+}
+
+/** The editable columns a row value narrows, the ones the form does not show included. */
+function dependentCells(attributes: AttributeMeta[], field: string): string[] {
+  return attributes.filter((a) => !a.readOnly && a.fieldName !== field && cascadesOn(a, field)).map((a) => a.fieldName);
+}
+
+/** A row with one new value: pickers that value narrows start over. */
+function withCell(attributes: AttributeMeta[], row: EntityRecord, field: string, value: unknown): EntityRecord {
+  const next = { ...row, [field]: value };
+  for (const other of dependentCells(attributes, field)) delete next[other];
+  return next;
 }
 
 export type RecordFieldBinding = {
@@ -528,6 +544,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
   // SSE change to this record (another user/tab/widget) re-seeds it in place (see the effect below),
   // so the open form reflects external writes instead of going stale until reopened (#244).
   const [record, setRecord] = useState<EntityRecord | null>(initial);
+  const refLabels = useMemo(() => referenceLabels(record), [record]);
 
   const postable = kind === "documents" && meta.postable === true;
   const wasPosted = Boolean(record?.posted);
@@ -854,19 +871,11 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
     if (attributes.some((attr) => attr.fieldName === key && attr.readOnly)) return;
     dirty.mark();
     // Same-row cascade: a cell other cells' filterBy reads clears them in this row only.
-    const dependentCols = attributes
-      .filter((a) => !a.readOnly && a.fieldName !== key && cascadesOn(a, key))
-      .map((a) => a.fieldName);
-    const changed = new Set([key, ...dependentCols].map((column) => `${section}[${idx}].${column}`));
+    const changed = new Set([key, ...dependentCells(attributes, key)].map((column) => `${section}[${idx}].${column}`));
     clearErrors((path) => changed.has(path));
     setRowsBySection((prev) => ({
       ...prev,
-      [section]: (prev[section] ?? []).map((row, i) => {
-        if (i !== idx) return row;
-        const r = { ...row, [key]: value };
-        for (const c of dependentCols) delete r[c];
-        return r;
-      }),
+      [section]: (prev[section] ?? []).map((row, i) => i === idx ? withCell(attributes, row, key, value) : row),
     }));
   };
 
@@ -1202,15 +1211,11 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
         <div className="mb-4 flex items-center justify-between gap-3 rounded-card border border-warning/30 bg-warning/10 px-4 py-2.5 text-sm">
           <span className="flex min-w-0 items-center gap-2 text-warning-text">
             <RefreshCw className="size-4 shrink-0" aria-hidden="true" />
-            <span className="truncate">{t("form.staleChanged")}</span>
+            <span className="min-w-0">{t("form.staleChanged")}</span>
           </span>
-          <button
-            type="button"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-control bg-warning-solid px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-warning-solid/90"
-            onClick={() => void refetch()}
-          >
+          <Button type="button" variant="outline" size="toolbar" tooltip={false} className="shrink-0" onClick={() => void refetch()}>
             {t("form.reload")}
-          </button>
+          </Button>
         </div>
       ) : null}
       <fieldset disabled={readOnly} className="contents"
@@ -1290,9 +1295,9 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
         : section ? renderLines(key) : null,
     };
   };
-  const actionIcons = { "circle-check": CircleCheck, "rotate-ccw": RotateCcw, copy: Copy, "trash-2": Trash2, list: List, "circle-dot": CircleDot };
+  const actionIcons = { "circle-check": CircleCheck, "rotate-ccw": RotateCcw, copy: Copy, "trash-2": Trash2, list: List };
   const resolvedActions = headerActions.map((action) => ({ ...action,
-    icon: typeof action.icon === "string" ? actionIcons[action.icon as keyof typeof actionIcons] ?? CircleDot : action.icon,
+    icon: typeof action.icon === "string" ? actionIcons[action.icon as keyof typeof actionIcons] ?? action.icon : action.icon,
   }));
   const pageErrors = new Proxy<Record<string, string>>({ ...serverErrors, ...errors }, {
     get: (all, key) => { boundFields.add(String(key)); return all[key as string]; },
@@ -1303,7 +1308,8 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
     dirty: dirty.isDirty(), stale: staleExternal, actions: resolvedActions,
     cancel, refresh: () => refetch(true), reload: () => refetch(), bindField,
     values, errors: pageErrors, formErrors: serverFormErrors, feedback: asyncFeedback, isNew: !isEdit,
-    readOnly, saving, set: setValue, save, defaultLayout, renderPage, renderFields,
+    readOnly, saving, set: setValue, save, defaultLayout, renderFields,
+    renderPage: (children, options) => <ReferenceLabelsProvider value={refLabels}>{renderPage(children, options)}</ReferenceLabelsProvider>,
     renderLines: (section, options) => renderLines(section, options),
   };
 }
@@ -1380,14 +1386,30 @@ export function TabularSectionEditor({
   while (rowKeys.current.length < rows.length) rowKeys.current.push(String(nextKey.current++));
   rowKeys.current.length = rows.length;
   const [removed, setRemoved] = useState<{ row: EntityRecord; index: number; key: string } | null>(null);
-  useLayoutEffect(() => setRemoved(null), [draftId]);
+  const [pasted, setPasted] = useState<{ taken: number; cleared: number; skipped: number; changed: boolean; before: EntityRecord[] } | null>(null);
+  useLayoutEffect(() => { setRemoved(null); setPasted(null); }, [draftId]);
+  // Both undos put back old values, so they end with any change made elsewhere: a new header value that
+  // the cells depend on, a reload. The header counts by itself, as it may find no cell left to clear.
+  const ownChange = useRef(false);
+  const changeRows = (next: EntityRecord[]) => { ownChange.current = true; onRows(next); };
+  const headerKey = JSON.stringify(section.attributes.filter((a) => !a.readOnly)
+    .flatMap((a) => Object.values(a.refFilterBy ?? {})).map((name) => headerValues?.[name] ?? null));
+  const seen = useRef({ rows, headerKey });
+  useLayoutEffect(() => {
+    const before = seen.current;
+    seen.current = { rows, headerKey };
+    const sameRows = rows.length === before.rows.length && rows.every((row, i) => row === before.rows[i]);
+    if (headerKey !== before.headerKey || !sameRows && !ownChange.current) { setRemoved(null); setPasted(null); }
+  }, [rows, headerKey]);
+  useLayoutEffect(() => { ownChange.current = false; });
   const columns = useMemo(() => section.attributes
     .filter((a) => a.visibleInForm !== false)
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0)), [section]);
   const title = section.label || section.name.charAt(0).toUpperCase() + section.name.slice(1).replace(/_/g, " ");
   const controls = (cell: Element) => Array.from(cell.querySelectorAll<HTMLElement>(
     'input:not([type="hidden"]):not(:disabled), textarea:not(:disabled), button:not(:disabled), [tabindex="0"]'
-  )).filter((el) => el.getAttribute("aria-disabled") !== "true");
+    // A date field keeps inputs of its own that Tab never reaches.
+  )).filter((el) => el.getAttribute("aria-disabled") !== "true" && !el.matches('input[tabindex="-1"]'));
   const focusCell = (row: number, column: number) => {
     const cell = root.current?.querySelector(`[data-row="${row}"][data-column="${column}"]`);
     const target = cell && controls(cell)[0];
@@ -1408,31 +1430,259 @@ export function TabularSectionEditor({
   });
   const firstEditableColumn = columns.findIndex((c) => !c.readOnly);
   const canAdd = !readOnly && allowAdd && firstEditableColumn >= 0;
+  const sizes = useMemo(() => columns.map(lineColumn), [columns]);
+  const actions = readOnly ? 0 : canAdd ? 2 : 1;
+  const table = lineTableWidth(sizes, actions);
+  const grows = sizes.some((size) => size.grow);
+  // `fit`: the page scrolls and the header sticks to it. `scroll`: too wide for the pane, so the table
+  // scrolls in a frame of its own. `stack`: a phone or a narrow pane gets labelled fields per row.
+  const [layout, setLayout] = useState<"fit" | "scroll" | "stack">("fit");
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const measure = () => {
+      const width = el.clientWidth;
+      if (width) setLayout(width >= table.min ? "fit" : width < 600 ? "stack" : "scroll");
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [table.min]);
   const add = () => {
     if (!canAdd) return;
+    setPasted(null);
     pendingFocus.current = { row: rows.length, column: firstEditableColumn };
-    onRows([...rows, {}]);
+    changeRows([...rows, {}]);
   };
   const remove = (index: number) => {
+    setPasted(null);
     setRemoved({ row: rows[index], index, key: rowKeys.current[index] });
     rowKeys.current.splice(index, 1);
     pendingFocus.current = { row: Math.min(index, rows.length - 2), column: firstEditableColumn };
-    onRows(rows.filter((_, i) => i !== index));
+    changeRows(rows.filter((_, i) => i !== index));
   };
   const undo = () => {
     if (!removed) return;
     const index = Math.min(removed.index, rows.length);
     rowKeys.current.splice(index, 0, removed.key);
     pendingFocus.current = { row: index, column: firstEditableColumn };
-    onRows([...rows.slice(0, index), removed.row, ...rows.slice(index)]);
+    changeRows([...rows.slice(0, index), removed.row, ...rows.slice(index)]);
     setRemoved(null);
   };
-  const columnWidth = (attr: AttributeMeta) => {
-    if (/^(boolean|Boolean)$/.test(attr.javaType)) return 96;
-    if (attr.isRef || attr.isEnum) return 240;
-    if (isNumericAttr(attr)) return 144;
-    return 200;
+  const duplicate = (index: number, column = firstEditableColumn) => {
+    if (!canAdd) return;
+    // Only what the user could type again: no row id, no locked values, no value that must be unique.
+    const copy = Object.fromEntries(section.attributes
+      .filter((a) => !a.readOnly && !a.secret && !a.uniqueWithinSection && rows[index][a.fieldName] != null)
+      .map((a) => [a.fieldName, rows[index][a.fieldName]]));
+    rowKeys.current.splice(index + 1, 0, String(nextKey.current++));
+    pendingFocus.current = { row: index + 1, column };
+    setPasted(null);
+    setRemoved(null);
+    changeRows([...rows.slice(0, index + 1), copy, ...rows.slice(index + 1)]);
   };
+  /** Focuses the next cell that can be edited, `step` cells on; false past either end. */
+  const moveCell = (row: number, column: number, step: 1 | -1): boolean => {
+    for (let at = row * columns.length + column + step; at >= 0 && at < rows.length * columns.length; at += step) {
+      if (!columns[at % columns.length].readOnly && focusCell(Math.floor(at / columns.length), at % columns.length)) return true;
+    }
+    return false;
+  };
+  const onCellKeyDown = (event: KeyboardEvent<HTMLElement>, row: number, column: number) => {
+    const target = event.target as HTMLElement;
+    // Portaled pickers, multi-line text and IME keep their native key behavior.
+    if (readOnly || event.nativeEvent.isComposing || event.altKey || !event.currentTarget.contains(target)) return;
+    if (event.metaKey || event.ctrlKey) {
+      if (matchesKey(event.nativeEvent, "d") && !event.shiftKey && canAdd) {
+        event.preventDefault();
+        duplicate(row, column);
+      } else if (event.key === "Backspace" && event.shiftKey) {
+        event.preventDefault();
+        remove(row);
+      } else if (event.key === "Enter" && !event.shiftKey) {
+        // The button Tab passes by; without one there is nothing to open.
+        const open = Array.from(event.currentTarget.querySelectorAll("button")).find((el) => el.getAttribute("aria-label") === t("ref.open"));
+        if (open) {
+          event.preventDefault();
+          open.click();
+        }
+      }
+      return;
+    }
+    const checkbox = target.getAttribute("role") === "checkbox";
+    // A checkbox cancels Enter itself, only so that it does not toggle.
+    if (event.defaultPrevented && !(checkbox && event.key === "Enter")) return;
+    if (event.key === "Tab") {
+      // Between cells only: the clear, open and calendar buttons have keys of their own in the control.
+      const stops = controls(event.currentTarget);
+      if (!stops.some((el) => el.matches("input, textarea, .onno-field, [role=spinbutton], [role=checkbox], [role=switch]"))) return;
+      const main = stops.filter((el) => !el.matches("button:not(.onno-field):not([role=checkbox]):not([role=switch])"));
+      const index = main.indexOf(target);
+      if (event.shiftKey ? index > 0 : index >= 0 && index < main.length - 1) return;
+      if (moveCell(row, column, event.shiftKey ? -1 : 1)) event.preventDefault();
+      else if (!event.shiftKey && addButton.current) {
+        event.preventDefault();
+        addButton.current.focus();
+      }
+      return;
+    }
+    const line = target instanceof HTMLInputElement;
+    if (event.key === "Enter" && (line || checkbox || target.getAttribute("role") === "spinbutton")) {
+      event.preventDefault();
+      if (!moveCell(row, column, event.shiftKey ? -1 : 1) && !event.shiftKey) add();
+    } else if ((event.key === "ArrowUp" || event.key === "ArrowDown") && !event.shiftKey
+        && (line || checkbox || target.getAttribute("aria-haspopup") === "dialog" && target.matches(".onno-field"))) {
+      // Also in a number, where the arrows would change the value unnoticed.
+      event.preventDefault();
+      focusCell(row + (event.key === "ArrowUp" ? -1 : 1), column);
+    }
+  };
+  /** Cells copied from a spreadsheet land from this cell on; rows are added as needed. */
+  const onCellPaste = (event: ClipboardEvent<HTMLElement>, row: number, column: number) => {
+    const target = event.target as HTMLElement;
+    if (readOnly || columns[column].readOnly || event.defaultPrevented || !event.currentTarget.contains(target)) return;
+    const text = event.clipboardData.getData("text/plain");
+    const cells = parseClipboardCells(text);
+    const locale = localeOutsideReact();
+    if (cells.length === 1 && cells[0].length === 1) {
+      // The control would round a number too long to hold, unnoticed. Text around one stays its business.
+      if (target instanceof HTMLInputElement && target.type === "number" && losesNumber(columns[column], cells[0][0], locale)) {
+        event.preventDefault();
+        setRemoved(null);
+        setPasted({ taken: 0, cleared: 0, skipped: 1, changed: false, before: rows });
+        return;
+      }
+      // One value is the control's own business, unless it cannot read it ("1 234,50" in a number).
+      const plain = target instanceof HTMLTextAreaElement || target.getAttribute("role") === "spinbutton"
+        || (target instanceof HTMLInputElement && (target.type !== "number" || /^\s*-?\d+\s*$/.test(text)));
+      const value = plain ? undefined : cellFromText(columns[column], cells[0][0], locale);
+      if (value === undefined || !text.trim()) return;
+      event.preventDefault();
+      editCell(row, columns[column].fieldName, value);
+      return;
+    }
+    // Several lines without columns are one text where the control takes several lines.
+    if (target instanceof HTMLTextAreaElement && !text.includes("\t")) return;
+    event.preventDefault();
+    const next = [...rows];
+    let taken = 0;
+    let cleared = 0;
+    let skipped = 0;
+    let changed = false;
+    const plain = (value: unknown) => value == null || value === false ? "" : value;
+    cells.forEach((line, r) => {
+      const at = row + r;
+      // Blank lines past the last row add nothing by themselves.
+      if (canAdd && at < rows.length + MAX_PASTED_ROWS && line.some((raw) => raw.trim())) while (next.length <= at) next.push({});
+      line.forEach((raw, c) => {
+        const attr = columns[column + c];
+        const value = attr && next[at] ? cellFromText(attr, raw, locale) : undefined;
+        if (value === undefined) {
+          if (raw.trim()) skipped++;
+          return;
+        }
+        if (raw.trim()) taken++;
+        // The value already there: nothing to change, nor to start over in the cells it narrows.
+        // A blank cell equals an unset one; a pasted "no" does not, or its new line would count as empty.
+        const held = next[at][attr.fieldName];
+        if (value === held || !raw.trim() && plain(value) === plain(held)) return;
+        next[at] = withCell(section.attributes, next[at], attr.fieldName, value);
+        changed = true;
+        if (!raw.trim()) cleared++;
+      });
+    });
+    if (changed) changeRows(next);
+    setRemoved(null);
+    setPasted(taken || cleared || skipped ? { taken, cleared, skipped, changed, before: rows } : null);
+  };
+  const editCell = (row: number, key: string, value: unknown) => {
+    if (pasted) setPasted(null);
+    ownChange.current = true;
+    onCell(row, key, value);
+  };
+  const cellProps = (row: number, column: number) => ({
+    "data-row": row,
+    "data-column": column,
+    "data-onno-field": `${section.name}[${row}].${columns[column].fieldName}`,
+    onKeyDown: (event: KeyboardEvent<HTMLElement>) => onCellKeyDown(event, row, column),
+    onPaste: (event: ClipboardEvent<HTMLElement>) => onCellPaste(event, row, column),
+  });
+  const cellContent = (row: EntityRecord, idx: number, column: number) => {
+    const attr = columns[column];
+    const cellError = errors?.[`${section.name}[${idx}].${attr.fieldName}`];
+    const cellFeedback = feedback?.filter((item) => item.field === `${section.name}.${attr.fieldName}`) ?? [];
+    const feedbackId = `${instanceId}-${rowKeys.current[idx]}-${attr.fieldName}`;
+    const locked = readOnly || attr.readOnly;
+    const value = row[attr.fieldName];
+    const boolean = /^(boolean|Boolean)$/.test(attr.javaType);
+    return (
+      <fieldset disabled={locked} aria-label={t("form.rowField", { row: idx + 1, field: attr.displayName })}
+        aria-describedby={cellError || cellFeedback.length ? feedbackId : undefined}
+        className={cn("min-w-0", boolean && layout !== "stack" && "[&>div:first-child]:justify-center")}>
+        {locked && !boolean && (value == null || value === "") ? (
+          // An empty control would still say "Select…" here.
+          <div className={cn("flex h-9 items-center px-[13px] text-sm text-muted-foreground", isNumericAttr(attr) && layout !== "stack" && "justify-end")}>—</div>
+        ) : (
+          <AttrControl
+            attr={attr}
+            disabled={locked}
+            value={value}
+            compact
+            placeholder={attr.placeholder}
+            invalid={!!cellError || feedback?.some(
+              (item) => item.field === `${section.name}.${attr.fieldName}` && item.severity === "ERROR"
+            )}
+            // Row values win over header values, so a cell can cascade on either.
+            filterValues={{ ...headerValues, ...row }}
+            optionContext={{
+              ...owner,
+              fieldPath: `${section.name}.${attr.fieldName}`,
+              formValues: headerValues ?? {},
+              section: section.name,
+              rowIndex: idx,
+              rowValues: row,
+              documentId,
+            }}
+            excludedIds={
+              attr.uniqueWithinSection
+                ? rows
+                    .filter((_, rowIndex) => rowIndex !== idx)
+                    .map((sibling) => sibling[attr.fieldName])
+                    .filter((candidate): candidate is string => typeof candidate === "string" && candidate !== "")
+                : undefined
+            }
+            onChange={(v) => { if (!locked) editCell(idx, attr.fieldName, v); }}
+          />
+        )}
+        {(cellError || cellFeedback.length > 0) && <div id={feedbackId} aria-live="polite">
+          {cellError ? <p data-form-error="" className={cn("break-words pb-1 text-xs text-destructive-text", layout === "stack" ? "pt-1" : "px-[13px]")}>{cellError}</p> : null}
+          <FeedbackMessages feedback={cellFeedback} /></div>}
+      </fieldset>
+    );
+  };
+  const columnLabel = (attr: AttributeMeta) => <>
+    {attr.displayName}{attr.required && !attr.readOnly && !readOnly && <span aria-hidden="true" className="ml-0.5 text-destructive">*</span>}
+    <HintIcon text={attr.hint} size={13} className="ml-1 align-[-2px]" />
+  </>;
+  // Not in the Tab order, so that Tab goes from cell to cell: ⌘D and ⌘⇧⌫ do the same from the row.
+  const rowButtons = (idx: number) => {
+    const size = layout === "stack" ? "size-10" : "size-9";
+    return <>
+      {canAdd && <Button data-duplicate-row={idx} tabIndex={-1} type="button" variant="ghost" size="icon" className={cn(size, "text-muted-foreground")} onClick={() => duplicate(idx)}
+        aria-label={t("form.duplicateRow", { row: idx + 1 })} tooltip={`${t("form.duplicateRow", { row: idx + 1 })} (${DUPLICATE_KEYS})`}>
+        <Copy className="size-4" />
+      </Button>}
+      <Button data-remove-row={idx} tabIndex={canAdd ? -1 : undefined} type="button" variant="ghost" size="icon" className={cn(size, "text-muted-foreground hover:text-destructive")} onClick={() => remove(idx)}
+        aria-label={t("form.removeRow", { row: idx + 1 })} tooltip={`${t("form.removeRow", { row: idx + 1 })} (${REMOVE_KEYS})`}>
+        <Trash2 className="size-4" />
+      </Button>
+    </>;
+  };
+  const scroll = layout === "scroll";
+  // In a table that scrolls sideways the row number and the first column stay in sight.
+  const frozen = (left: string) => scroll && cn("sticky z-[1] bg-background", left);
 
   return (
     <div ref={root} className="onno-lines mt-8 min-w-0">
@@ -1440,127 +1690,106 @@ export function TabularSectionEditor({
         <h2 className="flex shrink-0 items-center gap-2 whitespace-nowrap text-sm font-medium">
           {title}<span className="text-xs font-normal tabular-nums text-muted-foreground">{rows.length}</span>
         </h2>
-        {canAdd && <HintIcon text={t("form.tabularKeyboardHint")} size={13} />}
+        {canAdd && layout !== "stack" && <HintIcon text={t("form.tabularKeyboardHint", { open: OPEN_KEYS, duplicate: DUPLICATE_KEYS, remove: REMOVE_KEYS })} size={13} />}
       </div>
       {rows.length === 0 ? (
         <div className="border-y border-border py-6 text-sm text-muted-foreground">
           {t(canAdd ? "form.tabularEmptyHint" : "empty.noRows")}
         </div>
+      ) : layout === "stack" ? (
+        <ol aria-label={title} className="divide-y divide-border border-y border-border">
+          {rows.map((row, idx) => (
+            <li key={rowKeys.current[idx]} className="py-3">
+              <div className="flex min-h-6 items-center justify-between">
+                <span className="text-xs font-medium tabular-nums text-muted-foreground">{idx + 1}</span>
+                {!readOnly && <div className="-my-2 -mr-2 flex">{rowButtons(idx)}</div>}
+              </div>
+              <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-3">
+                {columns.map((attr, column) => (
+                  <div key={attr.fieldName} {...cellProps(idx, column)} className={cn("min-w-0", (sizes[column].grow || sizes[column].width > 200) && "col-span-2")}>
+                    <div className="mb-1 break-words text-xs text-muted-foreground">{columnLabel(attr)}</div>
+                    {cellContent(row, idx, column)}
+                  </div>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ol>
       ) : (
-        <div className="max-h-[32rem] overflow-auto border-y border-border">
-          <table className="w-full table-fixed border-collapse text-sm"
-            style={{ minWidth: columns.reduce((width, attr) => width + columnWidth(attr), readOnly ? 48 : 96) }}>
+        // A frame with a height only where it has to scroll sideways: its scrollbar stays in reach.
+        <div className={cn("border-y border-border", scroll && "max-h-[min(40rem,75dvh)] overflow-auto overscroll-x-contain")} style={{ maxWidth: table.max }}>
+          <table className="w-full table-fixed border-separate border-spacing-0 text-sm" style={{ minWidth: scroll ? table.min : undefined }}>
             <caption className="sr-only">{title}</caption>
             <colgroup>
-              <col style={{ width: 48 }} />
-              {columns.map((attr) => <col key={attr.fieldName} style={{ width: columnWidth(attr) }} />)}
-              {!readOnly && <col style={{ width: 48 }} />}
+              <col style={{ width: LINE_NUMBER_WIDTH }} />
+              {columns.map((attr, i) => <col key={attr.fieldName} style={{ width: sizes[i].grow ? undefined : sizes[i].width }} />)}
+              {/* With nothing to take the spare width the columns stay together and it goes after them. */}
+              {!grows && <col />}
+              {actions > 0 && <col style={{ width: actions * LINE_ACTION_WIDTH + 8 }} />}
             </colgroup>
-            <thead className="sticky top-0 z-10 bg-background shadow-[inset_0_-1px_hsl(var(--border))]">
+            <thead data-lines-head="" className={cn("sticky z-10 bg-background [&_th]:border-b [&_th]:border-border", scroll && "top-0")}>
               <tr>
-                <th scope="col" className="px-2 py-2 text-xs font-medium text-muted-foreground">#</th>
-                {columns.map((attr) => (
-                  <th key={attr.fieldName} scope="col" className={cn("px-3.5 py-2 text-xs font-medium text-muted-foreground", isNumericAttr(attr) ? "text-right" : "text-left")}>
-                    {attr.displayName}{attr.required && !attr.readOnly && <span className="ml-0.5 text-destructive">*</span>}
-                    <HintIcon text={attr.hint} size={13} />
+                <th scope="col" className={cn("px-2 py-2 align-bottom text-xs font-medium text-muted-foreground", frozen("left-0"))}>#</th>
+                {columns.map((attr, i) => (
+                  <th key={attr.fieldName} scope="col" className={cn("break-words px-[15px] py-2 align-bottom text-xs font-medium text-muted-foreground",
+                    isNumericAttr(attr) ? "text-right" : /^(boolean|Boolean)$/.test(attr.javaType) ? "px-1 text-center" : "text-left", i === 0 && frozen("left-12"))}>
+                    {columnLabel(attr)}
                   </th>
                 ))}
-                {!readOnly && <th scope="col"><span className="sr-only">{t("form.rowActions")}</span></th>}
+                {!grows && <td aria-hidden="true" className="border-b border-border" />}
+                {actions > 0 && <th scope="col"><span className="sr-only">{t("form.rowActions")}</span></th>}
               </tr>
             </thead>
-            <tbody>
+            <tbody className="[&>tr+tr>*]:border-t [&>tr+tr>*]:border-border/70">
               {rows.map((row, idx) => (
-                <tr key={rowKeys.current[idx]} className="border-t border-border/70">
-                  <th scope="row" className="px-2 py-0.5 align-middle text-center text-xs font-normal tabular-nums text-muted-foreground">{idx + 1}</th>
-                  {columns.map((attr, column) => {
-                    const cellError = errors?.[`${section.name}[${idx}].${attr.fieldName}`];
-                    const cellFeedback = feedback?.filter((item) => item.field === `${section.name}.${attr.fieldName}`) ?? [];
-                    const feedbackId = `${instanceId}-${rowKeys.current[idx]}-${attr.fieldName}`;
-                    return (
-                      <td key={attr.fieldName} data-row={idx} data-column={column} data-onno-field={`${section.name}[${idx}].${attr.fieldName}`}
-                        data-numeric={isNumericAttr(attr) || undefined}
-                        data-missing={(attr.required && !attr.readOnly && !readOnly && (row[attr.fieldName] == null || row[attr.fieldName] === "")) || undefined}
-                        className="px-0.5 py-0.5 align-top"
-                        onKeyDown={(event) => {
-                          // Portaled pickers, multiline text and IME keep their native key behavior.
-                          if (readOnly || event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
-                          if (!(event.target instanceof HTMLInputElement) || !event.currentTarget.contains(event.target)
-                              || event.target.getAttribute("role") === "combobox" || event.key !== "Enter") return;
-                          event.preventDefault();
-                          const step = event.shiftKey ? -1 : 1;
-                          let next = idx * columns.length + column + step;
-                          while (next >= 0 && next < rows.length * columns.length && columns[next % columns.length]?.readOnly) {
-                            next += step;
-                          }
-                          if (next < 0) return;
-                          if (next >= rows.length * columns.length) add();
-                          else focusCell(Math.floor(next / columns.length), next % columns.length);
-                        }}>
-                        <fieldset disabled={readOnly || attr.readOnly} aria-label={t("form.rowField", { row: idx + 1, field: attr.displayName })}
-                          aria-describedby={cellError || cellFeedback.length ? feedbackId : undefined} className="min-w-0">
-                        <AttrControl
-                          attr={attr}
-                          disabled={readOnly || attr.readOnly}
-                          value={row[attr.fieldName]}
-                          compact
-                          placeholder={attr.placeholder}
-                          invalid={!!cellError || feedback?.some(
-                            (item) => item.field === `${section.name}.${attr.fieldName}` && item.severity === "ERROR"
-                          )}
-                          // Row values win over header values, so a cell can cascade on either.
-                          filterValues={{ ...headerValues, ...row }}
-                          optionContext={{
-                            ...owner,
-                            fieldPath: `${section.name}.${attr.fieldName}`,
-                            formValues: headerValues ?? {},
-                            section: section.name,
-                            rowIndex: idx,
-                            rowValues: row,
-                            documentId,
-                          }}
-                          excludedIds={
-                            attr.uniqueWithinSection
-                              ? rows
-                                  .filter((_, rowIndex) => rowIndex !== idx)
-                                  .map((sibling) => sibling[attr.fieldName])
-                                  .filter((candidate): candidate is string => typeof candidate === "string" && candidate !== "")
-                              : undefined
-                          }
-                          onChange={(v) => { if (!readOnly && !attr.readOnly) onCell(idx, attr.fieldName, v); }}
-                        />
-                          {(cellError || cellFeedback.length > 0) && <div id={feedbackId} aria-live="polite">
-                            {cellError ? <p data-form-error="" className="px-3 pb-1 text-xs text-destructive-text">{cellError}</p> : null}
-                            <FeedbackMessages feedback={cellFeedback} /></div>}
-                        </fieldset>
-                      </td>
-                    );
-                  })}
-                  {!readOnly && <td className="px-1 py-0.5 align-top">
-                    <div className="flex">
-                      <Button data-remove-row={idx} type="button" variant="ghost" size="icon" className="size-9 text-muted-foreground hover:text-destructive" onClick={() => remove(idx)}
-                        aria-label={t("form.removeRow", { row: idx + 1 })} tooltip={t("form.removeRow", { row: idx + 1 })}>
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </div>
-                  </td>}
+                <tr key={rowKeys.current[idx]}>
+                  <th scope="row" className={cn("px-2 py-0.5 align-top text-xs font-normal tabular-nums text-muted-foreground", frozen("left-0"))}>
+                    <span className="flex h-9 items-center justify-center">{idx + 1}</span>
+                  </th>
+                  {columns.map((attr, column) => (
+                    <td key={attr.fieldName} {...cellProps(idx, column)}
+                      data-numeric={isNumericAttr(attr) || undefined}
+                      data-missing={(attr.required && !attr.readOnly && !readOnly && (row[attr.fieldName] == null || row[attr.fieldName] === "")) || undefined}
+                      className={cn("px-0.5 py-0.5 align-top", column === 0 && frozen("left-12"))}>
+                      {cellContent(row, idx, column)}
+                    </td>
+                  ))}
+                  {!grows && <td aria-hidden="true" />}
+                  {actions > 0 && <td className="px-1 py-0.5 align-top"><div className="flex">{rowButtons(idx)}</div></td>}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      {!readOnly && (canAdd || removed) && <div className="flex flex-wrap items-center gap-3 pt-2">
-        {canAdd && <Button ref={addButton} type="button" variant="ghost" size="toolbar" className="-ml-3" tooltip={t("tooltip.form.addRow")} onClick={add}>
+      {!readOnly && (canAdd || removed || pasted) && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-2">
+        {canAdd && <Button ref={addButton} type="button" variant="ghost" size="toolbar" className={cn("-ml-3", layout === "stack" && "h-10")} tooltip={t("tooltip.form.addRow")} onClick={add}
+          onKeyDown={(event) => {
+            if (event.key === "Tab" && event.shiftKey && moveCell(rows.length, 0, -1)) event.preventDefault();
+          }}>
           <Plus className="size-4" />{t("action.addRow")}
         </Button>}
         {removed && <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span role="status">{t("form.rowRemoved")}</span>
           <Button ref={undoButton} type="button" variant="ghost" size="toolbar" tooltip={t("tooltip.form.undoRemoveRow")} onClick={undo}><Undo2 className="size-4" />{t("form.undoRemoveRow")}</Button>
         </div>}
+        {pasted && <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span role="status">{pasted.taken || pasted.skipped
+            ? t(pasted.skipped ? "form.pastedPartly" : "form.pasted", { count: pasted.taken, skipped: pasted.skipped })
+            : t("form.pastedBlank", { count: pasted.cleared })}</span>
+          {pasted.changed && <Button type="button" variant="ghost" size="toolbar" tooltip={t("tooltip.form.undoPaste")}
+            onClick={() => { rowKeys.current.length = pasted.before.length; changeRows(pasted.before); setPasted(null); addButton.current?.focus(); }}><Undo2 className="size-4" />{t("form.undoPaste")}</Button>}
+        </div>}
       </div>}
     </div>
   );
 }
+
+/** Each row is a set of live controls, so one paste cannot add any number of them. */
+const MAX_PASTED_ROWS = 300;
+const OPEN_KEYS = shortcutLabel({ mod: true, key: "Enter" });
+const DUPLICATE_KEYS = shortcutLabel({ mod: true, key: "D" });
+const REMOVE_KEYS = shortcutLabel({ mod: true, shift: true, key: "Backspace" }).replace("⇧Backspace", "⇧⌫");
 
 const isNumericAttr = (attr: AttributeMeta) => !attr.isRef && !attr.isEnum && isNumeric(attr.javaType);
 
@@ -1602,18 +1831,24 @@ function FormFieldRow({
   const placeholder = field.kind === "attr" ? field.attr.placeholder : undefined;
   const hint = field.kind === "attr" ? field.attr.hint : field.key === "date" && !documentId ? t("form.documentDate.hint") : undefined;
   const invalid = !!error || feedback.some((item) => item.severity === "ERROR");
-  const feedbackId = `feedback-${field.key}`;
+  // Unique per form: two records of one entity can be open side by side.
+  const fieldId = useId();
+  const labelId = `${fieldId}-label`;
+  const feedbackId = `${fieldId}-feedback`;
   const control =
     field.kind === "system" && field.key === "date" ? (
       <DateTimePicker
         value={(value as string) ?? ""}
         onChange={onChange}
         aria-label={field.label}
+        // A new document may leave it to the server (the hint says so); a saved one keeps a date.
+        isRequired={!!documentId}
         isDisabled={fieldDisabled}
         isInvalid={invalid}
       />
     ) : field.kind === "system" ? (
       <Input
+        id={fieldId}
         disabled={fieldDisabled}
         aria-invalid={invalid}
         className={cn(invalid && "border-destructive focus-visible:ring-destructive")}
@@ -1623,6 +1858,8 @@ function FormFieldRow({
     ) : (
       <AttrControl
         attr={field.attr}
+        id={fieldId}
+        labelId={labelId}
         disabled={fieldDisabled}
         value={value}
         restricted={restricted}
@@ -1651,10 +1888,10 @@ function FormFieldRow({
         <div role="group" aria-describedby={feedbackId}>
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-1.5">
-              <Label htmlFor={field.key}>{field.label}</Label>
+              <Label id={labelId} htmlFor={fieldId}>{field.label}</Label>
               <HintIcon text={hint} size={13} />
             </div>
-            <Switch id={field.key} disabled={fieldDisabled} checked={!!value} onCheckedChange={(v) => onChange(v === true)} />
+            <Switch id={fieldId} disabled={fieldDisabled} checked={!!value} onCheckedChange={(v) => onChange(v === true)} />
           </div>
           <div id={feedbackId} aria-live="polite">
             {error ? <p data-form-error="" className="mt-1 text-xs text-destructive-text">{error}</p> : null}
@@ -1667,12 +1904,12 @@ function FormFieldRow({
       <div role="group" aria-describedby={feedbackId}>
         <div className="flex items-center gap-2">
           <Checkbox
-            id={field.key}
+            id={fieldId}
             disabled={fieldDisabled}
             checked={!!value}
             onCheckedChange={(v) => onChange(v === true)}
           />
-          <Label htmlFor={field.key}>{field.label}</Label>
+          <Label id={labelId} htmlFor={fieldId}>{field.label}</Label>
           <HintIcon text={hint} size={13} />
         </div>
         <div id={feedbackId} aria-live="polite">
@@ -1686,9 +1923,9 @@ function FormFieldRow({
   return (
     <div className="grid gap-1.5" role="group" aria-describedby={feedbackId}>
       <div className="flex items-center gap-1.5">
-        <Label htmlFor={field.key}>
+        <Label id={labelId} htmlFor={fieldId} className="min-w-0 break-words leading-tight">
           {field.label}
-          {required ? <span className="ml-1 text-destructive">*</span> : null}
+          {required ? <span aria-hidden="true" className="ml-1 text-destructive">*</span> : null}
         </Label>
         <HintIcon text={hint} size={13} />
       </div>
@@ -1723,6 +1960,8 @@ function FeedbackMessages({ feedback }: { feedback: FormFeedback[] }) {
 
 function AttrControl({
   attr,
+  id,
+  labelId,
   value,
   onChange,
   invalid,
@@ -1735,6 +1974,9 @@ function AttrControl({
   disabled = false,
 }: {
   attr: AttributeMeta;
+  /** The control's id and its label's, where a `<Label>` names it. */
+  id?: string;
+  labelId?: string;
   value: unknown;
   /** A ref the viewer may not read (see RestrictedRef). */
   restricted?: boolean;
@@ -1832,6 +2074,8 @@ function AttrControl({
     return (
       <RefSelect
         {...referenceProps(attr, value, onChange, filterValues, optionContext, excludedIds)}
+        id={id}
+        aria-labelledby={labelId}
         disabled={controlDisabled}
         invalid={invalid}
       />
@@ -1847,16 +2091,19 @@ function AttrControl({
         value={(value as string | null | undefined) ?? ""}
         onValueChange={(next) => onChange(next === NO_SELECTION_VALUE ? null : next)}
       >
-        <SelectTrigger aria-invalid={invalid || undefined}>
+        <SelectTrigger id={id} aria-invalid={invalid || undefined} aria-required={attr.required || undefined} aria-label={attr.displayName}
+          onClear={attr.required ? undefined : selected ? () => onChange(null) : null}>
           {/* The label is given, not read from the option: on a phone the options mount only once opened. */}
-          <SelectValue placeholder={t("form.select", { name: attr.displayName })}>{selectedLabel}</SelectValue>
+          <SelectValue placeholder={placeholder || t("form.select", { name: attr.displayName })}>
+            {selected ? <OptionLabel color={selected.color}>{selectedLabel}</OptionLabel> : undefined}
+          </SelectValue>
         </SelectTrigger>
         <SelectContent>
           {!attr.required ? (
             <SelectItem value={NO_SELECTION_VALUE}>{t("form.noSelection")}</SelectItem>
           ) : null}
-          {attr.enumValues.map(({ id, label, name }) => (
-            <SelectItem key={id} value={id}>{label ?? name}</SelectItem>
+          {attr.enumValues.map(({ id, label, name, color }) => (
+            <SelectItem key={id} value={id}><OptionLabel color={color}>{label ?? name}</OptionLabel></SelectItem>
           ))}
         </SelectContent>
       </Select>
@@ -1868,13 +2115,14 @@ function AttrControl({
     // edit keeps the stored secret unchanged (the field is simply omitted from the save).
     return (
       <Input
+        id={id}
         type="password"
         disabled={controlDisabled}
         autoComplete="new-password"
         aria-invalid={invalid}
         className={invalidCls}
         maxLength={attr.length > 0 ? attr.length : undefined}
-        placeholder={placeholder || "Enter to set — leave blank to keep current"}
+        placeholder={placeholder || t("form.secretPlaceholder")}
         value={(value as string) ?? ""}
         onChange={(e) => onChange(e.target.value)}
       />
@@ -1887,6 +2135,7 @@ function AttrControl({
         value={(value as string) ?? ""}
         onChange={onChange}
         aria-label={attr.displayName}
+        isRequired={attr.required}
         isDisabled={controlDisabled}
         isInvalid={invalid}
       />
@@ -1899,6 +2148,7 @@ function AttrControl({
         value={(value as string) ?? ""}
         onChange={onChange}
         aria-label={attr.displayName}
+        isRequired={attr.required}
         isDisabled={controlDisabled}
         isInvalid={invalid}
       />
@@ -1912,6 +2162,7 @@ function AttrControl({
         value={(value as string) ?? ""}
         onChange={onChange}
         aria-label={attr.displayName}
+        isRequired={attr.required}
         isDisabled={controlDisabled}
         isInvalid={invalid}
       />
@@ -1925,10 +2176,13 @@ function AttrControl({
   if (attr.input === "textarea" || longText) {
     return (
       <Textarea
+        id={id}
+        aria-required={attr.required || undefined}
         rows={compact ? 1 : 4}
         disabled={controlDisabled}
         aria-invalid={invalid}
-        className={cn(invalidCls, compact && "min-h-9 resize-y")}
+        // One line is as tall as the other cells; the cell grows with the text.
+        className={cn(invalidCls, compact && "max-h-40 min-h-9 resize-none py-[7px] [field-sizing:content]")}
         placeholder={placeholder || undefined}
         maxLength={maxLengthOf(attr)}
         value={(value as string) ?? ""}
@@ -1940,6 +2194,8 @@ function AttrControl({
   const numeric = isNumeric(attr.javaType);
   return (
     <Input
+      id={id}
+      aria-required={attr.required || undefined}
       type={numeric ? "number" : "text"}
       disabled={controlDisabled}
       aria-invalid={invalid}
@@ -2025,13 +2281,13 @@ function PolymorphicRefInput({
   );
 }
 
+/** The entity whose form holds a reference field (see RefOptionSearch). */
+type PickerOwner = { ownerKind: "catalog" | "document"; ownerName: string; ownerId?: string };
+
 /**
  * The record commands as header items: hidden ones dropped, `primary` ones as prominent inline
  * buttons, the rest (`menu`, `row`) in the overflow menu. A per-record icon reads the saved record.
  */
-/** The entity whose form holds a reference field (see RefOptionSearch). */
-type PickerOwner = { ownerKind: "catalog" | "document"; ownerName: string; ownerId?: string };
-
 function commandItems(
   kind: string,
   name: string,

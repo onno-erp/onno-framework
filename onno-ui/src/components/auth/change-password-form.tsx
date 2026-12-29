@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../../lib/api";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
-import { Label } from "../ui/label";
+import { Field, Notice } from "../ui/blocks";
+import { Spinner } from "../ui/spinner";
 import { useMessages } from "../../providers/messages-provider";
 
 /**
@@ -55,9 +56,8 @@ export function ChangePasswordForm({
   };
 
   return (
-    <form className="flex flex-col gap-3" onSubmit={submit}>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="pw-current">{t("password.current")}</Label>
+    <form className="flex flex-col gap-4" onSubmit={submit}>
+      <Field label={t("password.current")}>
         <Input
           id="pw-current"
           type="password"
@@ -66,9 +66,8 @@ export function ChangePasswordForm({
           onChange={(e) => setCurrent(e.target.value)}
           required
         />
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="pw-new">{t("password.new")}</Label>
+      </Field>
+      <Field label={t("password.new")} hint={t("password.minLength", { n: minLength })}>
         <Input
           id="pw-new"
           type="password"
@@ -78,10 +77,8 @@ export function ChangePasswordForm({
           onChange={(e) => setNext(e.target.value)}
           required
         />
-        <p className="text-xs text-muted-foreground">{t("password.minLength", { n: minLength })}</p>
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="pw-confirm">{t("password.repeat")}</Label>
+      </Field>
+      <Field label={t("password.repeat")}>
         <Input
           id="pw-confirm"
           type="password"
@@ -90,14 +87,12 @@ export function ChangePasswordForm({
           onChange={(e) => setConfirm(e.target.value)}
           required
         />
-      </div>
+      </Field>
       {error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
+        <Notice tone="danger">{error}</Notice>
       ) : null}
-      <Button type="submit" tooltip={false} disabled={saving} className="mt-1">
-        {saving ? t("password.saving") : submitLabel ?? t("password.change")}
+      <Button type="submit" tooltip={false} disabled={saving}>
+        {saving ? <Spinner /> : null}{submitLabel ?? t("password.change")}
       </Button>
     </form>
   );

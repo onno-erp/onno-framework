@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
-import { LoaderCircle, MessageCircle, X } from "lucide-react";
+import { MessageCircle, X } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { useMessages } from "../../providers/messages-provider";
 import { Button } from "../ui/button";
+import { Spinner } from "../ui/spinner";
 
 /**
  * The agent strip: open chats, the agent button and the history, on the canvas under the content
@@ -138,7 +139,7 @@ export function AgentTabs({ tabs, activeId, selectedId, idPrefix, panelId, onSel
           onKeyDown={event => onKeyDown(event, index)}
           onClick={() => onToggle(tab.id)}>
           {(tab.loading || tab.unread) && <span aria-hidden className="grid size-3.5 shrink-0 place-items-center">
-            {tab.loading ? <LoaderCircle className="animate-spin text-primary motion-reduce:animate-none" />
+            {tab.loading ? <Spinner className="text-primary" />
               : <span className="size-1.5 rounded-full bg-primary" />}
           </span>}
           <span className="truncate">{tab.label}</span>

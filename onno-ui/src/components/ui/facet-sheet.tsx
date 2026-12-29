@@ -4,6 +4,8 @@ import { createContext, useContext, useRef, useState, useCallback, useEffect, ty
 import { X } from "lucide-react";
 import { Drawer } from "vaul";
 import { FocusScope } from "@radix-ui/react-focus-scope";
+import { Button } from "./button";
+import { cn } from "../../lib/utils";
 import { useMessages } from "../../providers/messages-provider";
 import { useViewport, type Viewport } from "../../lib/viewport";
 
@@ -52,6 +54,7 @@ export function FacetSheet({
   open = true,
   onClose,
   footer,
+  wide = false,
   children,
 }: {
   label: string;
@@ -59,6 +62,8 @@ export function FacetSheet({
   open?: boolean;
   onClose: () => void;
   footer?: ReactNode;
+  /** A wider tablet modal: two months side by side. */
+  wide?: boolean;
   children: ReactNode;
 }) {
   const t = useMessages();
@@ -103,17 +108,10 @@ export function FacetSheet({
       <ModalFocus onOpen={() => contentRef.current?.focus()}>
       <div ref={setContentRef} tabIndex={-1} className="fixed inset-0 z-50 flex items-center justify-center p-6 outline-none" role="dialog" aria-modal="true" aria-label={label}>
         <button type="button" tabIndex={-1} aria-label={t("action.close")} className={`absolute inset-0 ${dialogBackdropClass}`} onClick={onClose} />
-        <div className="relative flex max-h-[82dvh] w-full max-w-xl flex-col overflow-hidden rounded-card border bg-popover text-popover-foreground shadow-raised outline-none">
+        <div className={cn("relative flex max-h-[82dvh] w-full flex-col overflow-hidden rounded-card border bg-popover text-popover-foreground shadow-raised outline-none", wide ? "max-w-[45rem]" : "max-w-xl")}>
           <div className="flex shrink-0 items-center justify-between border-b px-4 py-3">
             <span className="text-sm font-medium">{label}</span>
-            <button
-              type="button"
-              aria-label={t("action.close")}
-              onClick={onClose}
-              className="grid size-8 place-items-center rounded-md text-muted-foreground outline-none transition hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <X className="size-4" />
-            </button>
+            <SheetCloseButton onClick={onClose} />
           </div>
           <DialogPortalContext.Provider value={portalContainer}><div className="min-h-0 flex-1 overflow-y-auto">{children}</div></DialogPortalContext.Provider>
           {footer ? <div className="flex shrink-0 gap-2 border-t px-4 py-3">{footer}</div> : null}
@@ -145,20 +143,23 @@ export function FacetSheet({
           <Drawer.Title className="sr-only">{label}</Drawer.Title>
           <div className="flex shrink-0 items-center justify-between px-4 pt-2">
             <span className="text-sm font-medium">{label}</span>
-            <button
-              type="button"
-              aria-label={t("action.close")}
-              onClick={onClose}
-              className="grid size-8 place-items-center rounded-md text-muted-foreground outline-none transition hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <X className="size-4" />
-            </button>
+            <SheetCloseButton onClick={onClose} />
           </div>
           <DialogPortalContext.Provider value={portalContainer}><div className="min-h-0 flex-1 overflow-y-auto">{children}</div></DialogPortalContext.Provider>
           {footer ? <div className="flex shrink-0 gap-2 border-t px-4 pt-3">{footer}</div> : null}
         </Drawer.Content>
       </Drawer.Portal>
     </Root></FacetSheetContext.Provider>
+  );
+}
+
+function SheetCloseButton({ onClick }: { onClick: () => void }) {
+  const t = useMessages();
+  return (
+    <Button type="button" variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground hover:text-foreground"
+      tooltip={t("action.close")} aria-label={t("action.close")} onClick={onClick}>
+      <X aria-hidden="true" />
+    </Button>
   );
 }
 

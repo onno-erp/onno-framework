@@ -45,7 +45,7 @@ export type FieldCustomization = {
   hideInList?: boolean;
   hideInForm?: boolean;
   group?: string;
-  /** The field's share of the form row (default: `"half"` for references, choices, dates and numbers, else `"full"`); two `"half"` fields pair up. */
+  /** The field's share of the form row (default: `"half"` for references, choices, dates and numbers, else `"full"`); two `"half"` fields pair up. In a line grid a `"full"` column takes the spare width and a `"half"` one keeps to its content. */
   width?: FieldWidth;
   /** The control the field edits with (and, for media/colors, how its list cell shows). */
   input?: FieldInput;
@@ -55,8 +55,11 @@ export type FieldCustomization = {
   render?: (value: unknown, record: EntityRecord) => ReactNode;
   placeholder?: string;
   hint?: string;
-  /** Ref picker: secondary column shown under each option. */
-  refSecondary?: string;
+  /**
+   * Ref picker: the target field(s) shown under each option, over the target's own
+   * `reference.secondary`. An empty list shows the name alone.
+   */
+  refSecondary?: string | string[];
   /**
    * Picker cascade: the picker offers only records whose field equals one of this form's fields,
    * `{ supplier: "supplier" }` (target field → this form's field; a row column reads its row first).
@@ -86,6 +89,8 @@ export type EntityCustomization = {
    * "Order SO-42" instead of the entity's plural name.
    */
   singular?: string;
+  /** How this entity's records read where another record picks one. */
+  reference?: ReferenceCustomization;
   /** Conditional row tint, evaluated per list row. */
   rowStyle?: (row: EntityRecord) => RowTone;
   /**
@@ -105,6 +110,18 @@ export type EntityCustomization = {
    * join entity that reference this record, edited like a tabular section and saved with it.
    */
   relations?: Record<string, RelationCustomization>;
+};
+
+/**
+ * How an entity's records read as options of a reference picker, in every form, line, relation and
+ * command that picks one. A field's own `refSecondary` wins.
+ */
+export type ReferenceCustomization = {
+  /**
+   * The fields on the muted line under each option's name, in order: `["phone", "city"]`. Omitted,
+   * the first informative columns of the entity's list, then its code. Empty: the name alone.
+   */
+  secondary?: string[];
 };
 
 /**
@@ -221,10 +238,11 @@ export type ListFilter = {
   icon?: IconSource;
   /**
    * The control; omitted, it follows the field's type: an enum or reference → `"multiOptions"`, a
-   * date → `"dateRange"`, a number → `"numberRange"`, text → `"contains"`.
+   * date → `"dateRange"`, a number → `"numberRange"`, a yes/no field → `"options"` (Yes / No),
+   * text → `"contains"`.
    */
   type?: ListFilterType;
-  /** Fixed choices. Omit for an enum field (its labels/colors come from the model). */
+  /** Fixed choices. Omit for an enum field (its labels/colors come from the model) and a yes/no field. */
   options?: ListFilterOption[] | string[];
   /**
    * Load the choices from a catalog's records (its logical name, `"Employees"`): value = record id,
@@ -296,20 +314,27 @@ export function applyListOptions(list: ListDescriptor, o: ListCustomization): Li
     const defaults = list.filters ?? [];
     raw.filters = o.filters.map((f) => {
       const fallback = defaults.find((d) => d.key === f.field);
+      const type = f.type ?? fallback?.type ?? inferFilterType(list, f);
+      const options = f.optionsFrom
+        ? []
+        : f.options
+          ? f.options.map((opt) => (typeof opt === "string" ? { value: opt, label: opt } : opt))
+          : fallback?.options ?? [];
+      const picks = type === "options" || type === "multiOptions";
+      // A yes/no field needs no choices of its own: the list offers Yes and No.
+      const boolean = picks && !options.length && !f.optionsFrom && fieldType(list, f.field) === "boolean";
+      if (picks && !options.length && !f.optionsFrom && !boolean) warnEmptyFilter(list, f.field);
       return {
         key: f.field,
         label: f.label,
         ...(f.icon ? { icon: f.icon } : {}),
         // The server's own filter knows its key: a feed's computed facet ("pipelineStage") has no column to derive.
         column: fallback?.column ?? columnFor(list, f.field),
-        type: f.type ?? fallback?.type ?? inferFilterType(list, f),
+        type,
+        ...(boolean ? { boolean: true } : {}),
         // Choices loaded from a catalog's records by the list itself.
         ...(f.optionsFrom ? { optionsFrom: f.optionsFrom } : {}),
-        options: f.optionsFrom
-          ? []
-          : f.options
-            ? f.options.map((opt) => (typeof opt === "string" ? { value: opt, label: opt } : opt))
-            : fallback?.options ?? [],
+        options,
       };
     });
   }
@@ -344,17 +369,17 @@ export function applyListOptions(list: ListDescriptor, o: ListCustomization): Li
 const AGGREGATE_FNS = ["sum", "avg", "min", "max"] as const;
 
 /**
- * A filter's control from its field's type: an enum or reference picks among values, a date or a
- * number takes a range, text a substring. Fixed or catalog-loaded choices make it a multi-select.
+ * A filter's control from its field's type: an enum or reference picks among values, a yes/no field
+ * one of its two, a date or a number takes a range, text a substring. Fixed or catalog-loaded choices make it a multi-select.
  */
 function inferFilterType(list: ListDescriptor, f: ListFilter): ListFilterType {
   if (f.options || f.optionsFrom) return "multiOptions";
-  const type = list.columns.find((c) => c.fieldName === f.field || c.columnName === f.field)?.type;
-  switch (type) {
+  switch (fieldType(list, f.field)) {
     case "enum":
     case "ref":
-    case "boolean":
       return "multiOptions";
+    case "boolean":
+      return "options";
     case "date":
       return "dateRange";
     case "number":
@@ -362,6 +387,23 @@ function inferFilterType(list: ListDescriptor, f: ListFilter): ListFilterType {
     default:
       return "contains";
   }
+}
+
+function fieldType(list: ListDescriptor, field: string) {
+  return list.columns.find((c) => c.fieldName === field || c.columnName === field)?.type;
+}
+
+const warnedFilters = new Set<string>();
+
+/** Tells the app's author, once, about a filter that can never offer anything to choose. */
+function warnEmptyFilter(list: ListDescriptor, field: string) {
+  const key = `${list.kind}/${list.name}/${field}`;
+  if (!import.meta.env?.DEV || warnedFilters.has(key)) return;
+  warnedFilters.add(key);
+  console.warn(`[onno] The "${field}" filter of ${list.name} has nothing to choose from. `
+    + (fieldType(list, field) === "ref"
+      ? 'Name the catalog its values come from: `optionsFrom: "Employees"`.'
+      : 'Give it `options` or `optionsFrom`, or a `type` that needs none, such as `"contains"`.'));
 }
 
 function labelFor(list: ListDescriptor, field: string): string {

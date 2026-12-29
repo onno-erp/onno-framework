@@ -1,7 +1,8 @@
 import { useMessages } from "../../providers/messages-provider";
 import { useRef, useState } from "react";
 import { toast } from "../ui/toast";
-import { FileUp, Loader2, Paperclip, Trash2, Upload } from "lucide-react";
+import { Spinner } from "../ui/spinner";
+import { FileUp, Paperclip, Trash2, Upload } from "lucide-react";
 import {
   Attachment,
   AttachmentAction,
@@ -116,7 +117,7 @@ export function FilePicker({
       >
         <AttachmentMedia>
           {busy ? (
-            <Loader2 className="animate-spin" aria-hidden="true" />
+            <Spinner />
           ) : hasFile ? (
             <Paperclip aria-hidden="true" />
           ) : (
@@ -153,7 +154,7 @@ export function FilePicker({
                 disabled={disabled || busy}
                 aria-label={t("upload.replaceFile")}
               >
-                {busy ? <Loader2 className="animate-spin" /> : <Upload />}
+                {busy ? <Spinner /> : <Upload />}
               </AttachmentAction>
               <AttachmentAction
                 type="button"

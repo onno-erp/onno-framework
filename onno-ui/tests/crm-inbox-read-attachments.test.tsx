@@ -159,7 +159,7 @@ it("accepts dropped files without sending a reply and keeps the target visible a
 });
 it("leaves text drags alone and rejects files when the channel cannot attach", async () => {
   const {container,fetcher}=mount({delivery:Promise.resolve(response({...connected,maxAttachments:0,attachmentReason:"Files are not supported"}))});
-  await waitFor(()=>expect(screen.getByRole("button",{name:"Attach files"}).parentElement).toHaveAttribute("title","Files are not supported"));
+  await waitFor(()=>expect(screen.getByRole("button",{name:"Attach files"})).toHaveAccessibleDescription("Files are not supported"));
   const zone=container.querySelector('[data-file-drop-zone]')!;
   expect(fireEvent.dragOver(zone,{dataTransfer:{types:["text/plain"]}})).toBe(true);
   expect(screen.queryByText("Drop files to attach")).not.toBeInTheDocument();

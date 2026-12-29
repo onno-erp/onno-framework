@@ -1,4 +1,4 @@
-import { isValidElement, useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
+import { Fragment, isValidElement, useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
 import { Calendar, ChevronRight, CircleDashed, Hash, ListFilter, Plus, Type, X } from "lucide-react";
 import { Icon, type IconSource } from "../../lib/icons";
 import { cn } from "../../lib/utils";
@@ -7,12 +7,15 @@ import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 import { Button } from "../ui/button";
 import { ExpandSurface, useLastPresent } from "../ui/expand-surface";
 import {
-  ContextMenuCheckboxItem, ContextMenuItem, ContextMenuLabel, ContextMenuSearch, ContextMenuSeparator, ContextMenuSub, DropdownMenu,
+  ContextMenuCheckboxItem, ContextMenuItem, ContextMenuSearch, ContextMenuSeparator, ContextMenuSub, DropdownMenu,
 } from "../ui/context-menu";
 import { useTouchLayout } from "../ui/facet-sheet";
 import { Input } from "../ui/input";
+import { SearchInput } from "../ui/search-input";
 import { DateRangePanel, fmtDay } from "./date-range-facet";
+import { matchingOptions, useOptionSearch, type OptionLookup } from "./filter-options";
 import { numberRangeLabel, normalizeNumberBound } from "./list-defaults";
+import { FilterOptionsMessage, moreMatches, useMoreRowFocus, type FilterOptionsState } from "./list-facets";
 
 /** An icon by name or component, or a ready element (a brand logo). */
 export type FilterMenuIcon = IconSource | ReactElement;
@@ -37,7 +40,11 @@ interface FilterMenuItemBase {
  * when its choices come and go (accounts of the picked channel), so it stays a submenu with one left.
  */
 export type FilterMenuItem = FilterMenuItemBase & (
-  | { type?: "options"; options: readonly FilterMenuOption[]; multi?: boolean; list?: boolean; selected: readonly string[]; onChange: (selected: string[]) => void }
+  | { type?: "options"; options: readonly FilterMenuOption[]; multi?: boolean; list?: boolean; selected: readonly string[]; onChange: (selected: string[]) => void;
+      /** Why there are no choices; the filter then stays in the menu and says so. `onRetry` loads them again. */
+      state?: FilterOptionsState; onRetry?: () => void;
+      /** The catalog `options` are only the first records of: what is typed is looked up there too. */
+      searchCatalog?: string }
   | { type: "text"; value: string; onChange: (value: string) => void }
   | { type: "dates" | "numbers"; from: string; to: string; onChange: (range: { from: string; to: string }) => void }
 );
@@ -127,8 +134,8 @@ function TextPanel({ item, onDone }: { item: Extract<FilterMenuItem, { type: "te
   useEffect(() => commit, [commit]);
   return (
     <div className="p-1">
-      <Input aria-label={item.label} placeholder={item.label} value={text} className={fieldClass}
-        onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { commit(); onDone(); } }} />
+      <SearchInput aria-label={item.label} placeholder={item.label} value={text} className={fieldClass}
+        onValueChange={setText} onKeyDown={(event) => { if (event.key === "Enter") { commit(); onDone(); } }} />
     </div>
   );
 }
@@ -163,22 +170,38 @@ function NumbersPanel({ item, onDone }: { item: Extract<FilterMenuItem, { type: 
 /** More choices than this get a field to narrow them. */
 const SEARCH_FROM = 9;
 
+/** Reads on in a search with more matches than are shown. `of` names the filter where the menu mixes several. */
+function MoreRow({ lookup, of }: { lookup: OptionLookup | undefined; of?: string }) {
+  const more = moreMatches(lookup, useMessages());
+  return more ? <MoreItem more={more} of={of} /> : null;
+}
+
+function MoreItem({ more, of }: { more: NonNullable<ReturnType<typeof moreMatches>>; of?: string }) {
+  const ref = useMoreRowFocus();
+  return (
+    <ContextMenuItem ref={ref} data-menu-action="" aria-busy={more.busy || undefined} closeOnSelect={false} onSelect={more.run} className="text-muted-foreground">
+      {of ? <><span className="shrink-0">{of}</span><ChevronRight aria-hidden="true" className="-mx-1 !size-3" /></> : null}{more.label}
+    </ContextMenuItem>
+  );
+}
+
 /** One filter's rows: its choices, or the control its type takes. */
 function FilterRows({ item, onDone }: { item: FilterMenuItem; onDone: () => void }) {
   const t = useMessages();
   const touch = useTouchLayout();
   const [query, setQuery] = useState("");
+  const catalog = isOptions(item) ? item.searchCatalog : undefined;
+  const remote = useOptionSearch([catalog], query)(catalog);
   if (isOptions(item)) {
-    const q = query.trim().toLowerCase();
-    const found = item.options.filter((option) => option.label.toLowerCase().includes(q));
+    const found = matchingOptions(item.options, query, remote?.options);
     return <>
-      {item.options.length >= SEARCH_FROM ? <ContextMenuSearch value={query} onValueChange={setQuery} placeholder={t("list.filterOptions")} /> : null}
+      {item.options.length >= SEARCH_FROM || catalog ? <ContextMenuSearch value={query} onValueChange={setQuery} placeholder={t("list.filterOptions")} /> : null}
       {found.map((option) => (
         <ContextMenuCheckboxItem key={option.value} checked={item.selected.includes(option.value)} onSelect={() => toggleOption(item, option.value)}>
           <OptionGlyph option={option} /><span className="min-w-0 truncate">{option.label}</span>
         </ContextMenuCheckboxItem>
       ))}
-      {found.length ? null : <ContextMenuLabel>{t("empty.noMatches")}</ContextMenuLabel>}
+      {found.length || remote?.hasMore ? <MoreRow lookup={remote} /> : <FilterOptionsMessage state={item.state ?? remote?.state} onRetry={item.state ? item.onRetry : remote?.onRetry} searching={!!query.trim() && item.options.length > 0} className="py-3" />}
     </>;
   }
   if (item.type === "text") return <TextPanel item={item} onDone={onDone} />;
@@ -241,9 +264,22 @@ export function FilterMenu({ items, shortcut = true, trigger: look = "icon", foo
   const q = query.trim().toLowerCase();
   const named = (item: FilterMenuItem) => item.label.toLowerCase().includes(q);
   const switches = items.filter(isSwitch).filter(isOptions).filter(named);
-  const rest = items.filter((item) => !isSwitch(item) && (!isOptions(item) || item.options.length > 0));
+  const rest = items.filter((item) => !isSwitch(item) && (!isOptions(item) || item.options.length > 0 || !!item.state));
   const filters = rest.filter(named);
-  const choices = q ? rest.filter(isOptions).flatMap((item) => item.options.filter((option) => option.label.toLowerCase().includes(q)).map((option) => ({ item, option }))) : [];
+  const search = useOptionSearch(open ? rest.map((item) => (isOptions(item) ? item.searchCatalog : undefined)) : [], query);
+  // Choices that are not there yet, or never came, count as much as a search that is not done.
+  const lookups = rest.filter(isOptions).map((item): OptionLookup | undefined => {
+    const found = search(item.searchCatalog);
+    return item.state === "loading" || item.state === "failed" ? { options: found?.options ?? [], hasMore: false, onMore: () => {}, state: item.state, onRetry: item.onRetry } : found;
+  });
+  const choices = q ? rest.filter(isOptions).map((item, i) => ({ item, lookup: lookups[i], options: matchingOptions(item.options, query, lookups[i]?.options) }))
+    .filter(({ options, lookup }) => options.length || lookup?.hasMore) : [];
+  const found = switches.length + filters.length + choices.length > 0;
+  // One message for them all: a failure that can be tried again before one that cannot.
+  const unread = lookups.find((lookup) => lookup?.state === "failed" && lookup.onRetry) ?? lookups.find((lookup) => lookup?.state);
+  // Beside matches, a filter still being searched, or whose search failed, says so under its own name.
+  const waiting = found && q ? rest.filter(isOptions).map((item, i) => ({ item, lookup: lookups[i] }))
+    .filter(({ item, lookup }) => lookup?.state && !choices.some((choice) => choice.item === item)) : [];
   const active = items.some(filterMenuItemActive);
 
   return (
@@ -270,15 +306,18 @@ export function FilterMenu({ items, shortcut = true, trigger: look = "icon", foo
           <FilterRows item={item} onDone={() => change(false)} />
         </ContextMenuSub>
       ))}
-      {choices.map(({ item, option }) => (
-        <ContextMenuCheckboxItem key={`${item.key}/${option.value}`} checked={item.selected.includes(option.value)} onSelect={() => toggleOption(item, option.value)}>
+      {choices.map(({ item, options, lookup }) => <Fragment key={item.key}>
+        {options.map((option) => <ContextMenuCheckboxItem key={option.value} checked={item.selected.includes(option.value)} onSelect={() => toggleOption(item, option.value)}>
           <Glyph icon={itemIcon(item)} /><span className="shrink-0 text-muted-foreground">{item.label}</span>
           <ChevronRight aria-hidden="true" className="-mx-1 !size-3 text-muted-foreground" /><OptionGlyph option={option} /><span className="min-w-0 truncate">{option.label}</span>
-        </ContextMenuCheckboxItem>
-      ))}
-      {switches.length + filters.length + choices.length ? null : <ContextMenuLabel>{t("empty.noMatches")}</ContextMenuLabel>}
-      {active ? <><ContextMenuSeparator /><ContextMenuItem onSelect={() => items.filter(filterMenuItemActive).forEach(clearItem)}><X aria-hidden="true" className="text-muted-foreground" />{t("list.clearAll")}</ContextMenuItem></> : null}
-      {footer ? <><ContextMenuSeparator />{footer}</> : null}
+        </ContextMenuCheckboxItem>)}
+        <MoreRow lookup={lookup} of={item.label} />
+      </Fragment>)}
+      {waiting.map(({ item, lookup }) => <MoreRow key={item.key} lookup={lookup} of={item.label} />)}
+      {found ? null
+        : <FilterOptionsMessage state={unread?.state} onRetry={unread?.onRetry} searching className="py-3" />}
+      {active ? <><ContextMenuSeparator /><ContextMenuItem data-menu-action="" onSelect={() => items.filter(filterMenuItemActive).forEach(clearItem)}><X aria-hidden="true" className="text-muted-foreground" />{t("list.clearAll")}</ContextMenuItem></> : null}
+      {footer ? <><ContextMenuSeparator /><div data-menu-action="">{footer}</div></> : null}
     </DropdownMenu>
   );
 }
@@ -329,7 +368,7 @@ export function FilterChips({ items, footer, className }: { items: readonly Filt
         {shown.map((item) => <FilterChip key={item.key} item={item} />)}
         <FilterMenu items={items} shortcut={false} trigger="add" footer={footer} />
         {shown.length > 2 ? (
-          <button type="button" onClick={() => active.forEach(clearItem)} className="ml-auto h-6 rounded-control px-1.5 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">{t("list.clearAll")}</button>
+          <Button variant="ghost" tooltip={t("list.clearFilters")} onClick={() => active.forEach(clearItem)} className="ml-auto h-6 px-1.5 text-xs font-normal text-muted-foreground hover:text-foreground">{t("list.clearAll")}</Button>
         ) : null}
       </div></div>
     </ExpandSurface>
