@@ -984,9 +984,11 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
         }
       }
       undoHistory.close(undo);
+      // A picker that waits for this record could not show it, and must not be given a later one.
+      if (hidden && !isEdit) quickCreate.cancel(kind, name);
       if (!onScreen.current) {
         // Left while saving: the record is stored, and what is on screen now is not this form's to close.
-        if (!isEdit && (hidden || !quickCreate.consume(kind, name, savedId))) toastUndoable(t("toast.saved"), undo);
+        if (!isEdit && !quickCreate.consume(kind, name, savedId)) toastUndoable(t("toast.saved"), undo);
         return;
       }
       dirty.clear(); // saved — nothing left for the discard guard to protect

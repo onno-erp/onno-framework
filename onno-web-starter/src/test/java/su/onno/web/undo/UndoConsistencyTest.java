@@ -252,6 +252,33 @@ class UndoConsistencyTest {
     }
 
     @Test
+    void askingForUndoDoesNotRefuseAWriteToARecordTheCallerDidNotSee() {
+        Map<String, Object> shown = Map.of("city", "Oslo", "version", 0);
+        sameAnswer("LOCAL", shown, ORDERS + "/" + order(Map.of("city", "Rome")), ORDERS + "/" + order(Map.of("city", "Rome")));
+        String customers = "/api/catalogs/UdCustomers/";
+        sameAnswer("STAFF", Map.of("description", "shown", "version", 0), customers + customer("hidden"), customers + customer("hidden"));
+
+        Answer deleted = send("LOCAL", HttpMethod.DELETE, ORDERS + "/" + order(Map.of("city", "Rome")), null);
+        assertThat(deleted.status).as(deleted.body.toString()).isEqualTo(200);
+        assertIrreversible(deleted);
+    }
+
+    /** The same write to two equal records, without and with undo. */
+    private void sameAnswer(String role, Map<String, Object> body, String plainPath, String path) {
+        Answer plain = send(role, HttpMethod.PUT, plainPath, body, false);
+        assertThat(plain.status).as(plain.body.toString()).isEqualTo(200);
+        Answer recorded = send(role, HttpMethod.PUT, path, body);
+        assertThat(recorded.status).as(recorded.body.toString()).isEqualTo(200);
+        assertIrreversible(recorded);
+        JsonNode expected = ((ObjectNode) plain.body).without(OWN);
+        JsonNode actual = ((ObjectNode) recorded.body).without(OWN);
+        assertThat(actual).isEqualTo(expected);
+    }
+
+    /** What differs between two equal records. */
+    private static final List<String> OWN = List.of("@undo", "id", "number", "date", "code");
+
+    @Test
     void aWriteThatChangedNothingAnswersWithABody() {
         String path = "/api/catalogs/UdCustomers/" + customer("gone");
         assertThat(send("STAFF", HttpMethod.DELETE, path, null).steps()).isNotEmpty();
@@ -495,8 +522,12 @@ class UndoConsistencyTest {
     }
 
     private Answer send(String role, HttpMethod method, String path, Map<String, Object> body) {
+        return send(role, method, path, body, true);
+    }
+
+    private Answer send(String role, HttpMethod method, String path, Map<String, Object> body, boolean undo) {
         try {
-            var request = request(method, path).header("X-Onno-Undo", "true")
+            var request = request(method, path).header("X-Onno-Undo", String.valueOf(undo))
                     .principal(UsernamePasswordAuthenticationToken.authenticated(
                             role.toLowerCase() + "@undo.test", "n/a", List.of(new SimpleGrantedAuthority("ROLE_" + role))));
             if (body != null) request.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));

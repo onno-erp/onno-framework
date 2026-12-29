@@ -5,9 +5,9 @@
  */
 import { expectTypeOf } from "vitest";
 import {
-  Chart, EntityList, Row, Stat, count, formatRecordNumber, links, openRoute, sum, useRecords,
+  Chart, EntityList, Row, Stat, count, formatRecordNumber, links, openRoute, sum, usePostDocument, useRecords, useUnpostDocument,
   type AppDefinition, type DateField, type EntityCustomization, type LucideIcon, type Measure,
-  type NumericField, type ValueFormat, type Where,
+  type NumericField, type RecordOf, type ValueFormat, type Where,
 } from "@onno/ui";
 import { Icon as IconByName, Truck, ArrowRight, Activity, ShoppingCart, type LucideIcon as IconsEntryName } from "@onno/ui/icons";
 import { OrderStatus } from "./model";
@@ -37,6 +37,11 @@ expectTypeOf(count("Customers")).toEqualTypeOf<Measure<"Customers">>();
 sum("Orders", "note");
 // @ts-expect-error an entity the model does not have
 count("Invoices");
+
+// ---- posting hooks: a posting may hide the document from its user ------------------------------
+
+expectTypeOf<Awaited<ReturnType<ReturnType<typeof usePostDocument<"Orders">>["mutateAsync"]>>>().toEqualTypeOf<RecordOf<"Orders"> | undefined>();
+expectTypeOf<Awaited<ReturnType<ReturnType<typeof useUnpostDocument<"Orders">>["mutateAsync"]>>>().toEqualTypeOf<RecordOf<"Orders"> | undefined>();
 
 // ---- widget props ------------------------------------------------------------------------------
 

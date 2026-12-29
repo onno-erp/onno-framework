@@ -277,10 +277,10 @@ export const useCreateRecord = data.useCreateRecord as unknown as <E extends Ent
 export const useUpdateRecord = data.useUpdateRecord as unknown as <E extends EntityName>(entity: E) => EntityMutation<{ id: string; values: ValuesOf<E> }, RecordOf<E>>;
 /** Delete (soft-delete) a record by id. */
 export const useDeleteRecord = data.useDeleteRecord as <E extends EntityName>(entity: E) => EntityMutation<string, void>;
-/** Post a document by id (writes its register movements). */
-export const usePostDocument = data.usePostDocument as unknown as <E extends DocumentName>(entity: E) => EntityMutation<string, RecordOf<E>>;
-/** Unpost a document by id (reverses its movements). */
-export const useUnpostDocument = data.useUnpostDocument as unknown as <E extends DocumentName>(entity: E) => EntityMutation<string, RecordOf<E>>;
+/** Post a document by id (writes its register movements). Resolves to undefined when that took the document out of the user's sight. */
+export const usePostDocument = data.usePostDocument as unknown as <E extends DocumentName>(entity: E) => EntityMutation<string, RecordOf<E> | undefined>;
+/** Unpost a document by id (reverses its movements). Resolves like {@link usePostDocument}. */
+export const useUnpostDocument = data.useUnpostDocument as unknown as <E extends DocumentName>(entity: E) => EntityMutation<string, RecordOf<E> | undefined>;
 /**
  * Run one of the entity's commands (a `Commands` bean's) by key: `run.mutate({ id, inputs })` for a
  * record command, `run.mutate({ inputs })` for a collection command. Queries over the entity refresh.

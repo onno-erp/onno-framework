@@ -763,7 +763,8 @@ hold on to it for as long as undo should be offered.
     movements are in the registers. Post or unpost the document again instead;
   - a save that changes a posted document's own fields or lines. When only its `@relations` rows changed,
     they can be put back;
-  - a write by someone who may not read the entity, or that took the record out of their sight.
+  - a write by someone who may not read the entity, to a record they could not see before, or that took the
+    record out of their sight.
     A posting then answers with `@undo` alone, without the record.
 - `@undo` is absent when nothing was changed; the answer still has a body, `{}` at least. When a write got
   no answer, an empty or an unreadable one, it may have

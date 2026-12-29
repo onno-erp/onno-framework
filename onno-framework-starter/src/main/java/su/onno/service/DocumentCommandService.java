@@ -129,9 +129,11 @@ public class DocumentCommandService {
             // Both states are read under the row lock, so another save is in neither or in both.
             return store.inTransaction(() -> {
                 guard.lock(desc.tableName(), id);
-                Map<String, Object> before = query.get(subject, desc, id);
+                Map<String, Object> before = snapshot(desc, id, subject);
                 Map<String, Object> updated = updateRecord(desc, id, requestBody, subject);
-                undo.updated(undoable(desc, subject), before, updated, EntityWriteAliases.document(desc, requestBody));
+                // The caller may write a record they do not see: there is no old state to give back to them.
+                if (before == null) undo.cannotUndo();
+                else undo.updated(undoable(desc, subject), before, updated, EntityWriteAliases.document(desc, requestBody));
                 return updated;
             });
         });
@@ -247,7 +249,7 @@ public class DocumentCommandService {
         }));
     }
 
-    /** The record as the caller sees it, or null when the change took it out of their sight. */
+    /** The record as the caller sees it, or null when they do not. */
     private Map<String, Object> snapshot(DocumentDescriptor desc, UUID id, AccessSubject subject) {
         try {
             return query.get(subject, desc, id);

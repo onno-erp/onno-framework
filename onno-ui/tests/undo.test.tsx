@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("@/components/ui/toast", () => ({
@@ -9,7 +10,10 @@ import { RecordForm, type FormDescriptor } from "@/components/entities/record-fo
 import { RecordActions } from "@/components/actions/record-actions";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
+import { setModel } from "@/lib/model-store";
 import { listenForNavigation } from "@/lib/navigation";
+import { queryClient, usePostDocument, useUnpostDocument } from "@/lib/query";
+import { QuickCreateProvider, useQuickCreate, type QuickCreate } from "@/lib/quick-create";
 import { toastUndoable, undo, useUndoShortcuts } from "@/lib/undo";
 import { undoHistory, undoTogether, type UndoEntry } from "@/lib/undo-history";
 
@@ -352,6 +356,43 @@ it("a new document that posting hides is not opened", async () => {
   expect(toast.success).toHaveBeenCalledExactlyOnceWith("Saved");
   expect(opened).toEqual([]);
   stop();
+});
+
+it.each(["on screen", "after leaving"])("a new document that posting hides is no longer awaited by a picker (%s)", async (where) => {
+  hides = true;
+  let quickCreate!: QuickCreate;
+  function Picker() {
+    quickCreate = useQuickCreate();
+    return null;
+  }
+  const { id: _, ...initial } = form.initial as Record<string, unknown>;
+  const ui = (open: boolean) => <QuickCreateProvider><Picker />
+    {open ? <RecordForm form={{ ...form, id: null, meta: { ...form.meta, postable: true }, initial }} /> : null}</QuickCreateProvider>;
+  const { rerender } = render(ui(true));
+  const token = quickCreate.request("documents", "orders");
+  fireEvent.click(screen.getByRole("button", { name: "Post" }));
+  if (where === "after leaving") rerender(ui(false));
+  await waitFor(() => expect(toast.success).toHaveBeenCalledExactlyOnceWith("Saved"));
+  expect(quickCreate.claim("documents", "orders", token, true)).toBeNull();
+  // A later create has nothing to do with that picker.
+  expect(quickCreate.consume("documents", "orders", "2")).toBe(false);
+});
+
+it("the posting hooks resolve to nothing when the document is hidden", async () => {
+  let post!: ReturnType<typeof usePostDocument>;
+  let unpost!: ReturnType<typeof useUnpostDocument>;
+  setModel({ entities: [{ kind: "documents", name: "orders", logicalName: "Orders", title: "Orders", context: "",
+    route: "/documents/orders", canWrite: true }] } as never);
+  function Hooks() {
+    post = usePostDocument("Orders");
+    unpost = useUnpostDocument("Orders");
+    return null;
+  }
+  render(<QueryClientProvider client={queryClient}><Hooks /></QueryClientProvider>);
+  await act(async () => { expect(await post.mutateAsync("1")).toMatchObject({ id: "1" }); });
+  hides = true;
+  await act(async () => { expect(await post.mutateAsync("1")).toBeUndefined(); });
+  await act(async () => { expect(await unpost.mutateAsync("1")).toBeUndefined(); });
 });
 
 it.each(["post", "unpost"])("closes a record that the %s action hid, unless it has unsaved edits", async (action) => {

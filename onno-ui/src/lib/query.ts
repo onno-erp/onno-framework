@@ -1,3 +1,4 @@
+import { isHidden } from "./hidden-record";
 import { QueryClient, useMutation, useQuery, type UseMutationResult, type UseQueryResult } from "@tanstack/react-query";
 import { allRegisterRows, api } from "./api";
 import { subscribeUiEvents } from "./ui-event-bus";
@@ -318,17 +319,19 @@ export function useDeleteRecord(entity: string): Mutation<string, void> {
     e.kind === "documents" ? api.deleteDocument(e.name, id) : api.deleteCatalogItem(e.name, id));
 }
 
+const visible = (answer: EntityRecord): EntityRecord | undefined => (isHidden(answer) ? undefined : answer);
+
 /**
  * Post a document (or repost a posted one): writes its register movements. Resolves to the document, or to
- * `{}` when posting took it out of the user's sight.
+ * undefined when posting took it out of the user's sight.
  */
-export function usePostDocument(entity: string): Mutation<string, EntityRecord> {
-  return useEntityMutation(entity, (e, id) => api.postDocument(e.name, id));
+export function usePostDocument(entity: string): Mutation<string, EntityRecord | undefined> {
+  return useEntityMutation(entity, async (e, id) => visible(await api.postDocument(e.name, id)));
 }
 
 /** Unpost a document: reverses its register movements. Resolves like {@link usePostDocument}. */
-export function useUnpostDocument(entity: string): Mutation<string, EntityRecord> {
-  return useEntityMutation(entity, (e, id) => api.unpostDocument(e.name, id));
+export function useUnpostDocument(entity: string): Mutation<string, EntityRecord | undefined> {
+  return useEntityMutation(entity, async (e, id) => visible(await api.unpostDocument(e.name, id)));
 }
 
 /**
