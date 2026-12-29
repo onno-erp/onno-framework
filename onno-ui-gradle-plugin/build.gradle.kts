@@ -23,8 +23,8 @@ dependencies {
     // Drives the managed Node install and the npm invocations the plugin adds to a consumer build.
     implementation("com.github.node-gradle:gradle-node-plugin:7.1.0")
     testImplementation(gradleTestKit())
-    testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
-    testImplementation("org.assertj:assertj-core:3.27.3")
+    testImplementation("org.junit.jupiter:junit-jupiter:5.14.5")
+    testImplementation("org.assertj:assertj-core:3.27.7")
 }
 
 tasks.test {

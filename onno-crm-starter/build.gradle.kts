@@ -12,7 +12,7 @@ dependencies {
     implementation(libs.spring.tx)
     implementation(libs.spring.jdbc)
     // Sanitizes the HTML of formatted email replies (ReplyHtml).
-    implementation("org.jsoup:jsoup:1.23.2")
+    implementation("org.jsoup:jsoup:1.24.1")
 
     compileOnly(libs.spring.boot.configuration.processor)
     annotationProcessor(libs.spring.boot.configuration.processor)
