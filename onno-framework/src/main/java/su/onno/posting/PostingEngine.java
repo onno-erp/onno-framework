@@ -217,7 +217,8 @@ public class PostingEngine {
      *
      * <p>The save, {@code beforePost}, the business rules and {@code handlePosting} all run inside the
      * transaction, and all of them again when it is repeated after a deadlock or a serialization
-     * failure. {@code beforePost}, the rules, {@code handlePosting}, {@code afterPost} and the posting
+     * failure, or once when the new content is the first to move a chronological register: keep save
+     * hooks free of external effects. {@code beforePost}, the rules, {@code handlePosting}, {@code afterPost} and the posting
      * events get the document as it was stored, loaded again after the save, not {@code document}
      * itself. {@code afterPost} and events run once, after the commit. After a failure the instance is
      * back as it was passed in, so it can be corrected and passed again. A transaction or a Jdbi handle
