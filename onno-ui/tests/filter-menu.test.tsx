@@ -91,6 +91,15 @@ describe("FilterMenu", () => {
     }
   }, 12_000);
 
+  it("says a filter's choices never came when a search finds nothing", () => {
+    const onRetry = vi.fn();
+    render(<FilterMenu items={[{ key: "person", label: "Person", options: [], state: "failed", onRetry, selected: [], onChange: vi.fn() }]} />);
+    fireEvent.change(openMenu(), { target: { value: "smith" } });
+    expect(screen.queryByText("No matches")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalled();
+  });
+
   it("sets several choices and several filters without closing; a new chip goes after the others", () => {
     const onStage = vi.fn();
     render(<Harness onStage={onStage} />);

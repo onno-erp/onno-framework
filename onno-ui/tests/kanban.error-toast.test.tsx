@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { setModel } from "@/lib/model-store";
+import { invalidateEntity } from "@/lib/query";
 
 // #505: dragging a card across columns posts/unposts the document; a failure shows exactly one
 // message. The real api.ts runs; fetch, the toast sink and the drag-and-drop library are stubbed.
@@ -74,18 +75,37 @@ async function dragToPosted(post: () => Response) {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+/** Holds each read of the cards until the test answers it. */
+function heldCards() {
+  const cards: ((answer: Response) => void)[] = [];
+  vi.stubGlobal("fetch", vi.fn((url: string) => new Promise((resolve) => { if (url.includes("limit=500")) cards.push(resolve); })));
+  return cards;
+}
+const fail = (card: (answer: Response) => void) => act(async () => {
+  card(response(500, { message: "Boom" }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+});
+
 it("ignores the failure of a question it no longer asks", async () => {
-  const cards: { url: string; fail: () => void }[] = [];
-  vi.stubGlobal("fetch", vi.fn((url: string) => new Promise((_, reject) => {
-    if (url.includes("limit=500")) cards.push({ url, fail: () => reject(new TypeError("Failed to fetch")) });
-  })));
+  const cards = heldCards();
   const view = render(<Kanban title="Orders" entity="Orders" where={{ number: "1" }} />);
   await waitFor(() => expect(cards).toHaveLength(1));
   view.rerender(<Kanban title="Orders" entity="Orders" where={{ number: "2" }} />);
   await waitFor(() => expect(cards).toHaveLength(2));
-  await act(async () => { cards[0].fail(); await new Promise((resolve) => setTimeout(resolve, 0)); });
+  await fail(cards[0]);
   expect(screen.queryByRole("button", { name: /try again/i })).toBeNull();
   expect(toast.error).not.toHaveBeenCalled();
+});
+
+it("offers a retry when a live event took over the first read, which then failed", async () => {
+  const cards = heldCards();
+  render(<Kanban title="Orders" entity="Orders" />);
+  await waitFor(() => expect(cards).toHaveLength(1));
+  act(() => invalidateEntity("/documents/orders"));
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 400)); });
+  for (const card of cards) await fail(card);
+  expect(await screen.findByRole("button", { name: /try again/i })).toBeInTheDocument();
+  expect(toast.error).toHaveBeenCalledTimes(1);
 });
 
 describe("Kanban move failure (#505)", () => {

@@ -267,7 +267,11 @@ export function FilterMenu({ items, shortcut = true, trigger: look = "icon", foo
   const rest = items.filter((item) => !isSwitch(item) && (!isOptions(item) || item.options.length > 0 || !!item.state));
   const filters = rest.filter(named);
   const search = useOptionSearch(open ? rest.map((item) => (isOptions(item) ? item.searchCatalog : undefined)) : [], query);
-  const lookups = rest.filter(isOptions).map((item) => search(item.searchCatalog));
+  // Choices that are not there yet, or never came, count as much as a search that is not done.
+  const lookups = rest.filter(isOptions).map((item): OptionLookup | undefined => {
+    const found = search(item.searchCatalog);
+    return item.state === "loading" || item.state === "failed" ? { options: found?.options ?? [], hasMore: false, onMore: () => {}, state: item.state, onRetry: () => item.onRetry?.() } : found;
+  });
   const choices = q ? rest.filter(isOptions).map((item, i) => ({ item, lookup: lookups[i], options: matchingOptions(item.options, query, lookups[i]?.options) }))
     .filter(({ options, lookup }) => options.length || lookup?.hasMore) : [];
   const found = switches.length + filters.length + choices.length > 0;

@@ -318,7 +318,7 @@ describe("Line grid values and widths", () => {
   it("makes no number of uneven groups or of two lines", () => {
     const decimal = attribute("price", { javaType: "BigDecimal" });
     for (const locale of ["en", "ru", "de"]) {
-      for (const text of ["12\n34", "1,23.45", "1.23,45", "12 34", "1234 567", "1.2.3", "1,2,3", ",", "-"]) {
+      for (const text of ["12\n34", "1,23.45", "1.23,45", "12 34", "1234 567", "1.2.3", "1,2,3", "1,234,56,789.01", "123 45 678", "123,45,678.1", ",", "-"]) {
         expect(cellFromText(decimal, text, locale), `${locale} ${text}`).toBeUndefined();
       }
       expect(cellFromText(decimal, "1 234 567,5", locale)).toBe(1234567.5);
@@ -326,6 +326,7 @@ describe("Line grid values and widths", () => {
       expect(cellFromText(decimal, "1’234.5", locale)).toBe(1234.5);
       expect(cellFromText(decimal, "12,34,567.89", locale)).toBe(1234567.89);
       expect(cellFromText(decimal, ".5", locale)).toBe(0.5);
+      for (const quarter of ["0,250", "0.250"]) expect(cellFromText(decimal, quarter, locale)).toBe(0.25);
     }
   });
   it("refuses numbers whose digits would be lost", () => {

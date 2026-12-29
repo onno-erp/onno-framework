@@ -807,6 +807,7 @@ export function EntityListView({
   const loadingPrevRef = useRef(false);
   const [loadingPrev, setLoadingPrev] = useState(false);
   const [loadPrevFailed, setLoadPrevFailed] = useState(false);
+  const retryAboveRef = useRef<HTMLDivElement>(null);
   // Rows prepended above the first loaded window, so row keys stay stable while the list grows upward.
   const [headOffset, setHeadOffset] = useState(0);
   // The list can be squeezed narrow (e.g. a master-detail split) while the viewport stays wide,
@@ -2111,7 +2112,7 @@ export function EntityListView({
       // The keyboard is on the rows now, so Enter means the highlighted one.
       if (onButton) scroller?.focus({ preventScroll: true });
       if (scroller) {
-        const top = next * rowHRef.current;
+        const top = next * rowHRef.current + (retryAboveRef.current?.offsetHeight ?? 0);
         if (top < scroller.scrollTop) scroller.scrollTop = top;
         else if (top + rowHRef.current > scroller.scrollTop + scroller.clientHeight) {
           scroller.scrollTop = top + rowHRef.current - scroller.clientHeight;
@@ -3124,7 +3125,7 @@ export function EntityListView({
               // Pad above/below with the height of rows outside the virtual window.
               <div style={{ paddingTop: padTop, paddingBottom: padBottom }}>
                 {/* Where the missing rows belong: above the first one. */}
-                {topUpRetry === loadPrevious ? <ListLoadError onRetry={topUpRetry} /> : null}
+                {topUpRetry === loadPrevious ? <div ref={retryAboveRef}><ListLoadError onRetry={topUpRetry} /></div> : null}
                 {visibleRows.map((row, i) => {
                   const absIdx = startIdx + i;
                   const recordId = openable ? entityRowId(row) : null;

@@ -68,12 +68,15 @@ export function parseClipboardCells(text: string): string[][] {
 /** The digits that carry a number's value, without its sign, point and outer zeros. */
 const significantDigits = (plain: string) => plain.replace(/e.*$|[-.]/gi, "").replace(/^0+|0+$/g, "");
 
-/** Whole thousands: "1 234 567", "1,234", or "12,34,567" as India writes it. Null when the groups are uneven. */
+/**
+ * Whole thousands: "1 234 567", "1,234", or "12,34,567" as India writes it. Null when the groups
+ * are uneven or start with a zero: "0,250" is a quarter in any language.
+ */
 function ungroup(text: string, mark: string): string | null {
-  const parts = text.split(mark);
-  if (parts.length === 1) return text;
-  const even = parts.every((part, i) => (i === 0 ? /^\d{1,3}$/ : i === parts.length - 1 ? /^\d{3}$/ : /^\d{2,3}$/).test(part));
-  return even ? parts.join("") : null;
+  if (!text.includes(mark)) return text;
+  const at = `[${mark}]`;
+  const even = new RegExp(`^(?:[1-9]\\d{0,2}(?:${at}\\d{3})+|[1-9]\\d?(?:${at}\\d{2})+${at}\\d{3})$`).test(text);
+  return even ? text.split(mark).join("") : null;
 }
 
 /** `exact` refuses a number that a JavaScript number, which the form holds, would round. */

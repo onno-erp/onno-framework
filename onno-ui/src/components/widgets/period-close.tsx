@@ -329,7 +329,7 @@ function describe(entry: PeriodCloseAuditEntry, t: Translate, format: ReturnType
     const operation = `periodClose.op.${entry.operation}`;
     const verb = t(operation);
     const document = [entry.documentType, day(entry.documentDate), verb === operation ? entry.operation : verb].filter(Boolean).join(", ");
-    line = t(entry.action === "OVERRIDE" ? "periodClose.log.override" : "periodClose.log.adjustment", { scope, document });
+    line = t(entry.action === "OVERRIDE" ? "periodClose.log.override" : "periodClose.log.adjustment", { ...dates, document });
   } else if (entry.action === "CLOSE") {
     line = t(entry.hard ? "periodClose.log.closeHard" : "periodClose.log.close", dates);
   } else {

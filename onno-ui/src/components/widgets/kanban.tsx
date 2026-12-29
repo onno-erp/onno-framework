@@ -247,8 +247,8 @@ function KanbanBoard(props: KanbanProps) {
     let page = null;
     try {
       page = source.entityType === "document"
-        ? await api.listDocumentsPage(name, undefined, undefined, source.where, { limit: 500 })
-        : source.entityType === "catalog" ? await api.listCatalogPage(name, source.where, { limit: 500 }) : null;
+        ? await api.listDocumentsPage(name, undefined, undefined, source.where, { limit: 500 }, { silent: true })
+        : source.entityType === "catalog" ? await api.listCatalogPage(name, source.where, { limit: 500 }, { silent: true }) : null;
     } catch (failure) {
       // An answer to an earlier question, good or bad, says nothing about this one.
       if (seq !== request.current) return;
@@ -260,8 +260,8 @@ function KanbanBoard(props: KanbanProps) {
     setStatus("ready");
   }, [source]);
 
-  // The first read shows its failure in the card; a later one keeps the cards it had and says so.
-  const firstLoad = useCallback(() => load().catch((failure) => {
+  // Without cards yet the failure shows in the board; later it keeps the cards it had and says so.
+  const read = useCallback(() => load().catch((failure) => {
     setStatus((current) => (current === "ready" ? current : "error"));
     notifyError(failure);
   }), [load]);
@@ -270,10 +270,10 @@ function KanbanBoard(props: KanbanProps) {
     setItems([]);
     setHasMore(false);
     setStatus("loading");
-    void firstLoad();
+    void read();
     return cancelLoad;
-  }, [firstLoad, cancelLoad]);
-  useEntityEvents(entityTarget(source), () => { void load().catch(notifyError); });
+  }, [read, cancelLoad]);
+  useEntityEvents(entityTarget(source), () => { void read(); });
 
   const dateField = dateFieldProp || "date";
   const captionOf = props.caption ?? defaultKanbanCaption;
@@ -323,11 +323,11 @@ function KanbanBoard(props: KanbanProps) {
 
     try {
       await target.apply(entityName, row);
-      void load().catch(notifyError);
+      void read();
     } catch (err) {
       // The api layer usually toasted already; notifyError adds one only when it didn't.
       notifyError(err, { fallback: t("kanban.moveFailed") });
-      void load().catch(notifyError);
+      void read();
     }
   };
 
@@ -375,7 +375,7 @@ function KanbanBoard(props: KanbanProps) {
         {/* Until the view's columns load (or if that request fails) nothing is placed, so the
             loaded count would read "first 0 records". */}
         <RecordsTruncated count={visibleCount} truncated={columns.length > 0 && (hasMore || visibleCount < items.length)} />
-        {status === "error" ? <WidgetError className="py-6" onRetry={() => { setStatus("loading"); void firstLoad(); }} /> : <DragDropContext onDragEnd={onDragEnd}>
+        {status === "error" ? <WidgetError className="py-6" onRetry={() => { setStatus("loading"); void read(); }} /> : <DragDropContext onDragEnd={onDragEnd}>
           <div className="flex gap-3 min-w-fit pb-1">
             {columns.map((col) => {
               const cards = items

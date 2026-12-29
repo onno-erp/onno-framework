@@ -196,8 +196,8 @@ public final class UiMessages {
         d.put("periodClose.log.closeHard", "{scope}: hard-closed through {date}");
         d.put("periodClose.log.reopen", "{scope}: reopened (was closed through {previous})");
         d.put("periodClose.log.moveBack", "{scope}: now closed through {date} (was {previous})");
-        d.put("periodClose.log.override", "{scope}: override in the closed period: {document}");
-        d.put("periodClose.log.adjustment", "{scope}: adjustment in the closed period: {document}");
+        d.put("periodClose.log.override", "{scope}: override in the period closed through {date}: {document}");
+        d.put("periodClose.log.adjustment", "{scope}: adjustment in the period closed through {date}: {document}");
         d.put("periodClose.op.CREATE", "created");
         d.put("periodClose.op.UPDATE", "changed");
         d.put("periodClose.op.DELETE", "deleted");
