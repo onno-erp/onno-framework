@@ -385,8 +385,9 @@ save locks the stored row and is refused with `OptimisticLockingFailureException
 differs from the instance's: otherwise the whole-row write would undo an unpost, or turn a posted
 document back into a draft with active movements. Post and repost claim the row only at the version
 the instance carries and throw `OptimisticLockException` when a save committed after it was loaded,
-because its movements would not match the stored document. Unpost accepts an older instance, and an
-instance without a version is not checked.
+because its movements would not match the stored document. Unpost accepts an older instance;
+`PostingService.unpostUnchanged(...)`, which undo uses, does not. An instance without a version is not
+checked.
 
 For a register declared with `postingOrder = PostingOrder.CHRONOLOGICAL`, posting, reposting, or unposting a
 backdated document discovers later active documents through that register (including documents

@@ -80,6 +80,12 @@ final class RecordWriteGuard {
         }
     }
 
+    /** Locks the stored row until the surrounding transaction ends; reads after it see the latest commit. */
+    void lock(String table, UUID id) {
+        jdbi.useHandle(h -> h.createQuery("SELECT _id FROM " + table + " WHERE _id = :id FOR UPDATE")
+                .bind("id", id).mapTo(UUID.class).findOne());
+    }
+
     /**
      * Inside the write transaction: the just-written record must satisfy the subject's write scope,
      * else 403 (and the caller's transaction rolls back).

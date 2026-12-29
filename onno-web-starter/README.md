@@ -254,7 +254,8 @@ specified in [docs/HEADLESS_READ_API.md](../docs/HEADLESS_READ_API.md).
 
 Catalog and document writes sent with `X-Onno-Undo: true` answer with `@undo.steps`;
 `POST /api/undo` `{steps: […latest first]}` takes them back with the caller's current rights. A field
-changed by someone else since answers `409` (`undo_stale`). The React UI uses this for ⌘Z. See
+changed by someone else since answers `409` (`undo_stale`); an undo that stops after a posting step was
+committed answers `409` (`undo_partial`) with an `@undo` for that part. The React UI uses this for ⌘Z. See
 [Undo and redo](../docs/HEADLESS_READ_API.md#undo-and-redo).
 
 ### Accumulation registers — `/api/registers`

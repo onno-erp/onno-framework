@@ -71,8 +71,8 @@ public class GenericCatalogController {
         this.undo = undo;
     }
 
-    private Map<String, Object> undoable(java.util.function.Supplier<Map<String, Object>> write) {
-        return UndoController.recording(undo, write);
+    private Map<String, Object> undoable(AccessSubject subject, java.util.function.Supplier<Map<String, Object>> write) {
+        return UndoController.recording(undo, subject, write);
     }
 
     private Map<String, Object> withRelations(CatalogDescriptor desc, Map<String, Object> body, AccessSubject subject,
@@ -155,7 +155,7 @@ public class GenericCatalogController {
                                       AccessSubject subject) {
         CatalogDescriptor desc = query.require(name);
         EntityJsonRepresentation.Mode mode = EntityJsonRepresentation.parse(representation);
-        return undoable(() -> EntityJsonRepresentation.catalog(desc,
+        return undoable(subject, () -> EntityJsonRepresentation.catalog(desc,
                 withRelations(desc, body, subject, () -> commands.create(desc, body, subject)), mode));
     }
 
@@ -185,7 +185,7 @@ public class GenericCatalogController {
         }
         DuplicateCopySupport.copyWriteBody(
                 row, desc.attributes(), desc.tabularSections(), locked, mediaProperties, body);
-        return undoable(() -> EntityJsonRepresentation.catalog(desc, commands.create(desc, body, subject),
+        return undoable(subject, () -> EntityJsonRepresentation.catalog(desc, commands.create(desc, body, subject),
                 mode));
     }
 
@@ -196,7 +196,7 @@ public class GenericCatalogController {
                                       AccessSubject subject) {
         CatalogDescriptor desc = query.require(name);
         EntityJsonRepresentation.Mode mode = EntityJsonRepresentation.parse(representation);
-        return undoable(() -> EntityJsonRepresentation.catalog(desc,
+        return undoable(subject, () -> EntityJsonRepresentation.catalog(desc,
                 withRelations(desc, body, subject, () -> commands.update(desc, id, body, subject)), mode));
     }
 
@@ -218,7 +218,7 @@ public class GenericCatalogController {
 
     @DeleteMapping("/{name}/{id}")
     public Map<String, Object> delete(@PathVariable String name, @PathVariable UUID id, AccessSubject subject) {
-        return undoable(() -> {
+        return undoable(subject, () -> {
             commands.delete(query.require(name), id, subject);
             return null;
         });
@@ -236,7 +236,7 @@ public class GenericCatalogController {
                                            @RequestBody Map<String, Object> body, AccessSubject subject) {
         CatalogDescriptor desc = query.require(name);
         List<UUID> ids = CommandService.idList(body);
-        return undoable(() -> {
+        return undoable(subject, () -> {
             // The batch runs on other threads.
             UndoLog log = UndoLog.current();
             return batch.run(ids, rid -> UndoLog.during(log, () -> {

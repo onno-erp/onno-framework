@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { api, Button, redo, toast, toastUndoable, undo, UndoEntry } from "@onno/ui";
+import { api, Button, redo, toast, toastUndoable, undo, undoTogether } from "@onno/ui";
 import { Truck } from "@onno/ui/icons";
 
 /**
@@ -71,18 +71,17 @@ export const WithActions: Story = {
 };
 
 /**
- * A record change that can be taken back. Pass one `UndoEntry` to every write of the action, then
- * `toastUndoable`. The button does the same as ⌘Z (`undo`) and ⇧⌘Z (`redo`).
+ * A record change that can be taken back. `undoTogether` makes the writes of the action one step, and
+ * `toastUndoable` reports it. The button does the same as ⌘Z (`undo`) and ⇧⌘Z (`redo`).
  */
 export const Undoable: Story = {
   render: () => (
     <div className="flex gap-2">
       <Button
-        onClick={async () => {
-          const entry = new UndoEntry();
-          await api.deleteCatalogItem("Books", "1", { undo: entry });
-          toastUndoable("Book deleted", entry);
-        }}
+        onClick={() => undoTogether(async (undo) => {
+          await api.deleteCatalogItem("Books", "1", { undo });
+          toastUndoable("Book deleted", undo);
+        })}
       >
         Delete book
       </Button>

@@ -644,6 +644,8 @@ export const DEFAULT_MESSAGES: Record<string, string> = {
   "undo.redone": "Redone",
   "undo.records": "{n} records",
   "undo.stale": "Changed in the meantime, so it can't be undone",
+  "undo.protected": "A removed line held protected values, so it can't be undone",
+  "undo.partial": "Only partly undone",
   "toast.deleted": "Deleted",
   "action.open": "Open",
   "action.copyLink": "Copy link",

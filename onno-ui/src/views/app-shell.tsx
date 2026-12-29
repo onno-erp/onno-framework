@@ -2,7 +2,7 @@ import { navigationLinks } from "../lib/navigation-tree";
 import { NavigationHost } from "../components/shell/navigation";
 import type { IconSource } from "../lib/icons";
 import { toastUndoable, useUndoShortcuts } from "../lib/undo";
-import { UndoEntry } from "../lib/undo-history";
+import { undoTogether } from "../lib/undo-history";
 import { isAppRoute, listenForNavigation } from "../lib/navigation";
 import { SidePanel, TWO_COLUMN_WIDTH } from "../lib/side-panel";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -764,11 +764,11 @@ function Shell() {
         const [kind, name, id] = rest.slice("delete/".length).split("/");
         if (!name || !id) return;
         // After deleting, close the record pane and let the list refresh over SSE.
-        const entry = new UndoEntry();
-        const after = () => {
-          toastUndoable(t("toast.deleted"), entry);
+        const remove = (call: typeof api.deleteDocument) => undoTogether(async (undo) => {
+          await call(name, id, { undo });
+          toastUndoable(t("toast.deleted"), undo);
           closePath("/" + kind + "/" + name + "/" + id);
-        };
+        }).catch((error) => commandFeedback.notifyError(error));
         if (kind === "documents") {
           setConfirm({
             title: t("confirm.delete.document.title"),
@@ -776,7 +776,7 @@ function Shell() {
             confirmLabel: t("action.delete"),
             danger: true,
             icon: Trash2,
-            onConfirm: () => api.deleteDocument(name, id, { undo: entry }).then(after).catch((error) => commandFeedback.notifyError(error)),
+            onConfirm: () => remove(api.deleteDocument),
           });
         } else if (kind === "catalogs") {
           setConfirm({
@@ -785,7 +785,7 @@ function Shell() {
             confirmLabel: t("action.delete"),
             danger: true,
             icon: Trash2,
-            onConfirm: () => api.deleteCatalogItem(name, id, { undo: entry }).then(after).catch((error) => commandFeedback.notifyError(error)),
+            onConfirm: () => remove(api.deleteCatalogItem),
           });
         }
         return;
@@ -818,9 +818,10 @@ function Shell() {
         const unpost = rest.startsWith("unpost/");
         const [name, id] = rest.slice((unpost ? "unpost/" : "post/").length).split("/");
         if (!name || !id) return;
-        const entry = new UndoEntry();
-        const op = unpost ? api.unpostDocument(name, id, { undo: entry }) : api.postDocument(name, id, { undo: entry });
-        op.then(() => toastUndoable(t(unpost ? "toast.unposted" : "toast.posted"), entry)).catch((error) => commandFeedback.notifyError(error));
+        void undoTogether(async (undo) => {
+          await (unpost ? api.unpostDocument : api.postDocument)(name, id, { undo });
+          toastUndoable(t(unpost ? "toast.unposted" : "toast.posted"), undo);
+        }).catch((error) => commandFeedback.notifyError(error));
         return;
       }
       const explicitMain = rest.startsWith("main/");

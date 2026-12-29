@@ -2,7 +2,7 @@ import { whereParam, type WhereClause } from "./measure";
 import { toast } from "../components/ui/toast";
 import { ApiError, parseApiError } from "./api-error";
 export { ApiError, parseApiError } from "./api-error";
-import { undoHistory, type UndoEntry, type UndoSteps } from "./undo-history";
+import { undoHistory, undoTogether, type UndoEntry, type UndoSteps } from "./undo-history";
 import type {
   AppConfig,
   Branding,
@@ -158,8 +158,9 @@ const inFlightGets = new Map<string, Promise<unknown>>();
 export interface FetchOptions {
   silent?: boolean;
   /**
-   * Record writes only. Every write can be taken back with ⌘Z on its own; pass one entry to several
-   * writes and they are taken back together. `false` keeps the write out of the undo history.
+   * Record writes only. Every write can be taken back with ⌘Z on its own; pass the entry of
+   * `undoTogether` to several writes and they are taken back together. `false` keeps the write out of
+   * the undo history.
    */
   undo?: UndoEntry | false;
 }
@@ -169,10 +170,9 @@ async function undoable<T>(url: string, init: RequestInit, opts?: FetchOptions):
   if (opts?.undo === false) return fetchJson<T>(url, init, opts);
   const session = undoHistory.session();
   const answer = await fetchJson<(T & { "@undo"?: UndoSteps }) | undefined>(url, { ...init, headers: { "X-Onno-Undo": "true" } }, opts);
-  if (!answer?.["@undo"]) return answer as T;
-  const { "@undo": change, ...rest } = answer;
+  const { "@undo": change, ...rest } = answer ?? {};
   if (session === undoHistory.session()) undoHistory.add(change, opts?.undo);
-  return rest as T;
+  return (change ? rest : answer) as T;
 }
 
 function fetchJson<T>(url: string, init?: RequestInit, opts?: FetchOptions): Promise<T> {
@@ -1059,9 +1059,12 @@ export const api = {
       (chunk) => ({ ids: chunk, inputs: inputs ?? {} })
     ),
   /** Soft-delete many records; chunks at 500 and returns one combined batch summary. */
-  batchDelete: (kind: "catalogs" | "documents", name: string, ids: string[], opts?: FetchOptions) =>
-    fetchBatch(`${BASE}/${kind}/${name}/batch-delete`, ids, (chunk) => ({ ids: chunk }),
-      (url, init) => undoable(url, init, opts)),
+  batchDelete: (kind: "catalogs" | "documents", name: string, ids: string[], opts?: FetchOptions) => {
+    const run = (undo: FetchOptions["undo"]) => fetchBatch(`${BASE}/${kind}/${name}/batch-delete`, ids, (chunk) => ({ ids: chunk }),
+      (url, init) => undoable(url, init, { ...opts, undo }));
+    // However many requests it takes, it is one action.
+    return opts?.undo === undefined ? undoTogether(run) : run(opts.undo);
+  },
   /** Take back writes by the steps they were answered with, the latest first; resolves to the steps that redo them. */
   applyUndo: async (steps: string[]): Promise<UndoSteps | undefined> =>
     (await fetchJson<{ "@undo"?: UndoSteps }>(`${BASE}/undo`, {

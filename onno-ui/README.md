@@ -167,14 +167,16 @@ field keeps its own undo while the cursor is in it. The history holds the last 1
 reload or sign-out. Commands, settings, comments and tags are not covered.
 
 Pages get this for free: the write hooks and `api` record every record write. To offer the Undo button in
-a toast, or to make several writes one step, pass a `UndoEntry`:
+a toast, or to make several writes one step, use `undoTogether`. The step joins the history when the
+function is over, also when it fails halfway, and ⌘Z pressed in the middle waits for it:
 
 ```tsx
-import { api, toastUndoable, UndoEntry } from "@onno/ui";
+import { api, toastUndoable, undoTogether } from "@onno/ui";
 
-const entry = new UndoEntry();
-await Promise.all(ids.map((id) => api.deleteCatalogItem("Books", id, { undo: entry })));
-toastUndoable("Books deleted", entry);
+await undoTogether(async (undo) => {
+  await Promise.all(ids.map((id) => api.deleteCatalogItem("Books", id, { undo })));
+  toastUndoable("Books deleted", undo);
+});
 ```
 
 `{ undo: false }` keeps a write out of the history. `undo()` and `redo()` are the shortcuts as functions.

@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * Write-side commands for catalogs — create, update, delete, validate — shared by the REST API, MCP,
@@ -73,28 +74,47 @@ public class CatalogCommandService {
     // it triggers on this thread (lifecycle hooks saving other records) is attributed to them.
 
     public Map<String, Object> create(CatalogDescriptor desc, Map<String, Object> requestBody, AccessSubject subject) {
-        return HistoryActors.callAs(HistoryActor.of(subject), () -> {
-            Map<String, Object> created = createRecord(desc, requestBody, subject);
-            if (UndoLog.current() != null) UndoLog.current().created(undoable(desc, subject), created);
-            return created;
+        return command(subject, undo -> {
+            if (undo == null) return createRecord(desc, requestBody, subject);
+            return store.inTransaction(() -> {
+                Map<String, Object> created = createRecord(desc, requestBody, subject);
+                undo.created(undoable(desc, subject), created);
+                return created;
+            });
         });
     }
 
     public Map<String, Object> update(CatalogDescriptor desc, UUID id, Map<String, Object> requestBody,
                                        AccessSubject subject) {
-        return HistoryActors.callAs(HistoryActor.of(subject), () -> {
-            UndoLog undo = UndoLog.current();
+        return command(subject, undo -> {
             if (undo == null) return updateRecord(desc, id, requestBody, subject);
-            access.requireWrite(subject, desc);
-            Map<String, Object> before = query.get(subject, desc, id);
-            Map<String, Object> updated = updateRecord(desc, id, requestBody, subject);
-            undo.updated(undoable(desc, subject), before, updated, requestBody);
-            return updated;
+            requireUndoable(desc, id, UndoLog.Action.SAVE, subject);
+            // Both states are read under the row lock, so another save is in neither or in both.
+            return store.inTransaction(() -> {
+                guard.lock(desc.tableName(), id);
+                Map<String, Object> before = query.get(subject, desc, id);
+                Map<String, Object> updated = updateRecord(desc, id, requestBody, subject);
+                undo.updated(undoable(desc, subject), before, updated, EntityWriteAliases.catalog(desc, requestBody));
+                return updated;
+            });
         });
     }
 
     public void delete(CatalogDescriptor desc, UUID id, AccessSubject subject) {
-        HistoryActors.runAs(HistoryActor.of(subject), () -> deleteRecord(desc, id, subject));
+        command(subject, undo -> {
+            if (undo == null) {
+                deleteRecord(desc, id, subject);
+                return null;
+            }
+            requireUndoable(desc, id, UndoLog.Action.DELETE, subject);
+            return store.inTransaction(() -> {
+                guard.lock(desc.tableName(), id);
+                boolean live = !load(desc, id).isDeletionMark();
+                deleteRecord(desc, id, subject);
+                if (live) undo.deleted(undoable(desc, subject), query.get(subject, desc, id));
+                return null;
+            });
+        });
     }
 
     /**
@@ -102,7 +122,34 @@ public class CatalogCommandService {
      * among them that the parent folder is not deleted. An item that is not deleted stays as it is.
      */
     public Map<String, Object> restore(CatalogDescriptor desc, UUID id, AccessSubject subject) {
-        return HistoryActors.callAs(HistoryActor.of(subject), () -> restoreRecord(desc, id, subject));
+        return command(subject, undo -> {
+            if (undo == null) return restoreRecord(desc, id, subject);
+            requireUndoable(desc, id, UndoLog.Action.RESTORE, subject);
+            return store.inTransaction(() -> {
+                guard.lock(desc.tableName(), id);
+                boolean deleted = load(desc, id).isDeletionMark();
+                Map<String, Object> restored = restoreRecord(desc, id, subject);
+                if (deleted) undo.restored(undoable(desc, subject), restored);
+                return restored;
+            });
+        });
+    }
+
+    /** Runs one command as its caller, with the undo log to report to when the caller asked for one. */
+    private static <T> T command(AccessSubject subject, Function<UndoLog, T> work) {
+        return HistoryActors.callAs(HistoryActor.of(subject), () -> UndoLog.command(subject, work));
+    }
+
+    /** What an undo step needs before anything about the record is looked at. */
+    void requireUndoable(CatalogDescriptor desc, UUID id, UndoLog.Action action, AccessSubject subject) {
+        properties.requireWritable();
+        access.requireWrite(subject, desc);
+        guard.requireInScope(desc.javaClass(), desc.tableName(), id, subject, AccessMode.WRITE);
+    }
+
+    /** Locks the record's row for the surrounding transaction. */
+    void lock(CatalogDescriptor desc, UUID id) {
+        guard.lock(desc.tableName(), id);
     }
 
     private UndoLog.Entity undoable(CatalogDescriptor desc, AccessSubject subject) {
@@ -265,13 +312,7 @@ public class CatalogCommandService {
         // deletion mark is saved without beforeWrite or validation.
         try {
             CatalogObject stored = load(desc, id);
-            boolean live = !stored.isDeletionMark();
             store.delete(stored);
-            if (live && UndoLog.current() != null) {
-                String name = stored.getDescription();
-                UndoLog.current().deleted(undoable(desc, subject), id,
-                        name == null || name.isBlank() ? Objects.toString(stored.getCode(), "") : name);
-            }
         } catch (OptimisticLockingFailureException stale) {
             throw new OptimisticLockException("Catalog item was changed by another transaction: " + id, stale);
         }
@@ -282,8 +323,7 @@ public class CatalogCommandService {
         access.requireWrite(subject, desc);
         guard.requireInScope(desc.javaClass(), desc.tableName(), id, subject, AccessMode.WRITE);
         CatalogObject entity = load(desc, id);
-        boolean deleted = entity.isDeletionMark();
-        if (deleted) {
+        if (entity.isDeletionMark()) {
             entity.setDeletionMark(false);
             try {
                 save(desc, entity, subject);
@@ -291,9 +331,7 @@ public class CatalogCommandService {
                 throw new OptimisticLockException("Catalog item was changed by another transaction: " + id, stale);
             }
         }
-        Map<String, Object> restored = query.get(subject, desc, id);
-        if (deleted && UndoLog.current() != null) UndoLog.current().restored(undoable(desc, subject), restored);
-        return restored;
+        return query.get(subject, desc, id);
     }
 
     /**

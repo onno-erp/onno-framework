@@ -9,7 +9,7 @@ import { RecordForm, type FormDescriptor } from "@/components/entities/record-fo
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { useUndoShortcuts } from "@/lib/undo";
-import { UndoEntry, undoHistory } from "@/lib/undo-history";
+import { undoHistory, undoTogether } from "@/lib/undo-history";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -18,11 +18,14 @@ const change = (steps: string, what = "updated") =>
 
 /** Every body posted to /api/undo, and what the server answers. */
 let sent: string[][];
-let answer: () => Response;
+let answer: () => Response | Promise<Response>;
+/** Whether writes are answered without a way back. */
+let plain = false;
 let version = 0;
 
 beforeEach(() => {
   sent = [];
+  plain = false;
   answer = () => json(change(`back ${sent.length}`));
   Element.prototype.getClientRects = () => [{}] as unknown as DOMRectList;
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
@@ -31,7 +34,8 @@ beforeEach(() => {
       return answer();
     }
     if (url.endsWith("/validate")) return json({ valid: true, fieldErrors: {}, formErrors: [] });
-    return json({ id: "1", ...change(`${init?.method} ${++version}`) });
+    version++;
+    return json({ id: "1", ok: 1, failed: [], total: 1, ...(plain ? {} : change(`${init?.method} ${version}`)) });
   }));
   version = 0;
 });
@@ -52,7 +56,7 @@ const press = (key: string, options: KeyboardEventInit = {}, target: Element = d
 
 it("takes changes back latest first, and does them again", async () => {
   render(<Shortcuts />);
-  expect(await api.updateDocument("orders", "1", {})).toEqual({ id: "1" });
+  expect(await api.updateDocument("orders", "1", {})).toMatchObject({ id: "1" });
   await api.postDocument("orders", "1");
   press("z");
   press("z");
@@ -75,11 +79,76 @@ it("works on a Cyrillic layout and leaves text fields to the browser", async () 
 
 it("takes several writes of one action back together", async () => {
   render(<Shortcuts />);
-  const undo = new UndoEntry();
-  await api.updateDocument("orders", "1", {}, { undo });
-  await api.postDocument("orders", "1", { undo });
+  await undoTogether(async (undo) => {
+    await api.updateDocument("orders", "1", {}, { undo });
+    await api.postDocument("orders", "1", { undo });
+  });
   press("z");
   await waitFor(() => expect(sent).toEqual([["POST 2", "PUT 1"]]));
+});
+
+it("waits for an action that is still writing, and keeps what a failed one wrote", async () => {
+  render(<Shortcuts />);
+  let goOn = () => {};
+  const paused = new Promise<void>((resolve) => { goOn = resolve; });
+  const action = undoTogether(async (undo) => {
+    await api.updateDocument("orders", "1", {}, { undo });
+    await paused;
+    await api.postDocument("orders", "1", { undo });
+    throw new Error("the third write failed");
+  });
+  await waitFor(() => expect(version).toBe(1));
+  press("z");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(sent).toEqual([]);
+  goOn();
+  await expect(action).rejects.toThrow("the third write failed");
+  await waitFor(() => expect(sent).toEqual([["POST 2", "PUT 1"]]));
+});
+
+it("a batch of many requests is one action", async () => {
+  render(<Shortcuts />);
+  await api.batchDelete("documents", "orders", Array.from({ length: 1001 }, (_, i) => String(i)));
+  press("z");
+  await waitFor(() => expect(sent).toEqual([["POST 3", "POST 2", "POST 1"]]));
+  expect(undoHistory.top()).toBeUndefined();
+});
+
+it("a write that cannot be taken back also ends the redo", async () => {
+  render(<Shortcuts />);
+  await api.updateDocument("orders", "1", {});
+  press("z");
+  await waitFor(() => expect(undoHistory.top(true)).toBeDefined());
+  plain = true;
+  await api.updateDocument("orders", "1", {});
+  expect(undoHistory.top(true)).toBeUndefined();
+});
+
+it("an undo that a new change overtook leaves nothing to redo", async () => {
+  render(<Shortcuts />);
+  await api.updateDocument("orders", "1", {});
+  let reply = () => {};
+  const held = new Promise<void>((resolve) => { reply = resolve; });
+  answer = async () => { await held; return json(change("back")); };
+  press("z");
+  await waitFor(() => expect(sent).toHaveLength(1));
+  await api.updateDocument("orders", "1", {});
+  reply();
+  await waitFor(() => expect(toast.success).toHaveBeenCalled());
+  expect(undoHistory.top(true)).toBeUndefined();
+  expect(undoHistory.top()?.steps).toEqual(["PUT 2"]);
+  expect(toast.success).toHaveBeenLastCalledWith("Undone", expect.objectContaining({ action: undefined }));
+});
+
+it("says when only a part was undone, and offers to take that back", async () => {
+  render(<Shortcuts />);
+  await api.updateDocument("orders", "1", {});
+  answer = () => json({ code: "undo_partial", detail: "Not today", ...change("post again", "unposted") }, 409);
+  press("z");
+  await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("Only partly undone",
+    expect.objectContaining({ description: "Not today", action: expect.objectContaining({ label: "Redo" }) })));
+  expect(undoHistory.top()).toBeUndefined();
+  expect(undoHistory.top(true)?.steps).toEqual(["post again"]);
 });
 
 it("a new change ends the redo, and an opted-out write is not recorded", async () => {

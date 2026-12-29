@@ -3,7 +3,7 @@ import { daySortColumn, parseSort, serializeSort, sortColumns, toggleListSort, w
 import { shortRecordNumber } from "../../lib/record-number";
 import { openRoute } from "../../lib/navigation";
 import { toastUndoable } from "../../lib/undo";
-import { UndoEntry } from "../../lib/undo-history";
+import { undoHistory } from "../../lib/undo-history";
 import type { ListRoute } from "../../lib/list-route";
 import { notifyError } from "../../lib/notify-error";
 import { ResponsiveActionPanel } from "../ui/responsive-action-panel";
@@ -2920,8 +2920,9 @@ export function EntityListView({
       setPending((s) => new Set(s).add(k));
       const toastId = toast.loading(t("batch.running", { label: t("action.delete"), n: ids.length }));
       try {
-        const entry = new UndoEntry();
-        const r = await api.batchDelete(kind as "catalogs" | "documents", name, ids, { undo: entry });
+        const entry = undoHistory.open();
+        const r = await api.batchDelete(kind as "catalogs" | "documents", name, ids, { undo: entry })
+          .finally(() => undoHistory.close(entry));
         const title = t("batch.deleted", { ok: r.ok, n: r.total });
         if (r.ok === r.total) {
           toast.dismiss(toastId);
@@ -3191,7 +3192,7 @@ export function EntityListView({
         // Why copies failed, for the summary below: only what the api layer did not toast itself
         // (a network error, field errors, typed feedback), each reason once.
         const reasons = new Set<string>();
-        const entry = new UndoEntry();
+        const entry = undoHistory.open();
         try {
           for (const id of ids) {
             try {
@@ -3205,6 +3206,7 @@ export function EntityListView({
             }
           }
         } finally {
+          undoHistory.close(entry);
           batchBusyRef.current = false;
         }
         // A summary, not a report: name the first few reasons and elide the rest.

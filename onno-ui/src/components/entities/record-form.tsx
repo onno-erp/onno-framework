@@ -58,7 +58,7 @@ import { useQuickCreate } from "../../lib/quick-create";
 import { useFormDirty } from "../../lib/dirty-forms";
 import { useDraftHistory } from "../../lib/draft-history";
 import { toastUndoable } from "../../lib/undo";
-import { UndoEntry } from "../../lib/undo-history";
+import { undoHistory } from "../../lib/undo-history";
 import { useTabTitle } from "../../lib/tab-titles";
 import { RecordActions, type RecordAction, type RecordMenuItem } from "../actions/record-actions";
 import { ErrorBoundary } from "../../lib/error-boundary";
@@ -934,7 +934,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
     setSaving(true);
     const sentRevisions = { ...rowRevisions.current };
     // Save and post are one action, so one ⌘Z takes back both.
-    const undo = new UndoEntry();
+    const undo = undoHistory.open();
     try {
       const payload = buildPayload();
       const related = relationState.payload();
@@ -967,6 +967,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
           notifyError(error);
         }
       }
+      undoHistory.close(undo);
       if (!onScreen.current) {
         // Left while saving: the record is stored, and what is on screen now is not this form's to close.
         if (!isEdit && !quickCreate.consume(kind, name, savedId)) toastUndoable(t("toast.saved"), undo);
@@ -1032,6 +1033,8 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
         notifyError(e, { format: (error) => t("form.saveError", { error }) });
       }
       setSaving(false);
+    } finally {
+      undoHistory.close(undo);
     }
   };
 

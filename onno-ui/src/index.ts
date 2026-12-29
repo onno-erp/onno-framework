@@ -220,10 +220,10 @@ export const useCommandPresentations = useCommandPresentationsImpl as unknown as
   (kind: string, name: string) => Record<string, import("./public-types").CommandPresentation>;
 export { toast, type ToastLayout, type ToastOptions, type ToastPosition, type ToastSettings } from "./components/ui/toast";
 /**
- * Undo (⌘Z) covers every record write of `api` and the write hooks by itself. Pass one `UndoEntry` to
- * several api calls to take them back together, and to `toastUndoable` for an Undo button.
+ * Undo (⌘Z) covers every record write of `api` and the write hooks by itself. `undoTogether`
+ * makes several api calls one action; pass its entry to `toastUndoable` for an Undo button.
  */
-export { UndoEntry } from "./lib/undo-history";
+export { undoTogether, type UndoEntry } from "./lib/undo-history";
 export { toastUndoable, undo, redo } from "./lib/undo";
 export { HintIcon } from "./components/ui/hint-icon";
 export { Icon, type IconProps } from "./icons";

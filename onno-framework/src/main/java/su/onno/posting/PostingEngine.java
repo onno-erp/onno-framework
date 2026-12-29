@@ -211,7 +211,7 @@ public class PostingEngine {
             PostingContext context = buildPostingContext(document);
             Set<Class<?>> chronologicalRegisters = chronologicalRegisters(context.touchedRepositories());
             if (!chronologicalRegisters.isEmpty()) {
-                restoreChronologically(document, state, context, chronologicalRegisters, PostingMutation.POST);
+                restoreChronologically(document, state, context, chronologicalRegisters, PostingMutation.POST, true);
                 return;
             }
             DocumentDescriptor descriptor = registry.getDocumentDescriptor(document.getClass());
@@ -234,12 +234,12 @@ public class PostingEngine {
                     chronologicalRegistersForDocument(document.getId()));
             chronologicalRegisters.addAll(chronologicalRegisters(context.touchedRepositories()));
             if (!chronologicalRegisters.isEmpty()) {
-                restoreChronologically(document, state, context, chronologicalRegisters, PostingMutation.REPOST);
+                restoreChronologically(document, state, context, chronologicalRegisters, PostingMutation.REPOST, true);
                 return;
             }
             DocumentDescriptor descriptor = registry.getDocumentDescriptor(document.getClass());
             OnnoPerformance.record("onno.document.repost.transaction", 1, () -> jdbi.useTransaction(handle -> {
-                claimPostedDocument(handle, descriptor, document, false);
+                claimPostedDocument(handle, descriptor, document, false, true);
                 requirePeriodOpen(handle, document, context, PeriodOperation.REPOST);
                 // One pass over old and new totals together: reversing first and adding second would
                 // visit the rows twice, in an order of its own.
@@ -348,10 +348,14 @@ public class PostingEngine {
                 registers);
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
     public void unpost(DocumentObject document) {
+        unpost(document, false);
+    }
+
+    /** With {@code matchContent}, refused like a repost when a later save changed the stored document. */
+    void unpost(DocumentObject document, boolean matchContent) {
         try {
-            OnnoPerformance.record("onno.document.unpost", 1, () -> doUnpost(document));
+            OnnoPerformance.record("onno.document.unpost", 1, () -> doUnpost(document, matchContent));
             log.debug("Unposted {} {}", document.getClass().getSimpleName(), document.getId());
         } catch (RuntimeException e) {
             log.warn("Unposting failed for {} {}: {}",
@@ -361,7 +365,7 @@ public class PostingEngine {
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private void doUnpost(DocumentObject document) {
+    private void doUnpost(DocumentObject document, boolean matchContent) {
         if (document instanceof BeforeUnpostHandler handler) {
             OnnoPerformance.record("onno.document.before-unpost", 1, handler::beforeUnpost);
         }
@@ -369,14 +373,14 @@ public class PostingEngine {
         withRetry(document, () -> {
             Set<Class<?>> chronologicalRegisters = chronologicalRegistersForDocument(document.getId());
             if (!chronologicalRegisters.isEmpty()) {
-                restoreChronologically(document, null, null, chronologicalRegisters, PostingMutation.UNPOST);
+                restoreChronologically(document, null, null, chronologicalRegisters, PostingMutation.UNPOST, matchContent);
                 return;
             }
             try {
                 OnnoPerformance.record("onno.document.unpost.transaction", 1, () -> jdbi.useTransaction(handle ->
-                        unpostInTransaction(handle, docDescriptor, document)));
+                        unpostInTransaction(handle, docDescriptor, document, matchContent)));
             } catch (ChronologicalMovementsFound overtaken) {
-                restoreChronologically(document, null, null, overtaken.registers, PostingMutation.UNPOST);
+                restoreChronologically(document, null, null, overtaken.registers, PostingMutation.UNPOST, matchContent);
             }
         });
 
@@ -445,7 +449,8 @@ public class PostingEngine {
                                         DocumentState requestedState,
                                         PostingContext requestedContext,
                                         Set<Class<?>> chronologicalRegisters,
-                                        PostingMutation mutation) {
+                                        PostingMutation mutation,
+                                        boolean matchContent) {
         OnnoPerformance.record("onno.document.restore-sequence", 1,
                 () -> jdbi.useTransaction(TransactionIsolationLevel.SERIALIZABLE, handle ->
                         withBoundRegisterReads(handle, () -> {
@@ -455,9 +460,9 @@ public class PostingEngine {
                                 case POST -> claimUnpostedDocument(
                                         handle, requestedDescriptor, requested);
                                 case REPOST -> claimPostedDocument(
-                                        handle, requestedDescriptor, requested, false);
+                                        handle, requestedDescriptor, requested, false, true);
                                 case UNPOST -> claimPostedDocument(
-                                        handle, requestedDescriptor, requested, true);
+                                        handle, requestedDescriptor, requested, true, matchContent);
                             }
                             requirePeriodOpen(handle, requested, requestedContext, switch (mutation) {
                                 case POST -> PeriodOperation.POST;
@@ -683,10 +688,11 @@ public class PostingEngine {
     private void claimPostedDocument(Handle handle,
                                      DocumentDescriptor descriptor,
                                      DocumentObject document,
-                                     boolean clearPosted) {
+                                     boolean clearPosted,
+                                     boolean matchContent) {
         UUID documentId = document.getId();
-        // Unposting writes nothing derived from the content, so it accepts an older instance.
-        if (!claim(handle, descriptor, document, true, !clearPosted, !clearPosted)) {
+        // Unposting writes nothing derived from the content, so it accepts an older instance unless asked not to.
+        if (!claim(handle, descriptor, document, true, !clearPosted, matchContent)) {
             throw new DocumentStateException(
                     "Document " + documentId +
                             " does not exist, is deleted, or is not posted");
@@ -727,9 +733,10 @@ public class PostingEngine {
 
     private void unpostInTransaction(Handle handle,
                                      DocumentDescriptor descriptor,
-                                     DocumentObject document) {
+                                     DocumentObject document,
+                                     boolean matchContent) {
         UUID documentId = document.getId();
-        claimPostedDocument(handle, descriptor, document, true);
+        claimPostedDocument(handle, descriptor, document, true, matchContent);
         // A post may have committed after doUnpost looked. The row is locked now, so this is final.
         Set<Class<?>> chronologicalRegisters = chronologicalRegistersForDocument(handle, documentId);
         if (!chronologicalRegisters.isEmpty()) throw new ChronologicalMovementsFound(chronologicalRegisters);

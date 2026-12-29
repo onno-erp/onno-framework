@@ -769,9 +769,9 @@ class RecordPolicyConformanceTest {
                 "\"action\":\"SAVE\",\"document\":false,\"entity\":\"LkTenants\",\"id\":\"" + tenantB
                         + "\",\"from\":{},\"to\":{\"description\":\"pwned\"}",
                 "\"action\":\"DELETE\",\"document\":false,\"entity\":\"LkTenants\",\"id\":\"" + tenantB + "\",\"from\":{}",
-                "\"action\":\"RESTORE\",\"document\":false,\"entity\":\"LkTenants\",\"id\":\"" + tenantB + "\"",
-                "\"action\":\"POST\",\"document\":true,\"entity\":\"LkBuildJobs\",\"id\":\"" + jobB + "\"",
-                "\"action\":\"UNPOST\",\"document\":true,\"entity\":\"LkBuildJobs\",\"id\":\"" + jobB + "\"")) {
+                "\"action\":\"RESTORE\",\"document\":false,\"entity\":\"LkTenants\",\"id\":\"" + tenantB + "\",\"from\":{}",
+                "\"action\":\"POST\",\"document\":true,\"entity\":\"LkBuildJobs\",\"id\":\"" + jobB + "\",\"from\":{}",
+                "\"action\":\"UNPOST\",\"document\":true,\"entity\":\"LkBuildJobs\",\"id\":\"" + jobB + "\",\"from\":{}")) {
             status(post("/api/undo").contentType(MediaType.APPLICATION_JSON)
                     .content(json.writeValueAsString(Map.of("steps", List.of("[{" + step + "}]")))), 404);
         }

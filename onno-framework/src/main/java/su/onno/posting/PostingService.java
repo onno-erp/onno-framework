@@ -30,4 +30,13 @@ public class PostingService {
     public void unpost(DocumentObject document) {
         engine.unpost(document);
     }
+
+    /**
+     * Unposts the document only while it is stored as this instance was loaded. Throws
+     * {@link su.onno.repository.OptimisticLockException} when a later save changed it, which a plain
+     * {@link #unpost} accepts.
+     */
+    public void unpostUnchanged(DocumentObject document) {
+        engine.unpost(document, true);
+    }
 }
