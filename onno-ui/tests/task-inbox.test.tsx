@@ -126,11 +126,11 @@ describe("TaskInbox live inbox", () => {
     render(<TaskInbox title="Process tasks" hint="Live inbox" />);
 
     expect(await screen.findByText("Network unavailable")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 
     await waitFor(() => expect(listProcessTasks).toHaveBeenCalledTimes(2));
     expect(await screen.findByText("You have no open tasks.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
   });
 
   it("delegates a claimed task through the employee picker with a reason", async () => {
@@ -178,7 +178,7 @@ describe("TaskInbox live inbox", () => {
     expect(await screen.findByRole("img", { name: "Mina Lee" }))
       .toHaveAttribute("src", "https://images.example.test/mina.jpg");
     fireEvent.click(await screen.findByRole("button", { name: /Mina Lee/i }));
-    fireEvent.change(screen.getByLabelText("Reason"), {
+    fireEvent.change(screen.getByLabelText(/^Reason/), {
       target: { value: "Covering annual leave" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Delegate" }));

@@ -149,6 +149,7 @@ shadows, raw radii, fixed colours and off-scale text, and names the replacement.
 | `ItemList` + `Item` | A short list: icon, title, one supporting line, status or figure, `to`. |
 | `Facts`, `Meter`, `Notice` | Label/value pairs; parts of a capacity; a message within the content. |
 | `QueryState`, `EmptyState` | Loading, error and empty for any query; "nothing here" with the next step. |
+| `SearchInput`, `ClearButton`, `optionRowClass`, `Spinner`, `initials()` | The shell's own search box, clear button, option-list row, busy glyph and avatar fallback, for a control you build yourself. |
 | `Field`, `FieldGrid`, `SelectField` | A labelled control with hint and error; a dropdown. |
 | `ActionDialog` | Confirm an action, with inputs if it needs them. |
 | `DefaultView` | The server's default screen for a path: `<DefaultView path="/documents/orders" />`. |

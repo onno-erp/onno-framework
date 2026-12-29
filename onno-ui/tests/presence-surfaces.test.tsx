@@ -26,7 +26,7 @@ describe("TabPresence", () => {
     render(<TabPresence path="/documents/Orders/order-17" />);
 
     expect(useRecordViewers).toHaveBeenCalledWith("order-17");
-    expect(screen.getByRole("status", { name: "1 person viewing" })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Viewing now: 1" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "admin@onnobooks.local" })).toBeInTheDocument();
   });
 

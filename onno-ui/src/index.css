@@ -16,40 +16,6 @@
   border-radius: 0 0 var(--radius-field) var(--radius-field);
 }
 
-.t-dropdown {
-  transform-origin: top left;
-  transform: scale(var(--dropdown-pre-scale));
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    transform var(--dropdown-open-dur) var(--dropdown-ease),
-    opacity   var(--dropdown-open-dur) var(--dropdown-ease);
-  will-change: transform, opacity;
-}
-.t-dropdown[data-origin="top-right"]     { transform-origin: top right; }
-.t-dropdown[data-origin="top-center"]    { transform-origin: top center; }
-.t-dropdown[data-origin="bottom-left"]   { transform-origin: bottom left; }
-.t-dropdown[data-origin="bottom-center"] { transform-origin: bottom center; }
-.t-dropdown[data-origin="bottom-right"]  { transform-origin: bottom right; }
-
-.t-dropdown.is-open {
-  transform: scale(1);
-  opacity: 1;
-  pointer-events: auto;
-}
-.t-dropdown.is-closing {
-  transform: scale(var(--dropdown-closing-scale));
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    transform var(--dropdown-close-dur) var(--dropdown-ease),
-    opacity   var(--dropdown-close-dur) var(--dropdown-ease);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .t-dropdown { transition: none !important; }
-}
-
 @layer base {
   :root {
     --page-slide-dur: 300ms;
@@ -108,12 +74,6 @@
        feeling linear; reduced-motion overrides live beside the component treatment below. */
     --duration-fast: 250ms;
     --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
-    /* transitions.dev menu-dropdown: account settings grows from its cog trigger. */
-    --dropdown-open-dur: 250ms;
-    --dropdown-close-dur: 150ms;
-    --dropdown-pre-scale: 0.97;
-    --dropdown-closing-scale: 0.99;
-    --dropdown-ease: cubic-bezier(0.22, 1, 0.36, 1);
     /* transitions.dev card-resize: desktop navigation drawer compact ↔ expanded. */
     --resize-dur: 300ms;
     --resize-ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -969,66 +929,39 @@
 /* A list embedded in the picker dialog is painted on the dialog, not as a card inside it. */
 [data-onno-picker] { --card: var(--popover); }
 
-/* List rows stamp [data-onno-row]. Hover is a neutral step, so authored row tones and status colours
-   stay the only colour in a list; selection adds a faint wash of the brand primary. */
-[data-onno-row] {
-  cursor: pointer;
-  transition: background-color 0.1s ease;
+/* Rows of a list ([data-onno-row]) and of the reference picker ([data-onno-pick-row]: not a record link,
+   so the shell's row menu and shortcuts skip it). Hover is a neutral step, so authored row tones and
+   status colours stay the only colour in a list. A row that is chosen (a multi-selection, the picker's
+   highlight, the record "Open in list" came from) has one quiet tint: the brand colour greyed with the
+   ink, so a loud brand stays readable and it is never taken for hover. Both are layers over the row's
+   own background, so an authored `rowStyle` tone survives them. */
+:root {
+  --row-chosen-ink: color-mix(in srgb, hsl(var(--primary)) 55%, hsl(var(--foreground)));
+  --row-chosen: color-mix(in srgb, var(--row-chosen-ink) 9%, transparent);
+}
+.dark {
+  --row-chosen-ink: color-mix(in srgb, hsl(var(--primary)) 55%, hsl(var(--foreground)));
+  --row-chosen: color-mix(in srgb, var(--row-chosen-ink) 15%, transparent);
+}
+[data-onno-row] { cursor: pointer; }
+[data-onno-row],
+[data-onno-pick-row] {
+  --row-hover: transparent;
+  --row-state: transparent;
+  background-image: linear-gradient(var(--row-hover), var(--row-hover)), linear-gradient(var(--row-state), var(--row-state));
 }
 [data-onno-row]:hover,
-[data-onno-pick-row]:hover {
-  /* A layer over the row's own colour, so an authored `rowStyle` tone survives the hover. */
-  background-image: linear-gradient(hsl(var(--foreground) / 0.045), hsl(var(--foreground) / 0.045));
-}
-[data-onno-row][data-onno-selected="true"] {
-  background-color: hsl(var(--primary) / 0.1) !important;
-}
-.dark [data-onno-row][data-onno-selected="true"] {
-  background-color: hsl(var(--primary) / 0.18) !important;
-}
-/* Reference picker dialog (#411): its rows are not record links (no [data-onno-row], so the shell's
-   row menu and shortcuts skip them) but hover and highlight like list rows. */
-[data-onno-pick-row] {
-  transition: background-color 0.12s ease;
-}
-[data-onno-pick-row][data-onno-selected="true"],
-[data-onno-pick-row][data-onno-selected="true"]:hover {
-  background-color: hsl(var(--primary) / 0.16) !important;
-  box-shadow: inset 3px 0 0 hsl(var(--primary));
-}
-.dark [data-onno-pick-row][data-onno-selected="true"],
-.dark [data-onno-pick-row][data-onno-selected="true"]:hover {
-  background-color: hsl(var(--primary) / 0.26) !important;
-}
-[data-onno-pick-row][data-onno-focused="true"] {
-  box-shadow: inset 3px 0 0 hsl(var(--primary) / 0.5);
-}
-/* "Open in list" (#410): the record the list was opened on keeps a primary wash and an inset
-   leading bar until the user opens a row or changes the query; an outline pulses once on arrival
-   so the eye finds it after the scroll. */
-[data-onno-row][data-onno-focused="true"] {
-  background-color: hsl(var(--primary) / 0.14) !important;
-  box-shadow: inset 3px 0 0 hsl(var(--primary));
-  outline: 2px solid transparent;
-  outline-offset: -2px;
-  animation: onno-row-focus-pulse 1.6s var(--ease-smooth-out) 1;
-}
-.dark [data-onno-row][data-onno-focused="true"] {
-  background-color: hsl(var(--primary) / 0.24) !important;
-}
-@keyframes onno-row-focus-pulse {
-  0%,
-  35% {
-    outline-color: hsl(var(--primary) / 0.7);
-  }
-  100% {
-    outline-color: transparent;
-  }
+[data-onno-pick-row]:hover { --row-hover: hsl(var(--foreground) / 0.045); }
+:is([data-onno-row], [data-onno-pick-row]):is([data-onno-selected="true"], [data-onno-focused="true"]) { --row-state: var(--row-chosen); }
+/* Chosen rows next to each other read as one block: no line between them. */
+[data-onno-selected="true"]:has(+ [data-onno-selected="true"]) { border-bottom-color: transparent; }
+/* On arrival from "Open in list" the row starts stronger, so the eye finds it after the scroll. */
+[data-onno-row][data-onno-focused="true"] { animation: onno-row-arrive 1.8s var(--ease-smooth-out) 1; }
+@keyframes onno-row-arrive {
+  0%, 30% { background-color: color-mix(in srgb, var(--row-chosen-ink) 20%, transparent); }
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-onno-row][data-onno-focused="true"] {
-    animation: none;
-  }
+  [data-onno-row][data-onno-focused="true"] { animation: none; }
 }
 
 /* ---- MapLibre: theme popups and the visible attribution -------------------------------- */
@@ -1059,27 +992,52 @@
 .maplibregl-ctrl.maplibregl-ctrl-attrib a { color: inherit; }
 
 /* Line cells: the grid is the frame, so a control shows its own only under the pointer, in focus, when
-   invalid or when a required value is missing. Touch has no hover, so it always shows there. */
+   invalid or when a required value is missing. Touch has no hover, so it always shows there; so does a
+   row stacked as labelled fields, which has no grid around it. */
 @media (hover: hover) {
-  .onno-lines .onno-field:not([aria-expanded="true"]):not(:focus):not(:focus-within):not([aria-invalid="true"]):not([data-invalid="true"]) {
+  .onno-lines td .onno-field:not([aria-expanded="true"]):not(:focus):not(:focus-within):not([aria-invalid="true"]):not([data-invalid="true"]) {
     background-color: transparent;
     border-color: transparent;
     box-shadow: none;
   }
-  .onno-lines td:hover .onno-field:not(:disabled):not(:focus):not(:focus-within):not([aria-invalid="true"]):not([data-invalid="true"]),
+  .onno-lines td:hover .onno-field:not(:disabled):not([data-disabled="true"]):not(:focus):not(:focus-within):not([aria-invalid="true"]):not([data-invalid="true"]),
   .onno-lines td[data-missing] .onno-field:not(:focus):not(:focus-within):not([aria-invalid="true"]):not([data-invalid="true"]) {
     border-color: hsl(var(--input));
   }
   .onno-lines tr:not(:hover):not(:focus-within) .onno-field:not([aria-expanded="true"]) > svg,
   .onno-lines tr:not(:hover):not(:focus-within) .onno-field:not([aria-expanded="true"]) + span,
-  .onno-lines tr:not(:hover):not(:focus-within) [data-remove-row] {
+  .onno-lines tr:not(:hover):not(:focus-within) :is([data-remove-row], [data-duplicate-row]) {
     opacity: 0;
   }
+  /* The room for the hidden open and clear buttons goes back to the name. */
+  .onno-lines tr:not(:hover):not(:focus-within) .onno-field > :is(i, [data-onno-inline-gap]) {
+    display: none;
+  }
 }
+/* A locked cell is the value itself, not a control that looks switched off. */
+.onno-lines .onno-field:is(:disabled, [data-disabled="true"]) {
+  background-color: transparent;
+  border-color: transparent;
+  cursor: default;
+  opacity: 1;
+}
+.onno-lines .onno-field:disabled > svg,
+.onno-lines .onno-field[data-disabled="true"] button {
+  display: none;
+}
+/* A cell reached by keyboard stops clear of the header row and of the frozen first columns. */
+.onno-lines td .onno-field { scroll-margin: 6rem 0 0 18rem; }
+.onno-lines td input { text-overflow: ellipsis; }
 .onno-lines td[data-numeric] input {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+/* The stepper arrows come with the pointer and push a right-aligned number aside. */
+.onno-lines input[type="number"] { appearance: textfield; }
+.onno-lines input[type="number"]::-webkit-inner-spin-button { appearance: none; margin: 0; }
+/* The header row stays under the record's own bar. */
+.onno-lines [data-lines-head]:not(.top-0) { top: 0; }
+[data-record-header] ~ * .onno-lines [data-lines-head]:not(.top-0) { top: 3.0625rem; }
 
 /* Compact workspace controls share one visible scale, regardless of their primitive. */
 .onno-compact-controls .onno-facet-trigger,

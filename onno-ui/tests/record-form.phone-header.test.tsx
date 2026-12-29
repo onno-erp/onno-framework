@@ -33,8 +33,8 @@ it("keeps the title and Write in a phone's bar, and the rest in its menu", async
   expect(screen.queryByRole("button", { name: "Re-post" })).toBeNull();
   expect(screen.queryByRole("button", { name: "History" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-  expect(await screen.findByRole("button", { name: "Re-post" })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "History" }));
+  expect(await screen.findByRole("menuitem", { name: "Re-post" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("menuitem", { name: "History" }));
   expect(await screen.findByRole("dialog", { name: "History" })).toBeInTheDocument();
   await waitFor(() => expect(mocks.history).toHaveBeenCalledWith("documents", "orders", "o-1"));
 });
@@ -52,7 +52,7 @@ it("moves Post into the menu where the labels leave the title no room", async ()
   render(<RecordForm form={order({ initial: { id: "o-1", number: "O-000007", posted: false } })} />);
   expect(screen.queryByRole("button", { name: "Post" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-  expect(await screen.findByRole("button", { name: "Post" })).toBeInTheDocument();
+  expect(await screen.findByRole("menuitem", { name: "Post" })).toBeInTheDocument();
   width.mockRestore();
   bar.mockRestore();
 });
@@ -64,7 +64,7 @@ it("shows what a Post from the menu is missing", async () => {
   const meta = { name: "Orders", postable: true, attributes: [{ fieldName: "note", columnName: "note", displayName: "Note", javaType: "String", required: true }] };
   render(<RecordForm form={order({ meta: meta as never, initial: { id: "o-1", number: "O-000007", posted: false } })} />);
   fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-  const post = await screen.findByRole("button", { name: "Post" });
+  const post = await screen.findByRole("menuitem", { name: "Post" });
   post.focus();
   fireEvent.click(post);
   await waitFor(() => expect(document.activeElement).toHaveAttribute("aria-invalid", "true"));
@@ -77,7 +77,7 @@ it("moves a prominent command into the menu, so Write stays on the screen", asyn
   render(<RecordForm form={order({ commands: [{ key: "ship", title: "Ship", target: "record" }] as never, commandPresentation: { ship: { placement: "primary" } } as never })} />);
   expect(screen.queryByRole("button", { name: "Ship" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-  expect(await screen.findByRole("button", { name: "Ship" })).toBeInTheDocument();
+  expect(await screen.findByRole("menuitem", { name: "Ship" })).toBeInTheDocument();
 });
 
 it("shows every action in a wide header", () => {

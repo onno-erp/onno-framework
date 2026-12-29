@@ -194,7 +194,7 @@ function RecentRecordsCard(props: RecentRecordsProps) {
         ) : rows.length === 0 ? (
           <p className="py-6 text-center text-xs text-muted-foreground">{t("empty.noRecords")}</p>
         ) : (
-          <ul className="divide-y divide-border">
+          <ul className="-mx-2 divide-y divide-border">
             {rows.map((row) => {
               const head = headline(row);
               const sub = subtitle(row);
@@ -205,7 +205,7 @@ function RecentRecordsCard(props: RecentRecordsProps) {
                   <button
                     type="button"
                     onClick={() => open(row)}
-                    className="flex w-full items-center justify-between gap-3 rounded-card py-2 text-left transition-colors hover:bg-accent/40 -mx-2 px-2"
+                    className="flex w-full items-center justify-between gap-3 rounded-field px-2 py-2 text-left outline-none transition-colors hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   >
                     <div className="min-w-0">
                       <div className="truncate text-[13px] font-medium leading-tight">

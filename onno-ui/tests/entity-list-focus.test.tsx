@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { EntityListView, type ListDescriptor } from "@/components/lists/entity-list";
@@ -48,6 +49,15 @@ describe("Open in list: the focused list window (#410)", () => {
     expect(params(fetchMock.mock.calls[0]).get("focus")).toBe("r320");
     expect(rowOf("Row 319")).not.toHaveAttribute("data-onno-focused");
     expect(toastInfo).not.toHaveBeenCalled();
+  });
+
+  it("still asks for the record when the first load is repeated", async () => {
+    fetchMock = vi.fn(async (input: RequestInfo | URL) => response({
+      rows: rowsFrom(311, 330), focus: new URL(String(input), "http://localhost").searchParams.get("focus"), hasMore: false, nextCursor: null,
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<StrictMode><EntityListView list={list({ focus: "r320" })} /></StrictMode>);
+    await waitFor(() => expect(rowOf("Row 320")).toHaveAttribute("data-onno-focused", "true"));
   });
 
   it("loads the rows above when scrolled to the top, keeping the loaded rows in place", async () => {

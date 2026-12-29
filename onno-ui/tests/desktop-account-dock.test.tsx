@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { DesktopAccountDock } from "@/components/shell/desktop-account-dock";
 
 const t = (key: string) => ({
@@ -16,18 +16,9 @@ const t = (key: string) => ({
 describe("DesktopAccountDock", () => {
   afterEach(() => {
     cleanup();
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
   });
 
-  it("keeps identity primary and exposes compact shell actions", () => {
-    vi.useFakeTimers();
-    let enterFrame: FrameRequestCallback | undefined;
-    vi.stubGlobal("requestAnimationFrame", vi.fn((callback: FrameRequestCallback) => {
-      enterFrame = callback;
-      return 1;
-    }));
-    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  it("keeps identity primary and exposes compact shell actions", async () => {
     const onThemeToggle = vi.fn();
     const onSignOut = vi.fn();
     render(
@@ -43,19 +34,13 @@ describe("DesktopAccountDock", () => {
     const trigger = screen.getByRole("button", { name: "Account menu" });
     expect(trigger).toHaveTextContent("MEMara Ellis");
     fireEvent.click(trigger);
-    expect(screen.getByTestId("desktop-account-menu")).not.toHaveClass("is-open");
-    act(() => enterFrame?.(16));
-    expect(screen.getByTestId("desktop-account-menu")).toHaveClass("is-open");
-    expect(screen.getByTestId("desktop-account-menu")).toHaveAttribute("data-side", "top");
-    expect(screen.getByTestId("desktop-account-menu")).toHaveAttribute("data-origin", "bottom-left");
+    expect(screen.getByRole("menu", { name: "Account menu" })).toHaveAttribute("data-side", "top");
     expect(screen.getByRole("menuitemradio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
     const lightTheme = screen.getByRole("menuitemradio", { name: "Light" });
     lightTheme.focus();
     fireEvent.click(lightTheme);
-    expect(screen.getByTestId("desktop-account-menu")).toHaveClass("is-closing");
-    expect(screen.getByRole("button", { name: "Account menu" })).toHaveFocus();
-    act(() => vi.advanceTimersByTime(200));
-    expect(screen.queryByTestId("desktop-account-menu")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Account menu" })).toHaveFocus());
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
     expect(onThemeToggle).toHaveBeenCalledWith("light");

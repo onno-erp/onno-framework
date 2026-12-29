@@ -13,12 +13,13 @@ import { dialogBackdropClass, DialogPortalContext, useOutsidePressGuard } from "
 import type { FeedbackSeverity } from "../../lib/types";
 import { useMessages } from "../../providers/messages-provider";
 
-export type DialogShellSize = "sm" | "md" | "lg";
+export type DialogShellSize = "sm" | "md" | "lg" | "xl";
 
 const sizeClass: Record<DialogShellSize, string> = {
   sm: "sm:max-w-md",
   md: "sm:max-w-xl",
   lg: "sm:max-w-3xl",
+  xl: "sm:max-w-5xl",
 };
 
 const toneClass: Record<FeedbackSeverity, string> = {
@@ -82,6 +83,7 @@ export function DialogShell({
   dismissable = true,
   footer,
   children,
+  fill = false,
   role = "dialog",
 }: {
   open?: boolean;
@@ -94,6 +96,11 @@ export function DialogShell({
   dismissable?: boolean;
   footer?: ReactNode;
   children?: ReactNode;
+  /**
+   * The body is a pane of its own (a list that scrolls itself, edge to edge) in a dialog of fixed
+   * height, the whole screen on a phone. The content lays itself out in a column.
+   */
+  fill?: boolean;
   role?: "dialog" | "alertdialog";
 }) {
   const t = useMessages();
@@ -115,6 +122,7 @@ export function DialogShell({
         cn(
           "fixed inset-0 z-[70] flex items-center justify-center p-4",
           dialogBackdropClass,
+          fill && "max-md:p-0",
           "motion-reduce:transition-none",
           isEntering && "animate-in fade-in duration-150 motion-reduce:animate-none",
           isExiting && "animate-out fade-out duration-100 motion-reduce:animate-none"
@@ -126,6 +134,7 @@ export function DialogShell({
           cn(
             "flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-visible text-card-foreground outline-none sm:max-h-[88dvh]",
             sizeClass[size],
+            fill && "h-[min(46rem,88dvh)] max-md:h-dvh max-md:max-h-none max-md:max-w-none",
             "motion-reduce:transition-none",
             isEntering && "animate-in slide-in-from-bottom-3 zoom-in-95 duration-150 motion-reduce:animate-none",
             isExiting && "animate-out slide-out-to-bottom-2 zoom-out-95 duration-100 motion-reduce:animate-none"
@@ -139,7 +148,8 @@ export function DialogShell({
             role={role}
             aria-labelledby={titleId}
             aria-describedby={description ? descriptionId : undefined}
-            className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-card border border-border bg-popover shadow-raised outline-none"
+            className={cn("flex min-h-0 flex-1 flex-col overflow-hidden rounded-card border border-border bg-popover shadow-raised outline-none",
+              fill && "max-md:rounded-none max-md:border-0")}
           >
             {({ close }) => (
               <>
@@ -174,7 +184,9 @@ export function DialogShell({
                   </Button>
                 ) : null}
               </header>
-              {children ? (
+              {children && fill ? (
+                <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+              ) : children ? (
                 <div ref={bodyRef} className={cn("min-h-0 flex-1 overflow-y-auto px-6 pt-1", footer ? "pb-3" : "pb-6")}>
                   <div>{children}</div>
                 </div>
@@ -182,7 +194,7 @@ export function DialogShell({
               {footer ? (
                 <footer className={cn(
                   "flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-6 pb-5 pt-3 transition-colors",
-                  hidden.below ? "border-border" : "border-transparent"
+                  hidden.below || fill ? "border-border" : "border-transparent"
                 )}>
                   {footer}
                 </footer>

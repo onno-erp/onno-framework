@@ -251,6 +251,40 @@ class UndoConsistencyTest {
     }
 
     @Test
+    void savingAndRepostingInOneRequestHasNoUndo() {
+        String id = order(Map.of("note", "a", "lines", List.of(Map.of("quantity", 1))));
+        Answer draft = repost("STAFF", id, Map.of("note", "b"));
+        assertThat(draft.status).as(draft.body.toString()).isEqualTo(409);
+        assertThat(draft.body.has("@undo")).isFalse();
+        assertThat(read(id).get("note").asText()).isEqualTo("a");
+        post(id);
+
+        String line = read(id).at("/lines/0/id").asText();
+        for (Map<String, Object> body : List.<Map<String, Object>>of(
+                Map.of("note", "b", "lines", List.of(Map.of("id", line, "quantity", 5))), Map.of())) {
+            Answer reposted = repost("STAFF", id, body);
+            assertThat(reposted.status).as(reposted.body.toString()).isEqualTo(200);
+            assertIrreversible(reposted);
+            assertThat(reposted.body.at("/@undo/records/0/change").asText()).isEqualTo("posted");
+            assertThat(reposted.body.get("note").asText()).isEqualTo("b");
+            assertThat(reposted.body.at("/lines/0/quantity").asInt()).isEqualTo(5);
+            assertThat(reposted.body.get("posted").asBoolean()).isTrue();
+        }
+    }
+
+    @Test
+    void aRepostThatHidTheRecordStillSaysItCannotBeTakenBack() {
+        String id = order(Map.of("note", "secret plan", "city", "Oslo"));
+        post(id);
+        UndoTestApp.changed = () -> trusted(id, "city = 'Rome'");
+        Answer answer = repost("LOCAL", id, Map.of("note", "secret plan 2"));
+        assertThat(answer.status).as(answer.body.toString()).isEqualTo(200);
+        assertIrreversible(answer);
+        assertThat(answer.body.toString()).doesNotContain("secret plan", id);
+        assertThat(read(id).get("note").asText()).isEqualTo("secret plan 2");
+    }
+
+    @Test
     void aProtectedLineValueChangedSinceKeepsTheLines() {
         String id = order(Map.of("lines", List.of(Map.of("quantity", 1))));
         String line = read(id).at("/lines/0/id").asText();
@@ -408,6 +442,10 @@ class UndoConsistencyTest {
 
     private Answer post(String id) {
         return send("STAFF", HttpMethod.POST, ORDERS + "/" + id + "/post", null);
+    }
+
+    private Answer repost(String role, String id, Map<String, Object> body) {
+        return send(role, HttpMethod.PUT, ORDERS + "/" + id + "?repost=true", body);
     }
 
     private JsonNode read(String id) {

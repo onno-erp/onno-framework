@@ -1,7 +1,6 @@
 import { useMessages } from "../../providers/messages-provider";
 import { useEffect, useState } from "react";
 import { toast } from "../ui/toast";
-import { Check } from "lucide-react";
 import { useAppReadOnly } from "../../lib/read-only";
 import { api } from "../../lib/api";
 import { queryClient, settingsKey } from "../../lib/query";
@@ -9,10 +8,13 @@ import { notifyError } from "../../lib/notify-error";
 import type { SettingMeta } from "../../lib/types";
 import { Boundary } from "../pages/boundary";
 import { Card, CardContent } from "../ui/card";
+import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { Spinner } from "../ui/spinner";
 import { Label } from "../ui/label";
 import { Switch } from "../ui/switch";
 import { HintIcon } from "../ui/hint-icon";
+import { WidgetSkeleton } from "./widget-state";
 
 /**
  * An input bound to a single framework {@code @Constant}, placed on any page via
@@ -119,9 +121,9 @@ function SettingBody({ constant, title, hint, label: labelProp }: SettingProps) 
         </div>
 
         {error ? (
-          <p className="mt-3 text-sm text-destructive">{error}</p>
+          <p className="mt-3 text-sm text-destructive-text">{error}</p>
         ) : !meta ? (
-          <div className="mt-3 h-9 animate-pulse rounded-control bg-muted/40" />
+          <WidgetSkeleton className="mt-3 h-9" />
         ) : (
           <div className="mt-3 flex items-center gap-2">
             {isBool(meta.type) ? (
@@ -149,15 +151,9 @@ function SettingBody({ constant, title, hint, label: labelProp }: SettingProps) 
                 }
               />
             )}
-            {!readOnly && <button
-              type="button"
-              disabled={saving || !dirty}
-              onClick={save}
-              className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-control bg-primary px-3.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
-            >
-              <Check className="size-4" aria-hidden="true" />
-              {saving ? t("action.saving") : t("setting.save")}
-            </button>}
+            {!readOnly && <Button type="button" className="shrink-0" tooltip={false} disabled={saving || !dirty} onClick={() => void save()}>
+              {saving ? <Spinner /> : null}{t("setting.save")}
+            </Button>}
           </div>
         )}
       </CardContent>

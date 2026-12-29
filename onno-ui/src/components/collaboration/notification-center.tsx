@@ -1,16 +1,19 @@
 import { useAppReadOnly } from "../../lib/read-only";
 import { useFormatters } from "../../hooks/use-formatters";
 import { openRoute } from "../../lib/navigation";
-import { ArrowUpRight, AtSign, Bell, CheckCheck, Inbox, Reply, UserPlus, X } from "lucide-react";
+import { ArrowUpRight, AtSign, Bell, CheckCheck, Reply, UserPlus } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
-import { glassAvatar, initials, tint } from "./presence-avatars";
+import { initials } from "../../lib/initials";
+import { Button } from "../ui/button";
+import { EmptyState } from "../ui/blocks";
+import { ChromeButton } from "../shell/chrome-button";
+import { glassAvatar, tint } from "./presence-avatars";
 import { Segmented } from "../ui/segmented";
 import { NotificationBadgeMotion } from "../ui/notification-badge-motion";
 import {
   Drawer,
-  DrawerClose,
   DrawerContent,
-  DrawerTitle,
+  DrawerTitleBar,
 } from "../ui/drawer";
 import { useMessages } from "../../providers/messages-provider";
 import type { Translate } from "../../lib/messages";
@@ -83,7 +86,7 @@ function NotificationItem({ item, onOpen }: { item: NotificationView; onOpen: (n
     <button
       type="button"
       onClick={() => onOpen(item)}
-      className="group relative flex w-full items-start gap-3 rounded-field px-3 py-3 text-left transition-colors hover:bg-accent/60"
+      className="group relative flex w-full items-start gap-3 rounded-field px-3 py-3 text-left outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       {item.actorName ? (
         <Avatar className="h-9 w-9 shrink-0 border border-border">
@@ -99,7 +102,7 @@ function NotificationItem({ item, onOpen }: { item: NotificationView; onOpen: (n
       )}
       <span className="min-w-0 flex-1">
         <span className="flex items-start justify-between gap-2">
-          <span className={cn("text-sm leading-snug text-foreground", item.unread ? "font-medium" : "font-medium")}>
+          <span className={cn("text-sm leading-snug text-foreground", item.unread && "font-medium")}>
             {item.title}
           </span>
           {/* Keep the timestamp and unread dot in the flow so they never overlap the title. */}
@@ -148,21 +151,12 @@ function TypePills({ value, types }: { value: TypeFilter; types: string[] }) {
     ...types.map((ty) => [ty, typeLabelOf(ty, t)] as [TypeFilter, string]),
   ];
   return (
-    <div className="flex items-center gap-1 overflow-x-auto">
+    <div role="group" aria-label={t("notifications.type")} className="flex max-w-full items-center gap-1 overflow-x-auto">
       {opts.map(([key, label]) => (
-        <button
-          key={key}
-          type="button"
-          onClick={() => setTypeFilter(key)}
-          className={cn(
-            "rounded-control px-2.5 py-1 text-xs font-medium transition-colors",
-            value === key
-              ? "bg-primary text-primary-foreground"
-              : "text-muted-foreground hover:bg-accent hover:text-foreground"
-          )}
-        >
+        <Button key={key} type="button" variant="ghost" size="toolbar" tooltip={false} aria-pressed={value === key} onClick={() => setTypeFilter(key)}
+          className={value === key ? "bg-accent text-foreground" : "text-muted-foreground"}>
           {label}
-        </button>
+        </Button>
       ))}
     </div>
   );
@@ -183,32 +177,39 @@ export function NotificationTrigger({
   const { unreadCount, available, panelOpen, openPanel } = useNotifications();
 
   if (!available) return null;
+  const badge = (
+    <NotificationBadgeMotion count={unreadCount} className={compact ? "absolute -right-1 -top-1" : "!static"}>
+      <span className={cn(
+        "flex items-center justify-center rounded-full bg-primary font-medium text-primary-foreground",
+        compact ? "min-w-4 px-1 text-[9px] leading-4" : "min-w-5 px-1.5 text-[11px] leading-5"
+      )}>
+        {unreadCount > 99 ? "99+" : unreadCount}
+      </span>
+    </NotificationBadgeMotion>
+  );
+  const label = t("notifications.title");
+  if (compact) {
+    return (
+      <ChromeButton label={label} onClick={openPanel} style={style} className={cn("relative overflow-visible", panelOpen && "bg-foreground/5 text-foreground")}>
+        <Bell aria-hidden="true" />
+        {badge}
+      </ChromeButton>
+    );
+  }
   return (
     <button
       type="button"
       onClick={openPanel}
-      aria-label={t("notifications.title")}
+      aria-label={label}
       style={style}
-      // Hover/open tint is an ::after overlay, not a brightness filter — a filter brightens
-      // the border along with the background, which made the border vanish on hover.
       className={cn(
-        compact
-          ? "relative flex size-7 shrink-0 items-center justify-center rounded-field text-foreground after:rounded-field"
-          : "relative flex w-full shrink-0 items-center gap-2.5 overflow-hidden rounded-card border px-3 py-2.5 text-sm text-foreground after:rounded-card",
-        "after:pointer-events-none after:absolute after:inset-0 after:bg-foreground/[0.04] after:opacity-0 after:transition-opacity",
-        panelOpen ? "after:opacity-100" : "hover:after:opacity-100"
+        "flex w-full shrink-0 items-center gap-2.5 overflow-hidden rounded-card border px-3 py-2.5 text-sm text-foreground outline-none transition-colors hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring",
+        panelOpen && "bg-foreground/5"
       )}
     >
       <Bell className="h-4 w-4 shrink-0 text-muted-foreground" />
-      {compact ? null : <span className="flex-1 text-left">{t("notifications.title")}</span>}
-      <NotificationBadgeMotion count={unreadCount} className={compact ? "absolute -right-1 -top-1" : "!static"}>
-        <span className={cn(
-          "flex items-center justify-center rounded-full bg-primary font-medium text-primary-foreground",
-          compact ? "min-w-4 px-1 text-[9px] leading-4" : "min-w-5 px-1.5 text-[11px] leading-5"
-        )}>
-          {unreadCount > 99 ? "99+" : unreadCount}
-        </span>
-      </NotificationBadgeMotion>
+      <span className="flex-1 text-left">{label}</span>
+      {badge}
     </button>
   );
 }
@@ -252,50 +253,28 @@ export function NotificationCenter() {
         swipeDirection="right"
       >
         <DrawerContent className="bottom-3 right-3 top-3 w-[420px] max-w-[calc(100vw-1.5rem)] rounded-panel">
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 pb-4 pt-5">
-          <div className="flex items-center gap-2.5">
-            <DrawerTitle className="text-base font-medium text-foreground">
-              {t("notifications.title")}
-            </DrawerTitle>
-          </div>
-          <div className="flex items-center gap-1">
-            {!readOnly && unreadCount > 0 ? (
-              <button
-                type="button"
-                onClick={() => void markAllRead()}
-                className="flex items-center gap-1.5 rounded-control px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-              >
-                <CheckCheck className="h-3.5 w-3.5" />
-                {t("notifications.markAllRead")}
-              </button>
-            ) : null}
-            <DrawerClose
-              aria-label={t("action.cancel")}
-              className="flex h-7 w-7 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <X className="h-4 w-4" />
-            </DrawerClose>
-          </div>
-        </div>
+        <DrawerTitleBar
+          title={t("notifications.title")}
+          actions={!readOnly && unreadCount > 0 ? (
+            <Button type="button" variant="ghost" size="toolbar" className="text-muted-foreground" tooltip={false} onClick={() => void markAllRead()}>
+              <CheckCheck aria-hidden="true" />
+              {t("notifications.markAllRead")}
+            </Button>
+          ) : null}
+        />
 
         {/* Filters */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-5 pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-6 pb-3">
           <StatusTabs value={statusFilter} />
           <TypePills value={typeFilter} types={types} />
         </div>
 
-        <div className="mx-5 border-t border-border" />
+        <div className="mx-6 border-t border-border" />
 
         {/* Timeline */}
         <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3" onScroll={onScroll}>
           {items.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 px-4 py-16 text-center">
-              <span className="flex h-12 w-12 items-center justify-center rounded-card bg-muted text-muted-foreground/70">
-                <Inbox className="h-6 w-6" />
-              </span>
-              <span className="text-sm text-muted-foreground">{t("notifications.empty")}</span>
-            </div>
+            <EmptyState icon={Bell} title={t("notifications.empty")} />
           ) : (
             buckets.map(([bucket, label]) => {
               const group = items.filter((n) => bucketOf(n.createdAt) === bucket);

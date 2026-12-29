@@ -145,7 +145,11 @@ On its own route a list is full-bleed: the toolbar, the header and the rows run 
 Embedded in a page with `EntityList` it is one card, toolbar included, with no outer spacing; the
 surrounding page region owns sibling gaps and content insets. Rows have no zebra; hover is a neutral
 overlay above the row's own background, so a `rowStyle` tone survives it. When the toolbar is tight,
-secondary commands show only their icon, with the label in the tooltip.
+secondary commands show only their icon, with the label in the tooltip; one without an icon keeps its
+label. Filter chips that do not fit beside the title and the actions fold into the one `FilterMenu`, with
+the set filters as `FilterChips` under the toolbar, and come back when there is room. A list with nothing
+to show says whether nothing was recorded or nothing matched, and then offers to clear the search or the
+filters. Text cut off in a cell shows in full on hover (`overflow-tip.tsx`), without a tooltip per cell.
 
 Avatars: DiceBear 10 `glass` is the default (`presence-avatars.tsx#glassAvatar`);
 avatars in lists have no border; face-piles keep one to separate the overlap.
@@ -156,7 +160,7 @@ catalog refs whose target has a `color` attribute (column-name convention, like 
 headings use the same dot. Many filled pills in a column would outshout the data; `Badge` stays the
 one status of a page or record header and of entity tags. The ref picker
 (`ref-select.tsx#RefRow`) shows the same colour as a `size-2.5` dot before the option label (avatar
-wins when both exist).
+wins when both exist), and so do enum choices in a form (`select-field.tsx#OptionLabel`).
 
 Cell menus: a column whose field customization names a `commandGroup` opens ONLY that
 command group, flat, on cell right-click (`rowMenu.only` in `entity-list.tsx`); the rest
@@ -207,31 +211,34 @@ loading and buckets marked `failed` (with `retry`) on failure; `useEntityRows` c
 | `NotificationBadgeMotion` | `components/ui/notification-badge-motion.tsx` | Unread dots/count pills that slide and pop when the unread count increases. |
 | `Toaster` / `toast` | `components/ui/toast.tsx` | The single shadcn-style Base UI toast host and global manager: large themed surfaces, typed title/message/detail hierarchy, semantic icon wells, actions, swipe dismissal, and an animated stack. `defineApp({ toasts })` sets edge, density, duration and limit, with `mobile` overrides; phones default to `compact`. |
 | `Drawer` | `components/ui/drawer.tsx` | The canonical shadcn-style Base UI drawer composition (portal, backdrop, viewport, popup, content); use it for notification and edge panels instead of hand-rolled fixed overlays. |
+| `DrawerTitleBar` | `components/ui/drawer.tsx` | The head of a side drawer (history, notifications): the dialog title size, optional actions and the dialog's close button. |
+| `ChromeButton` | `components/shell/chrome-button.tsx` | Every icon button on the window canvas (sidebar toggle, back/forward, new tab, notifications): 28px, one hover, a tooltip that is also its name. |
 | `useViewport` | `lib/viewport.ts` | The shared device class (`mobile` / `tablet` / `desktop`): page `Row`s, the calendar, facet overlays, windows, and the mobile boundary of `AppShell` (`useShellLayout` adds `(pointer: fine)` at `tablet` widths) switch on it. |
 | `BottomTabBar` | `components/shell/mobile-shell.tsx` | The tabs of phones and tablets: a floating translucent island (`bg-popover/80`, blur, `shadow-raised`) with a sliding neutral pill. See "Bottom tab bar". |
 | `useSlidingPill` | `lib/use-sliding-pill.ts` | The pill that slides to the active option, shared by `Segmented` and `BottomTabBar`. |
 | `PhoneListBar` / `PhoneRowCells` | `components/lists/phone-list-bar.tsx`, `components/lists/phone-row.tsx` | A list's head and rows on a phone. See "Lists on a phone". |
 | `FacetSheet` / `useFacetOverlay` | `components/ui/facet-sheet.tsx` | Responsive overlay: bottom sheet (phone) / modal (tablet) / popover (desktop), from `useViewport`. |
 | `Popover`, `Tooltip`, `HintIcon` | `components/ui/*` | Anchored overlays; `HintIcon` is the authored "?" help glyph. |
+| `SearchInput`, `FieldButton`/`ClearButton`, `optionRowClass`/`OptionGroupLabel`/`OptionListMessage`, `Spinner`, `initials()` | `components/ui/*`, `lib/*` | The small parts of a search box, a button inside a field, an own option list, a busy glyph and an avatar fallback. Fields draw their frame, hover and focus ring from `ui/field-frame.ts`, never on their own; a field button names itself with a native `title`, since a grid holds hundreds. All but the frame are exported; starters and apps use them instead of drawing their own. |
 | `Button`, `Input`, `Textarea`, `Checkbox`, `Switch`, `Label`, `Badge` | `components/ui/*` | Form controls & pills. `Badge tone` is the status chip (`neutral`/`info`/`success`/`warning`/`danger`); `color` is for a configured hex. |
 | `ColorPicker` | `components/fields/color-picker.tsx` | Hex color fields: canonical text input plus `react-colorful` popover, or a compact swatch (`compact`) with `onCommit` for dense rows; exported to applications. |
-| `Select` | `components/ui/select.tsx` | Single-choice dropdown that ticks the current choice at the row's end, as menus do, text labels for enum values, and an accent highlight on focus. Bottom sheet on phones, centred list over a backdrop on tablets, anchored popover on desktop. |
-| `RefSelect` | `components/fields/ref-select.tsx` | Searchable ref picker: server typeahead, avatars, cascading `filterBy`, quick-create, and an accessible clear choice for nullable fields. A server-flagged `_recent` head of the options sits under a muted "Recent" label, ruled off from the rest. Entity forms add inline icon buttons (`size-6`, muted, `hover:bg-accent`) left of the chevron: open the selected record (`ExternalLink`, `onno://` hand-off) and clear (`X`); they sit beside the trigger, never inside it (#409). Exported from `@onno/ui` with `allowCreate`, `disabled`, `placeholder`, `valueLabel`, `id`/`aria-*` and a trigger `className`. |
+| `Select` | `components/ui/select.tsx` | Single-choice dropdown that ticks the current choice at the row's end, as menus do, text labels for enum values, and an accent highlight on focus. Bottom sheet on phones, centred list over a backdrop on tablets, anchored popover on desktop. It opens at the current choice. `SelectTrigger onClear` adds the clear button for an optional choice. |
+| `RefSelect` | `components/fields/ref-select.tsx` | Searchable ref picker: server typeahead, avatars, cascading `filterBy`, quick-create, and an accessible clear choice for nullable fields. A server-flagged `_recent` head of the options sits under a muted "Recent" label, ruled off from the rest. Under each name one muted line tells records apart: the field's `refSecondary`, else the target's `reference.secondary`, else the first two informative columns of its list, else its code, formatted as list cells. Focus stays in the search box (arrows, Enter); "Show all…" and "New" are pinned below the options; a failed search offers a retry. Entity forms add inline icon buttons (`size-6`, muted, `hover:bg-accent`) left of the chevron: open the selected record (`ExternalLink`, `onno://` hand-off) and clear (`X`); they sit beside the trigger, never inside it (#409). Exported from `@onno/ui` with `allowCreate`, `disabled`, `placeholder`, `valueLabel`, `id`/`aria-*` and a trigger `className`. |
 | `Card` | `components/ui/card.tsx` | Card surface (no shadow). |
 | `Avatar` / `PresenceAvatars` | `components/ui/avatar.tsx`, `components/collaboration/presence-avatars.tsx` | Avatar primitive; face-pile + dicebear default. |
-| `Calendar`/`RangeCalendar`, `DateInput`, `DatePicker`, `DateTimePicker`, `DateRangeFacet`/`TimeRangeFacet` | `components/ui/calendar.tsx`, `components/ui/date-input.tsx`, `components/fields/date-picker.tsx`, `components/fields/date-time-picker.tsx`, `components/lists/date-range-facet.tsx` | The single date/time-picking system, from form field to filter chip. |
+| `Calendar`/`RangeCalendar`, `DateInput`, `DatePicker`, `DateTimePicker`, `DateRangeFacet`/`TimeRangeFacet` | `components/ui/calendar.tsx`, `components/ui/date-input.tsx`, `components/fields/date-picker.tsx`, `components/fields/date-time-picker.tsx`, `components/lists/date-range-facet.tsx` | The single date/time-picking system, from form field to filter chip. A field reads as one date at the text inset of an `Input`; it clears with `ClearButton` (also half typed, never when required), takes a pasted date, and names its zone inside the field (`zoneLabel`). Its popover has the calendar, for a date-time also typed hours and half-hour slots, and a footer with Clear and Today / Now. A day closes a date field; a date-time stays open for the time. Filter chips are a sheet on phones, a modal on tablets. |
 | `AgentBar` / `AgentTabs` | `components/shell/agent-bar.tsx` | The agent strip on the canvas under the content panels: open chats, `Agent`, history. Its chips are the workspace tabs' twins (28px, same fills and close button); the sidebar runs past it to the bottom edge. |
 | `ExpandSurface` | `components/ui/expand-surface.tsx` | A column (`axis="x"`, `size`) or row (`axis="y"`) that opens and closes in place; its content stays mounted, fixed in size and unreachable while closed. Timing: `--resize-dur`, `--resize-ease`; off for reduced motion. |
-| `FilterMenu` / `FilterChips` | `components/lists/filter-menu.tsx` | All of a list's filters behind one button (or F): onno's `DropdownMenu` with a submenu of ticked choices per filter, staying open while several are set; one-choice filters switch in place (`list: true` keeps one whose choices come and go a submenu). Set filters sit in a tinted tray under the toolbar as `Label · is · value · ×` with a plus for another. Chips keep the order they were set in. Every list takes it with `listFilters: "menu"` in `defineApp`, one list with `toolbarOptions.filterMenu`, the CRM inbox with `toolbar.filterMenu`. |
-| `ContextMenu`, `DropdownMenu` | `components/ui/context-menu.tsx` | Every menu. `ContextMenu` opens at the pointer, from the keyboard and from its own `ContextMenuButton` ("…"); `DropdownMenu` hangs from a button. Both take the same rows: `ContextMenuItem` (`closeOnSelect={false}` keeps the menu open), `…CheckboxItem`, `…Label`, `…Separator`, `…Shortcut`, `…Search` (a field that narrows the rows), `…Sub`. A ticked row's tick is at its end. Every popup shares `ui/popup-motion.ts`: 100 ms in, no exit. Don't build a menu from `Popover` and buttons. |
+| `FilterMenu` / `FilterChips` | `components/lists/filter-menu.tsx` | All of a list's filters behind one button (or F): onno's `DropdownMenu` with a submenu of ticked choices per filter, staying open while several are set; one-choice filters switch in place (`list: true` keeps one whose choices come and go a submenu). `state` (`"loading"`, `"failed"`, `"empty"`) keeps a filter without choices in the menu, saying why. Set filters sit in a tinted tray under the toolbar as `Label · is · value · ×` with a plus for another. Chips keep the order they were set in. Every list takes it with `listFilters: "menu"` in `defineApp`, one list with `toolbarOptions.filterMenu`, the CRM inbox with `toolbar.filterMenu`. |
+| `ContextMenu`, `DropdownMenu` | `components/ui/context-menu.tsx` | Every menu. `ContextMenu` opens at the pointer, from the keyboard and from its own `ContextMenuButton` ("…"); `DropdownMenu` hangs from a button. Both take the same rows: `ContextMenuItem` (`closeOnSelect={false}` keeps the menu open), `…CheckboxItem`, `…Label`, `…Separator`, `…Shortcut`, `…Search` (a field that narrows the rows), `…Sub`. A ticked row's tick is at its end. A row without an icon draws none; beside rows that have one, `MenuIcon reserve` keeps its label in line. Every popup shares `ui/popup-motion.ts`: 100 ms in, no exit. Don't build a menu from `Popover` and buttons. |
 | `Attachment` | `components/ui/attachment.tsx` | File chips. |
 | `EntityListView` | `components/lists/entity-list.tsx` | The list (see above). |
 | `Chart` (+`TimeRange`), `Stat`, `Sparkline`, `Gauge` | `components/widgets/chart.tsx`, `components/widgets/stat.tsx`, `components/widgets/sparkline.tsx`, `components/widgets/gauge.tsx` | All chart kinds, KPI/trend/gauge tiles. |
 | `Kanban`, `Calendar`, `RecentRecords`, `EntityMap` | `components/widgets/kanban.tsx`, `components/widgets/calendar.tsx`, `components/widgets/recent-records.tsx`, `components/maps/entity-map.tsx` | Board / calendar / compact list / map surfaces. |
-| `DialogShell` | `components/ui/dialog-shell.tsx` | Canonical focus-managed shell for action forms, confirmations, and typed action feedback. One flat surface: an optional bare glyph (a non-info `tone`, or `icon`; deletions use `Trash2` in the error tone), title, description, content, then the actions at the bottom right, the secondary one `variant="ghost"`. Header and footer draw a hairline only while content is scrolled out of view behind them. Selects and popovers inside it portal into the dialog; while one is open, a press outside it closes only that popup, the next one closes the dialog (`useOutsidePressGuard`, also used by the ref picker's "Show all…" dialog). |
+| `DialogShell` | `components/ui/dialog-shell.tsx` | Canonical focus-managed shell for action forms, confirmations, and typed action feedback. One flat surface: an optional bare glyph (a non-info `tone`, or `icon`; deletions use `Trash2` in the error tone), title, description, content, then the actions at the bottom right, the secondary one `variant="ghost"`. Header and footer draw a hairline only while content is scrolled out of view behind them. `size="xl"` with `fill` holds a work surface that scrolls itself, full screen on a phone (`RefPickerDialog`: search, the target's own list edge to edge, the chosen record named beside the actions). Selects and popovers inside it portal into the dialog; while one is open, a press outside it closes only that popup, the next one closes the dialog (`useOutsidePressGuard`, also used by the ref picker's "Show all…" dialog). |
 | `FloatingWindow` / `windows` | `components/ui/window-manager.tsx` | Non-modal application windows: docked (bottom-right row), floating (drag + 8-edge resize), minimized (title bar, content stays mounted), maximized; full screen on phones. With `anchorRef` it is pinned above an element (the agent chat above its strip), and `fillHeight` stands it beside the content panels, with their top, bottom, fill and header line. One shell layer (`WindowLayer`, `z-[45]`: above the page, below popovers `z-50` and modals `z-[70]`). Use it for work beside the page (compose, previews, tools); use `DialogShell` for blocking decisions. |
 | `AgentConnection` / `AgentSteps` | `components/shell/agent-connection.tsx`, `agent-steps.tsx`, `agent-steps.css` | Sign-in to a personal assistant account: one dialog from introduction to connected, three steps side by side with looping SVG pictures. The markup draws each picture's last frame, which reduced motion shows; `animationend` starts the next one. |
-| `CommandFormDialog` | `components/actions/command-form-dialog.tsx` | Server-declared command input forms inside `DialogShell`; retains input and renders rejection errors. |
+| `CommandFormDialog` | `components/actions/command-form-dialog.tsx` | Server-declared command input forms inside `DialogShell`. Draws the record form's own controls: the same labels, required mark, clear buttons and error borders, and row groups as the line-item table. Retains input and renders rejection errors. |
 | `Section`, `StatRow`, `Field`/`FieldGrid`, `Notice`, `Meter`, `Facts`, `ItemList`/`Item` | `components/ui/blocks.tsx` | The parts of a page body, with spacing, type and phone layout decided. |
 | `EmptyState`, `LoadingState`, `ErrorState`, `QueryState` | `components/ui/blocks.tsx` | The states of a read; `QueryState` picks one from a query. |
 | `SelectField` | `components/fields/select-field.tsx` | `Select` in one element: options in, value out. |
@@ -377,6 +384,8 @@ exceptions. Keep component tests for every custom picker trigger.
   actions the first row and the filters the second; its row count shows whole or not at all.
 - The shell logo's empty `onno://` action is a semantic home intent. Resolve it through
   `shell.home`; only apps that declare a `/` page land on `/`.
+- A destination without an icon shows `SCREEN_ICON` (its entity kind's icon for an entity), the same in
+  the sidebar, its tab, the palette and the phone tabs; never a bare circle.
 - Esc closes the topmost layer only (overlay before page).
 - Keyboard shortcuts must work under non-Latin layouts (match on key position, not character).
 - No hardcoded English in chrome — every string goes through the `UiMessages` key set.
@@ -400,11 +409,13 @@ selection fills do not muddy their appearance. Pointer events stay on the checkb
 
 Components can anchor a shared `PopoverContent` to an existing field using `PopoverAnchor` with `asChild`. Use this for input-driven suggestion popovers without adding a separate trigger button; preserve input focus via the popover autofocus callbacks. CRM controls use the `@onno/ui` buttons, labels, inputs, selects, and popovers.
 
-List rows (`[data-onno-row]`) share one tint family in `index.css`: hover is a neutral overlay,
-selection a low-alpha `--primary` wash, and the "Open in list" focused row (`data-onno-focused`, #410) is a
-slightly stronger wash plus an inset 3px `--primary` leading bar, with a single outline pulse
-on arrival (`--ease-smooth-out`; none under reduced motion). Do not add other row highlight
-colours; reuse these attributes.
+List rows (`[data-onno-row]`) and the picker's rows (`[data-onno-pick-row]`) share one treatment in `index.css`.
+Hover is a neutral overlay. A chosen row, whether selected (`data-onno-selected`), highlighted in the
+picker or the one "Open in list" came from (`data-onno-focused`, #410), has one quiet tint,
+`--row-chosen`: the brand colour greyed with the ink, so any brand stays readable. Neighbouring selected
+rows drop the line between them and read as one block. The focused row starts a little stronger on
+arrival (not under reduced motion). Both are background layers over an authored `rowStyle` tone. Do not
+add other row highlights or leading bars; reuse these attributes.
 
 Use `DatePicker` for date-only values and `DateTimePicker` for local date plus 24-hour time.
 Both share `DateInput` and the calendar; the legacy `DatePicker includeTime` prop remains supported.
@@ -418,18 +429,33 @@ and Post too where long labels would leave the title under 120px (`useRoomForTit
 gutter as the title; `recordPanels` and the comments follow under them. `entity.form.aside` sits
 beside them and wraps under them when the pane is narrow.
 
-Document tabular sections use `TabularSectionEditor` in `record-form.tsx`: a semantic
-table with one shared column sizing model, sticky headers, centered row numbers and an internally
-scrolling viewport. Keep the Add row / Undo remove footer outside the horizontal scroll.
-Cells reuse `AttrControl`; preserve native picker, textarea and IME key handling. A cell's control has
-no frame until its cell is hovered, focused, invalid or missing a required value (`.onno-lines` and
-`.onno-field` in `index.css`); on touch screens its icons always show. Numeric columns align right. Row keys
-must survive insertion/removal so neighboring picker state and focus stay attached to the
-same row. Keep a single muted Remove action per row. Localize row actions through `UiMessages`.
+Tabular sections and relations use `TabularSectionEditor` in `record-form.tsx`; its widths and paste rules
+are in `line-grid.ts`, which the row groups of `CommandFormDialog` size their columns with too.
+
+- **Three layouts, by the room it has.** Where the columns fit, the page scrolls and the header row sticks
+  under the record bar. In a narrower pane the table scrolls sideways in a frame of its own, with the row
+  number and first column frozen. Under 600px each row is stacked as labelled fields.
+- **Widths.** Text and references take the spare width; numbers, dates and choices keep to what they hold. A
+  column's `width` customization decides instead (`"full"` grows, `"half"` does not). A header never gets
+  narrower than its longest word.
+- **Cells** reuse `AttrControl`. In the table a control has no frame until its cell is hovered, focused,
+  invalid or missing a required value (`.onno-lines` and `.onno-field` in `index.css`), and the room for its
+  hidden buttons goes to the value; on touch screens frames and icons always show. A locked cell is plain
+  text. Numeric columns align right. Every one-line cell is 36px tall.
+- **Keys.** Tab goes from cell to cell, past the clear, open, calendar and row buttons; Enter does the same
+  from a one-line cell and adds a row after the last; ↑ ↓ change row in text, number, reference and checkbox
+  cells; ⌘/Ctrl+Enter opens the record a reference cell holds; ⌘/Ctrl+D duplicates the row, ⌘/Ctrl+Shift+Backspace removes it. The `HintIcon` beside the title
+  lists them. Preserve native picker, textarea and IME key handling.
+- **Paste.** Tab-separated cells land from the focused cell on and add rows (300 at most in one paste).
+  Text, number, date, boolean and enum (by label) cells take a value that fits; references, uploads and
+  locked columns do not, and the footer says how many were not taken, with Undo.
+  Blank cells clear what they land on. A number with more digits than the form can hold is not taken.
+  Undo of a paste or a removal goes away once the rows, or a header value they depend on, change elsewhere.
+- Row keys must survive insertion/removal so neighboring picker state and focus stay attached to the same
+  row. Row actions are Duplicate and Remove, muted. Localize them through `UiMessages`.
 
 Forms with tabular sections use the available pane width rather than the scalar form's
-`max-w-2xl` cap. Keep section titles and counts unbroken; show keyboard help through the shared `HintIcon`
-in the section header. The table remains the horizontal scroll boundary on narrow panes.
+`max-w-2xl` cap. Keep section titles and counts unbroken.
 
 ### Lists on a phone
 

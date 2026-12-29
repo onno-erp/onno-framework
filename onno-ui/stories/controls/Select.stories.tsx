@@ -70,3 +70,18 @@ export const Open: Story = {
     </div>
   ),
 };
+
+/** An optional choice: `onClear` puts the clear button beside the chevron (null while it is empty). */
+export const Clearable: Story = {
+  render: function ClearableStory() {
+    const [value, setValue] = useState("CONFIRMED");
+    return (
+      <Select value={value} onValueChange={setValue}>
+        <SelectTrigger aria-label="Status" onClear={value ? () => setValue("") : null}>
+          <SelectValue placeholder="No status" />
+        </SelectTrigger>
+        <SelectContent>{statusOptions}</SelectContent>
+      </Select>
+    );
+  },
+};

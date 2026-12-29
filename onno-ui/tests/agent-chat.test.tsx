@@ -81,11 +81,11 @@ it("switches chat tabs, distinguishes minimize and close, and can delete a chat 
     fireEvent.click(agent);
     await waitFor(() => expect(history).toHaveProperty("disabled", false));
     fireEvent.click(screen.getByRole("button", { name: /^Model:/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Listed Model" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Listed Model" }));
     fireEvent.click(screen.getByRole("button", { name: /^Model:/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "High" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "High" }));
     fireEvent.click(screen.getByRole("button", { name: /^Mode:/ }));
-    fireEvent.click(screen.getByRole("button", { name: /^Plan/ }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /^Plan/ }));
     fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "Hello from chat two" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     const pendingTab = tabs().getByRole("tab", { name: "Hello from chat two" });

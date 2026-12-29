@@ -443,12 +443,18 @@ for hand-written SQL, which it cannot see.
 Posting locks register totals in one order per operation and repeats what the database still aborts
 as a deadlock or serialization failure (`onno.posting.max-attempts`, default 10). `handlePosting` may
 therefore run several times, each time on the document as `beforePost` left it. `beforePost`,
-`beforeUnpost` and the document's rules run once; `afterPost` and events run once, after the commit.
+`beforeUnpost` and the document's rules run once, except in `repost(document, save)` below; `afterPost`
+and events run once, after the commit.
 Nothing is repeated inside a transaction the caller opened, and refusals are never repeated.
 
 Posting atomically claims an existing live, unposted document before writing movements. Core
 `post(...)` rejects an already-posted document; use the atomic `repost(...)` operation when an
-intentional recalculation is required. Posting does not raise the document's version. Instead, a
+intentional recalculation is required. A repost is refused when a balance the old movements supported
+would become negative, also where the new movements do not reach. To change a posted document, call
+`posting.repost(document, () -> repository.save(document))` outside any transaction or open Jdbi
+handle: content and movements change together or not at all. `beforePost`, the rules, `handlePosting`
+and `afterPost` get the document as stored, loaded again after the save. The save with its hooks,
+`beforePost` and the rules run again when the attempt is repeated. Posting does not raise the document's version. Instead, a
 save of a document that was posted or unposted after it was loaded is refused as stale
 (`OptimisticLockingFailureException`, HTTP 409), and `post`/`repost` refuse an instance whose content
 was changed by a later save (`OptimisticLockException`, HTTP 409): load the document again and retry.
@@ -457,7 +463,8 @@ JDBI handle as the posting mutation, so both commit or roll back together. Repos
 outbox rows likewise join the active Spring JDBC transaction. Unposting a draft or deleted
 document is rejected.
 
-Posting, re-posting, posting previews and chronological restoration never call `beforeWrite` or
+Apart from the save passed to `repost(document, save)`, posting, re-posting, posting previews and
+chronological restoration never call `beforeWrite` or
 save document attributes/tabular sections. Save derived fields through the ordinary write pipeline
 and let it commit first. Compute movement inputs in local variables inside `handlePosting` (or
 non-persisted helper fields) instead of mutating `@Attribute`/`@TabularSection` fields: posting
@@ -590,7 +597,7 @@ Give the type a display `title` and each value a human/localized label with `@En
 in list cells, the dropdown, and `FieldDisplay` — **without** renaming the constants (their names
 key the stored UUIDs and any importers/filters that map to them). An optional `color` paints the
 value: a **status dot** beside the label in list cells, a pill in read-only displays. It rides the logical read API as
-`FieldColor` and `enumValues[].color`. The form dropdown uses the text label and a radio indicator.
+`FieldColor` and `enumValues[].color`. The form dropdown shows the same dot.
 
 ```java
 @Enumeration(name = "Order Statuses", title = "Статусы заказов")
@@ -1366,7 +1373,8 @@ in one `EntityCustomization<E>` per entity**, its own file `entities/Orders.ts`
 `defineApp({ entities: { Orders: orders } })`. It applies wherever the entity shows — its default
 list and form, embedded `<EntityList entity="Orders" />`, custom pages: `icon`, `singular` (`"order"`: "New order"), `list` (columns,
 filters, grouping, calendar, timeline, …), `form`, `fields`, `rowStyle`, `commands`, `recordPanels`,
-`comments`, `relations`. Selection and order are always explicit arrays (`list.columns`, `form.fields`); `fields`
+`comments`, `reference` (`{ secondary: ["city", "email"] }`, the line under each name in every picker of
+the entity), `relations`. Selection and order are always explicit arrays (`list.columns`, `form.fields`); `fields`
 is presentation only, keyed by field (`"items.book"` for line columns) — its key order selects and
 orders nothing. Logical entity names are checked against the generated model. Phones show the same
 `list.columns` as two-line rows (title, amount, status, then the rest); no separate phone configuration.

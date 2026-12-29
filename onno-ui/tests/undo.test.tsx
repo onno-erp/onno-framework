@@ -37,7 +37,7 @@ beforeEach(() => {
     if (url.endsWith("/validate")) return json({ valid: true, fieldErrors: {}, formErrors: [] });
     version++;
     const written = change(`${init?.method} ${version}`);
-    if (/\/(un)?post$/.test(url)) delete (written["@undo"] as { steps?: string }).steps;
+    if (/\/(un)?post$|\?repost=true$/.test(url)) delete (written["@undo"] as { steps?: string }).steps;
     return json({ id: "1", ok: 1, failed: [], total: 1, ...(plain ? {} : written) });
   }));
   version = 0;
@@ -271,6 +271,31 @@ it("offers nothing of an action with a write that cannot be taken back, and says
   expect(sent).toEqual([]);
   press("z");
   await waitFor(() => expect(sent).toEqual([["PUT 1"]]));
+});
+
+it("offers nothing of an action that saved and reposted a posted document", async () => {
+  await undoTogether(async (undo) => {
+    await api.updateDocument("orders", "1", {}, { undo });
+    await api.updateAndRepostDocument("orders", "2", {}, { undo });
+    toastUndoable("Saved", undo);
+  });
+  expect(toast.success).toHaveBeenLastCalledWith("Saved");
+  await undo();
+  expect(toast.warning).toHaveBeenCalledWith("This change can't be undone", expect.anything());
+  expect(sent).toEqual([]);
+});
+
+it("offers no undo for a posted document saved from its form", async () => {
+  const initial = { ...form.initial, posted: true };
+  render(<><Shortcuts /><RecordForm form={{ ...form, meta: { ...form.meta, postable: true }, initial }} /></>);
+  fireEvent.change(screen.getByDisplayValue("old"), { target: { value: "new" } });
+  fireEvent.click(screen.getByRole("button", { name: "Re-post" }));
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Saved"));
+  const writes = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "PUT");
+  expect(writes.map(([url]) => url)).toEqual(["/api/documents/orders/1?repost=true"]);
+  await undo();
+  expect(toast.warning).toHaveBeenCalledWith("This change can't be undone", expect.anything());
+  expect(sent).toEqual([]);
 });
 
 it("an undo that cannot be redone offers no redo", async () => {

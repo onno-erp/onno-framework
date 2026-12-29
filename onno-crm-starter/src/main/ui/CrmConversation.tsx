@@ -95,7 +95,7 @@ function DefaultHeader({ conversation, extensionContext }: CrmConversationPartPr
   return <header className="flex min-h-14 shrink-0 items-center gap-3 border-b border-border px-4 py-2">
     <CrmAvatar name={name} url={string(conversation.customer, "avatarUrl", string(row, "customerAvatar"))} className="size-9" />
     <div className="min-w-0 flex-1">
-      <div className="truncate text-sm font-semibold">{name}</div>
+      <div className="truncate text-sm font-medium">{name}</div>
       <div className="truncate text-xs text-muted-foreground">{string(row, "subject")}</div>
     </div>
     <ExtensionSlot name="crm.chat.header" context={extensionContext} className="flex flex-wrap items-center gap-2" />
@@ -164,7 +164,7 @@ export function CrmConversation({ workspace, conversation: conversationId, messa
     [contactFields, actionLabels, folders, rowTitle, rowPreview, showAvatars, showIdentities, showEmptyFields, showSystemEvents, showTimestamps, showDeliveryStatus]);
   const loaded = useCrmWorkspaceConversation(workspace, conversationId, look);
   const state = useCrmConversation({ conversation: loaded.conversation, workspace });
-  if (loaded.error) return <p role="alert" className="p-4 text-sm text-destructive">{loaded.error}</p>;
+  if (loaded.error) return <p role="alert" className="p-4 text-sm text-destructive-text">{loaded.error}</p>;
   if (!loaded.conversation) return <p role="status" className="p-4 text-sm text-muted-foreground">{t("crm.inbox.loading")}</p>;
   return <ChatMessageRenderers renderers={messageRenderers}>
     <ConversationBody conversation={state} siblings={loaded.siblings} onSwitch={loaded.switchTo} config={loaded.config} readOnly={loaded.readOnly} {...parts} />

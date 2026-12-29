@@ -93,7 +93,7 @@ export function ContactRowMenu({ id, canEdit, onOpen, groups, groupKey, conversa
       <ContextMenuButton>
         <Button type="button" variant="ghost" size="toolbar" data-row-menu-trigger
           className="size-7 shrink-0 rounded-pill p-0 text-muted-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground"
-          aria-label={t("crm.chat.rowMenu")} title={t("crm.chat.rowMenu")}>
+          aria-label={t("crm.chat.rowMenu")} tooltip={t("crm.chat.rowMenu")}>
           <MoreHorizontal className="size-4" aria-hidden="true" />
         </Button>
       </ContextMenuButton>
@@ -112,14 +112,14 @@ export function ContactRowMenu({ id, canEdit, onOpen, groups, groupKey, conversa
           <Input autoFocus aria-label={t("crm.group.name")} placeholder={t("crm.group.name")} maxLength={80} value={label} onChange={(event: { target: { value: string } }) => setLabel(event.target.value)} />
           <Button size="sm" type="submit" disabled={busy || !label.trim()}>{t("crm.group.createAndMove")}</Button>
         </form> : <ContextMenuItem closeOnSelect={false} disabled={busy} onSelect={() => setCreating(true)}><FolderPlus aria-hidden="true" />{t("crm.group.new")}</ContextMenuItem>}
-        {error && <p role="alert" className="p-2 text-xs text-destructive">{error}</p>}
+        {error && <p role="alert" className="p-2 text-xs text-destructive-text">{error}</p>}
       </ContextMenuSub>}
       {(showOpen || onGroupChange) && oneClick.length > 0 && <ContextMenuSeparator />}
       {ungrouped.map(commandItem)}
       {commandGroups.map(group => <ContextMenuSub key={`group:${group}`} label={group} width={220}>
         {oneClick.filter(command => command.group === group).map(commandItem)}
       </ContextMenuSub>)}
-      {!onGroupChange && error && <p role="alert" className="p-2 text-xs text-destructive">{error}</p>}
+      {!onGroupChange && error && <p role="alert" className="p-2 text-xs text-destructive-text">{error}</p>}
       <ExtensionSlot name="crm.chat.context-menu" context={{surface:"crm-chat",kind:"catalogs",name:"crm_conversations",recordId:conversationId,record:record??{id:conversationId,customer:id},workspaceKey,openRecord:(kind,name,id)=>openRoute(`onno://${kind}/${name}/${id}`),permissions:{canWrite:canEdit},closeMenu:close,
         actions:commands.map(command => ({ id: command.id, title: command.title, enabled: command.enabled && !busy })),
         execute:(key, inputs) => { if (!commands.some(command => command.id === key && command.enabled)) return Promise.reject(new Error(t("crm.error.action"))); return execute(key, inputs); }}} />

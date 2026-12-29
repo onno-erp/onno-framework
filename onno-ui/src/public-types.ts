@@ -228,7 +228,7 @@ export interface FieldCustomization<E extends EntityName = EntityName, F extends
   hideInList?: boolean;
   hideInForm?: boolean;
   group?: string;
-  /** The field's share of the form row (default: `"half"` for references, choices, dates and numbers, else `"full"`); two `"half"` fields pair up. */
+  /** The field's share of the form row (default: `"half"` for references, choices, dates and numbers, else `"full"`); two `"half"` fields pair up. In a line grid a `"full"` column takes the spare width and a `"half"` one keeps to its content. */
   width?: FieldWidth;
   /** The control the field edits with — and, for media and colors, how its list cell shows. */
   input?: FieldInput;
@@ -238,8 +238,11 @@ export interface FieldCustomization<E extends EntityName = EntityName, F extends
   render?: (value: F extends keyof RecordOf<E> ? RecordOf<E>[F] : unknown, record: RecordOf<E>) => ReactNode;
   placeholder?: string;
   hint?: string;
-  /** Ref picker: a field of the target shown under each option's name. */
-  refSecondary?: string;
+  /**
+   * Ref picker: the target field(s) shown under each option's name (`"email"`, `["phone", "city"]`),
+   * over the target's own `reference.secondary`. An empty list shows the name alone.
+   */
+  refSecondary?: string | string[];
   /**
    * Picker cascade: the picker offers only target records whose field equals one of this form's
    * fields — target field → this form's field (a line column may name a column of its own row):
@@ -266,10 +269,11 @@ export interface ListFilter<F extends string = string> {
   icon?: IconComponent;
   /**
    * The control; omitted, it follows the field's type — an enum or reference: `"multiOptions"`, a
-   * date: `"dateRange"`, a number: `"numberRange"`, text: `"contains"`.
+   * date: `"dateRange"`, a number: `"numberRange"`, a yes/no field: `"options"` (Yes / No),
+   * text: `"contains"`.
    */
   type?: ListFilterType;
-  /** Fixed choices; omit for an enum field (labels/colors come from the model). */
+  /** Fixed choices; omit for an enum field (labels/colors come from the model) and a yes/no field. */
   options?: ListFilterOption[] | string[];
   /** Load choices from a catalog's records (its logical name, e.g. `"Employees"`). */
   optionsFrom?: CatalogName;
@@ -404,6 +408,12 @@ export interface EntityCustomization<E extends EntityName = EntityName> {
    * "Order SO-42" instead of the entity's plural name.
    */
   singular?: string;
+  /**
+   * How this entity's records read wherever another record picks one: `{ secondary: ["phone", "city"] }`
+   * puts those fields under each option's name, so two of the same name can be told apart. Omitted,
+   * the first informative columns of its list, then its code. A field's `refSecondary` wins.
+   */
+  reference?: ReferenceCustomization<E>;
   rowStyle?: (row: RecordOf<E>) => RowTone;
   /**
    * How each command is offered, by key: the entity's server commands, the built-ins (`post`,
@@ -426,6 +436,12 @@ export interface EntityCustomization<E extends EntityName = EntityName> {
    *   relations: { doctors: { entity: "Clinic Doctors", via: "clinic", columns: ["doctor", "role"] } }
    */
   relations?: Record<string, RelationCustomization>;
+}
+
+/** How an entity's records read as options of a reference picker. */
+export interface ReferenceCustomization<E extends EntityName = EntityName> {
+  /** The fields under each option's name, in order; empty shows the name alone. */
+  secondary?: TopField<E>[];
 }
 
 /** A many-to-many relation on a record form, checked against the join entity's fields. */

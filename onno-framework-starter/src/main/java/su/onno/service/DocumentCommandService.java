@@ -4,6 +4,7 @@ import su.onno.access.AccessMode;
 import su.onno.access.AccessSubject;
 import su.onno.access.FieldWriteAccess;
 import su.onno.access.RoleGrants;
+import su.onno.error.DocumentStateException;
 import su.onno.history.HistoryActor;
 import su.onno.history.HistoryActors;
 import su.onno.metadata.DocumentDescriptor;
@@ -31,7 +32,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 /**
  * Write-side commands for documents — create, update, delete, post, unpost, validate — shared by the
@@ -131,6 +135,39 @@ public class DocumentCommandService {
                 return updated;
             });
         });
+    }
+
+    /**
+     * {@link #update} and {@link #post} of an already posted document as one operation: when the new
+     * content cannot be posted, neither the document nor its movements change. A document that is not
+     * posted is a conflict (409). Like any posting it has no undo.
+     */
+    public Map<String, Object> updateAndRepost(DocumentDescriptor desc, UUID id, Map<String, Object> requestBody,
+                                               AccessSubject subject) {
+        return updateAndRepost(desc, id, requestBody, subject, UnaryOperator.identity());
+    }
+
+    /** @param around wraps the write, to store more in its transaction (see {@link RelationWriteService#write}) */
+    public Map<String, Object> updateAndRepost(DocumentDescriptor desc, UUID id, Map<String, Object> requestBody,
+                                               AccessSubject subject,
+                                               UnaryOperator<Supplier<Map<String, Object>>> around) {
+        // The repost opens its own transaction and refuses to run inside another: none may be open here.
+        command(desc, subject, undo -> {
+            access.requirePost(subject, desc);
+            changeRecord(desc, id, requestBody, subject, (doc, save) -> {
+                if (!doc.isPosted()) {
+                    throw new DocumentStateException("Document " + id + " is not posted");
+                }
+                Supplier<Map<String, Object>> write = around.apply(() -> {
+                    save.run();
+                    return query.get(subject, desc, id);
+                });
+                postingService.repost(doc, write::get);
+            }, true);
+            if (undo != null) undo.posting("posted", undoable(desc, subject), committed(desc, id, subject));
+            return null;
+        });
+        return answer(desc, id, subject);
     }
 
     // Posting has no undo: neither the document's version nor its values show whose movements are in the registers.
@@ -266,6 +303,14 @@ public class DocumentCommandService {
 
     private Map<String, Object> updateRecord(DocumentDescriptor desc, UUID id, Map<String, Object> requestBody,
                                              AccessSubject subject) {
+        changeRecord(desc, id, requestBody, subject, (doc, save) -> save.run(), false);
+        return query.get(subject, desc, id);
+    }
+
+    /** @param evenUnchanged whether {@code write} also runs for a body that sets nothing */
+    private void changeRecord(DocumentDescriptor desc, UUID id, Map<String, Object> requestBody,
+                              AccessSubject subject, BiConsumer<DocumentObject, Runnable> write,
+                              boolean evenUnchanged) {
         properties.requireWritable();
         access.requireWrite(subject, desc);
         guard.requireInScope(desc.javaClass(), desc.tableName(), id, subject, AccessMode.WRITE);
@@ -274,9 +319,7 @@ public class DocumentCommandService {
         var writable = EntityBodyMapper.writable(desc.attributes(), "", locked);
         guard.preserveRestrictedRefs(desc.tableName(), desc.attributes(), id, body, subject, null);
         requireReadableRefs(desc, body, subject, locked);
-        if (!changesAnything(desc, body)) {
-            return query.get(subject, desc, id);
-        }
+        if (!evenUnchanged && !changesAnything(desc, body)) return;
 
         ValidationErrors errors = new ValidationErrors();
         LocalDateTime parsedDate = body.containsKey("date") ? parseWriteDate(body.get("date"), errors) : null;
@@ -291,11 +334,10 @@ public class DocumentCommandService {
         mapBody(desc, doc, body, false, errors, locked);
 
         try {
-            save(desc, doc, subject);
+            write.accept(doc, () -> save(desc, doc, subject));
         } catch (OptimisticLockingFailureException stale) {
             throw new OptimisticLockException("Document was changed by another transaction: " + id, stale);
         }
-        return query.get(subject, desc, id);
     }
 
     /**

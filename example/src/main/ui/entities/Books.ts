@@ -21,10 +21,12 @@ export const books = {
     description: { label: "Title" },
     // Once filed, a book is re-filed rather than left uncategorized.
     category: { clearButton: false },
-    supplier: { refSecondary: "email" },
+    supplier: { refSecondary: ["email", "phone"] },
     price: { format: { money: "USD" } },
     coverUrl: { label: "Cover", input: "image", hint: "Upload a cover image." },
   },
+  // Under the title in every book picker, such as an order's lines.
+  reference: { secondary: ["author", "price"] },
   // The same join rows from the other side: who offers this book, and at what price.
   relations: {
     offers: { entity: "Supplier Offers", via: "book", columns: ["supplier", "purchasePrice"], label: "Offered by" },

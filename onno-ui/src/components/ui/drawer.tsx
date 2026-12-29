@@ -1,7 +1,10 @@
 import { SectionVariantContext } from "../../lib/section-variant";
 import * as React from "react";
 import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer";
+import { X } from "lucide-react";
 import { cn } from "../../lib/utils";
+import { useMessages } from "../../providers/messages-provider";
+import { Button } from "./button";
 import { dialogBackdropClass } from "./dialog-portal";
 
 const Drawer = DrawerPrimitive.Root;
@@ -44,6 +47,20 @@ const DrawerContent = React.forwardRef<
 ));
 DrawerContent.displayName = "DrawerContent";
 
+/** A side panel's first row: its title, its own actions, and the same Close button a dialog has. */
+function DrawerTitleBar({ title, actions }: { title: React.ReactNode; actions?: React.ReactNode }) {
+  const t = useMessages();
+  return (
+    <div data-slot="drawer-title-bar" className="flex shrink-0 items-center gap-1 py-4 pl-6 pr-4">
+      <DrawerTitle className="min-w-0 flex-1 truncate text-dialog font-medium text-foreground">{title}</DrawerTitle>
+      {actions}
+      <DrawerClose render={<Button variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground hover:text-foreground" tooltip={t("action.close")} aria-label={t("action.close")} />}>
+        <X aria-hidden="true" />
+      </DrawerClose>
+    </div>
+  );
+}
+
 function DrawerHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return <div data-slot="drawer-header" className={cn("grid gap-1.5 p-4", className)} {...props} />;
 }
@@ -60,5 +77,6 @@ export {
   DrawerFooter,
   DrawerHeader,
   DrawerTitle,
+  DrawerTitleBar,
   DrawerTrigger,
 };

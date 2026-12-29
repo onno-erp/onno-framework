@@ -74,13 +74,17 @@ public class GenericDocumentController {
 
     private Map<String, Object> withRelations(DocumentDescriptor desc, Map<String, Object> body, AccessSubject subject,
                                               java.util.function.Supplier<Map<String, Object>> write) {
+        var related = extractRelations(body);
+        return related.isEmpty() ? write.get() : relations.write(desc.javaClass(), related, subject, write);
+    }
+
+    private java.util.List<su.onno.service.RelationWriteService.RelationWrite> extractRelations(Map<String, Object> body) {
         var related = su.onno.service.RelationWriteService.extract(body);
-        if (related.isEmpty()) return write.get();
-        if (relations == null) {
+        if (!related.isEmpty() && relations == null) {
             throw new su.onno.service.ServiceException(su.onno.service.ServiceException.Status.BAD_REQUEST,
                     "Relation writes are not available");
         }
-        return relations.write(desc.javaClass(), related, subject, write);
+        return related;
     }
 
     @GetMapping("/{name}/{id}")
@@ -127,13 +131,21 @@ public class GenericDocumentController {
                 mode));
     }
 
+    /** With {@code repost}, saves and reposts a posted document as one operation: both happen or neither. */
     @PutMapping("/{name}/{id}")
     public Map<String, Object> update(@PathVariable String name, @PathVariable UUID id,
                                       @RequestBody Map<String, Object> body,
+                                      @RequestParam(defaultValue = "false") boolean repost,
                                       @RequestParam(defaultValue = "logical") String representation,
                                       AccessSubject subject) {
         DocumentDescriptor desc = query.require(name);
         EntityJsonRepresentation.Mode mode = EntityJsonRepresentation.parse(representation);
+        if (repost) {
+            var related = extractRelations(body);
+            return undoable(subject, () -> EntityJsonRepresentation.document(desc,
+                    commands.updateAndRepost(desc, id, body, subject, write -> related.isEmpty() ? write
+                            : () -> relations.write(desc.javaClass(), related, subject, write)), mode));
+        }
         return undoable(subject, () -> EntityJsonRepresentation.document(desc,
                 withRelations(desc, body, subject, () -> commands.update(desc, id, body, subject)), mode));
     }

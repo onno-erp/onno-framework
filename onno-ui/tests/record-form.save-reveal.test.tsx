@@ -167,7 +167,7 @@ it("does not blame another line when the refused one was removed while the save 
   const base = form({ title: "Dune", author: "Frank Herbert", links: [{ url: "a" }, { url: "b" }] });
   render(<RecordForm form={{ ...base, meta: { ...base.meta, tabularSections: [{ name: "links", attributes: [attribute("url", true, 0)] }] as never } }} />);
   fireEvent.click(screen.getByRole("button", { name: "Write" }));
-  fireEvent.click(screen.getAllByRole("button", { name: /remove/i })[0]);
+  fireEvent.click(screen.getByRole("button", { name: "Remove row 1" }));
   expect(screen.queryByDisplayValue("a")).toBeNull();
   refuse(new Rejected({ "links[0].url": ["Url is wrong"] }));
   expect(await screen.findByRole("alert")).toHaveTextContent("links, url: Url is wrong");

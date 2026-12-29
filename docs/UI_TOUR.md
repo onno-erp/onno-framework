@@ -294,7 +294,7 @@ How an entity presents is one `EntityCustomization<E>` per entity in `entities/`
 `export const books = { … } satisfies EntityCustomization<"Books">` — registered with
 `defineApp({ entities })`. It holds the `icon`, `singular` (one record's name, "order", for "New order"), `list` (columns, filters, grouping, custom views),
 `form` (`fields`: the header fields shown, in order), `fields` (presentation only, keyed by field;
-its key order selects and orders nothing), `rowStyle`, `commands`, `recordPanels`, `comments` and `relations` (a join entity such as `Supplier Offers` edited inline from each side and saved with the record),
+its key order selects and orders nothing), `rowStyle`, `commands`, `recordPanels`, `comments`, `reference` (what its pickers show under each name) and `relations` (a join entity such as `Supplier Offers` edited inline from each side and saved with the record),
 and applies wherever the entity shows. Icons are imported components from `@onno/ui/icons`.
 
 Relation editors read the complete join-row set through cursor pagination before enabling edits.
@@ -346,6 +346,10 @@ The form descriptor marks protected columns and header attributes with `readOnly
 viewer. Built-in editors disable these inputs. A tabular section offers **Add row** only when
 the form is editable and at least one visible column is editable. **Undo remove** stays available
 after a failed save and disappears when you successfully save or reload the record.
+A row can be duplicated under itself, and cells copied from a spreadsheet can be pasted: they fill
+text, number, date, boolean and enum cells from the focused one on, add rows as needed, and the editor
+says how many cells it did not take (references are always picked). On a phone each row is stacked as
+labelled fields.
 For a relation, adding a link also requires an editable owner reference (`via`).
 On a stored tabular row matched by ID, leaving a secret input blank keeps the stored value.
 When you duplicate a record, sections with all columns protected for your role start empty.

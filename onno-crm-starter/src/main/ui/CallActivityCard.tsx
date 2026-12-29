@@ -30,7 +30,7 @@ export function CallActivityCard({activity,author,at}: {activity:NonNullable<Ret
   return <article aria-label={activity.title} className="mx-auto w-full max-w-[24rem] overflow-hidden rounded-panel border border-border bg-card text-foreground shadow-sm">
     <div className="flex items-center gap-3 border-b border-border/60 px-4 py-3">
       <span className="flex size-9 shrink-0 items-center justify-center rounded-field bg-primary/10 text-primary"><Icon className="size-4" /></span>
-      <div className="min-w-0 flex-1"><h3 className="text-sm font-semibold">{activity.title}</h3><p className="mt-0.5 text-[11px] text-muted-foreground">{author}{at ? ` · ${at}` : ""}</p></div>
+      <div className="min-w-0 flex-1"><h3 className="text-sm font-medium">{activity.title}</h3><p className="mt-0.5 text-[11px] text-muted-foreground">{author}{at ? ` · ${at}` : ""}</p></div>
       <span className="rounded-pill bg-muted px-2 py-1 text-[10px] text-muted-foreground">{activity.planned?t("crm.activity.planned"):t("crm.activity.logged")}</span>
     </div>
     <div className="space-y-2 px-4 py-3">

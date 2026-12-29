@@ -125,7 +125,7 @@ describe("record components take typed where and render functions", () => {
     expect(await screen.findByText("#SO-1")).toBeTruthy();
     expect(screen.getByText("Ship pallets")).toBeTruthy();
     expect(screen.getByText("second line")).toBeTruthy();
-    expect(api.listDocumentsPage).toHaveBeenCalledWith("sales_orders", undefined, undefined, { total: { gte: 100 } }, { limit: 500 });
+    expect(api.listDocumentsPage).toHaveBeenCalledWith("sales_orders", undefined, undefined, { total: { gte: 100 } }, { limit: 500 }, { silent: true });
   });
 });
 

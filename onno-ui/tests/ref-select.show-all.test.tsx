@@ -61,7 +61,7 @@ describe("RefSelect \"Show all…\" (#411)", () => {
     searchRefOptions.mockResolvedValue([]);
     rememberRefPick.mockResolvedValue(undefined);
     const onChange = vi.fn();
-    render(<RefSelect targetName="Customers" onChange={onChange} />);
+    const { rerender } = render(<RefSelect targetName="Customers" onChange={onChange} />);
     fireEvent.click(screen.getByRole("button", { name: /Select Customers/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Show all…" }));
 
@@ -69,6 +69,7 @@ describe("RefSelect \"Show all…\" (#411)", () => {
 
     expect(onChange).toHaveBeenCalledWith("c-9");
     expect(rememberRefPick).toHaveBeenCalledWith({ targetKind: "catalog", targetName: "Customers", id: "c-9" });
+    rerender(<RefSelect targetName="Customers" value="c-9" onChange={onChange} />);
     await waitFor(() => expect(screen.getByText("Ivo Kahn")).toBeInTheDocument());
   });
 

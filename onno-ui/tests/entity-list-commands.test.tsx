@@ -87,7 +87,17 @@ describe("entity-list commands", () => {
     expect(await screen.findByRole("menuitem", { name: "Remind" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Resume" })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Archive" })).toBeNull();
-    // No icon named: the neutral default.
-    expect(screen.getByRole("menuitem", { name: "Remind" }).querySelector("[data-icon]")).toHaveAttribute("data-icon", "circle-dot");
+    // No icon named: none is drawn, and the label keeps in line with the rows that have one.
+    const remind = screen.getByRole("menuitem", { name: "Remind" });
+    expect(remind.querySelector("[data-icon]")).toBeNull();
+    expect(remind.querySelector("[data-icon-slot]")).not.toBeNull();
+  });
+
+  it("shows a row or toolbar command's title where it has no icon", async () => {
+    const plain = list();
+    plain.commandPresentation = { remind: { placement: "row" }, archive: { placement: "hidden" } };
+    render(<EntityListView list={plain} />);
+    expect(await screen.findByRole("button", { name: "Remind" })).toHaveTextContent("Remind");
+    expect(screen.getByRole("button", { name: "Export" })).toHaveTextContent("Export");
   });
 });

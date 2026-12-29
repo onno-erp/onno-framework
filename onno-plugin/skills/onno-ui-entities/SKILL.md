@@ -93,9 +93,10 @@ list: {
 
 Filters: `{ field, label, type?, options?, optionsFrom? }`. Omit `type` and the control follows
 the field: enum/reference → `"multiOptions"`, date → `"dateRange"`, number → `"numberRange"`,
-text → `"contains"`. Also `"options"` (single choice) and `"startsWith"`. Enum choices, labels and
+yes/no → `"options"` offering Yes / No by itself, text → `"contains"`. Also `"options"` (single choice) and `"startsWith"`. Enum choices, labels and
 colours come from the model; give `options` (`string[]` or `{ value, label, color?, avatarUrl? }[]`)
-for fixed choices of a text field, `optionsFrom: "Employees"` to load a catalog's records.
+for fixed choices of a text field, `optionsFrom: "Employees"` to load a catalog's records. A reference filter needs `optionsFrom`; a filter
+that can never offer a choice warns in the dev console.
 
 Selection runs the entity's record commands over every selected row (batch) and offers the print
 starter's selection downloads; a `selection` component does its own batch work and calls
@@ -118,12 +119,12 @@ neither shows it nor orders it.
 | `label` | Display label on form and list. The only way to relabel system columns `code`/`description`/`number`/`date`/`posted`. |
 | `hidden` / `hideInList` / `hideInForm` | Suppress everywhere / in the list / in the form (`code: { hideInForm: true }` hides a catalog's code). |
 | `group` | Fields sharing a `group` render as their own card. |
-| `width` | `"full"` or `"half"`; two half fields share a row. References, choices, dates and numbers are half by default, text is full. Form layout only. |
+| `width` | `"full"` or `"half"`; two half fields share a row. References, choices, dates and numbers are half by default, text is full. On a line column `"full"` takes the spare width and `"half"` keeps to its content (text and references grow by default). No effect in lists. |
 | `input` | Edit control: `"textarea"`, `"switch"`, `"image"`, `"images"`, `"file"`, `"avatar"`, `"color"`, `"map"`. Media/colour inputs also drive the list cell. |
 | `format` | Display in lists and subtotals: `{ money: "USD" }`, `{ number: { decimals: 0 } }`, `{ percent: { decimals: 1 } }`, `{ date: "medium" }` or `Intl.DateTimeFormatOptions`. |
 | `render` | `(value, record) => ReactNode` — the list cell drawn by the app; wins over `format`/`input`. |
 | `placeholder`, `hint` | Input placeholder; help text behind a `?` next to the label. |
-| `refSecondary` | Reference picker: a target field shown under each option's name (`"email"`). |
+| `refSecondary` | Reference picker: the target field(s) shown under each option's name (`"email"`, `["email", "phone"]`). Prefer the target's own `reference` (below), which every picker of it uses; this one wins for this field. |
 | `filterBy` | Reference picker cascade: `{ supplier: "supplier" }` = offer only targets whose `supplier` equals this form's `supplier` (a row column reads its own row first). Changing the source clears the pick. |
 | `openButton`, `clearButton` | Picker's "open record" / "clear" buttons (a required reference is never clearable). |
 | `uniqueWithinSection` | Tabular column: a value may appear in one row only. |
@@ -175,7 +176,7 @@ is offered, by key. Keys are the entity's server commands, the built-ins `post`,
 | Placement | Offered as |
 | --- | --- |
 | `"menu"` (default) | Record header's ⋯ menu and the list row's context menu. |
-| `"row"` | An inline icon button on every list row, plus the menus. |
+| `"row"` | An inline icon button on every list row (its title when it has no `icon`), plus the menus. |
 | `"primary"` | A prominent record-header button (a collection command: a prominent toolbar button). |
 | `"hidden"` | Not offered (still runnable through `useCommand` and the API). |
 
@@ -196,6 +197,12 @@ commands: {
 
 Commands sharing a server `group("Change status")` appear as one submenu. Titles come from the
 server (per record when the command declares `title(row -> …)`); `title` here overrides them.
+
+## `reference` (this entity in pickers)
+
+`reference: { secondary: ["city", "email"] }` on Customers says what tells two customers of one name
+apart. Every picker of the entity shows it as one muted line, with the list's formats; empty values are
+skipped. Without it the picker shows the first two informative columns of `list.columns`, then the code.
 
 ## `relations` (many-to-many)
 

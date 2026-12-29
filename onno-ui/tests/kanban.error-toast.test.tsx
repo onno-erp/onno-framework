@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { setModel } from "@/lib/model-store";
+import { api } from "@/lib/api";
+import { invalidateEntity } from "@/lib/query";
 
 // #505: dragging a card across columns posts/unposts the document; a failure shows exactly one
 // message. The real api.ts runs; fetch, the toast sink and the drag-and-drop library are stubbed.
@@ -74,6 +76,42 @@ async function dragToPosted(post: () => Response) {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+/** Holds each read of the cards until the test answers it. */
+function heldCards() {
+  const cards: ((answer: Response) => void)[] = [];
+  vi.stubGlobal("fetch", vi.fn((url: string) => new Promise((resolve) => { if (url.includes("limit=500")) cards.push(resolve); })));
+  return cards;
+}
+const fail = (card: (answer: Response) => void) => act(async () => {
+  card(response(500, { message: "Boom" }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+});
+
+it("ignores the failure of a question it no longer asks", async () => {
+  const cards = heldCards();
+  const view = render(<Kanban title="Orders" entity="Orders" where={{ number: "1" }} />);
+  await waitFor(() => expect(cards).toHaveLength(1));
+  view.rerender(<Kanban title="Orders" entity="Orders" where={{ number: "2" }} />);
+  await waitFor(() => expect(cards).toHaveLength(2));
+  await fail(cards[0]);
+  expect(screen.queryByRole("button", { name: /try again/i })).toBeNull();
+  expect(toast.error).not.toHaveBeenCalled();
+});
+
+it("offers a retry when a live event took over the first read, which then failed", async () => {
+  const cards = heldCards();
+  const reads = vi.spyOn(api, "listDocumentsPage");
+  render(<Kanban title="Orders" entity="Orders" />);
+  await waitFor(() => expect(cards).toHaveLength(1));
+  act(() => invalidateEntity("/documents/orders"));
+  // The second read shares the first one's request, which is still open.
+  await waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
+  for (const card of cards) await fail(card);
+  expect(await screen.findByRole("button", { name: /try again/i })).toBeInTheDocument();
+  expect(toast.error).toHaveBeenCalledTimes(1);
+  reads.mockRestore();
+});
+
 describe("Kanban move failure (#505)", () => {
   it("shows the api layer's toast once when the server rejects the post", async () => {
     await dragToPosted(() => response(409, { message: "Insufficient stock" }));
@@ -114,5 +152,20 @@ describe("Kanban move failure (#505)", () => {
     await dragToPosted(() => response(401, { error: "unauthenticated" }));
 
     expect(toast.error).not.toHaveBeenCalled();
+  });
+});
+
+describe("Kanban load failure", () => {
+  it("offers a retry instead of an empty board", async () => {
+    let failing = true;
+    vi.stubGlobal("fetch", vi.fn(async () => failing
+      ? response(500, { message: "Down" })
+      : response(200, { rows: [{ id: "o-1", number: "SO-1", posted: false }] })));
+    render(<Kanban title="Orders" entity="Orders" />);
+
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    failing = false;
+    await act(async () => retry.click());
+    expect(await screen.findByText("SO-1")).toBeTruthy();
   });
 });

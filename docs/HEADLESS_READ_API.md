@@ -669,7 +669,8 @@ Writes mirror the default logical reads:
 POST /api/catalogs/{name}                 create (body = camelCase fields)
 PUT  /api/catalogs/{name}/{id}            partial update
 POST /api/documents/{name}                create
-PUT  /api/documents/{name}/{id}           partial update
+PUT  /api/documents/{name}/{id}           partial update; ?repost=true also reposts a posted document,
+                                          both or neither (409 when it is not posted)
 POST /api/documents/{name}/{id}/post      post, or atomically repost an already-posted document
 ```
 
@@ -757,7 +758,7 @@ hold on to it for as long as undo should be offered.
   is the answer to:
   - a change that involved a secret or a reference the caller may not see, and a save that sent lines
     holding one;
-  - every `post` and `unpost`: posting does not raise the document's version, so nothing shows whose
+  - every `post` and `unpost`, and `PUT …?repost=true`: posting does not raise the document's version, so nothing shows whose
     movements are in the registers. Post or unpost the document again instead;
   - a save of a posted document;
   - a write by someone who may not read the entity, or that took the record out of their sight.

@@ -375,9 +375,23 @@ the remaining callbacks.
 
 `PostingService.repost(...)` is the explicit recalculation operation for a posted document: it
 reverses the old movements and writes the recalculated movements atomically, so a failed recalculation
-leaves the original posting intact. The generic REST `.../{id}/post` command selects this operation
+leaves the original posting intact. It checks the balances the document leaves as well as the ones it
+moves to: moving a receipt to another warehouse is refused when its goods were already issued from the
+first one. The generic REST `.../{id}/post` command selects this operation
 when the document is already posted. Core `post(...)` remains a strict first-post operation, and
 unposting a draft or deleted document is rejected.
+
+To change a posted document, save and repost it as one operation:
+`posting.repost(order, () -> orders.save(order))`. The save, `beforePost`, the rules and the movements
+share one transaction, so when the new content cannot be posted the stored document keeps its content,
+version and movements. Saving first and reposting in a second call leaves the new content stored beside
+the old movements when the repost is refused. The operation opens the transaction itself (serializable
+when a chronological register is involved) and refuses to run inside one of yours or inside an open
+Jdbi handle. The movements are computed from the document as stored, loaded again after the save, so a
+value the column rounded counts as rounded; `beforePost`, `afterPost` and `DocumentPostedEvent` get
+that instance. A listener that fails after the commit is logged and does not undo or repeat it. After a refusal
+the instance is as you passed it in, ready to be corrected. `PUT /api/documents/{name}/{id}?repost=true`
+does the same over REST and needs the post right; the record form uses it for a posted document.
 
 Posting changes no document column except `_posted`; the optimistic version stays, so a version a
 client read before a post remains valid. Two checks keep saves and postings consistent instead. A
@@ -428,6 +442,7 @@ depend on this.
 | `beforePost` and business rules of a replayed later document | once per attempt, on a freshly loaded document |
 | `handlePosting` | per attempt, and again when a restoration recomputes it; document fields and rows are reset to what `beforePost` left |
 | movements, totals, `_posted`, outbox and history rows | written per attempt; a failed attempt rolls back all of them |
+| with `repost(document, save)`: the save with its hooks, `beforePost` and the rules | per attempt, inside the transaction; the document is reset to what the caller passed |
 | `afterPost`, `DocumentPostedEvent`, `EntityChangedEvent` | once, after the commit |
 
 Refusals (a negative balance, a closed period, a rule) are never repeated. Nothing is repeated when
@@ -438,7 +453,7 @@ Two semantics that bite every integration:
 
 - **Posting is its own transaction**, not enlisted in an ambient `@Transactional`. Save the document
   (let it commit), *then* post. Wrapping save+post in one `@Transactional` silently leaves
-  `_posted = false`.
+  `_posted = false`. For a document that is already posted, `repost(document, save)` does both in one.
 - **Core posting an already-posted document is rejected.** Use `repost(...)` to intentionally
   recalculate its movements; a repeated core `post(...)` call never duplicates register totals.
 - **React to a post with a Spring `@EventListener` on `DocumentPostedEvent`** (full DI), not from
@@ -595,7 +610,7 @@ cancellation comes from `cancellationAssignment(payload)`; inbox/task authorizat
 | --- | --- |
 | Catalogs | `GET /api/catalogs/{name}/{id}`, `/children?parent=` (`folders=true`: folders only with `hasChildFolders`), `/tree` (`ids=`: only the paths to those records, record-scoped); `POST`/`PUT /{id}`/`POST /{id}/duplicate`/`DELETE /{id}` (duplicate includes tabular rows with fresh IDs and omits secrets; `POST`/`PUT` accept `@relations` — join-entity rows replaced in the same transaction, see HEADLESS_READ_API.md); `POST /validate` / `POST /{id}/validate` — dry-run the write lifecycle (constraints + hooks + business rules) without persisting, always 200 with `{valid, fieldErrors, formErrors}` — the form's live as-you-type validation (web-starter) |
 | Contextual forms | `POST /api/ref-options/search` — Ref search with live header/row/id context; the field's `PickerOptions` bean adds badges, disable reasons, or filtering; an empty query leads with up to 5 of the caller's recent picks (`_recent: true`, opt out with `recent: false`), re-read through the same search so deletion mark, record scope and the request's `where` still apply; `POST /api/ref-options/recent` - remember a pick `{targetKind, targetName, id}` per user and target in the framework-owned `onno_ref_recent` table (20 newest kept; `204` whether or not the record is visible, so it is no existence oracle; #409); `POST /api/ref-options/decorate` - the "Show all..." picker dialog's window check: the field context plus `ids`, re-read through the same search and the field's `PickerOptions`, answering `{offered, decorations}` and never naming an id outside the caller's scope; `GET /api/ui/pickers/{kind}/{name}` - the dialog's list descriptor (default columns and filters, no write affordances, `hierarchical`; #411); `POST /api/checks/{kind}/{name}/{key}` — a `Checks` bean's advisory `ERROR`/`WARNING`/`INFO` feedback on unsaved form values (write-authorized) (web-starter) |
-| Documents | `GET /api/documents/{name}/{id}`, `/{id}/posting-preview`; `POST`, `PUT /{id}`, `POST /{id}/duplicate`, `DELETE /{id}`, `POST /{id}/post`, `POST /{id}/unpost`; `POST /validate` / `POST /{id}/validate` — same dry-run validate as catalogs, tabular rows included (web-starter) |
+| Documents | `GET /api/documents/{name}/{id}`, `/{id}/posting-preview`; `POST`, `PUT /{id}` (`?repost=true`: save and repost a posted document in one transaction), `POST /{id}/duplicate`, `DELETE /{id}`, `POST /{id}/post`, `POST /{id}/unpost`; `POST /validate` / `POST /{id}/validate` — same dry-run validate as catalogs, tabular rows included (web-starter) |
 | Undo | `POST /api/undo` `{steps: […]}` — takes back catalog/document writes that were sent with `X-Onno-Undo: true` and answered with `@undo`; stateless, runs through the ordinary command services with the caller's current rights, `409 undo_stale` when the same fields changed since, `409 undo_busy` while someone else is writing the record; an `@undo` without `steps` marks a change that cannot be taken back, which every posting is; see [Undo and redo](HEADLESS_READ_API.md#undo-and-redo) (web-starter) |
 | Registers | `GET /api/registers/{name}/movements?from=&to=&where=`, `/balance?asOf=&where=`, `/turnover?from=&to=&where=` — logical rows (field names, `period`, `recorder`, `movementType`) as a keyset window `{rows, nextCursor, hasMore}` (`cursor`, `limit` default 100, max 500; balance and turnover also take dimension equality parameters such as `?book=<uuid>`; see [Collection pagination](HEADLESS_READ_API.md#collection-pagination)); `where` is the structured JSON predicate (`Where`) over movement rows (dimensions, resources, `period`, `recorder`, `movementType`) for movements/turnover and over balance rows (dimensions, resource balances) for a balance. `GET /api/list/registers/{name}/aggregate` — the catalog/document `/aggregate` read over the movements (resources summed signed; `period` buckets) (web-starter) |
 | Information registers | `GET /api/information-registers/{name}/records?from=&to=&where=&cursor=&limit=` — stored history as a keyset feed `{rows, nextCursor, hasMore}`, inclusive ISO date-time bounds, a structured `where` over dimensions/resources/attributes/`id`/`period` (unknown parameters and fields are `400`), newest period then ID descending; nonperiodic registers order by ID and reject period bounds. Limit defaults to 100, clamped to 1..500; the cursor is sealed to the caller's record access. Entity/record read policies apply before paging; logical fields include `id`, `period` (periodic only), and reference `*Display` sidecars; secrets are redacted. `GET /api/information-registers/{name}/slice-last?at=&where=` — the slice of last values: per dimension tuple the record in force `at` (default now; non-periodic registers take no `at`), `where` selecting among the slice, at most 5,000 rows. (web-starter) |
