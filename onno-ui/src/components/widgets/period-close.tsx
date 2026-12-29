@@ -81,6 +81,7 @@ function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
     return ["global", ...contexts.map((c) => `context:${c}`), ...registers.map((r) => `register:${r}`)];
   }, [scopes, model]);
   const closeScope = scopeOptions.includes(scope) || scope === customScopeOption ? scope : scopeOptions[0];
+  const scopeOptionLabel = (value: string) => locks?.find((lock) => lock.scope === value)?.label ?? labelScope(value, t);
   const selectedScope = mode === "reopen" ? scope : closeScope === customScopeOption ? customScope.trim() : closeScope;
   const currentLock = locks?.find((lock) => lock.scope === selectedScope);
   const previousDate = currentLock?.closedThrough;
@@ -185,10 +186,13 @@ function PeriodCloseBody({ title, scopes, auditRows = 20 }: PeriodCloseProps) {
                       setScope(value);
                       setHard(locks?.some((lock) => lock.scope === value && lock.state === "hard") ?? false);
                     }}>
-                      <SelectTrigger id={`${id}-scope`} className="gap-2"><SelectValue /></SelectTrigger>
+                      <SelectTrigger id={`${id}-scope`} className="gap-2">
+                        {/* The label is given, not read from the option: on a phone the options mount only once opened. */}
+                        <SelectValue>{closeScope === customScopeOption ? t("periodClose.scope.other") : scopeOptionLabel(closeScope)}</SelectValue>
+                      </SelectTrigger>
                       <SelectContent>
                         {scopeOptions.map((value) => (
-                          <SelectItem key={value} value={value}>{locks?.find((lock) => lock.scope === value)?.label ?? labelScope(value, t)}</SelectItem>
+                          <SelectItem key={value} value={value}>{scopeOptionLabel(value)}</SelectItem>
                         ))}
                         <SelectItem value={customScopeOption}>{t("periodClose.scope.other")}</SelectItem>
                       </SelectContent>

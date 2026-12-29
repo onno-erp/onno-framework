@@ -2233,7 +2233,8 @@ function PolymorphicRefInput({
         }}
       >
         <SelectTrigger>
-          <SelectValue placeholder={t("form.select", { name: attr.displayName })} />
+          {/* The label is given, not read from the option: on a phone the options mount only once opened. */}
+          <SelectValue placeholder={t("form.select", { name: attr.displayName })}>{target.title || target.name}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           {targets.map((candidate) => (

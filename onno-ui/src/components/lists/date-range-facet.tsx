@@ -203,7 +203,8 @@ function GranularitySelect({
       <span className="whitespace-nowrap text-xs text-muted-foreground">{t("timeRange.granularity.label")}</span>
       <Select value={value} onValueChange={(next) => onChange(next as TimeGranularityMode)}>
         <SelectTrigger className="h-8 w-[9.5rem] bg-background px-2 text-xs" aria-label={t("timeRange.granularity.label")}>
-          <SelectValue />
+          {/* The label is given, not read from the option: on a phone the options mount only once opened. */}
+          <SelectValue>{value === "auto" ? autoLabel : unitLabel(value)}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="auto">{autoLabel}</SelectItem>

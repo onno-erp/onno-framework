@@ -51,10 +51,14 @@ export function SelectField<T extends string = string>({
   value, onChange, options, placeholder, clearLabel, disabled, className, ...rest
 }: SelectFieldProps<T>) {
   const t = useMessages();
+  const selected = options.find((option) => option.value === value);
   return (
     <Select value={value === "" ? "" : value} disabled={disabled} onValueChange={(next) => onChange(next === CLEAR ? "" : (next as T))}>
       <SelectTrigger {...rest} className={cn("min-w-0", value === "" && "text-muted-foreground", className)}>
-        <SelectValue placeholder={placeholder ?? clearLabel ?? t("select.option")} />
+        {/* The label is given, not read from the option: on a phone the options mount only once opened. */}
+        <SelectValue placeholder={placeholder ?? clearLabel ?? t("select.option")}>
+          {selected ? <OptionLabel color={selected.color}>{selected.label}</OptionLabel> : undefined}
+        </SelectValue>
       </SelectTrigger>
       <SelectContent>
         {clearLabel ? <SelectItem value={CLEAR}>{clearLabel}</SelectItem> : null}
