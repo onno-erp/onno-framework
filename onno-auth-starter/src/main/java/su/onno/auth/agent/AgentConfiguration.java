@@ -56,22 +56,31 @@ public class AgentConfiguration {
     @Bean
     AgentProvider agentProvider(AgentProperties properties, Environment environment,
                                 ObjectProvider<OpenAiChatGptOAuth> oauth) {
+        if (properties.enabled() && (StringUtils.hasText(properties.baseUrl()) || !openAiKey(properties, environment).isEmpty())) {
+            return serverProvider(properties, environment);
+        }
+        return new ChatGptPlanProvider(oauth.getObject(), new OpenAiResponses(client()));
+    }
+
+    private static RestClient client() {
         // HTTP/1.1: self-hosted gateways often mishandle the upgrade request the JDK client opens with.
         var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(5)).build());
         factory.setReadTimeout(Duration.ofMinutes(3));
-        var client = RestClient.builder().requestFactory(factory).build();
-        if (properties.enabled() && StringUtils.hasText(properties.baseUrl())) {
+        return RestClient.builder().requestFactory(factory).build();
+    }
+
+    static ServerAgentProvider serverProvider(AgentProperties properties, Environment environment) {
+        if (StringUtils.hasText(properties.baseUrl())) {
             return new ChatCompletionsProvider(chatCompletionsEndpoint(properties.baseUrl().strip()),
-                    required("api-key", properties.apiKey()), required("model", properties.model()), client);
+                    required("api-key", properties.apiKey()), required("model", properties.model()), client());
         }
-        var responses = new OpenAiResponses(client);
         var key = openAiKey(properties, environment);
-        if (properties.enabled() && !key.isEmpty()) {
-            var model = firstText(properties.openai().model(), environment.getProperty("OPENAI_MODEL"));
-            return new OpenAiApiKeyProvider(key, model.isEmpty() ? DEFAULT_MODEL : model, responses);
+        if (key.isEmpty()) {
+            throw new IllegalArgumentException("onno.agent.background-enabled requires a server-side provider key");
         }
-        return new ChatGptPlanProvider(oauth.getObject(), responses);
+        var model = firstText(properties.openai().model(), environment.getProperty("OPENAI_MODEL"));
+        return new OpenAiApiKeyProvider(key, model.isEmpty() ? DEFAULT_MODEL : model, new OpenAiResponses(client()));
     }
 
     @Bean

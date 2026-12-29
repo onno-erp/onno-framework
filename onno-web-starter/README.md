@@ -658,6 +658,17 @@ The assistant's tools come from the `WorkspaceAgent` bean: it looks records up w
 and links to them, a line shows what it is reading, and **Stop** ends a reply. Asked to open or create
 something, it moves the workspace to that list, record or prefilled New form; an unsaved form stays open in its
 tab. Asked to enter or change records, also from an attached table, to post, unpost, delete or restore them, or to run a
-command, it lists what it will do under its reply, with old and new values; the user confirms it there and can **Undo** it
-afterwards. The shield button in the composer sets what it may do: never, after asking, or automatically, within
+command, it lists what it will do under its reply, with old and new values. The user confirms it there.
+**Undo** is available for reversible record changes. The shield button in the composer sets what it may do: never, after asking, or automatically, within
 `onno.agent.permissions.*` (see [onno-auth-starter](../onno-auth-starter/README.md)).
+
+Add [`AgentToolContributor` beans](../docs/EXTENDING.md#extending-the-in-app-agent) to give
+the default workspace extra lookups for the current subject. The same lookups can be allowed
+individually in [jobs](../onno-auth-starter/README.md#background-agents). `WorkspaceAgent.lookups`
+also exposes `describe_entity`, `find_records`, `get_record`, `summarize_records` and `read_balance`
+for that purpose.
+
+A focused React page can share selected state and propose a local action with
+[`useAgentTools`](../onno-ui/README.md#agent-tools-on-a-page). The shell sends `screen.components`
+with a message. The immediate reply can carry a `screenAction` under the commands permission.
+The shell checks that the original component and context still match before applying it.

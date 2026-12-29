@@ -153,6 +153,17 @@ class AgentToolsTest {
     }
 
     @Test
+    void aBatchThatExceedsTheRemainingToolBudgetDoesNotRunPartially() {
+        var results = new ArrayList<String>();
+        var call = new ToolCall("1", "find_records", "{}");
+        var exchange = new Script(results, List.of(call), java.util.Collections.nCopies(64, call));
+        var failure = assertThrows(AgentHttp.Failure.class,
+                () -> new AgentRun().reply(exchange, List.of(find), AgentRun.Listener.SILENT));
+        assertEquals("agent.error.outputLimit", failure.code());
+        assertEquals(1, results.size());
+    }
+
+    @Test
     void aModelThatNeverStopsLookingIsMadeToAnswer() {
         var allowed = new ArrayList<Boolean>();
         var exchange = new AgentProvider.Exchange() {

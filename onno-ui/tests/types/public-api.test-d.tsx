@@ -5,7 +5,7 @@
  */
 import { expectTypeOf } from "vitest";
 import {
-  Chart, EntityList, Row, Stat, count, formatRecordNumber, links, openRoute, sum, usePostDocument, useRecords, useUnpostDocument,
+  Chart, EntityList, Row, Stat, count, formatRecordNumber, links, openRoute, sum, useAgentTools, usePostDocument, useRecords, useUnpostDocument,
   type AppDefinition, type DateField, type EntityCustomization, type LucideIcon, type Measure,
   type NumericField, type RecordOf, type ValueFormat, type Where,
 } from "@onno/ui";
@@ -281,3 +281,18 @@ function useCategoryRow() {
   }
 }
 void useCategoryRow;
+
+export function useOrderSelection() {
+  useAgentTools({
+    name: "orders",
+    actions: {
+      select: {
+        title: "Select", description: "Select orders", parameters: { ids: "string[]", replace: "boolean" },
+        run: ({ ids, replace }) => {
+          expectTypeOf(ids).toEqualTypeOf<string[]>();
+          expectTypeOf(replace).toEqualTypeOf<boolean>();
+        },
+      },
+    },
+  });
+}

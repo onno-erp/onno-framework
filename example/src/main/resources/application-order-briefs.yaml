@@ -1,0 +1,5 @@
+# Explicit opt-in. Requires a server-side model key, independent of the interactive agent chat.
+onno.agent.background-enabled: true
+org.jobrunr.background-job-server:
+  enabled: true
+  worker-count: 2

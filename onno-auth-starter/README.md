@@ -722,10 +722,46 @@ and the backend in another:
 
 Both send commands stream the reply to a client that accepts `text/event-stream`; see
 [the API reference](../docs/HEADLESS_READ_API.md#agent-chat). One reply may take several requests to the
-provider and counts as one message toward the limits above. The model must support tool calls. To give
-the assistant other tools, declare your own `su.onno.agent.spi.AgentWorkspace` bean.
-
+provider and counts as one message toward the limits above. The model must support tool calls.
 Conversations live in the onno session and end with it.
+
+Add [`AgentToolContributor` beans](../docs/EXTENDING.md#extending-the-in-app-agent) for extra
+read-only lookups. A [page](../onno-ui/README.md#agent-tools-on-a-page) can include selected context
+and local actions in `screen.components`. Only share values the provider may see. The commands
+permission also controls page actions. The live response may contain a single `screenAction`.
+It can run once in the original component and has no chat undo.
+
+## Background agents
+
+Enable `onno.agent.background-enabled=true` and configure a server key using either
+`onno.agent.base-url` with `api-key` and `model`, or `onno.agent.openai.api-key` (also
+`OPENAI_API_KEY`). A missing server credential fails startup. The chat switch
+`onno.agent.enabled` is independent. A user's ChatGPT connection is never used by jobs.
+For a separate worker process with no HTTP server, set `onno.auth.enabled=false` there
+to omit servlet security. Keep authentication enabled in the web application.
+
+Inject `su.onno.agent.spi.AgentRuntime` into a job. Resolve a named service identity from
+application-controlled roles, keep instructions in code and supply the work item as input.
+For example, with the [dispatch lookup](../docs/EXTENDING.md#extending-the-in-app-agent) installed, the job can run this code.
+
+```java
+var worker = subjects.build("dispatch-brief", Set.of("DISPATCH_READER"));
+var result = runtime.run(new AgentRuntime.Request("shop.dispatch", worker,
+        "Use shop_dispatch_cutoffs and summarize today's remaining options.",
+        "Prepare the afternoon brief.", Set.of("shop_dispatch_cutoffs")));
+```
+
+Here `subjects` is an `AccessSubjectResolver`. Use roles your app grants. Each call is synchronous,
+outside the business transaction, with no HTTP session or conversation. Instructions and input
+each allow 8,000 characters. With an empty set there are no tools. Unavailable names fail before
+spending quota, as does requesting any tool with `workspace-access=false`. A run can use the web
+workspace's five built-in lookups and application contributors. No chat actions are offered.
+
+`result.id()` identifies the run, `text()` holds the final answer and `calls()` lists successful
+lookup names in order. Check that required lookups ran and recheck the record before acting.
+Incomplete replies fail. The same per-minute and daily limits apply separately per background
+username on each instance. Each run counts once, including runs with several model turns.
+The application owns scheduling, retries and delivery. See the [bookstore example](../example/README.md#order-briefs).
 
 ## Error contract
 

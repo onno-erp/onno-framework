@@ -1,8 +1,10 @@
-import { lazy, memo, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type FormEvent } from "react";
+import { lazy, memo, Suspense, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type FormEvent } from "react";
 import { ArrowUp, Ellipsis, MessageCircle, Paperclip, Square } from "lucide-react";
 import { agentErrorKey, api, type AgentConversation, type AgentConversationSummary, type AgentFile, type AgentModel, type AgentMode, type AgentPermissions, type AgentReplyEvent } from "../../lib/api";
 import { ApiError } from "../../lib/api-error";
 import { describeActivity, useAgentWorkspace, type AgentWorkspaceView } from "../../lib/agent-workspace";
+import { AgentComponentScope, type AgentComponents } from "../../lib/agent-tools";
+import { ScreenActionReview, type ScreenAction } from "./agent-screen-action";
 import type { Translate } from "../../lib/messages";
 import { openRoute } from "../../lib/navigation";
 import { useMessages } from "../../providers/messages-provider";
@@ -189,6 +191,10 @@ export function AgentChat({ open, onOpenChange, account, workspace, permissions:
   const [effort, setEffort] = useState("");
   const [mode, setMode] = useState<AgentMode>("guided");
   const [permissions, setPermissions] = useState(() => limit && storedPermissions(limit));
+  const scope = useContext(AgentComponentScope);
+  const [screenActions, setScreenActions] = useState<Record<string, ScreenAction>>({});
+  const commandLevel = useRef(permissions?.commands);
+  useLayoutEffect(() => { commandLevel.current = permissions?.commands; }, [permissions]);
   const [modelsUnavailable, setModelsUnavailable] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const following = useRef(true);
@@ -285,7 +291,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, permissions:
   useLayoutEffect(() => {
     const element = scroller.current;
     if (open && element && following.current) element.scrollTop = element.scrollHeight;
-  }, [open, activeId, selected, pending, error]);
+  }, [open, activeId, selected, pending, error, screenActions]);
 
   useEffect(() => {
     if (!open || !wantFocus.current) return;
@@ -409,6 +415,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, permissions:
     setChats(previous => previous.filter(chat => chat.id !== id));
     closeTab(id);
     setDetails(previous => withoutEntry(previous, id));
+    setScreenActions(previous => withoutEntry(previous, id));
     setDrafts(previous => withoutEntry(previous, id));
     setErrors(previous => withoutEntry(previous, id));
   }
@@ -468,6 +475,14 @@ export function AgentChat({ open, onOpenChange, account, workspace, permissions:
 
   const bringsFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files");
 
+  async function applyScreenAction(id: string, item: ScreenAction) {
+    if (!item.action || item.status || commandLevel.current === "OFF") return;
+    const update = (status: ScreenAction["status"]) => setScreenActions(previous =>
+      previous[id]?.action === item.action ? { ...previous, [id]: { ...item, status } } : previous);
+    update("busy");
+    update(await item.action.apply());
+  }
+
   async function send(message: Draft) {
     const { files } = message;
     const text = message.text.trim();
@@ -478,9 +493,17 @@ export function AgentChat({ open, onOpenChange, account, workspace, permissions:
       setErrors(previous => ({ ...previous, [activeId]: problem }));
       return;
     }
+    let snapshot: ReturnType<AgentComponents["capture"]> | undefined;
+    try {
+      if (workspace && scope) snapshot = scope.capture(permissions?.commands !== "OFF");
+    } catch {
+      setErrors(previous => ({ ...previous, [activeId]: "agent.error.screen" }));
+      return;
+    }
 
     const id = activeId || `${localChatPrefix}${++draftCount.current}`;
     const local = isLocalChat(id);
+    setScreenActions(previous => withoutEntry(previous, id));
     if (!activeId) openChat(id);
     // The tab is named after the first message right away; the composer is free for the next one.
     if (local) setLocalTitles(previous => previous[id] ? previous : { ...previous, [id]: text || files[0].name });
@@ -495,7 +518,9 @@ export function AgentChat({ open, onOpenChange, account, workspace, permissions:
     try {
       const chat = await api.sendAgentMessage(local ? "" : id, {
         text, model: selectedModel?.id, mode: workspace ? undefined : mode, effort: effort || undefined,
-        screen: workspace ? view.screen : undefined, permissions: workspace ? permissions : undefined,
+        screen: !workspace ? undefined : snapshot?.components.length
+          ? { ...view.screen, components: snapshot.components } : view.screen,
+        permissions: workspace ? permissions : undefined,
         files: files.length ? files.map(({ name, data }) => ({ name, data })) : undefined,
       }, event => {
         if (event.type === "started") serverId = event.id;
@@ -508,6 +533,14 @@ export function AgentChat({ open, onOpenChange, account, workspace, permissions:
         return saved;
       });
       remember(chat);
+      if (chat.screenAction && snapshot && !stoppedIds.current.has(serverId) && commandLevel.current !== "OFF") {
+        const action = snapshot.bind(chat.screenAction);
+        const item: ScreenAction = { action, at: chat.messages.length, status: action ? undefined : "stale" };
+        setScreenActions(previous => ({ ...previous, [chat.id]: item }));
+        if (chat.screenAction.automatic && commandLevel.current === "AUTOMATIC" && visibleId.current === id) {
+          void applyScreenAction(chat.id, item);
+        }
+      }
       if (visibleId.current !== id) setUnreadIds(previous => new Set(previous).add(chat.id));
       if (local) {
         renamed.current.set(id, chat.id);
@@ -580,6 +613,7 @@ export function AgentChat({ open, onOpenChange, account, workspace, permissions:
   }
 
   const lastChanges = selected?.messages.flatMap(({ changes }) => changes?.id ?? []).pop();
+  const screenAction = screenActions[activeId];
   const draft = drafts[activeId] ?? EMPTY_DRAFT;
   // With nothing to choose, Send sits beside the text instead of under it.
   const hasOptions = !workspace || offersModelChoice(models, selectedModel);
@@ -657,6 +691,8 @@ export function AgentChat({ open, onOpenChange, account, workspace, permissions:
                   onApply={() => settle(selected.id, message.changes!.id, false)}
                   onUndo={() => settle(selected.id, message.changes!.id, true)} />}
               </div>)}
+            {screenAction && screenAction.at === selected?.messages.length && !pending && permissions?.commands !== "OFF"
+              && <ScreenActionReview item={screenAction} apply={() => void applyScreenAction(activeId, screenAction)} />}
             {pending && <>
               <UserMessage text={pending.message} files={pending.files} />
               {/* Read out once, when it is finished, not word by word. */}

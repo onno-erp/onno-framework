@@ -40,6 +40,7 @@ import { Sparkline as SparklineImpl } from "./components/widgets/sparkline";
 import { RecentRecords as RecentRecordsImpl } from "./components/widgets/recent-records";
 
 export type * from "./public-types";
+export { useAgentTools, type AgentComponentTools, type AgentScreenAction } from "./lib/agent-tools";
 export type { CommandFeedback, CommandInputs, CommandResult, EntityRecord } from "./lib/types";
 export type { ListRendererProps, ListRendererComponent } from "./components/lists/entity-list";
 export type { RouteProps, RouteOptions } from "./lib/routes";

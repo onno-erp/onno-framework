@@ -6,6 +6,7 @@ import { undoTogether } from "../lib/undo-history";
 import { isAppRoute, listenForNavigation } from "../lib/navigation";
 import { closeIfHidden } from "../lib/hidden-record";
 import { SidePanel, TWO_COLUMN_WIDTH } from "../lib/side-panel";
+import { AgentComponents, AgentComponentScope } from "../lib/agent-tools";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router";
 import { ArrowLeft, ArrowRight, Copy, ExternalLink, Link2, SquarePlus, Trash2, X, type LucideIcon } from "lucide-react";
@@ -304,6 +305,7 @@ function Shell() {
   const dirtyForms = useDirtyForms();
   const shellLayout = useShellLayout();
   const [workspace, setWorkspace] = useState<Workspace>(initialWorkspace);
+  const [agentComponents] = useState(() => new AgentComponents());
   const wsRef = useRef(workspace);
   wsRef.current = workspace;
   // Navigation updates go through here: the ref is advanced at once, so a close issued in the same
@@ -1944,12 +1946,14 @@ function Shell() {
                 className="absolute inset-0 overflow-auto"
                 style={{ visibility: tab.path === pane.activePath ? "visible" : "hidden" }}
               >
-                <ContentPane
-                  path={tab.path}
-                  onRouteChange={changeListRoute}
-                  onAction={onCustomAction}
-                  skeletonBg={skeletonBg}
-                />
+                <AgentComponentScope value={pane.id === workspace.focused && tab.path === pane.activePath ? agentComponents : null}>
+                  <ContentPane
+                    path={tab.path}
+                    onRouteChange={changeListRoute}
+                    onAction={onCustomAction}
+                    skeletonBg={skeletonBg}
+                  />
+                </AgentComponentScope>
               </div>
             ))
           )}
@@ -2054,7 +2058,7 @@ function Shell() {
           ))}
         </div>
         </div>
-        {strip}
+        <AgentComponentScope value={agentComponents}>{strip}</AgentComponentScope>
         </div>
         {rowMenuEl}
         {tabMenuEl}

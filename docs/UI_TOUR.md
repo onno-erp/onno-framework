@@ -333,6 +333,22 @@ header/footer. Custom links share model/page gates and the shell dispatcher. See
 [the UI package](../onno-ui/README.md) for examples.
 
 
+## Giving the agent a page action
+
+On desktop with workspace chat enabled, open **Sales operations** in the bookstore and ask
+the agent to select two new orders. With **Ask** enabled, the selection stays empty until you
+review the proposed IDs and click **Apply to this screen**. The page then totals the selected
+orders. Changing the selection before confirming makes the proposal stale.
+
+| Review the proposed selection | Check the updated total |
+| --- | --- |
+| ![Sales ops awaiting confirmation of two order IDs](./images/agent-selection-review.png) | ![Sales ops showing two selected orders totalling $109](./images/agent-selection-applied.png) |
+
+The page shares only selected IDs and their count with the agent.
+[`useAgentTools`](../onno-ui/README.md#agent-tools-on-a-page) registers this page's context and
+typed local handlers. Use the commands permission in the chat to switch off actions or require
+confirmation. Support uses the same hook to insert a draft that the operator can edit and send.
+
 ## Replacing built-in components
 
 The public SDK exposes the same `useRecordForm` controller used by the default record host,

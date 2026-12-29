@@ -27,6 +27,7 @@ import { toSnakeCase } from "./utils";
 import { serverSentEvents } from "./server-sent-events";
 // Type-only (erased at build time), so this doesn't create a runtime cycle with aggregate-data.
 import type { AgentScreen } from "./agent-workspace";
+import type { AgentScreenProposal } from "./agent-tools";
 import type { AggregateBuckets } from "./aggregate-data";
 import type { CommandDescriptor, CommandState, RecordActionDescriptor } from "./commands";
 
@@ -670,6 +671,8 @@ export interface AgentChanges {
 }
 
 export interface AgentConversation extends AgentConversationSummary {
+  /** Present only on the originating send response. Never replay a screen action from history. */
+  screenAction?: AgentScreenProposal;
   /**
    * `error`: the reply breaks off, and this message key says why. `changes`: what the reply
    * proposes to do or has done; only the last ones of a conversation can be confirmed.

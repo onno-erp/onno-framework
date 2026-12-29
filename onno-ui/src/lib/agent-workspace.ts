@@ -8,11 +8,13 @@ import { useMessages } from "../providers/messages-provider";
 import type { Translate } from "./messages";
 import { useModel } from "./model-store";
 import { navigationLinks } from "./navigation-tree";
+import type { AgentComponentSnapshot } from "./agent-tools";
 
 /** What the user has in front of them, sent along with a message so "this order" means something. */
 export interface AgentScreen {
   path: string;
   pages: { path: string; title: string }[];
+  components?: AgentComponentSnapshot[];
 }
 
 /** Where a link in a reply leads. */

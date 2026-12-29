@@ -11,5 +11,7 @@ public enum AppRole implements RoleKey {
     /** Back office: staff, settings, period close, print templates, CRM channels, every process task. */
     ADMIN,
     /** Runs the shop: books, customers, suppliers, orders, stock receipts and the team schedule. */
-    MANAGER
+    MANAGER,
+    /** Service identity for the optional order brief worker. No demo user holds this role. */
+    ORDER_BRIEFS
 }
