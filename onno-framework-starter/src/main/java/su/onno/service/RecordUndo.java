@@ -174,6 +174,7 @@ public class RecordUndo {
         }
 
         private void save(Map<String, Object> row) {
+            if (!entity.writable(step.to())) throw new ProtectedUndoException();
             var body = new LinkedHashMap<String, Object>(step.to());
             var current = entity.values(row);
             for (var section : entity.sections()) {
@@ -295,11 +296,11 @@ public class RecordUndo {
         }
     }
 
-    /** A line had values its caller may not set, and saving the old lines did not bring them back. */
+    /** Some old values are not the caller's to set, and nothing else brought them back. */
     public static final class ProtectedUndoException extends OnnoException {
         ProtectedUndoException() {
             super(Kind.REJECTED, "undo_protected",
-                    "A line held protected values that cannot be put back, so this cannot be undone");
+                    "Some of the values are protected and cannot be put back, so this cannot be undone");
         }
     }
 

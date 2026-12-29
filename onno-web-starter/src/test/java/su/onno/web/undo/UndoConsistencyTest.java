@@ -309,6 +309,33 @@ class UndoConsistencyTest {
     }
 
     @Test
+    void aFieldTheCallerMayNoLongerSetIsNotLeftOut() {
+        String id = order(Map.of("note", "a", "lines", List.of(Map.of("quantity", 1, "price", 5))));
+        Answer removed = save(id, Map.of("note", "b", "lines", List.of()));
+        // Whoever may change the order but not its prices, as the staff would without that right.
+        assertThat(undo("CLERK", removed).code()).isEqualTo("undo_protected");
+        assertThat(read(id).get("lines")).isEmpty();
+        assertThat(undo("STAFF", removed).status).isEqualTo(200);
+        assertThat(read(id).at("/lines/0/price").asInt()).isEqualTo(5);
+
+        Answer terms = save(id, Map.of("note", "c", "terms", "net 30"));
+        assertThat(undo("CLERK", terms).code()).isEqualTo("undo_protected");
+        assertThat(read(id).get("note").asText()).isEqualTo("c");
+    }
+
+    @Test
+    void aLineThatLosesAWithheldReferenceHasNoUndo() {
+        String id = order(Map.of("lines", List.of(Map.of("quantity", 1))));
+        String lines = registry.getDocumentDescriptor(UdOrder.class).tabularSections().getFirst().tableName();
+        jdbi.useHandle(h -> h.execute("UPDATE " + lines + " SET customer = ? WHERE _parent_id = ?",
+                UUID.fromString(customer("hidden")), UUID.fromString(id)));
+        var line = new java.util.HashMap<String, Object>(Map.of("id", read(id).at("/lines/0/id").asText(), "quantity", 1));
+        line.put("customer", null);
+        assertIrreversible(save(id, Map.of("note", "b", "lines", List.of(line))));
+        assertThat(save(id, Map.of("note", "c")).steps()).isNotEmpty();
+    }
+
+    @Test
     void aReplacedLineWithAWithheldReferenceHasNoUndo() {
         String id = order(Map.of("lines", List.of(Map.of("quantity", 1))));
         String lines = registry.getDocumentDescriptor(UdOrder.class).tabularSections().getFirst().tableName();

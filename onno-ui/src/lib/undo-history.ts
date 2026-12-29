@@ -87,10 +87,10 @@ export const undoHistory = {
 
   /**
    * A write starts, as part of `entry` or as an action of its own. Call the result when it is over: with
-   * its answer's `@undo`, or with "failed". It also keeps the action open, so holding one over several
+   * its answer's `@undo`, or with "failed" when nothing was written, or with "unknown". It also keeps the action open, so holding one over several
    * writes in a row keeps them together.
    */
-  write(entry?: UndoEntry): (answer: UndoSteps | undefined | "failed") => void {
+  write(entry?: UndoEntry): (answer: UndoSteps | undefined | "failed" | "unknown") => void {
     const target = entry ?? undoHistory.open();
     const action = open.get(target);
     if (action) {
@@ -106,7 +106,9 @@ export const undoHistory = {
       if (answer !== "failed") {
         writes++;
         future = [];
-        if (answer) record(answer, target);
+        // It may have been written, so the rest of the action must not be taken back without it.
+        if (answer === "unknown") target.blocked = true;
+        else if (answer) record(answer, target);
         // Given up while this was under way, or undone before it began.
         if (answer && !open.has(target)) {
           target.blocked = true;

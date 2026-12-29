@@ -22,13 +22,11 @@ let sent: string[][];
 let answer: () => Response | Promise<Response>;
 /** Whether writes are answered without a way back. */
 let plain = false;
-/** Whether they are answered as changes that cannot be taken back. */
-let blocked = false;
 let version = 0;
 
 beforeEach(() => {
   sent = [];
-  plain = blocked = false;
+  plain = false;
   answer = () => json(change(`back ${sent.length}`));
   Element.prototype.getClientRects = () => [{}] as unknown as DOMRectList;
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
@@ -39,7 +37,7 @@ beforeEach(() => {
     if (url.endsWith("/validate")) return json({ valid: true, fieldErrors: {}, formErrors: [] });
     version++;
     const written = change(`${init?.method} ${version}`);
-    if (blocked) delete (written["@undo"] as { steps?: string }).steps;
+    if (/\/(un)?post$/.test(url)) delete (written["@undo"] as { steps?: string }).steps;
     return json({ id: "1", ok: 1, failed: [], total: 1, ...(plain ? {} : written) });
   }));
   version = 0;
@@ -62,7 +60,7 @@ const press = (key: string, options: KeyboardEventInit = {}, target: Element = d
 it("takes changes back latest first, and does them again", async () => {
   render(<Shortcuts />);
   expect(await api.updateDocument("orders", "1", {})).toMatchObject({ id: "1" });
-  await api.postDocument("orders", "1");
+  await api.createDocument("orders", {});
   press("z");
   press("z");
   await waitFor(() => expect(sent).toEqual([["POST 2"], ["PUT 1"]]));
@@ -86,7 +84,7 @@ it("takes several writes of one action back together", async () => {
   render(<Shortcuts />);
   await undoTogether(async (undo) => {
     await api.updateDocument("orders", "1", {}, { undo });
-    await api.postDocument("orders", "1", { undo });
+    await api.createDocument("orders", {}, { undo });
   });
   press("z");
   await waitFor(() => expect(sent).toEqual([["POST 2", "PUT 1"]]));
@@ -99,7 +97,7 @@ it("waits for an action that is still writing, and keeps what a failed one wrote
   const action = undoTogether(async (undo) => {
     await api.updateDocument("orders", "1", {}, { undo });
     await paused;
-    await api.postDocument("orders", "1", { undo });
+    await api.createDocument("orders", {}, { undo });
     throw new Error("the third write failed");
   });
   await waitFor(() => expect(version).toBe(1));
@@ -125,19 +123,22 @@ const held = () => {
   return { until, release };
 };
 /** Lets the writes to these paths wait, or fail. */
-const intercept = (path: string, before: () => Promise<void>) => {
+const intercept = (path: string, before: () => Promise<void | Response>) => {
   const real = fetch;
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
-    if (url.endsWith(path)) await before();
-    return real(url, init);
+    const instead = url.endsWith(path) ? await before() : undefined;
+    return instead ?? real(url, init);
   });
 };
+
+/** A definite no: nothing was written. */
+const refuse = () => Promise.resolve(json({ code: "validation", detail: "Not today" }, 422));
 
 it("keeps an action open until every write it started is answered", async () => {
   render(<Shortcuts />);
   const slow = held();
   intercept("/orders/slow", () => slow.until);
-  intercept("/orders/bad", async () => { throw new TypeError("offline"); });
+  intercept("/orders/bad", refuse);
   await expect(undoTogether((undo) => Promise.all(["1", "bad", "slow"].map((id) => api.deleteDocument("orders", id, { undo })))))
     .rejects.toThrow();
   press("z");
@@ -177,7 +178,7 @@ it("keeps a batch of many requests in its action when another write fails first"
   render(<Shortcuts />);
   const slow = held();
   intercept("/orders/batch-delete", () => slow.until);
-  intercept("/orders/bad", async () => { throw new TypeError("offline"); });
+  intercept("/orders/bad", refuse);
   let batch!: Promise<unknown>;
   await expect(undoTogether((undo) => {
     batch = api.batchDelete("documents", "orders", Array.from({ length: 501 }, (_, i) => String(i)), { undo });
@@ -200,6 +201,22 @@ it("offers nothing of a closed action once it starts another write", async () =>
   await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("This change can't be undone", expect.anything()));
   slow.release();
   await late;
+  expect(sent).toEqual([]);
+});
+
+it.each([
+  ["no answer", () => Promise.reject(new TypeError("offline"))],
+  ["an unreadable one", () => Promise.resolve(new Response("<html>", { status: 200 }))],
+  ["one from a proxy", () => Promise.resolve(new Response("", { status: 504 }))],
+])("offers nothing of an action when a write got %s", async (_, lost) => {
+  render(<Shortcuts />);
+  intercept("/orders/2/post", lost);
+  await undoTogether(async (undo) => {
+    await api.updateDocument("orders", "1", {}, { undo });
+    await expect(api.postDocument("orders", "2", { undo })).rejects.toThrow();
+  });
+  press("z");
+  await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("This change can't be undone", expect.anything()));
   expect(sent).toEqual([]);
 });
 
@@ -244,7 +261,6 @@ it("offers nothing of an action with a write that cannot be taken back, and says
   await api.updateDocument("orders", "0", {});
   await undoTogether(async (undo) => {
     await api.updateDocument("orders", "1", {}, { undo });
-    blocked = true;
     await api.postDocument("orders", "1", { undo });
     toastUndoable("Posted", undo);
   });
@@ -259,8 +275,8 @@ it("offers nothing of an action with a write that cannot be taken back, and says
 
 it("an undo that cannot be redone offers no redo", async () => {
   render(<Shortcuts />);
-  await api.postDocument("orders", "1");
-  answer = () => json({ "@undo": { records: change("", "unposted")["@undo"].records } });
+  await api.updateDocument("orders", "1", {});
+  answer = () => json({ "@undo": { records: change("", "updated")["@undo"].records } });
   press("z");
   await waitFor(() => expect(toast.success).toHaveBeenLastCalledWith("Undone", expect.objectContaining({ action: undefined })));
   expect(undoHistory.top(true)).toBeUndefined();

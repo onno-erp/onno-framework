@@ -668,7 +668,7 @@ public final class UiMessages {
         d.put("undo.redone", "Redone");
         d.put("undo.records", "{n} records");
         d.put("undo.stale", "Changed in the meantime, so it can't be undone");
-        d.put("undo.protected", "A removed line held protected values, so it can't be undone");
+        d.put("undo.protected", "Some values are protected, so it can't be undone");
         d.put("undo.blocked", "This change can't be undone");
         d.put("undo.unsaved", "Save or discard the open edits of this record first");
         d.put("undo.busy", "Still being saved, try again in a moment");

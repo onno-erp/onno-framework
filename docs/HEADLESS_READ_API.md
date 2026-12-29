@@ -751,17 +751,19 @@ hold on to it for as long as undo should be offered.
   code `undo_busy`, and the same request may succeed a moment later.
 - When the undo of a line change does not bring back the protected values a line had, because the line
   comes back as a new one or the entity's hooks compute others, the answer is `422` with code
-  `undo_protected` and nothing is saved.
+  `undo_protected` and nothing is saved. It is the same when the caller may no longer set one of the fields.
 - `@undo` without `steps` means that something was changed which cannot be taken back. A client that
   groups writes must then offer no undo for the group, since the rest would only take back a part. This
   is the answer to:
-  - a change that involved a secret or a reference the caller may not see;
+  - a change that involved a secret or a reference the caller may not see, and a save that sent lines
+    holding one;
   - every `post` and `unpost`: posting does not raise the document's version, so nothing shows whose
     movements are in the registers. Post or unpost the document again instead;
   - a save of a posted document;
   - a write by someone who may not read the entity, or that took the record out of their sight.
     A posting then answers with `@undo` alone, without the record.
-- `@undo` is absent when nothing was changed.
+- `@undo` is absent when nothing was changed. When a write got no answer or an unreadable one, it may have
+  been carried out: treat it like an `@undo` without `steps`.
 - Only the caller's own writes are recorded, not what hooks and event listeners write besides. Commands
   (`Commands` beans), settings, comments and tags are not recorded either.
 

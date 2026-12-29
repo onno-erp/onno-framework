@@ -4,6 +4,7 @@ import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.event.EventListener;
+import su.onno.access.FieldWritePolicy;
 import su.onno.access.RecordAccessPolicy;
 import su.onno.access.RecordScope;
 import su.onno.access.RoleGrants;
@@ -37,6 +38,14 @@ public class UndoTestApp {
         return RecordAccessPolicy.forCatalog(UdCustomer.class).appliesTo("STAFF")
                 .read(RecordScope.not(RecordScope.eq("description", "hidden")))
                 .write(RecordScope.all());
+    }
+
+    @Bean
+    FieldWritePolicy<UdOrder> staffFields() {
+        return FieldWritePolicy.of(UdOrder.class, fields -> {
+            fields.field("terms").editableBy(UdRole.STAFF);
+            fields.field("lines.price").editableBy(UdRole.STAFF);
+        });
     }
 
     /** BLIND may write what it may not read. */

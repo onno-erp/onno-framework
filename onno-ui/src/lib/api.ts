@@ -175,7 +175,8 @@ async function undoable<T>(url: string, init: RequestInit, opts?: FetchOptions):
     written(change);
     return (change ? rest : answer) as T;
   } catch (error) {
-    written("failed");
+    // Only a refusal says that nothing was written: a lost or unreadable answer does not.
+    written(error instanceof ApiError && error.status < 500 ? "failed" : "unknown");
     throw error;
   }
 }

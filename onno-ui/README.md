@@ -173,7 +173,8 @@ Pages get this for free: the write hooks and `api` record every record write. To
 a toast, or to make several writes one step, use `undoTogether`. The step joins the history when the
 function is over and every write it started is answered, also when some failed. ⌘Z pressed in the middle
 waits for it. Await every call inside the function. If it goes on writing
-after it is over, or one of the writes cannot be taken back, the step as a whole cannot:
+after it is over, one of the writes cannot be
+taken back, or one gets no answer from the server, the step as a whole cannot:
 
 ```tsx
 import { api, toast, toastUndoable, undoTogether } from "@onno/ui";

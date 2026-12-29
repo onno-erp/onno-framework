@@ -15,4 +15,8 @@ public class UdLine extends TabularSectionRow {
 
     @Attribute
     Ref<UdCustomer> customer;
+
+    /** For the staff to set. */
+    @Attribute
+    Integer price;
 }

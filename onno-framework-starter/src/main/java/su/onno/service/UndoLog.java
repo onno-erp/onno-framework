@@ -255,6 +255,19 @@ public final class UndoLog {
             return out;
         }
 
+        /** Whether the caller may set each of these {@link #values(Map)}. A save ignores the others without a word. */
+        boolean writable(Map<String, Object> values) {
+            for (String field : values.keySet()) {
+                boolean known = systemFields().contains(field) || sections().stream().anyMatch(s -> s.name().equals(field))
+                        || attributes().stream().anyMatch(a -> a.fieldName().equals(field) && writable("", a));
+                if (!known) return false;
+            }
+            return sections().stream().allMatch(section -> lines(values, section).stream().allMatch(line ->
+                    line.keySet().stream().allMatch(field -> "id".equals(field) || PROTECTED.equals(field)
+                            || section.attributes().stream().anyMatch(a -> a.fieldName().equals(field)
+                                    && writable(section.name() + ".", a)))));
+        }
+
         private boolean writable(String prefix, AttributeDescriptor attribute) {
             return !attribute.secret() && !locked.contains(prefix + attribute.fieldName());
         }
@@ -287,12 +300,11 @@ public final class UndoLog {
                 }
             }
             for (TabularSectionDescriptor section : sections()) {
-                // A save replaces the lines as a whole, and a new secret shows in no comparison.
+                // A save replaces the lines as a whole. Neither a new secret nor the loss of a reference that
+                // is withheld from the caller shows in any comparison.
                 if ((changed.contains(section.name()) || body.containsKey(section.name()))
-                        && (holdsSecret(before, section) || holdsSecret(after, section))) return true;
-                // A replaced line may have lost a reference that the caller sees neither here nor there.
-                if (!lineIds(before, section).equals(lineIds(after, section))
-                        && (masksAny(before, section) || masksAny(after, section))) return true;
+                        && (holdsSecret(before, section) || holdsSecret(after, section)
+                        || masksAny(before, section) || masksAny(after, section))) return true;
             }
             return masksAny(before, changed) || masksAny(after, changed);
         }
@@ -307,10 +319,6 @@ public final class UndoLog {
         private static boolean masksAny(Map<String, Object> row, TabularSectionDescriptor section) {
             return lines(row, section).stream().anyMatch(line ->
                     section.attributes().stream().anyMatch(a -> restricted(line, a.fieldName())));
-        }
-
-        private static List<String> lineIds(Map<String, Object> row, TabularSectionDescriptor section) {
-            return lines(row, section).stream().map(line -> String.valueOf(line.get("id"))).toList();
         }
 
         /** Whether the record holds a secret, whose change nobody could see. */

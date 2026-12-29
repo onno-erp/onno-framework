@@ -27,6 +27,10 @@ public class UdOrder extends DocumentObject
     @Attribute
     private String city;
 
+    /** For the staff to set. */
+    @Attribute
+    private String terms;
+
     @Attribute(readOnly = true)
     private String approval;
 
