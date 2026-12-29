@@ -8,20 +8,22 @@ import su.onno.agent.spi.AgentPermissions.Level;
 import java.util.UUID;
 
 /**
- * The experimental agent chat.
+ * The experimental agent chat and background runtime.
  *
  * @param enabled Allow signed-in users to chat on a server-side provider key. Off by default, so a key that merely exists in the environment is never spent.
+ * @param backgroundEnabled Enable AgentRuntime for application jobs using a server-side provider key. Independent of chat. Each run needs a named service identity and an explicit set of allowed lookups.
  * @param baseUrl Base URL of a Chat Completions-compatible provider, without `/chat/completions`. Takes precedence over the OpenAI settings.
  * @param apiKey Server-side key for the provider at `onno.agent.base-url`.
  * @param model Model id sent to the provider at `onno.agent.base-url`.
- * @param requestsPerMinute Messages each user may send per UTC minute on a server-side key, counted per application instance. 0 means no limit.
- * @param requestsPerDay Messages each user may send per UTC day on a server-side key, counted per application instance. 0 means no limit.
- * @param workspaceAccess Let the assistant look things up in the application, open screens and work with records. It reads exactly what the signed-in user may read, and what it reads is sent to the AI provider. What it may change is up to `onno.agent.permissions` and the user. `false` keeps the chat to plain text.
+ * @param requestsPerMinute Messages per chat user or runs per background identity per UTC minute on a server-side key, counted separately per application instance. 0 means no limit.
+ * @param requestsPerDay Messages per chat user or runs per background identity per UTC day on a server-side key, counted separately per application instance. 0 means no limit.
+ * @param workspaceAccess Let the assistant use application lookups and screen context, sent to the AI provider. Changes depend on `onno.agent.permissions` and the user. `false` keeps chat and background runs to plain text without tools.
  * @param permissions The most a user can let the assistant do.
  * @param openai OpenAI settings.
  */
 @ConfigurationProperties("onno.agent")
-record AgentProperties(@DefaultValue("false") boolean enabled, String baseUrl, String apiKey, String model,
+record AgentProperties(@DefaultValue("false") boolean enabled, @DefaultValue("false") boolean backgroundEnabled,
+                       String baseUrl, String apiKey, String model,
                        @DefaultValue("0") int requestsPerMinute, @DefaultValue("0") int requestsPerDay,
                        @DefaultValue("true") boolean workspaceAccess,
                        @DefaultValue Permissions permissions, @DefaultValue OpenAi openai) {
@@ -32,7 +34,7 @@ record AgentProperties(@DefaultValue("false") boolean enabled, String baseUrl, S
      * @param save Create and change records. `off`: never. `ask`: the user confirms what the assistant prepared. `automatic`: the user may also let it act without asking; text in a record or an attached file can then mislead it with nobody checking.
      * @param post Post and unpost documents: `off`, `ask` or `automatic`, as for `onno.agent.permissions.save`.
      * @param delete Delete records and restore deleted ones: `off`, `ask` or `automatic`, as for `onno.agent.permissions.save`.
-     * @param commands Run the application's commands: `off`, `ask` or `automatic`, as for `onno.agent.permissions.save`. Commands cannot be undone from the chat.
+     * @param commands Run application commands and local component actions. Supports `off`, `ask` or `automatic`, as for `onno.agent.permissions.save`. These actions cannot be undone from the chat.
      */
     record Permissions(@DefaultValue("ask") Level save, @DefaultValue("ask") Level post, @DefaultValue("ask") Level delete,
                        @DefaultValue("ask") Level commands) {

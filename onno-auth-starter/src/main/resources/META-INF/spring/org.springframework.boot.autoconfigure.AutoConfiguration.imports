@@ -1,2 +1,3 @@
 su.onno.auth.OnnoAuthAutoConfiguration
 su.onno.auth.agent.AgentConfiguration
+su.onno.auth.agent.BackgroundAgentConfiguration

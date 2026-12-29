@@ -1,8 +1,10 @@
 package su.onno.agent.spi;
 
+import su.onno.access.AccessSubject;
 import su.onno.error.UnsupportedCapabilityException;
 
 import java.security.Principal;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -44,6 +46,14 @@ public interface AgentWorkspace {
     }
 
     Session open(Principal user, Screen screen);
+
+    /**
+     * Built-in, read-only tools eligible for a background run. The runtime adds contributors and
+     * filters the result by the run's explicit allowlist. No chat instructions, navigation or writes.
+     */
+    default Collection<AgentTool> lookups(AccessSubject.User subject) {
+        return List.of();
+    }
 
     /**
      * The same for a user who chose what the model may do. A workspace that does not override this

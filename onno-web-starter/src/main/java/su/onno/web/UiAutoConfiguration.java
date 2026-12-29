@@ -204,9 +204,11 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
             su.onno.service.CatalogCommandService catalogCommands, su.onno.service.DocumentCommandService documentCommands,
             CommandService commands, WebProperties properties, org.springframework.transaction.PlatformTransactionManager transactionManager,
             com.fasterxml.jackson.databind.ObjectMapper objectMapper,
-            UiMessages messages, org.springframework.beans.factory.ObjectProvider<Clock> clocks) {
+            UiMessages messages, org.springframework.beans.factory.ObjectProvider<Clock> clocks,
+            org.springframework.beans.factory.ObjectProvider<su.onno.agent.spi.AgentToolContributor> contributors) {
         return new su.onno.web.agent.WorkspaceAgent(registry, access, subjects, catalogs, documents, registers, identity,
-                catalogCommands, documentCommands, commands, properties, transactionManager, objectMapper, messages, clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
+                catalogCommands, documentCommands, commands, properties, transactionManager, objectMapper, messages,
+                clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK), contributors.orderedStream().toList());
     }
 
     @Bean

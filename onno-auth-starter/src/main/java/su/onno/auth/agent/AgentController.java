@@ -354,8 +354,11 @@ final class AgentController {
             var messages = new ArrayList<>(pending.messages());
             messages.add(new Message("user", text, null, infos, null));
             var context = files.turns(withOutcomes(messages.subList(Math.max(0, pending.messages().size() - CONTEXT_MESSAGES), messages.size())), attached);
-            var view = workspace == null ? PLAIN : workspace.open(principal, screen(input.screen()),
-                    (input.permissions() == null ? AgentPermissions.ASK : input.permissions()).within(limit));
+            var permissions = (input.permissions() == null ? AgentPermissions.ASK : input.permissions()).within(limit);
+            var screenTools = new AgentScreenTools();
+            var screen = screen(input.screen());
+            var view = workspace == null ? PLAIN : screenTools.addTo(workspace.open(principal, screen, permissions),
+                    screen.path() == null ? null : input.screen().components(), permissions.commands());
             if (provider.usesServerKey()) quota.acquire(owner, Instant.now());
             var exchange = provider.open(session, owner, context, input, (behavior + "\n\n").stripLeading() + view.instructions(), view.tools());
             // Everything that can be refused was; from here on the outcome is an event of the stream.
@@ -375,8 +378,9 @@ final class AgentController {
                 files.keep(attached);
                 save(session, history, completed);
             }
-            if (stream == null) return noStore(completed.details());
-            stream.send("done", completed.details());
+            var details = completed.details(reply.error() == null && !run.stopped() ? screenTools.proposal() : null);
+            if (stream == null) return noStore(details);
+            stream.send("done", details);
             return null;
         } catch (RuntimeException e) {
             if (stream == null) throw e;
@@ -460,7 +464,10 @@ final class AgentController {
     private record Conversation(UUID id, String title, Instant updatedAt, List<Message> messages, String answering,
                                 List<AgentFiles.Info> answeringFiles) implements Serializable {
         boolean sending() { return answering != null; }
-        Details details() { return new Details(id, title, updatedAt, messages, answering, answeringFiles); }
+        Details details() { return details(null); }
+        Details details(AgentScreenTools.Proposal action) {
+            return new Details(id, title, updatedAt, messages, answering, answeringFiles, action);
+        }
     }
 
     private static String behavior(String mode) {
@@ -493,7 +500,7 @@ final class AgentController {
      */
     record Send(String text, String model, String mode, String effort, Screen screen, List<AgentFiles.Upload> files,
                 AgentPermissions permissions) {}
-    record Screen(String path, List<Page> pages) {}
+    record Screen(String path, List<Page> pages, List<AgentScreenTools.Component> components) {}
     record Page(String path, String title) {}
     /**
      * @param error for a reply that breaks off: the message key saying why
@@ -524,5 +531,5 @@ final class AgentController {
     /** @param replying the message being answered right now; neither it nor its reply is among the messages yet */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Details(UUID id, String title, Instant updatedAt, List<Message> messages, String replying,
-                   List<AgentFiles.Info> replyingFiles) {}
+                   List<AgentFiles.Info> replyingFiles, AgentScreenTools.Proposal screenAction) {}
 }

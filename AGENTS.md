@@ -1340,6 +1340,12 @@ The compiler checks the field references, the IDE refactors through them, and th
 
 ### UI: React on `@onno/ui`, behaviour in Java
 
+Use `useAgentTools` from `@onno/ui` for explicit, provider-safe context and typed local actions
+on the focused desktop page. Include the record identity in context, pass `null` to withdraw the
+tools, and validate inputs in the handler. Keep writes and messaging in authorized commands.
+Add scoped read tools with `AgentToolContributor` beans. Call `AgentRuntime` outside transactions
+with a service subject and an explicit set of allowed lookups. See [docs/EXTENDING.md](docs/EXTENDING.md#extending-the-in-app-agent).
+
 Use the record field binding's `disabled` value for custom controls. The default editor reads
 server-supplied field `readOnly` metadata for headers and tabular columns.
 

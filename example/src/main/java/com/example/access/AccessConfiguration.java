@@ -31,6 +31,7 @@ public class AccessConfiguration {
     @Bean
     RoleGrants roleGrants() {
         return RoleGrants.of(AppRole.class)
+                .role(AppRole.ORDER_BRIEFS, r -> r.read(Order.class))
                 .role(AppRole.MANAGER, r -> r
                         .write(Book.class, BookCategory.class, Customer.class, Supplier.class,
                                 SupplierOffer.class, ScheduleEvent.class)

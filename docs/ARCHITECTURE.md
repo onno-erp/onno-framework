@@ -1587,8 +1587,8 @@ it from the agent strip under the desktop content panels: docked beside the page
 2. an OpenAI API key (`OpenAiApiKeyProvider`, Responses API with `store: false`);
 3. `onno.agent.openai.host-id`: each user connects their own ChatGPT account (`ChatGptPlanProvider`).
 
-The first two spend the server's key, so they also need `onno.agent.enabled=true`, and
-`AgentQuota` can limit them per user. With none configured there are no agent beans or endpoints.
+Interactive chat on the server's key requires `onno.agent.enabled=true`. `AgentQuota` can limit it
+per user. Background work has a separate opt-in and does not enable any chat endpoints.
 `GET /api/agent/status` tells the UI which kind it is: `api-key` opens the composer directly,
 `sign-in` offers the provider's sign-in first and names the provider, so the UI names none.
 
@@ -1627,11 +1627,30 @@ changed one gets its previous values back unless it was edited since, a deletion
 (`CatalogCommandService`/`DocumentCommandService.restore`), posting and unposting reverse each other. Commands and
 re-posting have none. Undo lasts as long as the conversation, that is the HTTP session.
 Neither tool exists under `onno.web.read-only` or for users who may change nothing. What a tool reads is
-sent to the AI provider; `onno.agent.workspace-access=false` leaves a plain text chat. An application
-replaces the tools with its own `AgentWorkspace` bean; without `onno-web-starter` there are none.
+sent to the AI provider. `onno.agent.workspace-access=false` disables tools in chat and background jobs.
 
-`AgentRun` alternates between model turns and tool calls, at most sixteen turns, and streams the reply as
-server-sent events. Replies link to the application with `onno://` addresses. Because that scheme also
+The default workspace uses [`AgentTools.extend`](EXTENDING.md#extending-the-in-app-agent) to add
+ordered `AgentToolContributor` lookups for the resolved subject on each message. A custom
+`AgentWorkspace` owns its chat tools. Without a workspace, chat has no tools.
+
+For a focused React page, `useAgentTools` exposes an explicit snapshot under `screen.components`.
+`AgentScreenTools` offers `inspect_screen` and, within the commands permission, `propose_screen_action`.
+The server validates the proposal against the snapshot and returns one optional `screenAction` on
+the immediate reply. It stays out of stored history, change batches and undo. The browser checks
+the mounted instance, arguments and current state before invoking a local handler once.
+See the [message contract](HEADLESS_READ_API.md#agent-chat).
+
+`BackgroundAgentConfiguration` creates an [`AgentRuntime`](../onno-auth-starter/README.md#background-agents)
+only with `onno.agent.background-enabled=true`. A server-key provider runs one synchronous task
+with a supplied service subject and a separate quota per identity. The runtime combines
+`AgentWorkspace.lookups(subject)` (empty by default) with contributors and checks the requested
+names before calling the provider. The web implementation offers only its five read tools here.
+Jobs can also use contributed lookups without a web workspace. No user session, file store, chat
+history, navigation, approval or command tools enter the job. The host schedules work, handles
+retries, rechecks business state and routes results.
+
+`AgentRun` alternates between model turns and tool calls, at most sixteen turns and 64 calls total.
+Chat streams the reply as server-sent events. Replies link to the application with `onno://` addresses. Because that scheme also
 carries actions (post, delete, sign out), the shell follows a reply's link only when it is a list, a
 record, a New form or a page the user has (`agentDestination` in `onno-ui/src/lib/agent-workspace.ts`).
 

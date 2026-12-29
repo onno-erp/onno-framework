@@ -23,7 +23,7 @@ import java.util.function.Consumer;
 
 import static su.onno.auth.agent.AgentHttp.failure;
 
-final class ChatCompletionsProvider implements AgentProvider {
+final class ChatCompletionsProvider implements ServerAgentProvider {
     private final URI endpoint;
     private final String apiKey;
     private final List<Model> models;
@@ -37,20 +37,14 @@ final class ChatCompletionsProvider implements AgentProvider {
     }
 
     @Override
-    public Status status(HttpSession session, String owner) {
-        return Status.SERVER_KEY;
-    }
-
-    @Override
     public List<Model> models(HttpSession session, String owner) {
         return models;
     }
 
     @Override
-    public Exchange open(HttpSession session, String owner, List<Turn> context,
-                         AgentController.Send input, String instructions, List<AgentTool> tools) {
-        var model = AgentProvider.chooseModel(models, input.model());
-        if (StringUtils.hasText(input.effort())) {
+    public Exchange open(List<Turn> context, String requested, String effort, String instructions, List<AgentTool> tools) {
+        var model = AgentProvider.chooseModel(models, requested);
+        if (StringUtils.hasText(effort)) {
             throw failure(HttpStatus.BAD_REQUEST, "agent.error.effort");
         }
         var messages = new ArrayList<Map<String, Object>>();

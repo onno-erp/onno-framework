@@ -1172,9 +1172,31 @@ With an agent configured, signed-in users have `/api/agent`. A pending password 
   409 `agent.error.stop` means another application instance is writing it, so it was not stopped.
 
 `workspace` in the status says whether the model can look things up in the application. A message may
-carry `screen` (`{path, pages: [{path, title}]}`), so that "this order" means the record on screen. It is
+carry `screen` (`{path, pages: [{path, title}], components?}`), so that "this order" means the record on screen. It is
 only a hint: every lookup checks the signed-in user's rights. An `open` link is a request to navigate
 from a language model; follow it only to a list, a record, a New form or a page you know.
+
+With a workspace and a valid `screen.path`, a client may include `screen.components` as an array.
+For example, a reply editor might expose one local draft action.
+
+```json
+[{"name":"shop.reply","context":{"conversationId":"123"},"actions":[
+  {"name":"draft","description":"Append text to this draft.","parameters":{"text":"string"}}
+]}]
+```
+
+The snapshot can reach the model. Include only shareable context. The array permits 12 components,
+12 actions per component, 12 required fields per action, descriptions up to 500 characters and
+16,000 serialized characters in total. Names are unique within their parent and match
+`[A-Za-z][A-Za-z0-9_.-]{0,63}`. Field types are `string`, `string[]`, `number` or `boolean`.
+An invalid snapshot returns 400 `agent.error.screen`. With commands off, actions are ignored.
+
+The successful POST response or SSE `done` may include one top-level
+`screenAction` such as `{"component":"shop.reply","action":"draft","input":{"text":"Hello"},"automatic":false}`.
+Input must match the declared fields exactly and fit 4,000 serialized characters. Check the original
+component instance, its current context, the input and current permissions. Show the values for
+confirmation unless both sides allow automatic execution. Apply once, locally. History, stopped replies
+and failed replies never carry a screen action. There is no server apply or undo endpoint for it.
 
 Errors carry a `code` such as `agent.error.rate`; `detail` is only the status title. The commands are
 listed in the [auth starter guide](../onno-auth-starter/README.md#agent-chat-experimental).

@@ -6,6 +6,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import su.onno.access.AccessSubject;
@@ -13,6 +15,7 @@ import su.onno.agent.spi.AgentChange;
 import su.onno.agent.spi.AgentPermissions;
 import su.onno.agent.spi.AgentPermissions.Level;
 import su.onno.agent.spi.AgentTool;
+import su.onno.agent.spi.AgentToolContributor;
 import su.onno.agent.spi.AgentWorkspace;
 import su.onno.service.CatalogCommandService;
 import su.onno.service.CatalogQueryService;
@@ -38,7 +41,27 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         "onno.ui.locale=en",
         "spring.main.banner-mode=off"
 })
+@Import(WorkspaceAgentTest.ExtraTools.class)
 class WorkspaceAgentTest {
+    static class ExtraTools {
+        @Bean
+        AgentToolContributor staffLookup() {
+            return context -> context.subject().hasRole("STAFF") ? List.of(
+                    new AgentTool("staff_lookup", "Look up staff", Map.of("type", "object"),
+                            args -> AgentTool.Result.of(context.subject().username() + " at " + context.screen().path())))
+                    : List.of();
+        }
+    }
+
+    @Test
+    void contributorsSeeTheCurrentCallerAndBackgroundBuiltInsAreReadOnly() {
+        assertThat(tool("STAFF", "staff_lookup").handler().apply(Map.of()).content()).isEqualTo("staff@leak.test at /");
+        assertThat(workspace.open(user("CUSTOMER"), HOME).tools()).extracting(AgentTool::name)
+                .contains("find_records").doesNotContain("staff_lookup");
+        assertThat(workspace.lookups(AccessSubject.user("job", java.util.Set.of("STAFF"))))
+                .extracting(AgentTool::name).containsExactly("describe_entity", "find_records", "get_record",
+                        "summarize_records", "read_balance");
+    }
     private static final AgentWorkspace.Screen HOME =
             new AgentWorkspace.Screen("/", List.of(new AgentWorkspace.Page("/ops", "Operations")));
 

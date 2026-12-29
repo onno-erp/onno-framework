@@ -257,6 +257,10 @@ Building with a coding agent? Start from
 
 The typed model that drives the app also gives agents a surface they can use safely:
 
+- [In-app agents](docs/EXTENDING.md#extending-the-in-app-agent) can use scoped lookups from
+  `AgentToolContributor` beans, work with a focused React page through `useAgentTools`, and run
+  from application jobs through `AgentRuntime`. The [bookstore](example/README.md#order-briefs)
+  shows how to send a new order's assignee a brief without starting a chat.
 - `onno-mcp-starter` exposes metadata, reads, writes, register queries, posting, every command, and
   custom `@McpTool` methods with the application's authorization rules.
 - The [`onno` agent skills](onno-plugin/skills/onno/SKILL.md) teach coding agents how to model a

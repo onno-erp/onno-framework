@@ -50,7 +50,7 @@ generates `model.gen.ts` from the Java model and builds the app into the jar (`.
 layout from `./gradlew onnoUiInit`. For hot reload, run the backend and `npm run dev` in
 `src/main/ui` (after one `npm install` at the repository root).
 
-## Two roles
+## Two sign-in roles
 
 The demo signs anonymous visitors in as `manager@onnobooks.local`. Home shows the store overview
 with recent orders and all-time bestsellers. Open Orders for the full list and bulk actions.
@@ -60,6 +60,28 @@ Settings. The UI decides what to show with page `roles`/`permission` and `useHas
 server enforces access on every call (the `RoleGrants` bean in `com.example.access.AccessConfiguration`
 — `Employee` writes are ADMIN-only, and the settings API needs `settings.edit`, which only ADMIN is
 granted; `ADMIN` is an ordinary app role here, not a superuser). Remove `onno.auth.demo.auto-login-username` before any non-demo use.
+
+## Order briefs
+
+The optional `order-briefs` profile enables a JobRunr worker and the background agent.
+Use a private development instance and a server-side [model key](../onno-auth-starter/README.md#background-agents).
+Orders created by visitors can spend that key. With `OPENAI_API_KEY` set in the environment, run
+
+```bash
+./gradlew :example:bootRun --args='--spring.profiles.active=order-briefs'
+```
+
+Create a **New** order with a book and an assignee. After commit, the job requests a short packing
+brief using the `ORDER_BRIEFS` service role. It exposes one lookup pinned to this order. The
+provider sees copies, line count and USD total. The worker sends an internal notification to
+the current assignee only after a successful lookup and a second check of the order version and
+state. It skips startup seed events, unassigned orders and posted, cancelled or deleted orders.
+The host owns assignment. Chat can remain disabled.
+
+With [chat](../onno-auth-starter/README.md#agent-chat-experimental) enabled, ask about the selected
+orders in **Sales ops**, or ask to change the selection. With the `crm` profile, open a customer
+reply in **Support** and ask the assistant to draft some text. Review it in the composer before
+sending. These page controls work independently of the order job.
 
 ## Running it
 

@@ -20,12 +20,14 @@ import static su.onno.auth.agent.AgentHttp.failure;
 
 /**
  * One reply in the making: the model's turns and the tools it calls in between. It runs on the
- * request's thread; {@link #stop()} comes from another request.
+ * caller's thread, either a chat request or a job. {@link #stop()} comes from another request.
  */
 final class AgentRun {
     private static final Logger log = LoggerFactory.getLogger(AgentRun.class);
     /** Enough to look a few things up one after another; the last turn has to answer. */
     private static final int MAX_TURNS = 16;
+    /** A single model turn can request many calls. */
+    private static final int MAX_CALLS = 64;
     /** What a user can still look over. */
     private static final int MAX_CHANGES = 300;
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -37,6 +39,8 @@ final class AgentRun {
         default void text(String piece) {}
         /** @param subject what the tool looks at ({@code documents/orders}, a register name), or {@code null} */
         default void activity(String tool, String subject) {}
+        /** The handler returned successfully. Rejected calls and tool errors are excluded. */
+        default void completed(String tool) {}
         default void open(String link) {}
         /** The provider is still at it but has nothing to show yet. */
         default void working() {}
@@ -46,7 +50,7 @@ final class AgentRun {
      * @param error   why the reply breaks off, or {@code null} when it is all there
      * @param changes what the model proposes to do and what it has done; empty when nothing
      */
-    record Reply(String text, String error, List<AgentChange> changes) {}
+    record Reply(String text, String error, List<AgentChange> changes, String finalText) {}
 
     private Thread waiting;
     private boolean stopped;
@@ -55,6 +59,10 @@ final class AgentRun {
     synchronized void stop() {
         stopped = true;
         if (waiting != null) waiting.interrupt();
+    }
+
+    synchronized boolean stopped() {
+        return stopped;
     }
 
     /**
@@ -66,10 +74,13 @@ final class AgentRun {
         var opened = new String[1];
         var changes = new ArrayList<AgentChange>();
         String error = null;
+        int remaining = MAX_CALLS;
+        int finalStart = 0;
         try {
             for (int turn = 1; ; turn++) {
-                boolean toolsAllowed = turn < MAX_TURNS;
+                boolean toolsAllowed = turn < MAX_TURNS && remaining > 0;
                 int before = answer.length();
+                finalStart = before;
                 var calls = whileWaiting(() -> exchange.next(toolsAllowed, piece -> outsideWaiting(() -> {
                     if (piece.isEmpty()) {
                         listener.working();
@@ -81,6 +92,8 @@ final class AgentRun {
                     listener.text(text);
                 })));
                 if (calls.isEmpty() || !toolsAllowed) break;
+                if (calls.size() > remaining) throw failure(HttpStatus.BAD_GATEWAY, "agent.error.outputLimit");
+                remaining -= calls.size();
                 for (ToolCall call : calls) {
                     throwIfStopped();
                     var result = call(tools, call, listener);
@@ -118,7 +131,7 @@ final class AgentRun {
             answer.append("[↗](<").append(opened[0]
                     .replace("<", "%3C").replace(">", "%3E").replaceAll("\\R", "%0A")).append(">)");
         }
-        return new Reply(answer.toString(), error, List.copyOf(changes));
+        return new Reply(answer.toString(), error, List.copyOf(changes), answer.substring(finalStart).strip());
     }
 
     /** Such a reply has to reach the user, whatever became of its text. */
@@ -146,7 +159,9 @@ final class AgentRun {
         if (arguments == null) arguments = Map.of(); // the JSON text "null"
         listener.activity(tool.name(), subject(arguments));
         try {
-            return tool.handler().apply(arguments);
+            var result = tool.handler().apply(arguments);
+            listener.completed(tool.name());
+            return result;
         } catch (OnnoException e) {
             if (e.kind() != OnnoException.Kind.INTERNAL) return error(e.getMessage() == null ? e.code() : e.getMessage());
             log.warn("Agent tool {} failed", tool.name(), e);

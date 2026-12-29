@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, expect, it, vi } from "vitest";
 import { AgentChat } from "@/components/shell/agent-chat";
 import { agentDestination } from "@/lib/agent-workspace";
+import { AgentComponentScope, AgentComponents } from "@/lib/agent-tools";
 import { api, type AgentChange, type AgentConversation, type AgentPermissions, type AgentMessageInput, type AgentReplyEvent } from "@/lib/api";
 import { ApiError } from "@/lib/api-error";
 import type { AppModel } from "@/lib/app-model";
@@ -221,6 +222,47 @@ async function openFromHistory(title: string) {
 }
 
 const composer = () => screen.getByRole("textbox", { name: "Write a message" });
+
+it.each(["ASK", "AUTOMATIC", "OFF"] as const)("handles a screen proposal with commands %s", async commands => {
+  const scope = new AgentComponents();
+  const run = vi.fn();
+  scope.register(() => ({
+    name: "inbox", context: () => ({ conversation: "one" }),
+    actions: { draft: { title: "Insert draft", description: "Fill reply", parameters: { body: "string" }, run } },
+  }));
+  stubChats();
+  const send = vi.spyOn(api, "sendAgentMessage").mockResolvedValue({
+    id: "c", title: "Answer", messages: [{ role: "assistant", text: "Prepared a reply" }],
+    screenAction: { component: "inbox", action: "draft", input: { body: "Hello" }, automatic: true },
+  });
+  window.localStorage.setItem("onno.agent.permissions.", JSON.stringify({ commands }));
+  try {
+    render(<MemoryRouter><AgentComponentScope value={scope}>
+      <AgentChat open onOpenChange={() => {}} workspace permissions={{ save: "OFF", post: "OFF", delete: "OFF", commands }} />
+    </AgentComponentScope></MemoryRouter>);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Chat history" })).toHaveProperty("disabled", false));
+    fireEvent.change(composer(), { target: { value: "Prepare a reply" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByText("Prepared a reply");
+    const shared = send.mock.calls[0][1].screen!.components![0];
+    expect(shared.context).toEqual({ conversation: "one" });
+    if (commands === "OFF") {
+      expect(shared.actions).toEqual([]);
+      expect(screen.queryByText("Insert draft")).toBeNull();
+      expect(run).not.toHaveBeenCalled();
+      return;
+    }
+    if (commands === "ASK") {
+      expect(run).not.toHaveBeenCalled();
+      expect(screen.getByText("Hello")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Apply to this screen" }));
+    }
+    await screen.findByText("Applied to this screen");
+    expect(run).toHaveBeenCalledExactlyOnceWith({ body: "Hello" });
+  } finally {
+    window.localStorage.removeItem("onno.agent.permissions.");
+  }
+});
 
 function narrowScreen() {
   vi.stubGlobal("matchMedia", (media: string) => ({
@@ -524,7 +566,7 @@ it("offers no writing modes to an assistant that works in the application, and s
   render(<ChatHarness path="/" />);
   fireEvent.click(screen.getByRole("button", { name: "Agent" }));
   expect(screen.queryByRole("button", { name: /^Mode:/ })).toBeNull();
-  expect(screen.getByText("Your messages, attached files and the records it looks up are sent to the AI provider.")).toBeTruthy();
+  expect(screen.getByText("Your messages, attachments, shared screen context and lookup results are sent to the AI provider.")).toBeTruthy();
 });
 
 it("stops a reply; one that had said nothing hands the message back without an error", async () => {
@@ -778,9 +820,9 @@ it("sends what the user allows, within the application's limit, and remembers it
     expect(screen.queryByRole("group", { name: "Delete and restore" })).toBeNull();
     expect(group("Post and unpost").queryByRole("button", { name: "Automatic" })).toBeNull();
     expect(group("Post and unpost").getByRole("button", { name: "Ask" }).getAttribute("aria-pressed")).toBe("true");
-    expect(group("Run commands").getByRole("button", { name: "Off" }).getAttribute("aria-pressed")).toBe("true");
+    expect(group("Run commands and page actions").getByRole("button", { name: "Off" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(group("Create and change records").getByRole("button", { name: "Automatic" }));
-    expect(screen.getByText(/nobody checks first/)).toBeTruthy();
+    expect(screen.getByText(/Automatic acts without confirmation/)).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("Write a message"), { target: { value: "Hi" } });
     await waitFor(() => expect(screen.getByLabelText("Send")).toHaveProperty("disabled", false));

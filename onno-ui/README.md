@@ -306,6 +306,44 @@ without role grants every `permission` gate passes in the UI, including `periodC
 Map widgets, map views and map fields use [OpenFreeMap](https://openfreemap.org/) by default. The
 basemap loads from the network and requires no API key.
 
+## Agent tools on a page
+
+With agent chat and workspace access enabled, a component in the focused desktop tab can
+share explicit state and offer local controls. Import `useAgentTools` from `@onno/ui`.
+For example, expose a reply editor only when the user can reply.
+
+```tsx
+useAgentTools(canReply ? {
+  name: "shop.reply",
+  context: () => ({ conversationId }),
+  actions: {
+    draft: {
+      title: "Add to reply draft",
+      description: "Append plain text to this reply without sending it.",
+      parameters: { text: "string" },
+      run: ({ text }) => setDraft(previous => previous + text),
+    },
+  },
+} : null);
+```
+
+`context` and `actions` are optional. Pass `null` to withdraw both. The shell reads context when
+the user sends a message. Expose only small JSON values that may go to the model. Include the
+record or conversation identity so a pending action expires when the target changes. Names must
+be unique on the page. See [limits and names](../docs/HEADLESS_READ_API.md#agent-chat).
+
+`AgentComponentTools` and `AgentScreenAction` are exported types. Every parameter is required.
+Use `string`, `string[]`, `number` or `boolean` for inferred handler inputs. The server and shell
+check the shape. The component checks business constraints such as valid row IDs. The commands
+permission controls these actions. By default the user sees the proposed values and confirms
+them. Automatic execution requires both application and user opt-in and the visible chat.
+Changing tabs, unmounting or changing the exposed context invalidates pending work. A proposal
+belongs to the current reply only. Reopening stored history cannot replay it.
+
+Use this for selection, filters and drafts. Keep persistence and delivery in authorized server
+commands. The [Sales ops page](../example/src/main/ui/pages/SalesOpsPage.tsx) and
+[Support composer](../example/src/main/ui/pages/SupportPage.tsx) use the hook.
+
 ## Custom login page
 
 `defineApp({ login: MyLogin })` replaces the framework's `/login` screen. The page receives

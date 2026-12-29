@@ -16,6 +16,7 @@ Pick the one that matches what you're adding. Most "integrations" are **connecto
 | **Connector** | a binding to an external system (a PMS, a bank, a marketplace, an ERP) | a Spring Boot auto-configuration starter that exposes a typed client + sync service |
 | **SPI** | a pluggable implementation of a framework contract | a `@Bean` implementing an SPI interface (`MediaStorage`, `MailDispatcher`, `MailEventVerifier`, an additive `AuthMethodsContributor` login button, `AuthPathsContributor` public/CSRF endpoint patterns, a read-only record-menu `RecordActionContributor` or list-selection `SelectionDownloadContributor`, a `PdfConverter` for print forms, an `AgentWorkspace` that gives the agent chat its tools, an `AgentFileReader` that makes text of other attached file formats, a custom `SecurityFilterChain`/`UserDetailsService`) |
 | **UI** | a screen, component, outlet contribution or record command | an npm package of React components on `@onno/ui` (rendered by the host app's pages, or passed to `defineApp({ extensions })`), plus `Commands`/`Checks`/`PickerOptions` beans for behaviour (see [onno-ui/README.md](../onno-ui/README.md)) |
+| **In-app agent** | a scoped lookup, a local page action or an application job | [`AgentToolContributor`, `useAgentTools` and `AgentRuntime`](#extending-the-in-app-agent) |
 | **MCP** | an agent-callable application or integration operation | `@McpTool` on a Spring bean method, or an `McpToolProvider` bean for direct SDK access (see [onno-mcp-starter/README.md](../onno-mcp-starter/README.md#custom-tools)) |
 | **Skill / plugin** | guidance that makes an AI agent good at your domain | a Claude skill published through a plugin marketplace (see [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json)) |
 
@@ -49,6 +50,48 @@ the snake_case route name, not the logical name REST uses: `@Document(name = "Sa
 `onno://documents/sales_orders/{id}`, while REST is `/api/documents/SalesOrders`. Live updates also
 reach forms and lists opened with the REST spelling or different letter case (#247). Use the
 canonical route for localized tab titles.
+
+## Extending the in-app agent
+
+A lookup can serve both interactive chat and background jobs. Register an
+`su.onno.agent.spi.AgentToolContributor` bean. The default workspace appends the lookups to
+its own tools for each message. Spring ordering applies. Replacing the whole `AgentWorkspace`
+also replaces this chat composition, so a custom workspace can call `AgentTools.extend` itself.
+
+For example, a host with a scoped `DispatchService` can offer today's delivery cutoffs.
+
+```java
+@Bean
+AgentToolContributor dispatchTools(DispatchService dispatch) {
+    return context -> {
+        var user = context.subject();
+        if (!dispatch.canRead(user)) return List.of();
+        return List.of(new AgentTool("shop_dispatch_cutoffs", "Today's delivery cutoffs by carrier",
+                Map.of("type", "object", "properties", Map.of(), "additionalProperties", false),
+                args -> {
+                    if (!args.isEmpty()) throw new IllegalArgumentException("Expected no arguments");
+                    return AgentTool.Result.of(dispatch.cutoffsFor(user));
+                }));
+    };
+}
+```
+
+- Bind the handler to this call's `subject()`. Check grants and record scope on every read.
+  `screen()` is a browser hint. A job supplies `Screen.UNKNOWN` and its name in `automation()`.
+  Use `background()` to distinguish the two. Return an empty list to withhold a tool.
+- Prefix function names with your integration name. Use 1–64 ASCII letters, digits, underscores
+  or hyphens. The framework rejects duplicate and reserved names, including disabled built-ins.
+  Supply an object schema and validate model arguments in the handler.
+- Contributors are trusted Java code. Keep them read-only and bound any external calls.
+  Return only content (at most 24,000 characters) safe to share with the provider. The wrapper
+  rejects navigation and change proposals. Business changes belong in authorized commands.
+- For a local selection or draft, use [`useAgentTools`](../onno-ui/README.md#agent-tools-on-a-page).
+  For [background runs](../onno-auth-starter/README.md#background-agents), pass the exact tool
+  names the task needs. Registering a lookup gives no job implicit access to it.
+
+The bookstore's [OrderFacts](../example/src/main/java/com/example/agent/OrderFacts.java)
+limits the job to a single order chosen by the worker. [OrderBriefs](../example/src/main/java/com/example/agent/OrderBriefs.java)
+shows how the host schedules work and decides where the result goes.
 
 ## Key idea: a connector wraps an external system, it does not model the business
 

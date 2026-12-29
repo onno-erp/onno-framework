@@ -94,19 +94,20 @@ Standard Spring keys (`spring.datasource.*`, `spring.mail.*`,
 | Property | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `onno.agent.api-key` | `String` | — | Server-side key for the provider at `onno.agent.base-url`. |
+| `onno.agent.background-enabled` | `Boolean` | `false` | Enable AgentRuntime for application jobs using a server-side provider key. Independent of chat. Each run needs a named service identity and an explicit set of allowed lookups. |
 | `onno.agent.base-url` | `String` | — | Base URL of a Chat Completions-compatible provider, without `/chat/completions`. Takes precedence over the OpenAI settings. |
 | `onno.agent.enabled` | `Boolean` | `false` | Allow signed-in users to chat on a server-side provider key. Off by default, so a key that merely exists in the environment is never spent. |
 | `onno.agent.model` | `String` | — | Model id sent to the provider at `onno.agent.base-url`. |
 | `onno.agent.openai.api-key` | `String` | — | Server-side OpenAI API key. Falls back to the `OPENAI_API_KEY` environment variable. |
 | `onno.agent.openai.host-id` | `UUID` | — | Stable UUID of this installation. Set it to let users connect their own ChatGPT account when no server-side key is configured. |
 | `onno.agent.openai.model` | `String` | — | Responses-compatible model used with the API key. Falls back to `OPENAI_MODEL`, then `gpt-6.1-terra`. |
-| `onno.agent.permissions.commands` | `Level` | `ask` | Run the application's commands: `off`, `ask` or `automatic`, as for `onno.agent.permissions.save`. Commands cannot be undone from the chat. |
+| `onno.agent.permissions.commands` | `Level` | `ask` | Run application commands and local component actions. Supports `off`, `ask` or `automatic`, as for `onno.agent.permissions.save`. These actions cannot be undone from the chat. |
 | `onno.agent.permissions.delete` | `Level` | `ask` | Delete records and restore deleted ones: `off`, `ask` or `automatic`, as for `onno.agent.permissions.save`. |
 | `onno.agent.permissions.post` | `Level` | `ask` | Post and unpost documents: `off`, `ask` or `automatic`, as for `onno.agent.permissions.save`. |
 | `onno.agent.permissions.save` | `Level` | `ask` | Create and change records. `off`: never. `ask`: the user confirms what the assistant prepared. `automatic`: the user may also let it act without asking; text in a record or an attached file can then mislead it with nobody checking. |
-| `onno.agent.requests-per-day` | `Integer` | `0` | Messages each user may send per UTC day on a server-side key, counted per application instance. 0 means no limit. |
-| `onno.agent.requests-per-minute` | `Integer` | `0` | Messages each user may send per UTC minute on a server-side key, counted per application instance. 0 means no limit. |
-| `onno.agent.workspace-access` | `Boolean` | `true` | Let the assistant look things up in the application, open screens and work with records. It reads exactly what the signed-in user may read, and what it reads is sent to the AI provider. What it may change is up to `onno.agent.permissions` and the user. `false` keeps the chat to plain text. |
+| `onno.agent.requests-per-day` | `Integer` | `0` | Messages per chat user or runs per background identity per UTC day on a server-side key, counted separately per application instance. 0 means no limit. |
+| `onno.agent.requests-per-minute` | `Integer` | `0` | Messages per chat user or runs per background identity per UTC minute on a server-side key, counted separately per application instance. 0 means no limit. |
+| `onno.agent.workspace-access` | `Boolean` | `true` | Let the assistant use application lookups and screen context, sent to the AI provider. Changes depend on `onno.agent.permissions` and the user. `false` keeps chat and background runs to plain text without tools. |
 | `onno.auth.additional-csrf-ignored-paths` | `List<String>` | — | Additional CSRF-exempt Ant path patterns, combined with mandatory framework exemptions, legacy csrf-ignored-paths and AuthPathsContributor beans. Does not grant anonymous access; configure public paths separately. Ignored in resource-server mode. |
 | `onno.auth.additional-public-paths` | `List<String>` | — | Additional public Ant path patterns, combined with the mandatory framework paths and legacy public-paths. |
 | `onno.auth.csrf-ignored-paths` | `List<String>` | — | Legacy CSRF-exempt Ant path patterns in the cookie-based modes (in-memory, database, OIDC). Combined with the mandatory `/api/auth/login` exemption and `additional-csrf-ignored-paths`; custom or empty values cannot remove the login exemption. Prefer `onno.auth.additional-csrf-ignored-paths` for new configurations. Does not grant anonymous access; configure public paths separately. Ignored in resource-server mode, where CSRF is already disabled. |

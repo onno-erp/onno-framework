@@ -1,4 +1,4 @@
-import { Button, formatMoney, formatRecordNumber, openRecord, openRoute, useRecords, type RouteProps, type UiExtension } from "@onno/ui";
+import { Button, formatMoney, formatRecordNumber, openRecord, openRoute, useAgentTools, useRecords, type ExtensionProps, type RouteProps, type UiExtension } from "@onno/ui";
 import { ContactRound, ShoppingBag } from "@onno/ui/icons";
 import {
   CrmConnections, CrmContactPage, CrmConversationPage, CrmInbox,
@@ -48,8 +48,27 @@ const inbox: Omit<CrmInboxProps, "workspace" | "conversation"> = {
   timelineSources: orderCards,
 };
 
-/** Chat outlets: quote a message into the reply, and open the contact's full page. */
+/** Expose the conversation identity and a plain-text draft control. Delivery stays with the person. */
+function ReplyTools({ context }: ExtensionProps) {
+  const { recordId, insertDraft, permissions } = context;
+  useAgentTools(recordId && permissions.canReply && insertDraft ? {
+    name: "books.support",
+    context: () => ({ conversationId: recordId, customerId: context.record?.customer }),
+    actions: {
+      draft: {
+        title: "Add to reply draft",
+        description: "Append plain text to the open customer reply without sending it. Leave out internal links and IDs.",
+        parameters: { text: "string" },
+        run: ({ text }) => insertDraft(text),
+      },
+    },
+  } : null);
+  return null;
+}
+
+/** Chat outlets: draft assistance, quote a message into the reply, and open the contact's full page. */
 export const supportExtensions: UiExtension[] = [
+  { id: "books.crm.draft-tools", slot: "crm.chat.composer", component: ReplyTools },
   {
     id: "books.crm.quote",
     slot: "crm.chat.message.actions",
