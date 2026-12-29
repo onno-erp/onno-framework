@@ -95,7 +95,8 @@ export type OptionLookup = {
   /** There are more matches than the windows read so far. */
   hasMore: boolean;
   onMore: () => void;
-  onRetry: () => void;
+  /** Absent when there is no way to ask again. */
+  onRetry?: () => void;
 };
 
 // As many as the options hold already: a shorter window would only repeat them, and "Show more" with it.

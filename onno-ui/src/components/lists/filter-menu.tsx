@@ -270,7 +270,7 @@ export function FilterMenu({ items, shortcut = true, trigger: look = "icon", foo
   // Choices that are not there yet, or never came, count as much as a search that is not done.
   const lookups = rest.filter(isOptions).map((item): OptionLookup | undefined => {
     const found = search(item.searchCatalog);
-    return item.state === "loading" || item.state === "failed" ? { options: found?.options ?? [], hasMore: false, onMore: () => {}, state: item.state, onRetry: () => item.onRetry?.() } : found;
+    return item.state === "loading" || item.state === "failed" ? { options: found?.options ?? [], hasMore: false, onMore: () => {}, state: item.state, onRetry: item.onRetry } : found;
   });
   const choices = q ? rest.filter(isOptions).map((item, i) => ({ item, lookup: lookups[i], options: matchingOptions(item.options, query, lookups[i]?.options) }))
     .filter(({ options, lookup }) => options.length || lookup?.hasMore) : [];

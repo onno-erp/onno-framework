@@ -265,6 +265,9 @@ function KanbanBoard(props: KanbanProps) {
     setStatus((current) => (current === "ready" ? current : "error"));
     notifyError(failure);
   }), [load]);
+  // For what outlives a render: a card dropped before the question changed must not ask the old one again.
+  const latestRead = useRef(read);
+  latestRead.current = read;
 
   useEffect(() => {
     setItems([]);
@@ -323,11 +326,11 @@ function KanbanBoard(props: KanbanProps) {
 
     try {
       await target.apply(entityName, row);
-      void read();
+      void latestRead.current();
     } catch (err) {
       // The api layer usually toasted already; notifyError adds one only when it didn't.
       notifyError(err, { fallback: t("kanban.moveFailed") });
-      void read();
+      void latestRead.current();
     }
   };
 

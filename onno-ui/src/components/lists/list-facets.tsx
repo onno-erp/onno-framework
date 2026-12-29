@@ -107,7 +107,10 @@ export function FilterOptionsMessage({ state, onRetry, searching, className }: {
 /** What the row under a search's matches says and does: read on, wait, or try again. Absent when all matches are there. */
 export function moreMatches(lookup: OptionLookup | undefined, t: Translate): { label: ReactNode; busy: boolean; run: () => void } | null {
   if (lookup?.state === "loading") return { label: <><Spinner />{t("list.loadingMore")}</>, busy: true, run: () => {} };
-  if (lookup?.state === "failed") return { label: `${t("list.optionsFailed")} ${t("error.retry")}`, busy: false, run: lookup.onRetry };
+  if (lookup?.state === "failed") {
+    const retry = lookup.onRetry;
+    return { label: retry ? `${t("list.optionsFailed")} ${t("error.retry")}` : t("list.optionsFailed"), busy: false, run: () => retry?.() };
+  }
   return lookup?.hasMore ? { label: t("list.showMore"), busy: false, run: lookup.onMore } : null;
 }
 

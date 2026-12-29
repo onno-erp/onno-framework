@@ -439,6 +439,25 @@ describe("reference picker dialog (#411)", () => {
     expect(select()).toBeDisabled();
   });
 
+  it.each([["first hit", undefined], ["field's own value", "i-saw"]])("selects no other hit when a live refresh takes the highlighted %s away", async (_, value) => {
+    let gone = false;
+    const base = server();
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes("/api/list/catalogs/Items") && String(input).includes("q=")
+        ? json({ rows: gone ? [LOOSE] : [SAW, LOOSE], hasMore: false, nextCursor: null }) : base(input, init)));
+    open({ value });
+    await waitFor(() => expect(pickRow("Hammer")).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "s" } });
+    await waitFor(() => expect(screen.queryByText("Hammer")).toBeNull());
+    await waitFor(() => expect(pickRow("Saw")).toHaveAttribute("data-onno-selected", "true"));
+    gone = true;
+    act(() => { queryClient.setQueryData(changesKey("catalogs", "Items"), { seq: 2, ids: null }); });
+    await waitFor(() => expect(screen.queryByText("Saw")).toBeNull());
+    await waitFor(() => expect(status()).not.toHaveTextContent("Saw"));
+    expect(document.querySelector("[data-onno-pick-row]")).toBeTruthy();
+    expect(select()).toBeDisabled();
+  });
+
   it("does not name the current value before its PickerOptions have answered", async () => {
     let answer: () => void = () => {};
     const gate = new Promise<void>((resolve) => { answer = resolve; });

@@ -103,8 +103,9 @@ function PickerDialog({
   const [total, setTotal] = useState<number | null>(null);
   const [query, setQuery] = useState(initialQuery);
   const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
-  // The row the user moved to; until then the field's own value, or a search's first hit.
-  const [movedId, setMovedId] = useState<string | null>(value ?? null);
+  // The row the highlight was put on, and the query it was among the answers to: by the user, by the
+  // field's own value, or (`auto`) as a search's first hit.
+  const [moved, setMoved] = useState<{ id: string; query: string | null; auto?: boolean } | null>(value ? { id: value, query: null } : null);
   // The rows loaded and the query they answer; null while the list reads them.
   const [result, setResult] = useState<{ query: string; rows: EntityRecord[] } | null>(null);
   const [path, setPath] = useState<Crumb[] | null>(null);
@@ -224,7 +225,7 @@ function PickerDialog({
   const openFolder = useCallback((crumbs: Crumb[]) => {
     setPath(crumbs);
     // The highlight belonged to the folder just left (or entered): nothing is selected anew.
-    setMovedId(null);
+    setMoved(null);
     setResult(null);
     setFocusId(null);
     setQuery("");
@@ -243,19 +244,28 @@ function PickerDialog({
   const pending = (result?.query ?? debouncedQuery.trim()) !== query.trim();
   // The highlight always belongs to the rows on screen. A search that lost it moves it to the first
   // hit that can be picked, so typing and Enter are enough; that waits for the hits' PickerOptions.
+  // Only a new search does: a row that a refresh took away leaves nothing selected, not another record.
   const highlighted = useMemo(() => {
     if (!result) return null;
-    const moved = movedId ? result.rows.find((row) => entityRowId(row) === movedId) : undefined;
-    if (moved && !rowState(moved)?.hidden) return moved;
-    if (!result.query) return null;
+    const same = moved?.query === result.query;
+    const row = moved && (same || !moved.auto) ? result.rows.find((r) => entityRowId(r) === moved.id) : undefined;
+    if (row && !rowState(row)?.hidden) return row;
+    if (!result.query || same) return null;
     for (const row of result.rows) {
       if (decorated && !decorations[entityRowId(row) ?? ""]) return null;
       const state = rowState(row);
       if (!state?.hidden && !state?.disabled) return row;
     }
     return null;
-  }, [result, movedId, rowState, decorated, decorations]);
+  }, [result, moved, rowState, decorated, decorations]);
   const highlightedId = highlighted ? entityRowId(highlighted) : null;
+  const answered = result?.query;
+  useEffect(() => {
+    if (!highlightedId || answered == null) return;
+    // A row that stays highlighted through a new search belongs to that search from then on.
+    setMoved((prev) => (prev?.id !== highlightedId ? { id: highlightedId, query: answered, auto: true }
+      : prev.query === answered ? prev : { ...prev, query: answered }));
+  }, [highlightedId, answered]);
 
   const activate = useCallback((row: EntityRecord) => {
     if (pending) return;
@@ -277,7 +287,7 @@ function PickerDialog({
 
   const selectMode: ListSelectMode = useMemo(() => ({
     highlightedId,
-    onHighlight: (row) => setMovedId(entityRowId(row)),
+    onHighlight: (row) => { const id = entityRowId(row); setMoved(id ? { id, query: answered ?? null } : null); },
     onActivate: activate,
     rowState,
     onRowsLoaded,
@@ -287,7 +297,7 @@ function PickerDialog({
     query: debouncedQuery,
     cellText: (row: EntityRecord, col: ListColumn) =>
       col.columnName === LOCATION_COLUMN ? locations[entityRowId(row) ?? ""] ?? "" : undefined,
-  }), [highlightedId, activate, rowState, onRowsLoaded, onRowsReset, loadError, debouncedQuery, locations]);
+  }), [highlightedId, answered, activate, rowState, onRowsLoaded, onRowsReset, loadError, debouncedQuery, locations]);
 
   const list = useMemo<ListDescriptor | null>(() => {
     if (!descriptor || !path) return null;

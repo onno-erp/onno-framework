@@ -808,6 +808,7 @@ export function EntityListView({
   const [loadingPrev, setLoadingPrev] = useState(false);
   const [loadPrevFailed, setLoadPrevFailed] = useState(false);
   const retryAboveRef = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLDivElement>(null);
   // Rows prepended above the first loaded window, so row keys stay stable while the list grows upward.
   const [headOffset, setHeadOffset] = useState(0);
   // The list can be squeezed narrow (e.g. a master-detail split) while the viewport stays wide,
@@ -2112,10 +2113,12 @@ export function EntityListView({
       // The keyboard is on the rows now, so Enter means the highlighted one.
       if (onButton) scroller?.focus({ preventScroll: true });
       if (scroller) {
+        // The sticky column heads stand over the rows.
+        const shown = scroller.clientHeight - (headRef.current?.offsetHeight ?? 0);
         const top = next * rowHRef.current + (retryAboveRef.current?.offsetHeight ?? 0);
         if (top < scroller.scrollTop) scroller.scrollTop = top;
-        else if (top + rowHRef.current > scroller.scrollTop + scroller.clientHeight) {
-          scroller.scrollTop = top + rowHRef.current - scroller.clientHeight;
+        else if (top + rowHRef.current > scroller.scrollTop + shown) {
+          scroller.scrollTop = top + rowHRef.current - shown;
         }
       }
       if (next >= loadedRows.length - 3 && hasMore) loadMore();
@@ -3084,6 +3087,7 @@ export function EntityListView({
           <div className="w-full" style={phone ? undefined : { minWidth: minTableWidth }}>
             {/* sticky header (a phone row has no columns to head) */}
             {phone ? null : <div
+              ref={headRef}
               className={cn("sticky top-0 z-10 grid items-center gap-3 border-b border-border bg-card py-2", leftPad)}
               style={{ gridTemplateColumns: template }}
             >
