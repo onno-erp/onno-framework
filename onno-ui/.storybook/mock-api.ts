@@ -40,6 +40,11 @@ const eventStream = () =>
     { headers: { "Content-Type": "text/event-stream" } },
   );
 
+/** What a write sent with X-Onno-Undo answers: enough for the story's undo and redo to alternate. */
+const undoAnswer = (change: string, kind: string, name: string, id: string) => ({
+  "@undo": { steps: JSON.stringify({ change, kind, name, id }), records: [{ change, kind, name, id, title: "The Shadow of the Wind" }] },
+});
+
 export const onnoHandlers: HttpHandler[] = [
   http.get("/api/events", eventStream),
   http.get("/api/*", ({ request }) => {
@@ -47,6 +52,11 @@ export const onnoHandlers: HttpHandler[] = [
     const hit = recorded(url.pathname, url.searchParams);
     if (!hit.found) console.info(`[storybook] no recording for GET ${url.pathname}${url.search}`);
     return HttpResponse.json((hit.found ? hit.body : emptyFor(url.pathname)) as never);
+  }),
+  http.post("/api/undo", async ({ request }) => {
+    const { steps } = (await request.json()) as { steps: string[] };
+    const { change, kind, name, id } = JSON.parse(steps[0]);
+    return HttpResponse.json(undoAnswer(change === "deleted" ? "restored" : "deleted", kind, name, id));
   }),
   http.post("/api/*", async ({ request }) => {
     const url = new URL(request.url);
@@ -59,5 +69,9 @@ export const onnoHandlers: HttpHandler[] = [
   }),
   http.put("/api/*", async ({ request }) => HttpResponse.json(await request.clone().json().catch(() => ({})))),
   http.patch("/api/*", async ({ request }) => HttpResponse.json(await request.clone().json().catch(() => ({})))),
-  http.delete("/api/*", () => new HttpResponse(null, { status: 204 })),
+  http.delete("/api/*", ({ request }) => {
+    if (!request.headers.has("X-Onno-Undo")) return new HttpResponse(null, { status: 204 });
+    const [kind, name, id] = new URL(request.url).pathname.split("/").slice(2);
+    return HttpResponse.json(undoAnswer("deleted", kind, name, id));
+  }),
 ];

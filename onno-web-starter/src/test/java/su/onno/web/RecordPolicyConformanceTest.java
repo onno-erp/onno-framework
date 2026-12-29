@@ -134,6 +134,7 @@ class RecordPolicyConformanceTest {
                 "POST /api/documents/{name}/{id}/validate", "POST /api/documents/{name}/{id}/post",
                 "GET /api/documents/{name}/{id}/posting-preview", "POST /api/documents/{name}/{id}/unpost",
                 "DELETE /api/documents/{name}/{id}", "POST /api/documents/{name}/batch-delete",
+                "POST /api/undo",
                 "GET /api/registers/{name}/movements", "GET /api/registers/{name}/balance",
                 "GET /api/registers/{name}/turnover", "GET /api/information-registers/{name}/records",
                 "GET /api/information-registers/{name}/slice-last",
@@ -763,6 +764,17 @@ class RecordPolicyConformanceTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"ids\":[\"" + jobB + "\"]}")));
         bodies.removeLast();
         assertThat(docBatch).containsEntry("ok", 0);
+        // undo steps come from the client, so they reach no further than the writes they stand for
+        for (String step : List.of(
+                "\"action\":\"SAVE\",\"document\":false,\"entity\":\"LkTenants\",\"id\":\"" + tenantB
+                        + "\",\"from\":{},\"to\":{\"description\":\"pwned\"}",
+                "\"action\":\"DELETE\",\"document\":false,\"entity\":\"LkTenants\",\"id\":\"" + tenantB + "\",\"from\":{}",
+                "\"action\":\"RESTORE\",\"document\":false,\"entity\":\"LkTenants\",\"id\":\"" + tenantB + "\",\"from\":{}",
+                "\"action\":\"DELETE\",\"document\":true,\"entity\":\"LkBuildJobs\",\"id\":\"" + jobB + "\",\"from\":{}",
+                "\"action\":\"RESTORE\",\"document\":true,\"entity\":\"LkBuildJobs\",\"id\":\"" + jobB + "\",\"from\":{}")) {
+            status(post("/api/undo").contentType(MediaType.APPLICATION_JSON)
+                    .content(json.writeValueAsString(Map.of("steps", List.of("[{" + step + "}]")))), 404);
+        }
         // a line referencing B's instance is rejected
         status(post("/api/documents/LkBuildJobs").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"tenant\":\"" + tenantA + "\",\"lines\":[{\"instance\":\"" + instanceB + "\",\"minutes\":1}]}"), 422);

@@ -446,6 +446,22 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
     }
 
     @Bean
+    public su.onno.service.RecordUndo recordUndo(CatalogQueryService catalogQueryService,
+                                                 CatalogCommandService catalogCommandService,
+                                                 DocumentQueryService documentQueryService,
+                                                 DocumentCommandService documentCommandService,
+                                                 org.springframework.transaction.PlatformTransactionManager transactions,
+                                                 com.fasterxml.jackson.databind.ObjectMapper json) {
+        return new su.onno.service.RecordUndo(catalogQueryService, catalogCommandService, documentQueryService,
+                documentCommandService, new org.springframework.transaction.support.TransactionTemplate(transactions), json);
+    }
+
+    @Bean
+    public UndoController undoController(su.onno.service.RecordUndo recordUndo) {
+        return new UndoController(recordUndo);
+    }
+
+    @Bean
     public GenericDocumentController genericDocumentController(DocumentQueryService documentQueryService,
                                                                 AccessService access,
                                                                 DocumentCommandService documentCommandService,

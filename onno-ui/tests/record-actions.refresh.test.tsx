@@ -86,13 +86,15 @@ describe("a command's refresh reaches its entity through the query cache (#447)"
     expect(refreshed).toHaveBeenCalledWith("documents/orders", ["o1"]);
     expect(runCommand).toHaveBeenCalledWith("documents", "orders", "advance", "o1",
       placement === "form" ? { note: "Test" } : undefined);
+    // A menu left open would keep ⌘Z from the action it just ran.
+    if (placement === "menu") await waitFor(() => expect(screen.queryByRole("button", { name: "Advance" })).toBeNull());
     // The panes neither refetch their views nor remount: drafts survive.
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(screen.getAllByLabelText("Draft")).toEqual([draft, otherDraft]);
     expect(draft).toHaveValue("My unfinished work");
   });
 
-  it("walks the overflow menu with the arrows and by letter, and keeps it open while a command runs", async () => {
+  it("walks the overflow menu with the arrows and by letter, and keeps it open until a command has succeeded", async () => {
     let finish!: () => void;
     runCommand.mockReturnValue(new Promise((resolve) => { finish = () => resolve({ refresh: false }); }));
     const command = (label: string): RecordAction => ({ label, url: `onno://command/documents/orders/${label.toLowerCase()}/o1`, placement: "menu" });
@@ -111,6 +113,13 @@ describe("a command's refresh reaches its entity through the query cache (#447)"
     expect(row("Print")).toHaveAttribute("aria-busy", "true");
     expect(runCommand).toHaveBeenCalledOnce();
     finish();
+    // An open menu would keep ⌘Z from what it just ran.
+    await waitFor(() => expect(screen.queryByRole("menuitem")).toBeNull());
+
+    runCommand.mockRejectedValue(new Error("Printer is off"));
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Print" }));
+    await waitFor(() => expect(runCommand).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(row("Print")).not.toHaveAttribute("aria-busy"));
   });
 

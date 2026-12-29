@@ -166,5 +166,5 @@ export function useRecordRelations(
     for (const { entity } of entries) if (entity) invalidateEntity(entity);
   }, [entries]);
 
-  return { relations, setRows, payload, reset };
+  return { relations, setRows, payload, reset, drafts, setDrafts };
 }

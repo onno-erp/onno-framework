@@ -8,10 +8,10 @@ import { findEntity, useModel } from "../../lib/model-store";
 import { useRoomForTitle } from "../../lib/use-room-for-title";
 import { useViewport } from "../../lib/viewport";
 import { closeRoute, openRoute } from "../../lib/navigation";
+import { isHidden } from "../../lib/hidden-record";
 import { ExtensionSlot } from "../../lib/ui-extensions";
 import type { ExtensionContext } from "../../lib/extension-types";
 import { useCallback, useEffect, useLayoutEffect, useContext, useMemo, useRef, useState, useId, memo, type ClipboardEvent, type KeyboardEvent, type ReactNode, type ComponentType } from "react";
-import { toast } from "../ui/toast";
 import { CircleCheck, Undo2, Plus, RefreshCw, Trash2, Copy, RotateCcw, List, History } from "lucide-react";
 import { SECRET_SET, type AttributeMeta, type EntityRecord, type SystemColumnMeta, type TabularSectionMeta } from "../../lib/types";
 import { useEntityEvents } from "../../hooks/use-entity-events";
@@ -61,6 +61,10 @@ import type { Translate } from "../../lib/messages";
 import { ReferenceLabelsProvider, referenceLabels } from "../../lib/reference-labels";
 import { useQuickCreate } from "../../lib/quick-create";
 import { useFormDirty } from "../../lib/dirty-forms";
+import { useDraftHistory } from "../../lib/draft-history";
+import { toast } from "../ui/toast";
+import { toastUndoable } from "../../lib/undo";
+import { undoHistory } from "../../lib/undo-history";
 import { useTabTitle } from "../../lib/tab-titles";
 import { RecordActions, type RecordAction, type RecordMenuItem } from "../actions/record-actions";
 import { ErrorBoundary } from "../../lib/error-boundary";
@@ -906,6 +910,22 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
     });
   };
 
+  useDraftHistory({
+    state: [data, rowsBySection, relationState.drafts],
+    enabled: !readOnly && !saving,
+    root: rootRef,
+    dirty,
+    restore: ([fields, rows, links]) => {
+      setData(fields);
+      setRowsBySection(rows);
+      relationState.setDrafts(links);
+      // Row numbers move: messages about lines, and the editors' own "undo remove", are about other rows now.
+      for (const ts of sections) rowRevisions.current[ts.name] = (rowRevisions.current[ts.name] ?? 0) + 1;
+      setSectionDraftId((draft) => draft + 1);
+      setErrors({});
+    },
+  });
+
   const save = async (thenPost = false) => {
     if (readOnly || saving || (thenPost && (!postable || !canPost))) return;
     // Instant client-side check first — don't round-trip a form we already know is invalid.
@@ -924,6 +944,8 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
     setServerFormErrors([]);
     setSaving(true);
     const sentRevisions = { ...rowRevisions.current };
+    // Save and post are one action, and posting cannot be taken back: ⌘Z must not offer the save alone.
+    const undo = undoHistory.open();
     // A posted document is saved and reposted in one request: when it cannot be reposted, nothing is
     // saved, and the edits stay in the form to be corrected.
     const reposting = thenPost && isEdit && wasPosted;
@@ -936,35 +958,48 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       let saved: EntityRecord;
       if (kind === "documents") {
         saved = isEdit
-          ? await (reposting ? api.updateAndRepostDocument : api.updateDocument)(name, id!, payload, { silent: true })
-          : await api.createDocument(name, payload, { silent: true });
+          ? await (reposting ? api.updateAndRepostDocument : api.updateDocument)(name, id!, payload, { silent: true, undo })
+          : await api.createDocument(name, payload, { silent: true, undo });
       } else {
         saved = isEdit
-          ? await api.updateCatalogItem(name, id!, payload, { silent: true })
-          : await api.createCatalogItem(name, payload, { silent: true });
+          ? await api.updateCatalogItem(name, id!, payload, { silent: true, undo })
+          : await api.createCatalogItem(name, payload, { silent: true, undo });
       }
       const savedId = String(isEdit ? id : saved.id);
+      let hidden = isHidden(saved);
       // Confirm the save before posting, so a posting failure reported below is the toast in front.
-      if (isEdit) toast.success(t("toast.saved"));
+      // Posting leaves nothing to undo.
+      if (isEdit && thenPost) toast.success(t("toast.saved"));
+      else if (isEdit) toastUndoable(t("toast.saved"), undo);
       // Post a draft after a successful save when requested. The document is already persisted, so
       // a posting failure (e.g. a validation/balance error) surfaces a toast but the saved
       // record still opens — the user can fix it and post again.
       if (thenPost && !reposting && kind === "documents") {
         try {
-          await api.postDocument(name, savedId);
+          hidden = isHidden(await api.postDocument(name, savedId, { undo }));
         } catch (error) {
           // Reported once: the api layer leaves a network error, field errors or typed feedback
           // to us. The saved record then opens as above.
           notifyError(error);
         }
       }
+      undoHistory.close(undo);
+      // A picker that waits for this record could not show it, and must not be given a later one.
+      if (hidden && !isEdit) quickCreate.cancel(kind, name);
       if (!onScreen.current) {
         // Left while saving: the record is stored, and what is on screen now is not this form's to close.
-        if (!isEdit && !quickCreate.consume(kind, name, savedId)) toast.success(t("toast.saved"));
+        if (!isEdit && !quickCreate.consume(kind, name, savedId)) toastUndoable(t("toast.saved"), undo);
         return;
       }
       dirty.clear(); // saved — nothing left for the discard guard to protect
       resetRelations();
+      if (hidden) {
+        // Stored, but no longer the user's to see: there is no record to show here or to open.
+        if (!isEdit) toast.success(t("toast.saved"));
+        setSaving(false);
+        closeRoute(formPath);
+        return;
+      }
       if (isEdit) {
         // The record route is the form: keep it open and re-seed from the authoritative saved row.
         applyRecord(saved);
@@ -1023,6 +1058,8 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
         notifyError(e, { format: (error) => t("form.saveError", { error }) });
       }
       setSaving(false);
+    } finally {
+      undoHistory.close(undo);
     }
   };
 

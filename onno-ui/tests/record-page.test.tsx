@@ -133,11 +133,11 @@ describe("composed record pages", () => {
           note: "custom text",
           lines: [{ book: "replacement" }],
         }),
-        { silent: true },
+        expect.objectContaining({ silent: true }),
       ),
     );
     await waitFor(() =>
-      expect(postDocument).toHaveBeenCalledWith("receipts", "receipt-1"),
+      expect(postDocument).toHaveBeenCalledWith("receipts", "receipt-1", expect.anything()),
     );
     await waitFor(() =>
       expect(tracker!.isDirty("/documents/receipts/receipt-1")).toBe(false),
@@ -163,7 +163,7 @@ describe("composed record pages", () => {
     fireEvent.click(screen.getByText("Save custom"));
     await waitFor(() =>
       expect(updateAndRepostDocument).toHaveBeenCalledWith(
-        "receipts", "receipt-1", expect.objectContaining({ note: "moved" }), { silent: true }),
+        "receipts", "receipt-1", expect.objectContaining({ note: "moved" }), expect.objectContaining({ silent: true })),
     );
     await waitFor(() => expect(screen.getByRole("button", { name: "Write" })).toBeEnabled());
     expect(screen.getByLabelText("Custom editor")).toHaveValue("moved");
@@ -190,7 +190,7 @@ describe("composed record pages", () => {
         "receipts",
         "receipt-1",
         expect.objectContaining({ supplier: "new-supplier", lines: [] }),
-        { silent: true },
+        expect.objectContaining({ silent: true }),
       ),
     );
   });

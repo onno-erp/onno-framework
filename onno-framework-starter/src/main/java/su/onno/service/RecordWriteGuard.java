@@ -13,7 +13,9 @@ import su.onno.types.PolyRef;
 
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
+import org.jdbi.v3.core.statement.UnableToExecuteStatementException;
 
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -77,6 +79,30 @@ final class RecordWriteGuard {
                 .mapTo(Long.class).one());
         if (n == 0) {
             throw new ServiceException(ServiceException.Status.NOT_FOUND);
+        }
+    }
+
+    /** Locks the stored row until the surrounding transaction ends; reads after it see the latest commit. */
+    void lock(String table, UUID id) {
+        jdbi.useHandle(h -> h.createQuery("SELECT _id FROM " + table + " WHERE _id = :id FOR UPDATE")
+                .bind("id", id).mapTo(UUID.class).findOne());
+    }
+
+    /**
+     * As {@link #lock}, but refuses with {@link RecordUndo.BusyUndoException} when someone else holds the
+     * row. An undo locks several rows in its own order, so it must not wait for one while holding others.
+     */
+    void lockNow(String table, UUID id) {
+        try {
+            jdbi.useHandle(h -> h.createQuery("SELECT _id FROM " + table + " WHERE _id = :id FOR UPDATE NOWAIT")
+                    .bind("id", id).mapTo(UUID.class).findOne());
+        } catch (UnableToExecuteStatementException refused) {
+            // PostgreSQL reports a held lock as 55P03, H2 as a lock timeout.
+            if (refused.getCause() instanceof SQLException sql
+                    && ("55P03".equals(sql.getSQLState()) || "HYT00".equals(sql.getSQLState()))) {
+                throw new RecordUndo.BusyUndoException(refused);
+            }
+            throw refused;
         }
     }
 

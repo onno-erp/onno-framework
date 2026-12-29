@@ -1,6 +1,7 @@
 import { useMessages } from "../../providers/messages-provider";
 import type { Translate } from "../../lib/messages";
 import type { IconSource } from "../../lib/icons";
+import { closeIfHidden } from "../../lib/hidden-record";
 import { openRoute } from "../../lib/navigation";
 import { Fragment, useCallback, useRef, useState, type ReactNode } from "react";
 import { Ellipsis } from "lucide-react";
@@ -81,9 +82,9 @@ async function runAsync(url: string, inputs: CommandFormValues | undefined, feed
   if (r.startsWith("post/") || r.startsWith("unpost/")) {
     const unpost = r.startsWith("unpost/");
     const [, name, id] = r.split("/"); // [post|unpost, name, id]
-    if (unpost) await api.unpostDocument(name, id);
-    else await api.postDocument(name, id);
+    const answer = unpost ? await api.unpostDocument(name, id) : await api.postDocument(name, id);
     toast.success(t(unpost ? "toast.unposted" : "toast.posted"));
+    closeIfHidden(answer, name, id);
     return;
   }
   const [, kind, name, key, id] = r.split("/"); // [command, kind, name, key, id]
@@ -122,6 +123,8 @@ export function RecordActions({ items, beforeMenu, menuItems: ownItems = [] }: {
       return n;
     });
     return runAsync(it.url, inputs, feedback, t)
+      // Done: an open menu would keep ⌘Z from the action it just ran.
+      .then(() => setOpen(false))
       .catch((error) => {
         feedback.notifyError(error);
       })

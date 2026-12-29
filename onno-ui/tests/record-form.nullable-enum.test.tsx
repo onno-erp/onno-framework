@@ -73,7 +73,7 @@ describe("RecordForm nullable enums (#270)", () => {
         "episodes",
         "episode-1",
         expect.objectContaining({ status: null }),
-        { silent: true }
+        expect.objectContaining({ silent: true })
       )
     );
   });

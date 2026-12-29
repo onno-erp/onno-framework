@@ -4,6 +4,9 @@ import type { ReactNode } from "react";
 import { setModel } from "@/lib/model-store";
 import { queryClient } from "@/lib/query";
 import { MessagesProvider } from "@/providers/messages-provider";
+import { undoHistory } from "@/lib/undo-history";
+import { undo } from "@/lib/undo";
+import { toast } from "@/components/ui/toast";
 
 // A board grouped by an enumeration (a column per value, in order) or a reference (a column per
 // referenced record plus "no value"); dropping a card in a column writes the field.
@@ -57,6 +60,11 @@ const view: { list: { columns: { fieldName: string; type: string }[]; filters: {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const requests: { method: string; url: string; body?: unknown }[] = [];
 
+const record = { change: "updated", kind: "documents", name: "orders", id: "o-2", title: "SO-2" };
+/** What the board loads of SO-2, and what the server says about the undo of a dropped card's new field value. */
+let posted = false;
+let fieldUndo: { steps?: string; records: unknown[] };
+
 function serve() {
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const method = (init?.method ?? "GET").toUpperCase();
@@ -65,18 +73,21 @@ function serve() {
       locale: "ru",
       messages: { "status.draft": "Черновик", "status.posted": "Проведён", "kanban.noItems": "Нет записей" },
     });
-    if (url.startsWith("/api/list/documents/orders")) return json({ rows });
+    if (url.startsWith("/api/list/documents/orders")) return json({ rows: rows.map((row) => row.id === "o-2" ? { ...row, posted } : row) });
     if (url === "/api/ui/view/documents/orders") return json(view);
-    if (url === "/api/documents/orders/o-2" && method === "PUT") return json({ ...rows[1], status: SHIPPED });
+    if (url === "/api/documents/orders/o-2" && method === "PUT") return json({ ...rows[1], status: SHIPPED, "@undo": fieldUndo });
+    if (/\/o-\d\/(un)?post$/.test(url)) return json({ id: "o-2", "@undo": { records: [record] } });
+    if (url === "/api/undo") return json({ "@undo": { steps: "again", records: [record] } });
     throw new Error(`unexpected ${method} ${url}`);
   }));
 }
 
-beforeEach(model);
+beforeEach(() => { model(); posted = false; fieldUndo = { steps: "back", records: [record] }; });
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   queryClient.clear();
+  undoHistory.clear();
   requests.length = 0;
   dnd.onDragEnd = null;
 });
@@ -134,4 +145,38 @@ describe("Kanban grouping", () => {
       method: "PUT", url: "/api/documents/orders/o-2", body: { status: SHIPPED },
     });
   });
+
+  const drop = (from: string, to: string) => act(async () => {
+    await dnd.onDragEnd!({ draggableId: "o-2", source: { droppableId: from, index: 0 }, destination: { droppableId: to, index: 0 } });
+  });
+  const undoRequests = () => requests.filter((r) => r.url === "/api/undo").map((r) => r.body);
+
+  it("takes back the drop of a draft, not of a posted document", async () => {
+    serve();
+    render(<Kanban title="Orders" entity="Orders" by="status" />);
+    expect(await screen.findByText("Confirmed")).toBeTruthy();
+    await drop(NEW, SHIPPED);
+    await act(() => undo());
+    expect(undoRequests()).toEqual([{ steps: ["back"] }]);
+
+    fieldUndo = { records: [record] };
+    await drop(NEW, SHIPPED);
+    await act(() => undo());
+    expect(toast.warning).toHaveBeenCalledTimes(1);
+    expect(undoRequests()).toHaveLength(1);
+  });
+
+  it.each([["draft", "posted", "post"], ["posted", "draft", "unpost"]])(
+    "offers no undo for a card dropped from %s to %s", async (from, to, call) => {
+      serve();
+      posted = from === "posted";
+      vi.mocked(toast.warning).mockClear();
+      render(<Kanban title="Orders" entity="Orders" />);
+      expect(await screen.findByText("SO-2")).toBeTruthy();
+      await drop(from, to);
+      expect(requests.some((r) => r.method === "POST" && r.url === `/api/documents/orders/o-2/${call}`)).toBe(true);
+      await act(() => undo());
+      expect(toast.warning).toHaveBeenCalledTimes(1);
+      expect(undoRequests()).toEqual([]);
+    });
 });

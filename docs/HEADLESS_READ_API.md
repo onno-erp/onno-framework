@@ -716,6 +716,62 @@ command: `BeforeDeleteHandler`, then the mark (version bumped, delete events), w
 or validation. Deleting a posted document answers `409`; unpost it first (`batch-delete` reports it
 as a failed id).
 
+## Undo and redo
+
+Send `X-Onno-Undo: true` with a generic catalog or document write (create, update, duplicate, delete,
+`batch-delete`, `post`, `unpost`) and the answer also carries what takes it back:
+
+```json
+{ "id": "…", "@undo": { "steps": "<opaque string>",
+  "records": [{ "change": "updated", "kind": "documents", "name": "orders", "id": "…", "title": "SO-00000012" }] } }
+```
+
+`POST /api/undo` with `{"steps": ["<latest write>", "<earlier write>"]}` carries the steps out. Sent with
+the same header, its own `@undo` is the redo. The server keeps nothing: treat `steps` as opaque and
+hold on to it for as long as undo should be offered.
+
+- Steps are ordinary writes with the caller's *current* rights: write grants, record scope,
+  protected fields, hooks, rules, period close and record history all apply. An edited or
+  forged step can do nothing its sender could not do through the write endpoints. Because steps are
+  compared with the record, sending them also takes the right to read it. Rights are checked before
+  that comparison, so a refusal says nothing about stored values.
+- An update puts back only the fields it changed, so other people's edits to other fields stay. When
+  the same field has changed since, or the record was deleted or posted, the answer is `409` with code
+  `undo_stale` and the record is left alone.
+- Undoing a create marks the record deleted; undoing a delete clears the mark. Both need the
+  whole record, protected fields included, as the change left it, or they are `undo_stale` too. So does
+  a document that was posted since. A record saved since then with the same values qualifies, which is what
+  undoing several changes in turn needs, unless it holds a secret or a reference withheld from the caller:
+  those may have changed unseen. An update is `undo_stale` as well when a reference it changed has been
+  withheld from the caller since.
+- "As the change left it" is told by the record's version first. Hand-written SQL that changes a row
+  without raising `_version` goes unnoticed, as it does for every other write.
+- All steps of one request share a transaction: they succeed or fail together, each checked under its
+  record's row lock.
+- An undo does not wait for a record that someone else is writing right now: the answer is `409` with
+  code `undo_busy`, and the same request may succeed a moment later.
+- When the undo of a line change does not bring back the protected values a line had, because the line
+  comes back as a new one or the entity's hooks compute others, the answer is `422` with code
+  `undo_protected` and nothing is saved. It is the same when the caller may no longer set one of the fields.
+- `@undo` without `steps` means that something was changed which cannot be taken back. A client that
+  groups writes must then offer no undo for the group, since the rest would only take back a part. This
+  is the answer to:
+  - a save that changes a secret, or a reference the caller may not see, and a save that sent lines
+    holding one. A create that sets a secret can be undone: undo marks the record deleted, redo clears the
+    mark, and the secret stays as it is;
+  - every `post` and `unpost`, and `PUT …?repost=true`: posting does not raise the document's version, so nothing shows whose
+    movements are in the registers. Post or unpost the document again instead;
+  - a save that changes a posted document's own fields or lines. When only its `@relations` rows changed,
+    they can be put back;
+  - a write by someone who may not read the entity, to a record they could not see before, or that took the
+    record out of their sight.
+    A posting then answers with `@undo` alone, without the record.
+- `@undo` is absent when nothing was changed; the answer still has a body, `{}` at least. When a write got
+  no answer, an empty or an unreadable one, it may have
+  been carried out: treat it like an `@undo` without `steps`.
+- Only the caller's own writes are recorded, not what hooks and event listeners write besides. Commands
+  (`Commands` beans), settings, comments and tags are not recorded either.
+
 ## Reacting to changes
 
 Server-side consumers (cache/ISR revalidation, search indexing, outbox relays) should not poll. Every

@@ -1,7 +1,10 @@
 import { navigationLinks } from "../lib/navigation-tree";
 import { NavigationHost } from "../components/shell/navigation";
 import type { IconSource } from "../lib/icons";
+import { toastUndoable, useUndoShortcuts } from "../lib/undo";
+import { undoTogether } from "../lib/undo-history";
 import { isAppRoute, listenForNavigation } from "../lib/navigation";
+import { closeIfHidden } from "../lib/hidden-record";
 import { SidePanel, TWO_COLUMN_WIDTH } from "../lib/side-panel";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router";
@@ -763,9 +766,11 @@ function Shell() {
         const [kind, name, id] = rest.slice("delete/".length).split("/");
         if (!name || !id) return;
         // After deleting, close the record pane and let the list refresh over SSE.
-        const after = () => {
+        const remove = (call: typeof api.deleteDocument) => undoTogether(async (undo) => {
+          await call(name, id, { undo });
+          toastUndoable(t("toast.deleted"), undo);
           closePath("/" + kind + "/" + name + "/" + id);
-        };
+        }).catch((error) => commandFeedback.notifyError(error));
         if (kind === "documents") {
           setConfirm({
             title: t("confirm.delete.document.title"),
@@ -773,7 +778,7 @@ function Shell() {
             confirmLabel: t("action.delete"),
             danger: true,
             icon: Trash2,
-            onConfirm: () => api.deleteDocument(name, id).then(after).catch((error) => commandFeedback.notifyError(error)),
+            onConfirm: () => remove(api.deleteDocument),
           });
         } else if (kind === "catalogs") {
           setConfirm({
@@ -782,7 +787,7 @@ function Shell() {
             confirmLabel: t("action.delete"),
             danger: true,
             icon: Trash2,
-            onConfirm: () => api.deleteCatalogItem(name, id).then(after).catch((error) => commandFeedback.notifyError(error)),
+            onConfirm: () => remove(api.deleteCatalogItem),
           });
         }
         return;
@@ -816,7 +821,10 @@ function Shell() {
         const [name, id] = rest.slice((unpost ? "unpost/" : "post/").length).split("/");
         if (!name || !id) return;
         const op = unpost ? api.unpostDocument(name, id) : api.postDocument(name, id);
-        op.then(() => toast.success(t(unpost ? "toast.unposted" : "toast.posted"))).catch((error) => commandFeedback.notifyError(error));
+        op.then((answer) => {
+          toast.success(t(unpost ? "toast.unposted" : "toast.posted"));
+          closeIfHidden(answer, name, id);
+        }).catch((error) => commandFeedback.notifyError(error));
         return;
       }
       const explicitMain = rest.startsWith("main/");
@@ -949,6 +957,7 @@ function Shell() {
     [copyLink, hoveredRowUrl, hoveredRowWritable, noActiveTextSelection, onCustomAction]
   );
   useGlobalKeybindings(rowKeybindings);
+  useUndoShortcuts();
 
   // Every openRoute / closeRoute in the app lands here: open an onno:// link or app route through
   // the action handler (open record, open catalog new-form, …), close a form pane after save/cancel.

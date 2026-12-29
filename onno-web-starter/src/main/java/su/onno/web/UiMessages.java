@@ -728,6 +728,17 @@ public final class UiMessages {
         d.put("action.duplicate", "Duplicate");
         d.put("action.openInList", "Open in list");
         d.put("action.delete", "Delete");
+        d.put("action.undo", "Undo");
+        d.put("action.redo", "Redo");
+        d.put("undo.undone", "Undone");
+        d.put("undo.redone", "Redone");
+        d.put("undo.records", "{n} records");
+        d.put("undo.stale", "Changed in the meantime, so it can't be undone");
+        d.put("undo.protected", "Some values are protected, so it can't be undone");
+        d.put("undo.blocked", "This change can't be undone");
+        d.put("undo.unsaved", "Save or discard the open edits of this record first");
+        d.put("undo.busy", "Still being saved, try again in a moment");
+        d.put("toast.deleted", "Deleted");
         d.put("action.open", "Open");
         d.put("action.copyLink", "Copy link");
         d.put("workspace.back", "Back");
@@ -1175,10 +1186,10 @@ public final class UiMessages {
         // Delete-confirmation dialogs.
         d.put("confirm.delete.document.title", "Delete document?");
         d.put("confirm.delete.document.message",
-                "This document will be marked for deletion. You can't undo this from here.");
+                "This document will be marked for deletion. You can undo it right after.");
         d.put("confirm.delete.item.title", "Delete item?");
         d.put("confirm.delete.item.message",
-                "This item will be marked for deletion. You can't undo this from here.");
+                "This item will be marked for deletion. You can undo it right after.");
 
         // Forms / ref pickers.
         d.put("form.saveError", "Couldn't save: {error}");
