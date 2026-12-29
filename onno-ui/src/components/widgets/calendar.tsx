@@ -1107,9 +1107,9 @@ function EventCard({ item, fallbackLabel, amount, onBack, onOpen, onClose }: {
         {ext.secondary && <div><dd className="break-words">{ext.secondary}</dd></div>}
         {typeof ext.amount === "number" && <div className="tabular-nums"><dd>{amount(ext)}</dd></div>}
       </dl>
-      <div className="border-t border-border px-4 py-2.5">
-        <Button size="sm" variant="outline" className="h-7 w-full gap-1.5" tooltip={t("tooltip.calendar.openItem")} onClick={onOpen}>
-          <ExternalLink className="h-3.5 w-3.5" /> {t("calendar.openItem")}
+      <div className="border-t border-border px-4 py-3">
+        <Button size="sm" variant="outline" className="w-full" tooltip={t("tooltip.calendar.openItem")} onClick={onOpen}>
+          <ExternalLink aria-hidden="true" />{t("calendar.openItem")}
         </Button>
       </div>
     </div>

@@ -3,6 +3,7 @@ import { count } from "../lib/measure";
 import { Icon } from "../lib/icons";
 import { openRoute } from "../lib/navigation";
 import { useModel } from "../lib/model-store";
+import { useFormatters } from "../hooks/use-formatters";
 import { useMessages } from "../providers/messages-provider";
 import { useBranding } from "../providers/branding-provider";
 import { PageHeader } from "./page-header";
@@ -45,11 +46,12 @@ export function DefaultHome() {
 
 function EntityCard({ entity }: { entity: ModelEntity }) {
   const { app } = useAppConfig();
+  const t = useMessages();
   return (
     <button
       type="button"
       onClick={() => openRoute(entity.route)}
-      className="flex items-center gap-3 rounded-card border border-border bg-card px-4 py-3 text-left transition-colors hover:bg-muted/50"
+      className="flex items-center gap-3 rounded-card border border-border bg-card px-4 py-3 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span className="grid size-9 shrink-0 place-items-center rounded-field bg-muted text-muted-foreground">
         <Icon name={entityIcon(app, entity)} size={16} />
@@ -57,7 +59,7 @@ function EntityCard({ entity }: { entity: ModelEntity }) {
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{entity.title}</span>
         <span className="block text-xs text-muted-foreground">
-          {entity.kind === "registers" ? "Report" : <RecordCount entity={entity.logicalName} />}
+          {entity.kind === "registers" ? t("home.report") : <RecordCount entity={entity.logicalName} />}
         </span>
       </span>
     </button>
@@ -67,6 +69,7 @@ function EntityCard({ entity }: { entity: ModelEntity }) {
 /** How many records an entity has, live (refetched when the server reports a change to it). */
 function RecordCount({ entity }: { entity: string }) {
   const { data } = useAggregate(count(entity));
+  const { number } = useFormatters();
   const value = data?.buckets[0]?.value;
-  return <>{value == null ? " " : Number(value).toLocaleString()}</>;
+  return <>{value == null ? " " : number(Number(value), { format: "integer" })}</>;
 }

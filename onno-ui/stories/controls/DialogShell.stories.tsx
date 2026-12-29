@@ -23,7 +23,7 @@ const meta = {
   },
   argTypes: {
     tone: { control: "inline-radio", options: ["info", "success", "warning", "error"] },
-    size: { control: "inline-radio", options: ["sm", "md", "lg"] },
+    size: { control: "inline-radio", options: ["sm", "md", "lg", "xl"] },
   },
 } satisfies Meta<typeof DialogShell>;
 
@@ -160,4 +160,17 @@ export const Large: Story = {
 
 export const NotDismissable: Story = {
   args: { dismissable: false, role: "alertdialog", tone: "error", title: "Session expired", description: "Sign in again to continue." },
+};
+
+/** `fill`: a work surface with its own scrolling, edge to edge between the title and the actions. */
+export const Fill: Story = {
+  args: {
+    title: "Select: Customer", description: undefined, tone: "info", size: "xl", fill: true,
+    children: (
+      <ul className="min-h-0 flex-1 overflow-y-auto">
+        {Array.from({ length: 60 }, (_, i) => <li key={i} className="border-b border-border px-6 py-2 text-sm">Customer {i + 1}</li>)}
+      </ul>
+    ),
+    footer: <Button tooltip={false}>Select</Button>,
+  },
 };

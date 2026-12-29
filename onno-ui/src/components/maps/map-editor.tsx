@@ -5,6 +5,8 @@ import type { Map as MlMap, GeoJSONSource, MapMouseEvent } from "maplibre-gl";
 import { cn } from "../../lib/utils";
 import { useMapLibre } from "../../lib/use-maplibre";
 import { readMapTheme } from "../../lib/map-style";
+import { useMessages } from "../../providers/messages-provider";
+import { Button } from "../ui/button";
 import { boundsOf, toFeatureCollection } from "../../lib/geo";
 
 /**
@@ -76,6 +78,7 @@ export function MapEditor({
   disabled?: boolean;
 }) {
   const [tool, setTool] = useState<Tool>(null);
+  const t = useMessages();
   const [features, setFeatures] = useState<Feature[]>(() => toFeatureCollection(value)?.features ?? []);
   const [draft, setDraft] = useState<Draft>(null);
 
@@ -312,16 +315,16 @@ export function MapEditor({
     setDraft(null);
   }, [value]);
 
-  const pick = (t: Tool) => {
+  const pick = (next: Tool) => {
     if (disabled) return;
     setDraft(null);
-    setTool((cur) => (cur === t ? null : t));
+    setTool((cur) => (cur === next ? null : next));
   };
 
-  const tools: { id: Exclude<Tool, null>; label: string; icon: typeof MapPin }[] = [
-    { id: "point", label: "Point", icon: MapPin },
-    { id: "line", label: "Line", icon: Spline },
-    { id: "area", label: "Area", icon: Pentagon },
+  const tools: { id: Exclude<Tool, null>; icon: typeof MapPin }[] = [
+    { id: "point", icon: MapPin },
+    { id: "line", icon: Spline },
+    { id: "area", icon: Pentagon },
   ];
 
   return (
@@ -331,47 +334,22 @@ export function MapEditor({
           const Icon = tl.icon;
           const on = tool === tl.id;
           return (
-            <button
-              key={tl.id}
-              type="button"
-              disabled={disabled}
-              onClick={() => pick(tl.id)}
-              aria-pressed={on}
-              className={cn(
-                "inline-flex h-8 items-center gap-1.5 rounded-control border px-2.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
-                on ? "border-primary bg-primary text-primary-foreground" : "border-input bg-muted text-foreground hover:bg-accent"
-              )}
-            >
-              <Icon className="size-4" />
-              {tl.label}
-            </button>
+            <Button key={tl.id} type="button" variant="outline" size="toolbar" tooltip={false} disabled={disabled} aria-pressed={on} onClick={() => pick(tl.id)}
+              className={cn(on && "border-foreground/40 bg-accent text-accent-foreground")}>
+              <Icon aria-hidden="true" />{t(`map.draw.${tl.id}`)}
+            </Button>
           );
         })}
         <span className="mx-1 h-5 w-px bg-border" />
-        <button
-          type="button"
-          onClick={() => finishDraft(false)}
-          disabled={disabled || !draft}
-          className="inline-flex h-8 items-center gap-1.5 rounded-control border border-input bg-muted px-2.5 text-sm font-medium text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Check className="size-4" /> Finish
-        </button>
-        <button
-          type="button"
-          onClick={undo}
-          disabled={disabled}
-          className="inline-flex h-8 items-center gap-1.5 rounded-control border border-input bg-muted px-2.5 text-sm font-medium text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Undo2 className="size-4" /> Undo
-        </button>
-        <button
-          type="button"
-          onClick={clear}
-          disabled={disabled}
-          className="inline-flex h-8 items-center gap-1.5 rounded-control border border-input bg-muted px-2.5 text-sm font-medium text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Trash2 className="size-4" /> Clear
-        </button>
+        <Button type="button" variant="ghost" size="toolbar" tooltip={false} disabled={disabled || !draft} onClick={() => finishDraft(false)}>
+          <Check aria-hidden="true" />{t("map.draw.finish")}
+        </Button>
+        <Button type="button" variant="ghost" size="toolbar" tooltip={false} disabled={disabled || (!draft && !features.length)} onClick={undo}>
+          <Undo2 aria-hidden="true" />{t("map.draw.undo")}
+        </Button>
+        <Button type="button" variant="ghost" size="toolbar" tooltip={false} disabled={disabled || (!draft && !features.length)} onClick={clear}>
+          <Trash2 aria-hidden="true" />{t("map.draw.clear")}
+        </Button>
       </div>
       <div
         ref={containerRef}
@@ -380,11 +358,7 @@ export function MapEditor({
         style={{ height, minHeight: height }}
       />
       <p className="text-xs text-muted-foreground">
-        {tool === "point"
-          ? "Click the map to drop points."
-          : tool
-            ? "Click to add vertices; double-click or Finish to complete. Drag handles to reshape; right-click a shape to delete."
-            : "Pick a tool to draw. Drag handles to reshape an existing shape; right-click to delete it."}
+        {t(tool === "point" ? "map.draw.pointHint" : tool ? "map.draw.lineHint" : "map.draw.hint")}
       </p>
     </div>
   );

@@ -26,6 +26,9 @@ export const Playground: Story = {
   },
 };
 
+/** `zoneLabel` names the clock inside the field; `timeZone` is the one "Now" follows. */
+export const Zone: Story = { args: { timeZone: "Europe/Berlin", zoneLabel: "Berlin" } };
+
 export const Empty: Story = { args: { value: "" } };
 
 export const Invalid: Story = { args: { isInvalid: true } };

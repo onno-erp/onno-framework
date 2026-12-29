@@ -2,10 +2,10 @@ import { api, locale, parseApiError, text as t, useTranslate } from "@onno/ui";
 import { createContext, useContext, type ComponentType, type ReactNode } from "react";
 import { ContactAvatarImage } from "./ContactAvatarImage";
 import { ExtensionSlot, openRoute } from "@onno/ui";
-import { RefreshCw, Pause, Play, KeyRound, Loader2, Copy, Check } from "@onno/ui/icons";
+import { Copy, Check } from "@onno/ui/icons";
 import { ChannelLogo } from "./ChannelLogo";
 import { LinkedText } from "./LinkedText";
-import { Label, Button, Input, Badge, toast, useUiEvents, type EntityRecord, type RecordContext } from "@onno/ui";
+import { Button, Badge, initials, useUiEvents, type EntityRecord, type RecordContext } from "@onno/ui";
 import { useCallback, useEffect, useState } from "react";
 
 /** How a contact field's value is drawn; `auto` reads it (an address, a link, a number, else text). */
@@ -136,8 +136,8 @@ function Display({ value, format: declared, color }: { value: unknown; format: C
   const text = String(value);
   const format = declared === "auto" ? inferFormat(value) : declared;
   if (format === "badge") return <StageBadge text={text} color={color} />;
-  if (format === "boolean") return <>{value === true || text === "true" ? "Yes" : "No"}</>;
-  if (format === "number" && Number.isFinite(Number(text))) return <span className="tabular-nums">{Number(text).toLocaleString()}</span>;
+  if (format === "boolean") return <>{value === true || text === "true" ? t("history.value.yes") : t("history.value.no")}</>;
+  if (format === "number" && Number.isFinite(Number(text))) return <span className="tabular-nums">{Number(text).toLocaleString(locale())}</span>;
   if (format === "date" && !Number.isNaN(Date.parse(text))) return <span className="tabular-nums">{new Date(text).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" })}</span>;
   const href = format === "email" ? `mailto:${text}` : format === "phone" ? `tel:${text}` : format === "url" && /^https?:\/\//.test(text) ? text : null;
   return href ? <a className="text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary" href={href} target={format === "url" ? "_blank" : undefined} rel="noreferrer">{text}</a> : <LinkedText text={text} className="text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary" />;
@@ -174,8 +174,8 @@ function Row({ label, format, children }: { label: string; format: string; child
 function CopyButton({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => { if (!copied) return; const timer = setTimeout(() => setCopied(false), 1600); return () => clearTimeout(timer); }, [copied]);
-  return <Button size="sm" variant="ghost" aria-label={copied ? `${label} copied` : `Copy ${label}`} title={copied ? "Copied" : `Copy ${label}`}
-    className="size-6 shrink-0 p-0 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+  return <Button data-copy="" size="icon" variant="ghost" aria-label={t("crm.contact.copy", { name: label })} tooltip={copied ? t("crm.contact.copied") : t("crm.contact.copy", { name: label })}
+    className="size-6 shrink-0 text-muted-foreground transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0"
     onClick={() => { void navigator.clipboard?.writeText(value).then(() => setCopied(true)).catch(() => {}); }}>
     {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
   </Button>;
@@ -188,7 +188,7 @@ export function ContactPanel({ id, row = {}, config, customer = null, inboxRoute
   useEffect(() => { let alive = true; setContact(null); setError(""); request<Contact>(`/contacts/${id}`).then(c => { if (alive) setContact(c); }).catch(e => { if (alive) setError(e.message); }); return () => { alive = false; }; }, [id]);
   useUiEvents(() => { void load().catch(e => setError(e.message)); }, { types: ["updated"], entityType: "catalog", id, resync: true });
   useUiEvents(() => { void load().catch(e => setError(e.message)); }, { types: ["updated"], entityType: "tag", id });
-  if (!contact) return <p role={error ? "alert" : "status"} className={`p-4 text-xs ${error ? "text-destructive" : "text-muted-foreground"}`}>{error || "Loading contact…"}</p>;
+  if (!contact) return <p role={error ? "alert" : "status"} className={`p-4 text-xs ${error ? "text-destructive-text" : "text-muted-foreground"}`}>{error || t("crm.contact.loading")}</p>;
   const currentId = String(contact.fields.id);
   const shown = config.fields.filter(f => f.visible);
   const value = (f: DisplayField) => { const [source, key] = f.key.split("."); return source === "conversation" ? row[`${key}Display`] ?? row[key] : customer?.[`${key}Display`] ?? contact.fields[key]; };
@@ -198,7 +198,7 @@ export function ContactPanel({ id, row = {}, config, customer = null, inboxRoute
     const tint = record[`${key}Color`] ?? record[`${key}_color`];
     return typeof tint === "string" ? tint : undefined;
   };
-  const name = String(contact.fields.description || "Unknown");
+  const name = String(contact.fields.description || t("crm.contact.unknown"));
   // Badge fields are the ones a reader scans for — stage, qualification, priority. They read as a
   // chip row under the name rather than as label/value rows buried further down the panel.
   const chips = shown.filter(f => f.format === "badge" && value(f) != null && value(f) !== "");
@@ -208,14 +208,14 @@ export function ContactPanel({ id, row = {}, config, customer = null, inboxRoute
     .filter(group => group.fields.length > 0);
   const primary = contact.identities.find(identity => identity.address) ?? contact.identities[0];
   return <div data-contact-card={card || undefined} className={card ? "space-y-3 p-3 text-sm" : "p-4 text-xs"}>
-    <style>{`[data-contact-card] dt { font-size:12px; } [data-contact-card] dd { font-size:14px; } [data-contact-card] dl > .group { padding:6px 0; } [data-contact-card] button[title^="Copy"] { opacity:1; width:32px; height:32px; }`}</style>
+    <style>{`[data-contact-card] dt { font-size:12px; } [data-contact-card] dd { font-size:14px; } [data-contact-card] dl > .group { padding:6px 0; } [data-contact-card] button[data-copy] { opacity:1; width:32px; height:32px; }`}</style>
     <header className={card ? "flex flex-col items-center gap-3 rounded-panel border border-border/60 bg-muted/30 px-4 py-6 text-center" : "flex items-center gap-3 pb-3"}>
       {config.showAvatar && <span className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-sm font-medium text-muted-foreground ${card ? "size-16" : "size-11"}`}>
-        {name.slice(0, 2).toUpperCase()}
+        {initials(name)}
         <ContactAvatarImage name={name} url={typeof contact.fields.avatarUrl === "string" ? contact.fields.avatarUrl : null} />
       </span>}
       <div className="min-w-0 flex-1">
-        <h2 className={card ? "break-words text-lg font-semibold text-foreground" : "truncate text-sm font-semibold leading-5 text-foreground"} title={name}>{name}</h2>
+        <h2 className={card ? "break-words text-lg font-medium text-foreground" : "truncate text-sm font-medium leading-5 text-foreground"} title={name}>{name}</h2>
         {primary ? <span className={`mt-1 flex items-center gap-1.5 text-muted-foreground ${card ? "justify-center text-sm" : "text-[11px]"}`}>
           <ChannelLogo channel={primary.channel} className="size-3.5" />
           <span className="truncate">{primary.address || primary.externalId}</span>
@@ -231,7 +231,7 @@ export function ContactPanel({ id, row = {}, config, customer = null, inboxRoute
       {chips.map(f => <StageBadge key={f.key} text={String(value(f))} color={color(f)} />)}
     </div>}
     {sections.map(group => <section key={group.section} className={card ? "rounded-panel border border-border/60 p-4" : "border-t border-border/60 py-3"}>
-      <h3 className="pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">{group.section}</h3>
+      <h3 className="pb-1.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/80">{group.section}</h3>
       <dl>{group.fields.map(f => {
         const text = value(f) == null ? "" : String(value(f));
         const format = f.format === "auto" ? inferFormat(value(f)) : f.format;
@@ -247,12 +247,12 @@ export function ContactPanel({ id, row = {}, config, customer = null, inboxRoute
       })}</dl>
     </section>)}
     {config.showIdentities && <section className={card ? "rounded-panel border border-border/60 p-4" : "border-t border-border/60 py-3"}>
-      <h3 className="pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">{t("crm.contact.identities")}</h3>
+      <h3 className="pb-1.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/80">{t("crm.contact.identities")}</h3>
       {contact.identities.length ? <ul className="space-y-1.5">{contact.identities.map(i => <li key={i.id} className="group flex items-center gap-2">
         <ChannelLogo channel={i.channel} className="size-4" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[12px] leading-4 text-foreground" title={i.address || i.externalId}>{i.address || i.externalId}</span>
-          <span className="block text-[10px] leading-4 text-muted-foreground">{i.verified ? "Provider linked" : "Manually entered · unverified"}</span>
+          <span className="block text-[10px] leading-4 text-muted-foreground">{i.verified ? t("crm.contact.linked") : t("crm.contact.unverified")}</span>
         </span>
         <CopyButton value={i.address || i.externalId} label={i.channel} />
       </li>)}</ul> : <p className="text-[12px] text-muted-foreground">{t("crm.contact.noIdentities")}</p>}
@@ -262,7 +262,7 @@ export function ContactPanel({ id, row = {}, config, customer = null, inboxRoute
       surface: "crm-contact", kind: "catalogs", name: contact.catalogName, recordId: currentId, record: contact.fields,
       permissions: { canWrite: contact.canWrite },
     }} />
-    {error && <p role="alert" className="mt-3 text-destructive">{error}</p>}
+    {error && <p role="alert" className="mt-3 text-destructive-text">{error}</p>}
   </div>;
 }
 /**
@@ -276,5 +276,5 @@ export function CrmContactDetails({ record, inboxRoute, ...presentation }: { rec
   const look = { ...inherited, ...presentation };
   return workspace
     ? <ContactPanel id={record.id} inboxRoute={inboxRoute} customer={record.data} config={resolveConfig(workspace.config, workspace.fields, look)} />
-    : <p>{error || "Open a saved customer to view contact details."}</p>;
+    : <p className="text-sm text-muted-foreground">{error || t("crm.contact.openSaved")}</p>;
 }

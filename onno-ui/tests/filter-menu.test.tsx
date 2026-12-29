@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ContextMenuItem } from "@/components/ui/context-menu";
 import { FilterChips, FilterMenu, type FilterMenuItem } from "@/components/lists/filter-menu";
 
 vi.mock("@/lib/viewport", async (original) => ({ ...(await original<object>()), useViewport: () => "desktop" }));
@@ -38,6 +39,78 @@ describe("FilterMenu", () => {
     expect(chip("unread")).toHaveTextContent(/^Unread$/);
     fireEvent.click(within(chip("unread")!).getByRole("button", { name: "Remove filter Unread" }));
     expect(document.querySelector("[data-expand-surface=y]")).toHaveAttribute("data-state", "closed");
+  });
+
+  it("leaves the set filters alone on Enter when nothing matches, or nothing has come yet", async () => {
+    const onChange = vi.fn();
+    const footer = vi.fn();
+    let answer!: (response: Response) => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { answer = resolve; })));
+    const items = (searchCatalog?: string): FilterMenuItem[] => [
+      { key: "owner", label: "Owner", multi: true, options: [{ value: "a", label: "Ada" }], list: true, searchCatalog, selected: ["a"], onChange },
+    ];
+    const settings = <ContextMenuItem onSelect={footer}>Settings</ContextMenuItem>;
+    const view = render(<FilterMenu items={items()} footer={settings} />);
+    const field = openMenu();
+    fireEvent.change(field, { target: { value: "zzz" } });
+    expect(screen.getByText("No matches")).toBeInTheDocument();
+    fireEvent.keyDown(field, { key: "Enter" });
+
+    view.rerender(<FilterMenu items={items("Employees")} footer={settings} />);
+    fireEvent.change(field, { target: { value: "zoe" } });
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(footer).not.toHaveBeenCalled();
+
+    answer(new Response(JSON.stringify({ rows: [{ id: "z", description: "Zoe" }], hasMore: false, nextCursor: null })));
+    await screen.findByRole("menuitemcheckbox", { name: /Zoe/ });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(["a", "z"]);
+    vi.unstubAllGlobals();
+  });
+
+  it("says a filter's own search failed beside what others found, and tries it again", async () => {
+    let fail = true;
+    vi.stubGlobal("fetch", vi.fn(async () => (fail ? new Response("{}", { status: 500 })
+      : new Response(JSON.stringify({ rows: [{ id: "p", description: "Ann Smith" }], hasMore: false, nextCursor: null })))));
+    try {
+      const plain = { multi: true, selected: [], onChange: vi.fn() };
+      render(<FilterMenu items={[
+        { ...plain, key: "company", label: "Company", options: [{ value: "c", label: "Smith Ltd" }], list: true },
+        { ...plain, key: "person", label: "Person", options: [{ value: "a", label: "Ada" }], list: true, searchCatalog: "FailingPeople" },
+      ]} />);
+      fireEvent.change(openMenu(), { target: { value: "smith" } });
+      const retry = await screen.findByRole("menuitem", { name: /Person.*Try again/ }, { timeout: 8000 });
+      expect(screen.getByRole("menuitemcheckbox", { name: /Smith Ltd/ })).toBeInTheDocument();
+      fail = false;
+      fireEvent.click(retry);
+      expect(await screen.findByRole("menuitemcheckbox", { name: /Ann Smith/ })).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }, 12_000);
+
+  it("says a filter's choices never came when a search finds nothing", () => {
+    const onRetry = vi.fn();
+    render(<FilterMenu items={[{ key: "person", label: "Person", options: [], state: "failed", onRetry, selected: [], onChange: vi.fn() }]} />);
+    fireEvent.change(openMenu(), { target: { value: "smith" } });
+    expect(screen.queryByText("No matches")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalled();
+    cleanup();
+    render(<FilterMenu items={[{ key: "person", label: "Person", options: [], state: "failed", selected: [], onChange: vi.fn() }]} />);
+    fireEvent.change(openMenu(), { target: { value: "smith" } });
+    expect(screen.getByText("Couldn't load the values.", { exact: false })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    cleanup();
+    render(<FilterMenu items={[
+      { key: "person", label: "Person", options: [], state: "failed", selected: [], onChange: vi.fn() },
+      { key: "clinic", label: "Clinic", options: [], state: "failed", onRetry, selected: [], onChange: vi.fn() },
+    ]} />);
+    fireEvent.change(openMenu(), { target: { value: "smith" } });
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalledTimes(2);
   });
 
   it("sets several choices and several filters without closing; a new chip goes after the others", () => {

@@ -44,10 +44,10 @@ export interface AttributeMeta {
   /** Whether refTarget names a catalog or a document (set only when isRef). */
   refKind?: "catalog" | "document";
   /**
-   * Column on the ref target shown as a secondary line under the name in the picker, to
-   * disambiguate same-named records (an app customization; meaningful only when isRef).
+   * Target fields shown under the name in the picker, to disambiguate same-named records
+   * (an app customization; meaningful only when isRef).
    */
-  refSecondary?: string;
+  refSecondary?: string | string[];
   /**
    * Cascading picker (an app customization; meaningful only when isRef): target field → this
    * form's field. The form sends `where: { [target]: <the field's current value> }` with each

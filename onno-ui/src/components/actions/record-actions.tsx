@@ -2,16 +2,18 @@ import { useMessages } from "../../providers/messages-provider";
 import type { Translate } from "../../lib/messages";
 import type { IconSource } from "../../lib/icons";
 import { openRoute } from "../../lib/navigation";
-import { useCallback, useRef, useState, type ReactNode } from "react";
-import { Ellipsis, Loader2 } from "lucide-react";
+import { Fragment, useCallback, useRef, useState, type ReactNode } from "react";
+import { Ellipsis } from "lucide-react";
+import { Button } from "../ui/button";
+import { Spinner } from "../ui/spinner";
 import { toast } from "../ui/toast";
-import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import {
   CommandFormDialog,
   type CommandFormItem,
   type CommandFormValues,
 } from "./command-form-dialog";
 import { Icon } from "../../lib/icons";
+import { ContextMenuItem, ContextMenuLabel, ContextMenuSeparator, DropdownMenu, MenuIcon } from "../ui/context-menu";
 import { api } from "../../lib/api";
 import { useCommandFeedback, type CommandFeedbackHandlers } from "../../lib/command-feedback";
 import { invalidateEntity } from "../../lib/query";
@@ -144,109 +146,91 @@ export function RecordActions({ items, beforeMenu, menuItems: ownItems = [] }: {
     else menuGroups.push({ group: it.group, items: [it] });
   }
   menuGroups.sort((a, b) => (a.group ? 1 : 0) - (b.group ? 1 : 0));
-  const menu = menuItems;
+  // One row with an icon and the rest keep its room, so every label starts at the same place.
+  const reserve = ownItems.length > 0 || menuItems.some((it) => it.icon);
 
   return (
     <div className="flex items-center gap-2">
       {inline.map((a) => {
         const busy = pending.has(a.url);
         return (
-          <button
+          <Button
             key={a.url}
             type="button"
+            variant="secondary"
             disabled={busy || a.disabled}
             onClick={() => run(a)}
             className={cn(
-              "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-control px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60",
-              a.tone === "accent"
-                  ? "bg-primary/10 text-foreground hover:bg-primary/15 [&>svg]:text-primary"
-                  : a.tone === "danger"
-                    ? "bg-secondary text-destructive hover:bg-accent"
-                    : "bg-secondary text-foreground hover:bg-accent"
+              "h-8 shrink-0 gap-1.5 px-3",
+              a.tone === "accent" ? "bg-primary/10 text-foreground hover:bg-primary/15 [&>svg]:text-primary"
+                : a.tone === "danger" ? "bg-secondary text-destructive hover:bg-accent"
+                  : "bg-secondary text-foreground hover:bg-accent"
             )}
-            title={a.label}
+            tooltip={a.description || false}
           >
-            {busy ? (
-              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-            ) : a.icon ? (
-              <Icon name={a.icon} size={16} />
-            ) : null}
-            {a.label}
-          </button>
+            {busy ? <Spinner /> : a.icon ? <Icon name={a.icon} size={16} /> : null}
+            <span className="max-w-56 truncate">{a.label}</span>
+          </Button>
         );
       })}
 
       {beforeMenu}
-      {menu.length || ownItems.length ? (
-        <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger asChild>
+      {menuItems.length || ownItems.length ? (
+        <DropdownMenu
+          label={t("action.moreActions")}
+          open={open}
+          onOpenChange={setOpen}
+          width={224}
+          className="max-w-[min(20rem,calc(100vw-16px))]"
+          onCloseAutoFocus={(event) => {
+            if (!skipReturnFocus.current) return;
+            skipReturnFocus.current = false;
+            event.preventDefault();
+          }}
+          trigger={
             <button
               type="button"
               aria-label={t("action.moreActions")}
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-control text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent aria-expanded:text-foreground"
             >
               <Ellipsis className="size-4" aria-hidden="true" />
             </button>
-          </PopoverTrigger>
-          <PopoverContent
-            align="end"
-            className="max-h-[70vh] w-56 overflow-y-auto p-1 max-md:[&_button]:min-h-10"
-            onCloseAutoFocus={(event) => {
-              if (!skipReturnFocus.current) return;
-              skipReturnFocus.current = false;
-              event.preventDefault();
-            }}
-          >
-            {ownItems.map((it) => (
-              <button key={it.key} type="button" disabled={it.disabled}
-                className="flex w-full items-center gap-2 rounded-field px-2.5 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-accent disabled:opacity-60"
-                onClick={() => { skipReturnFocus.current = true; setOpen(false); it.onSelect(); }}>
-                {it.icon}{it.label}
-              </button>
-            ))}
-            {menuGroups.map(({ group, items: groupItems }) => (
-              <div key={group ?? ""} className={cn(group && "mt-1 border-t border-border pt-1")}>
-                {group ? (
-                  <div className="px-2.5 pb-0.5 pt-1 text-xs font-medium text-muted-foreground">
-                    {group}
-                  </div>
-                ) : null}
-            {groupItems.map((it) => {
-              const busy = pending.has(it.url);
-              return (
-                <button
-                  key={it.url}
-                  type="button"
-                  disabled={busy || it.disabled}
-                  onClick={() => {
-                    if (isAsync(it.url)) {
-                      run(it); // keep the menu open so the spinner is visible
-                    } else {
-                      skipReturnFocus.current = leavesPane(it.url);
-                      setOpen(false);
-                      openRoute(it.url);
-                    }
-                  }}
-                  className={cn(
-                    // rounded-field to match the context menu / select dropdowns (rounded-control
-                    // is a full pill and reads as a lozenge on a menu row).
-                    "flex w-full items-center gap-2 rounded-field px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-accent disabled:opacity-60",
-                    it.tone === "danger" ? "text-destructive hover:text-destructive" : "text-foreground"
-                  )}
-                >
-                  {busy ? (
-                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                  ) : it.icon ? (
-                    <Icon name={it.icon} size={16} />
-                  ) : null}
-                  {it.label}
-                </button>
-              );
-            })}
-              </div>
-            ))}
-          </PopoverContent>
-        </Popover>
+          }
+        >
+          {ownItems.map((it) => (
+            <ContextMenuItem key={it.key} disabled={it.disabled} onSelect={() => { skipReturnFocus.current = true; it.onSelect(); }}>
+              {it.icon}<span className="min-w-0 break-words">{it.label}</span>
+            </ContextMenuItem>
+          ))}
+          {menuGroups.map(({ group, items: groupItems }, i) => (
+            <Fragment key={group ?? ""}>
+              {group && (i > 0 || ownItems.length) ? <ContextMenuSeparator /> : null}
+              {group ? <ContextMenuLabel>{group}</ContextMenuLabel> : null}
+              {groupItems.map((it) => {
+                const busy = pending.has(it.url);
+                const async = isAsync(it.url);
+                return (
+                  <ContextMenuItem
+                    key={it.url}
+                    variant={it.tone === "danger" ? "destructive" : "default"}
+                    disabled={it.disabled}
+                    // Not `disabled` while it runs: the row would drop the focus out of the menu.
+                    aria-busy={busy || undefined}
+                    closeOnSelect={!async} // an async row stays, so its spinner is visible
+                    onSelect={() => {
+                      if (busy) return;
+                      if (!async) skipReturnFocus.current = leavesPane(it.url);
+                      void run(it);
+                    }}
+                  >
+                    {busy ? <Spinner /> : <MenuIcon icon={it.icon} reserve={reserve} />}
+                    <span className="min-w-0 break-words">{it.label}</span>
+                  </ContextMenuItem>
+                );
+              })}
+            </Fragment>
+          ))}
+        </DropdownMenu>
       ) : null}
 
       {formFor ? (

@@ -22,6 +22,8 @@ const PopoverContent = React.forwardRef<
         ref={ref}
         align={align}
         sideOffset={sideOffset}
+        // Never flush with the window's edge.
+        collisionPadding={8}
         forceMount={forceMount}
         className={cn(
           "z-50 w-auto rounded-card border bg-popover p-4 text-popover-foreground shadow-raised outline-none",

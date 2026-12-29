@@ -111,7 +111,7 @@ export function CrmContactPage({ contact: customerId, workspace, pageComponents 
   useEffect(() => {
     if (contact && (!selected || !contact.conversations.some(item => item.id === selected))) setSelected(contact.conversations[0]?.id ?? null);
   }, [contact, selected]);
-  if (error) return <p role="alert" className="p-4 text-sm text-destructive">{error}</p>;
+  if (error) return <p role="alert" className="p-4 text-sm text-destructive-text">{error}</p>;
   if (!contact || !config) return <p role="status" className="p-4 text-sm text-muted-foreground">{t("crm.inbox.loading")}</p>;
   const Profile = pageComponents.Profile ?? DefaultProfile;
   const Conversations = pageComponents.Conversations ?? DefaultConversations;
@@ -138,7 +138,7 @@ export function CrmContactPage({ contact: customerId, workspace, pageComponents 
 function ContactConversation({ workspace, conversation: conversationId, presentation, ...parts }: Omit<CrmConversationProps, keyof CrmPresentation> & { presentation: CrmPresentation }) {
   const loaded = useCrmWorkspaceConversation(workspace, conversationId, presentation);
   const state = useCrmConversation({ conversation: loaded.conversation, workspace });
-  if (loaded.error) return <p role="alert" className="p-4 text-sm text-destructive">{loaded.error}</p>;
+  if (loaded.error) return <p role="alert" className="p-4 text-sm text-destructive-text">{loaded.error}</p>;
   if (!loaded.conversation) return <p role="status" className="p-4 text-sm text-muted-foreground">{t("crm.inbox.loading")}</p>;
   return <ConversationBody conversation={state} siblings={loaded.siblings} onSwitch={loaded.switchTo} config={loaded.config} {...parts} />;
 }

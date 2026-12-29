@@ -1,11 +1,13 @@
-import { shortRecordNumber } from "../../lib/record-number";
 import { useRequestScope } from "../../hooks/use-request-scope";
 import { useCallback, useEffect, useState } from "react";
-import { ChevronDown, ChevronRight, Folder, FolderOpen, Loader2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Folder, FolderOpen } from "lucide-react";
 import { api } from "../../lib/api";
 import { cn } from "../../lib/utils";
 import type { EntityRecord } from "../../lib/types";
 import { entityRowId } from "./entity-list";
+import { Button } from "../ui/button";
+import { Spinner } from "../ui/spinner";
+import { referenceName } from "../../lib/reference-options";
 import { useMessages } from "../../providers/messages-provider";
 
 /**
@@ -21,10 +23,7 @@ export type Crumb = { id: string | null; label: string };
 
 /** The human label of a catalog row (description, else number or code). */
 export function rowLabel(row: EntityRecord): string {
-  const description = row.description ?? row._description;
-  if (description != null) return String(description);
-  const number = row.number ?? row._number ?? row.code;
-  return number == null ? String(entityRowId(row) ?? "") : shortRecordNumber(number);
+  return referenceName(row);
 }
 
 /** Whether a catalog row is a folder. */
@@ -64,7 +63,7 @@ export function FolderBreadcrumbs({ path, onOpen, dimmed = false }: {
 }) {
   const t = useMessages();
   return (
-    <nav aria-label={t("ref.folders")} className={cn("flex min-w-0 flex-wrap items-center gap-1 text-sm", dimmed && "opacity-50")}>
+    <nav aria-label={t("ref.folders")} className={cn("-ml-1.5 flex min-w-0 flex-wrap items-center gap-1 text-sm", dimmed && "opacity-50")}>
       {path.map((crumb, i) => (
         <span key={crumb.id ?? "root"} className="flex min-w-0 items-center gap-1">
           {i > 0 ? <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" /> : null}
@@ -73,7 +72,7 @@ export function FolderBreadcrumbs({ path, onOpen, dimmed = false }: {
             onClick={() => onOpen(path.slice(0, i + 1))}
             aria-current={i === path.length - 1 ? "location" : undefined}
             className={cn(
-              "max-w-56 truncate rounded-control px-1.5 py-0.5 hover:bg-accent",
+              "max-w-56 truncate rounded-field px-1.5 py-0.5 outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
               i === path.length - 1 ? "font-medium text-foreground" : "text-muted-foreground"
             )}
           >
@@ -117,7 +116,12 @@ export function FolderTree({ catalog, root, path, onOpen, className }: {
         setChildren((prev) => ({ ...prev, [key]: page.rows }));
         setNextCursors(prev => ({ ...prev, [key]: page.nextCursor }));
       })
-      .catch(() => { if (current()) setChildren((prev) => ({ ...prev, [key]: [] })); });
+      .catch(() => {
+        if (!current()) return;
+        // Not "no folders": the folder closes with its arrow, and opening it again asks again.
+        setChildren((prev) => { const next = { ...prev }; delete next[key]; return next; });
+        setExpanded((prev) => { const next = new Set(prev); next.delete(key); return next; });
+      });
   }, [catalog, requests]);
 
   useEffect(() => {
@@ -172,12 +176,12 @@ export function FolderTree({ catalog, root, path, onOpen, className }: {
     const active = node.id === current;
     return (
       <li key={key} role="treeitem" aria-expanded={expandable ? isOpen : undefined} aria-selected={active}>
-        <div className={cn("flex items-center gap-1 rounded-control pr-2", active ? "bg-primary/10 text-foreground" : "hover:bg-accent")}
+        <div className={cn("flex items-center gap-1 rounded-field pr-2 transition-colors", active ? "bg-accent text-foreground" : "hover:bg-accent/60")}
           style={{ paddingLeft: 4 + depth * 14 }}>
           {expandable ? (
             <button type="button" onClick={() => toggle(key)} aria-label={node.label} data-onno-tree-toggle=""
               className="flex size-5 shrink-0 items-center justify-center text-muted-foreground" tabIndex={-1}>
-              {isOpen && kids === "loading" ? <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+              {isOpen && kids === "loading" ? <Spinner className="size-3" />
                 : isOpen ? <ChevronDown className="size-3.5" aria-hidden="true" />
                 : <ChevronRight className="size-3.5" aria-hidden="true" />}
             </button>
@@ -185,7 +189,7 @@ export function FolderTree({ catalog, root, path, onOpen, className }: {
             <span className="size-5 shrink-0" aria-hidden="true" />
           )}
           <button type="button" onClick={() => onOpen(crumbs)}
-            className={cn("flex min-w-0 flex-1 items-center gap-1.5 py-1 text-left text-sm", active && "font-medium")}>
+            title={node.label} className={cn("flex min-w-0 flex-1 items-center gap-1.5 rounded-field py-1 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring", active && "font-medium")}>
             {isOpen ? <FolderOpen className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               : <Folder className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
             <span className="truncate">{node.label}</span>
@@ -197,8 +201,8 @@ export function FolderTree({ catalog, root, path, onOpen, className }: {
               const id = entityRowId(row);
               return id ? renderNode([...crumbs, { id, label: rowLabel(row) }], depth + 1, row.hasChildFolders === true) : null;
             })}
-            {nextCursors[key] && <li><button type="button" disabled={loadingMore !== null}
-              onClick={() => void loadMore(key)} className="px-4 py-1 text-sm">Load more</button></li>}
+            {nextCursors[key] && <li style={{ paddingLeft: 4 + (depth + 1) * 14 }}><Button type="button" variant="ghost" size="toolbar" tooltip={false} disabled={loadingMore !== null}
+              onClick={() => void loadMore(key)} className="text-muted-foreground">{loadingMore === key ? <Spinner /> : null}{t("ref.moreFolders")}</Button></li>}
           </ul>
         ) : null}
       </li>

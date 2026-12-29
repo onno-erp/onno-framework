@@ -6,7 +6,7 @@ import { useMessages } from "../../providers/messages-provider";
 import { useRequestScope } from "../../hooks/use-request-scope";
 import { openRoute } from "../../lib/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, Clock3, Loader2, Search, UserRoundPlus } from "lucide-react";
+import { CheckCircle2, Clock3, UserRoundPlus } from "lucide-react";
 import { toast } from "../ui/toast";
 import { api } from "../../lib/api";
 import { notifyError } from "../../lib/notify-error";
@@ -16,15 +16,20 @@ import type {
   TaskAssigneeOption,
 } from "../../lib/types";
 import { useUiEvents } from "../../hooks/use-ui-events";
+import { CheckMark } from "../ui/checkbox";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { HintIcon } from "../ui/hint-icon";
 import { DialogShell } from "../ui/dialog-shell";
-import { Input } from "../ui/input";
+import { EmptyState, ErrorState, Field, LoadingState } from "../ui/blocks";
+import { OptionListMessage, optionRowClass } from "../ui/option";
+import { SearchInput } from "../ui/search-input";
+import { Spinner } from "../ui/spinner";
 import { Segmented } from "../ui/segmented";
 import { Textarea } from "../ui/textarea";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
-import { glassAvatar, initials, tint } from "../collaboration/presence-avatars";
+import { initials } from "../../lib/initials";
+import { glassAvatar, tint } from "../collaboration/presence-avatars";
 import { toSnakeCase } from "../../lib/utils";
 import { withBasePath } from "../../lib/base-path";
 import { Boundary } from "../pages/boundary";
@@ -269,31 +274,15 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
             { value: "available", label: t("task.filterAvailable", { count: number(counts.available, { format: "integer" }) }) },
           ]}
         />
-        <div className="relative order-2 ml-auto w-full sm:order-none sm:w-56">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            aria-label={t("task.search")}
-            className="h-8 pl-8 text-xs"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t("task.search")}
-          />
-        </div>
+        <SearchInput className="order-2 ml-auto h-8 w-full sm:order-none sm:w-56" placeholder={t("task.search")} value={query} onValueChange={setQuery} />
       </div>
       <div className="overflow-hidden rounded-field border border-border bg-card">
         {loading ? (
-          <div className="flex items-center gap-2 px-3 py-5 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" /> {t("task.loading")}
-          </div>
+          <LoadingState rows={3} />
         ) : error ? (
-          <div className="flex items-center justify-between gap-3 px-3 py-3">
-            <p className="text-sm text-destructive">{error}</p>
-            <Button variant="outline" size="sm" tooltip={t("task.retryHint")} onClick={() => void reload()}>{t("task.retry")}</Button>
-          </div>
+          <ErrorState error={error} onRetry={() => void reload()} />
         ) : tasks.length === 0 ? (
-          <div className="flex items-center gap-2 px-3 py-5 text-sm text-muted-foreground">
-            <CheckCircle2 className="size-4" /> {t("task.empty")}
-          </div>
+          <EmptyState icon={CheckCircle2} title={t("task.empty")} />
         ) : (
           <>
             {visibleTasks.length === 0 ? (
@@ -368,20 +357,18 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
                         <div className="flex flex-wrap justify-end gap-1.5">
                           {readOnly ? null : task.status === "OPEN" ? (
                             <Button
-                              className="h-8"
                               size="sm"
                               tooltip={t("task.claimHint")}
                               onClick={() => void claim(task)}
                               disabled={busy === task.id}
                             >
-                              {busy === task.id ? <Loader2 className="animate-spin" /> : null}
+                              {busy === task.id ? <Spinner /> : null}
                               {t("task.claim")}
                             </Button>
                           ) : (
                             <>
                               {task.outcomes.map((outcome) => (
                                 <Button
-                                  className="h-8"
                                   key={outcome}
                                   size="sm"
                                   variant="outline"
@@ -393,7 +380,6 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
                                 </Button>
                               ))}
                               <Button
-                                className="h-8"
                                 size="sm"
                                 variant="outline"
                                 tooltip={t("task.delegateHint")}
@@ -405,7 +391,6 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
                             </>
                           )}
                           <Button
-                            className="h-8"
                             size="sm"
                             variant="ghost"
                             tooltip={t("task.historyHint")}
@@ -423,7 +408,7 @@ function TaskInboxBody({ title, hint }: TaskInboxProps) {
           </>
         )}
       </div>
-      {nextCursor && <Button variant="outline" size="sm" disabled={loadingMore} tooltip={false}
+      {nextCursor && <Button className="mt-3" variant="outline" size="sm" disabled={loadingMore} tooltip={false}
         onClick={() => void loadMore()}>{t("task.loadMore")}</Button>}
 
       {completing ? (
@@ -487,7 +472,7 @@ function ConfirmOutcomeDialog({
         <>
           <Button variant="ghost" tooltip={false} onClick={onClose} disabled={submitting}>{t("action.cancel")}</Button>
           <Button tooltip={t("task.confirmHint")} onClick={onConfirm} disabled={submitting}>
-            {submitting ? <Loader2 className="animate-spin" /> : null}
+            {submitting ? <Spinner /> : null}
             {t("task.confirm", { outcome: humanize(outcome) })}
           </Button>
         </>
@@ -525,12 +510,12 @@ function TaskHistoryDialog({
       title={t("task.historyTitle")}
       description={task.title}
       onOpenChange={(open) => { if (!open) onClose(); }}
-      footer={<>{hasMore && <Button variant="outline" tooltip={false} disabled={loading} onClick={onLoadMore}>{t("task.historyMore")}</Button>}
+      footer={<>{hasMore && <Button variant="outline" tooltip={false} disabled={loading} onClick={onLoadMore}>{loading ? <Spinner /> : null}{t("task.historyMore")}</Button>}
         <Button variant="ghost" tooltip={false} onClick={onClose}>{t("action.close")}</Button></>}
     >
-      {loading ? (
-        <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" /> {t("task.historyLoading")}
+      {loading && events.length === 0 ? (
+        <div role="status" className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+          <Spinner /> {t("task.historyLoading")}
         </div>
       ) : events.length === 0 ? (
         <p className="py-4 text-sm text-muted-foreground">{t("task.historyEmpty")}</p>
@@ -573,7 +558,7 @@ function DelegateTaskDialog({
 }) {
   const t = useMessages();
   const [query, setQuery] = useState("");
-  const [options, setOptions] = useState<TaskAssigneeOption[]>([]);
+  const [options, setOptions] = useState<TaskAssigneeOption[] | null>(null);
   const [target, setTarget] = useState<TaskAssigneeOption | null>(null);
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -619,67 +604,56 @@ function DelegateTaskDialog({
           <Button
             tooltip={t(!target ? "task.delegateChoose" : !reason.trim() ? "task.delegateReason" : "task.delegateConfirm")}
             onClick={() => void submit()} disabled={!target || !reason.trim() || submitting}>
-            {submitting ? <Loader2 className="animate-spin" /> : <UserRoundPlus />}
+            {submitting ? <Spinner /> : <UserRoundPlus />}
             {t("task.delegate")}
           </Button>
         </>
       }
     >
-      <div className="space-y-4">
-        <div className="space-y-2">
-          <label htmlFor="task-assignee-search" className="text-sm font-medium">{t("task.employee")}</label>
-          <Input
-            id="task-assignee-search"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setTarget(null);
-            }}
-            placeholder={t("task.employeeSearch")}
-          />
-          <div className="max-h-44 space-y-1 overflow-y-auto">
-            {options.map((option) => (
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1.5">
+          <Field label={t("task.employee")} required>
+            <SearchInput
+              value={query}
+              onValueChange={(next) => {
+                setQuery(next);
+                setTarget(null);
+              }}
+              placeholder={t("task.employeeSearch")}
+            />
+          </Field>
+          <div className="h-44 overflow-y-auto rounded-field border border-border p-1">
+            {options?.length === 0 ? <OptionListMessage>{t("empty.noMatches")}</OptionListMessage> : null}
+            {options === null ? <OptionListMessage><Spinner />{t("loading.searching")}</OptionListMessage> : null}
+            {options?.map((option) => (
               <button
                 key={option.actorId}
                 type="button"
-                className={`w-full rounded-field border px-3 py-2 text-left text-sm ${
-                  target?.actorId === option.actorId
-                    ? "border-primary bg-primary/10"
-                    : "border-border hover:bg-muted"
-                }`}
+                aria-pressed={target?.actorId === option.actorId}
+                className={optionRowClass}
                 onClick={() => {
                   setTarget(option);
                   setQuery(option.display);
                 }}
               >
-                <span className="flex items-center gap-2">
-                  <PersonAvatar
-                    person={option}
-                    id={option.actorId}
-                    display={option.display}
-                    size="size-8"
-                  />
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">{option.display}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {option.username}
-                    </span>
-                  </span>
+                <PersonAvatar person={option} id={option.actorId} display={option.display} size="size-7" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{option.display}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{option.username}</span>
                 </span>
+                <CheckMark checked={target?.actorId === option.actorId} />
               </button>
             ))}
           </div>
         </div>
-        <div className="space-y-2">
-          <label htmlFor="task-delegation-reason" className="text-sm font-medium">{t("task.reason")}</label>
+        <Field label={t("task.reason")} required>
           <Textarea
-            id="task-delegation-reason"
             rows={3}
             value={reason}
             onChange={(event) => setReason(event.target.value)}
             placeholder={t("task.reasonPlaceholder")}
           />
-        </div>
+        </Field>
       </div>
     </DialogShell>
   );

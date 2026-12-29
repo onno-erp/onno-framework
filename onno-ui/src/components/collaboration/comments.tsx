@@ -5,7 +5,7 @@ import { useUiEvents } from "../../hooks/use-ui-events";
 import { openRoute } from "../../lib/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { notifyError } from "../../lib/notify-error";
-import { Send, Trash2, MessageSquare, AtSign, Hash, Reply, X, Plus, SmilePlus } from "lucide-react";
+import { Send, Trash2, MessageSquare, AtSign, Hash, Reply, Plus, SmilePlus } from "lucide-react";
 import {
   api,
   type CommentView,
@@ -14,7 +14,13 @@ import {
   type MentionSuggestion,
 } from "../../lib/api";
 import { cn } from "../../lib/utils";
+import { initials } from "../../lib/initials";
+import { shortcutLabel } from "../../lib/keybindings";
 import { Button } from "../ui/button";
+import { ClearButton, FieldButton } from "../ui/field-button";
+import { optionRowClass } from "../ui/option";
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
+import { Spinner } from "../ui/spinner";
 import { useMessages } from "../../providers/messages-provider";
 import { linkify } from "../../lib/linkify";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
@@ -39,14 +45,6 @@ const MENTION_TOKEN =
 type Pick = { marker: "@" | "#"; display: string; kind: "catalogs" | "documents"; name: string; id: string };
 
 const QUICK_REACTIONS = ["👍", "❤️", "🎉", "👀", "✅"];
-
-// Up to two initials from a display name, for the author avatar.
-function initials(name: string | null): string {
-  if (!name) return "?";
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
-}
 
 // Route to a mentioned record through the same host event other widgets use to open a row/detail.
 function openMention(m: { kind: string; name: string; id: string }) {
@@ -147,6 +145,9 @@ function formatHint(s: MentionSuggestion, date: Formatters["date"]): string | nu
     ? date(s.hint, SHORT_DATE) || s.hint
     : s.hint ?? null;
 }
+
+// A comment's own buttons wait for the pointer or the focus; a touch screen has no hover, so there they stay.
+const commentAction = "[@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100";
 
 function ReactionButton({
   reaction,
@@ -481,31 +482,31 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
             onClick={readOnly ? undefined : () => void toggleReaction(c.id, reaction.emoji)}
           />
         ))}
-        {!readOnly && <button
-          type="button"
-          onClick={() => setOpenReactionFor((open) => (open === c.id ? null : c.id))}
-          aria-expanded={reactionPickerOpen}
-          aria-label={t("comments.chooseReaction")}
-          title={t("comments.react")}
-          className="grid size-6 place-items-center rounded-full border border-border bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <SmilePlus className="size-3.5" aria-hidden="true" />
-        </button>}
-        {!readOnly && reactionPickerOpen ? (
-          <div className="absolute left-0 top-full z-20 mt-1 flex gap-1 rounded-full border border-border bg-popover p-1 shadow-raised">
+        {!readOnly && <Popover open={reactionPickerOpen} onOpenChange={(open) => setOpenReactionFor(open ? c.id : null)}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label={t("comments.chooseReaction")}
+              title={t("comments.react")}
+              className="grid size-6 place-items-center rounded-full border border-border bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <SmilePlus className="size-3.5" aria-hidden="true" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="flex w-auto gap-1 rounded-full p-1">
             {QUICK_REACTIONS.map((emoji) => (
               <button
                 key={emoji}
                 type="button"
                 onClick={() => void toggleReaction(c.id, emoji)}
                 aria-label={t("comments.reactWith", { emoji })}
-                className="grid size-7 place-items-center rounded-full text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="grid size-7 place-items-center rounded-full text-sm outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span aria-hidden="true">{emoji}</span>
               </button>
             ))}
-          </div>
-        ) : null}
+          </PopoverContent>
+        </Popover>}
       </div>
     );
   };
@@ -522,34 +523,26 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
           </AvatarFallback>
         </Avatar>
         <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-2">
-            <span className="text-sm font-medium text-foreground">{c.authorName || t("comments.unknownAuthor")}</span>
-            <span className="text-xs text-muted-foreground" title={date(c.createdAt, DATE_TIME) || undefined}>
+          <div className="flex items-center gap-2">
+            <span className="min-w-0 truncate text-sm font-medium text-foreground">{c.authorName || t("comments.unknownAuthor")}</span>
+            <span className="mr-auto shrink-0 text-xs text-muted-foreground" title={date(c.createdAt, DATE_TIME) || undefined}>
               {relativeTime(c.createdAt, { absoluteAfterDays: 7 })}
               {c.editedAt ? ` · ${t("comments.edited")}` : ""}
             </span>
-            {!readOnly && <button
-              type="button"
+            {!readOnly && <FieldButton
+              label={t("comments.reply")}
+              className={commentAction}
               onClick={() => {
                 setReplyTo(c.parentId ? comments?.find((parent) => parent.id === c.parentId) ?? c : c);
                 taRef.current?.focus();
               }}
-              aria-label={t("comments.reply")}
-              title={t("comments.reply")}
-              className="ml-auto grid size-6 shrink-0 place-items-center rounded-control text-muted-foreground opacity-0 transition-colors hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100"
             >
-              <Reply className="size-3.5" aria-hidden="true" />
-            </button>}
+              <Reply aria-hidden="true" />
+            </FieldButton>}
             {!readOnly && c.canDelete ? (
-              <button
-                type="button"
-                onClick={() => remove(c.id)}
-                aria-label={t("comments.delete")}
-                title={t("comments.delete")}
-                className="grid size-6 shrink-0 place-items-center rounded-control text-muted-foreground opacity-0 transition-colors hover:bg-accent hover:text-destructive focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100"
-              >
-                <Trash2 className="size-3.5" aria-hidden="true" />
-              </button>
+              <FieldButton label={t("comments.delete")} className={cn(commentAction, "hover:text-destructive-text")} onClick={() => void remove(c.id)}>
+                <Trash2 aria-hidden="true" />
+              </FieldButton>
             ) : null}
           </div>
           <p className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">
@@ -606,8 +599,9 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
         </ul>
       )}
 
-      {nextCursor && <button type="button" disabled={loadingMore} onClick={() => void loadMore()}
-        className="mt-3 rounded-control border px-3 py-1.5 text-sm">{t("comments.loadMore")}</button>}
+      {nextCursor && <Button type="button" variant="outline" size="sm" className="mt-3" tooltip={false} disabled={loadingMore} onClick={() => void loadMore()}>
+        {loadingMore ? <Spinner /> : null}{t("comments.loadMore")}
+      </Button>}
       </>}
       {!readOnly && <div className={composerOnly ? "relative" : "relative mt-4"}>
         {replyTo ? (
@@ -616,56 +610,28 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
             <span className="min-w-0 flex-1 truncate">
               {t("comments.replyTo", { name: replyTo.authorName || t("comments.unknownAuthor") })}
             </span>
-            <button
-              type="button"
-              onClick={() => setReplyTo(null)}
-              aria-label={t("comments.cancelReply")}
-              title={t("comments.cancelReply")}
-              className="grid size-5 shrink-0 place-items-center rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <X className="size-3.5" aria-hidden="true" />
-            </button>
+            <ClearButton label={t("comments.cancelReply")} className="-mr-1" onClick={() => setReplyTo(null)} />
           </div>
         ) : null}
 
         <div className="relative">
           <div className="relative flex items-end gap-2 rounded-card border border-input bg-muted p-2 focus-within:ring-2 focus-within:ring-ring">
-            <button
-              type="button"
-              onClick={() => setInsertMenuOpen((open) => !open)}
-              aria-label={t("comments.insert")}
-              aria-expanded={insertMenuOpen}
-              className="grid size-9 shrink-0 place-items-center rounded-control border border-border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              disabled={busy || disabled}
-            >
-              <Plus className="size-4" aria-hidden="true" />
-            </button>
-            {insertMenuOpen ? (
-              <div className="absolute bottom-full left-2 z-30 mb-1 w-48 rounded-card border border-border bg-popover p-1 shadow-raised">
-                <button
-                  type="button"
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    insertMarker("@");
-                  }}
-                  className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <AtSign className="size-4 text-muted-foreground" aria-hidden="true" />
-                  {t("comments.mention")}
-                </button>
-                <button
-                  type="button"
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    insertMarker("#");
-                  }}
-                  className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <Hash className="size-4 text-muted-foreground" aria-hidden="true" />
-                  {t("comments.reference")}
-                </button>
-              </div>
-            ) : null}
+            <Popover open={insertMenuOpen} onOpenChange={setInsertMenuOpen}>
+              <PopoverTrigger asChild>
+                <Button type="button" variant="ghost" size="icon" className="shrink-0 text-muted-foreground" tooltip={t("comments.insert")} aria-label={t("comments.insert")} disabled={busy || disabled}>
+                  <Plus aria-hidden="true" />
+                </Button>
+              </PopoverTrigger>
+              {/* Not a DropdownMenu: that gives the focus back to its button, and the "@" just typed needs it in the text. */}
+              <PopoverContent side="top" align="start" className="w-52 p-1" onCloseAutoFocus={(event) => { event.preventDefault(); taRef.current?.focus(); }}>
+                {([["@", AtSign, "comments.mention"], ["#", Hash, "comments.reference"]] as const).map(([marker, Icon, label]) => (
+                  <button key={marker} type="button" className={optionRowClass} onClick={() => insertMarker(marker)}>
+                    <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
+                    {t(label)}
+                  </button>
+                ))}
+              </PopoverContent>
+            </Popover>
             <textarea
               ref={taRef}
               value={body}
@@ -679,15 +645,10 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
               className="flex max-h-32 min-h-9 w-full resize-none border-0 bg-transparent px-1 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none disabled:opacity-50"
               disabled={busy || disabled}
             />
-            <button
-              type="button"
-              onClick={submit}
-              disabled={!canSend}
-              aria-label={t(busy ? "comments.posting" : composerOnly ? "comments.sendNote" : "comments.send")}
-              className="grid size-9 shrink-0 place-items-center rounded-control bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
-            >
-              <Send className="size-4" aria-hidden="true" />
-            </button>
+            <Button type="button" size="icon" className="shrink-0" tooltip={false} onClick={() => void submit()} disabled={!canSend}
+              aria-label={t(busy ? "comments.posting" : composerOnly ? "comments.sendNote" : "comments.send")}>
+              {busy ? <Spinner /> : <Send aria-hidden="true" />}
+            </Button>
           </div>
           {pickerOpen ? (
             <ul
@@ -706,10 +667,8 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
                         choose(s);
                       }}
                       onMouseEnter={() => setActive(i)}
-                      className={cn(
-                        "flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-sm transition-colors",
-                        i === active ? "bg-accent text-accent-foreground" : "hover:bg-accent/60"
-                      )}
+                      data-active={i === active}
+                      className={optionRowClass}
                       role="option"
                       aria-selected={i === active}
                     >
@@ -735,7 +694,7 @@ export function CommentThread({ target, composerOnly = false, onPosted, onDraftC
           ) : null}
         </div>
         <p className="mt-1.5 flex items-center gap-1 text-xs text-muted-foreground">
-          {t("comments.shortcuts", { shortcut: "⌘↵" })}
+          {t("comments.shortcuts", { shortcut: shortcutLabel({ key: "Enter", mod: true }) })}
         </p>
       </div>}
     </div>

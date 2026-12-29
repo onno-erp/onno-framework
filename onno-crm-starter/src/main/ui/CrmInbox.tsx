@@ -434,7 +434,7 @@ function InboxBody({ toolbar, chrome, loading, rows: channelRows, total, open, s
           layout={{start:["title"], end:["count"], secondary:["controls"], ...chrome?.list}}
           compactLayout={chrome?.mobileList}
           items={[
-            {id:"title",content:<span className="text-sm font-semibold">{t("crm.inbox.conversations")}</span>},
+            {id:"title",content:<span className="text-sm font-medium">{t("crm.inbox.conversations")}</span>},
             {id:"count",content:<span className="whitespace-nowrap text-xs text-muted-foreground">{conversationCount(total, channelRows.length)}</span>},
             {id:"controls",content:<div className="min-w-0 w-full">{toolbar}</div>},
           ]} />}
@@ -442,7 +442,7 @@ function InboxBody({ toolbar, chrome, loading, rows: channelRows, total, open, s
         <div ref={folderSlideRef} className="crm-folder-slide relative min-h-0 min-w-0 w-full flex-1 overflow-hidden" data-open={!!activeFolder}>
           <div data-slide-page="root" ref={rootListRef} className="crm-folder-page crm-folder-root flex min-h-0 min-w-0 flex-col" aria-hidden={!!activeFolder} {...(activeFolder ? {inert: true} : {})}>
             {!toolbar && <div className="flex min-h-16 shrink-0 flex-col justify-center border-b border-border/50 px-3 py-3">
-              <div className="text-sm font-semibold">{t("crm.inbox.conversations")}</div>{chatGroups.error && <p role="alert" className="text-xs text-destructive">{chatGroups.error}</p>}
+              <div className="text-sm font-medium">{t("crm.inbox.conversations")}</div>{chatGroups.error && <p role="alert" className="text-xs text-destructive-text">{chatGroups.error}</p>}
               <div className="mt-0.5 text-[11px] text-muted-foreground">{conversationCount(total, channelRows.length)}{folders.length ? ` · ${t("crm.inbox.folderCount", { count: folders.length })}` : ""}</div>
             </div>}
             <ConversationList {...pagination} active={!activeFolder}>
@@ -457,7 +457,7 @@ function InboxBody({ toolbar, chrome, loading, rows: channelRows, total, open, s
                   const members = folderRows(folder.key);
                   return folderMenu(folder.key, <Button variant="ghost" data-folder-key={folder.key} type="button" onClick={() => openFolder(folder.key)} className="h-auto whitespace-normal font-normal flex w-full items-center gap-3 rounded-field px-3 py-3 text-left hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     <FolderTile folder={folder} />
-                    <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-semibold">{folder.label}</span><span className="mt-1 block truncate text-[11px] text-muted-foreground">{members.map(member => string(member, "customerDisplay", string(member, "description"))).join(", ")}</span></span>
+                    <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-medium">{folder.label}</span><span className="mt-1 block truncate text-[11px] text-muted-foreground">{members.map(member => string(member, "customerDisplay", string(member, "description"))).join(", ")}</span></span>
                     <span className="text-xs tabular-nums text-muted-foreground">{members.length}</span><ChevronRight className="size-4 shrink-0 text-muted-foreground" />
                   </Button>);
                 });
@@ -469,7 +469,7 @@ function InboxBody({ toolbar, chrome, loading, rows: channelRows, total, open, s
             <div className="flex min-h-16 shrink-0 items-center gap-2 border-b border-border/50 px-3 py-3">
               <Button variant="ghost" size="sm" aria-label={t("crm.inbox.back")} onClick={() => setFolderKey(null)}><ArrowLeft className="size-4" /></Button>
               {displayedFolder && <FolderTile folder={displayedFolder} size="size-8" icon={16} />}
-              <div className="min-w-0"><div className="truncate text-sm font-semibold">{displayedFolder?.label}</div><div className="mt-0.5 text-[11px] text-muted-foreground">{t("crm.inbox.chatsInView", { count: detailRows.length })}</div></div>
+              <div className="min-w-0"><div className="truncate text-sm font-medium">{displayedFolder?.label}</div><div className="mt-0.5 text-[11px] text-muted-foreground">{t("crm.inbox.chatsInView", { count: detailRows.length })}</div></div>
               {!readOnly && chatGroups.groups.filter(group => group.key === displayedFolder?.key).map(group => <ChatGroupMenu key={group.key} button className="ml-auto shrink-0" group={group} change={chatGroups.change} />)}
             </div>
             <ConversationList {...pagination} active={!!activeFolder}>
@@ -496,7 +496,7 @@ function InboxBody({ toolbar, chrome, loading, rows: channelRows, total, open, s
                 {id:"scheduleCall",content:action(config, "logActivity") && <ScheduleCall customerId={String(selected.customer)} conversationId={String(selected.id)} onSaved={chat.reload} onInvitation={insertInvitation} />},
                 {id:"logActivity",content:action(config, "logActivity") && <LogActivity customerId={String(selected.customer)} conversationId={String(selected.id)} onSaved={chat.reload} />},
                 {id:"extensions",content:<ExtensionSlot name="crm.chat.header" context={extensionContext} className="flex flex-wrap items-center gap-2" />},
-                {id:"title",content:<div className="min-w-0 truncate text-sm font-semibold text-foreground">{string(selected, "customerDisplay", "Customer")}</div>},
+                {id:"title",content:<div className="min-w-0 truncate text-sm font-medium text-foreground">{string(selected, "customerDisplay", "Customer")}</div>},
                 {id:"avatar",content:!compact && <CrmAvatar name={string(selected, "customerDisplay", "Customer")} url={customerAvatarUrl} className="size-9" />},
                 {id:"contact",content:<Button ref={contactPanelToggleRef} variant={compact ? "ghost" : "subtle"} size="toolbar" className={compact ? "size-11 shrink-0 rounded-full p-1" : "w-8 shrink-0 p-0"} aria-label={contactPanelOpen ? t("crm.contact.hide") : t("crm.contact.show")} title={t("crm.contact.details")} aria-expanded={contactPanelOpen} aria-controls={contactPanelId} onClick={() => setContactPanelOpen(value => !value)}>{compact ? <CrmAvatar name={string(selected, "customerDisplay", "Customer")} url={customerAvatarUrl} className="size-9" /> : <ContactRound className="size-4" />}</Button>},
               ]} />
@@ -535,7 +535,7 @@ function InboxBody({ toolbar, chrome, loading, rows: channelRows, total, open, s
           onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); closeContactPanel(); } }}>
           <div className="flex min-h-16 shrink-0 items-center justify-between gap-2 border-b border-border/50 px-3 py-2">
             {compact && <Button ref={contactPanelCloseRef} size="sm" variant="ghost" aria-label={t("crm.contact.close")} onClick={closeContactPanel}><ArrowLeft className="size-4" /></Button>}
-            <span className={compact ? "flex-1 text-center text-sm font-semibold" : "text-sm font-semibold"}>{t("crm.contact.details")}</span>
+            <span className={compact ? "flex-1 text-center text-sm font-medium" : "text-sm font-medium"}>{t("crm.contact.details")}</span>
             {compact ? <span className="w-9" /> : <Button ref={contactPanelCloseRef} size="sm" variant="ghost" aria-label={t("crm.contact.close")} onClick={closeContactPanel}><X className="size-4" /></Button>}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">

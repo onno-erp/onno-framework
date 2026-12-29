@@ -594,7 +594,7 @@ Give the type a display `title` and each value a human/localized label with `@En
 in list cells, the dropdown, and `FieldDisplay` — **without** renaming the constants (their names
 key the stored UUIDs and any importers/filters that map to them). An optional `color` paints the
 value: a **status dot** beside the label in list cells, a pill in read-only displays. It rides the logical read API as
-`FieldColor` and `enumValues[].color`. The form dropdown uses the text label and a radio indicator.
+`FieldColor` and `enumValues[].color`. The form dropdown shows the same dot.
 
 ```java
 @Enumeration(name = "Order Statuses", title = "Статусы заказов")
@@ -1370,7 +1370,8 @@ in one `EntityCustomization<E>` per entity**, its own file `entities/Orders.ts`
 `defineApp({ entities: { Orders: orders } })`. It applies wherever the entity shows — its default
 list and form, embedded `<EntityList entity="Orders" />`, custom pages: `icon`, `singular` (`"order"`: "New order"), `list` (columns,
 filters, grouping, calendar, timeline, …), `form`, `fields`, `rowStyle`, `commands`, `recordPanels`,
-`comments`, `relations`. Selection and order are always explicit arrays (`list.columns`, `form.fields`); `fields`
+`comments`, `reference` (`{ secondary: ["city", "email"] }`, the line under each name in every picker of
+the entity), `relations`. Selection and order are always explicit arrays (`list.columns`, `form.fields`); `fields`
 is presentation only, keyed by field (`"items.book"` for line columns) — its key order selects and
 orders nothing. Logical entity names are checked against the generated model. Phones show the same
 `list.columns` as two-line rows (title, amount, status, then the rest); no separate phone configuration.

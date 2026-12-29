@@ -62,12 +62,12 @@ public class OrderCommands implements Commands<Order> {
                 .roles("MANAGER")
                 .run(this::requestApproval);
 
-        // Advance to the next lifecycle status, titled "→ <next>" per order. The fixed title is what
+        // Advance to the next lifecycle status, titled "Mark as <next>" per order. The fixed title is what
         // surfaces without a single order in hand (a batch over a selection, an MCP tool) show.
         c.command("advance").title("Advance")
                 .title(row -> {
                     OrderStatus st = row.enumValue(Order::getStatus, OrderStatus.class);
-                    return "→ " + (st == null ? OrderStatus.CONFIRMED.name() : next(st).name());
+                    return "Mark as " + labelOf(st == null ? OrderStatus.CONFIRMED : next(st)).toLowerCase();
                 })
                 .description("Moves the order to its next lifecycle status (New → Confirmed → Shipped → Completed).")
                 .availableWhen(row -> !terminal(row.enumValue(Order::getStatus, OrderStatus.class)))

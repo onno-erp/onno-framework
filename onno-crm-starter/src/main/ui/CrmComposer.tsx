@@ -177,7 +177,7 @@ export function CcField({ composer, disabled, autoFocus = false }: { composer: C
           onBlur={() => { if (text.trim()) add(text); }} />
       </div>
     </div>
-    {invalid && <p id={errorId} role="alert" className="ml-14 text-[10px] text-destructive">{invalid}</p>}
+    {invalid && <p id={errorId} role="alert" className="ml-14 text-[10px] text-destructive-text">{invalid}</p>}
   </div>;
 }
 
@@ -299,7 +299,7 @@ export function CrmComposerFields({ conversation, composer, config, surface = "i
       <span className="flex-1">{replyState.message}</span>
       {replyState.retry && <Button variant="ghost" aria-label={t("crm.chat.checkAgain")} className={compact && inline ? "size-10 shrink-0 p-0" : undefined} onClick={() => void conversation.reload()}>{compact && inline ? <RefreshCw className="size-4" /> : t("crm.chat.checkAgain")}</Button>}
     </div>}
-    {error && <p role="alert" className="mt-2 text-xs text-destructive">{error}</p>}
+    {error && <p role="alert" className="mt-2 text-xs text-destructive-text">{error}</p>}
   </>;
 }
 
@@ -424,7 +424,7 @@ export function CrmComposer({ conversation, composer, config, compact = false, l
         {mode === "note" ? t("crm.composer.noteHint") : ""}
       </span>
       {expandable && composer.canExpand && <Button type="button" variant="ghost" size="toolbar" className="size-8 shrink-0 p-0" aria-haspopup="dialog"
-        aria-label={t("crm.composer.expand")} title={t("crm.composer.expand")} onClick={() => setExpanded(true)}>
+        aria-label={t("crm.composer.expand")} tooltip={t("crm.composer.expand")} onClick={() => setExpanded(true)}>
         <Maximize2 className="size-4" aria-hidden="true" />
       </Button>}
     </span>

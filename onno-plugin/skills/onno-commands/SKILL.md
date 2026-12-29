@@ -237,7 +237,8 @@ So: give every command an agent-readable `description`, a fixed `title`, typed i
   through the posting service, not by flipping `posted`.
 - Inputs arrive as strings (`ctx.input`); parse numbers/dates/ids defensively.
 - Presentation (placement, icon, inline row button, primary button) is React:
-  `commands: { cancel: { icon: "ban" }, advance: { placement: "row", icon: "arrow-right" } }`.
+  `commands: { cancel: { icon: Ban }, advance: { placement: "row", icon: ArrowRight } }`. There is no
+  default icon: a command without one shows its title.
 
 Read [references/examples.md](references/examples.md) for the example app's complete
 `OrderCommands`.

@@ -77,9 +77,6 @@ export const BUILT_IN_ACTION_ICONS: Record<string, string> = {
   openInList: "list",
 };
 
-/** The icon a command shows when nothing names one. */
-export const DEFAULT_COMMAND_ICON = "circle-dot";
-
 /** A command with its presentation resolved. */
 export type PresentedCommand = CommandDescriptor & {
   placement: CommandPlacement;
@@ -114,17 +111,15 @@ export function presentCommands(
   });
 }
 
-/** The icon to draw for a command on `record` (a per-record function falls back on failure). */
-export function commandIcon(command: { icon?: PresentedCommand["icon"] }, record?: EntityRecord | null): IconSource {
+/** The icon to draw for a command on `record`; undefined when nothing names one, and the title stands alone. */
+export function commandIcon(command: { icon?: PresentedCommand["icon"] }, record?: EntityRecord | null): IconSource | undefined {
   const icon = command.icon;
-  if (typeof icon === "function") {
-    try {
-      return (record ? icon(record) : null) || DEFAULT_COMMAND_ICON;
-    } catch {
-      return DEFAULT_COMMAND_ICON;
-    }
+  if (typeof icon !== "function") return icon || undefined;
+  try {
+    return (record && icon(record)) || undefined;
+  } catch {
+    return undefined;
   }
-  return icon || DEFAULT_COMMAND_ICON;
 }
 
 /**
@@ -146,7 +141,7 @@ export function presentRecordActions(
       key: a.key,
       url: a.url,
       label: p.title || a.title || builtInTitle(a.key),
-      icon: p.icon && typeof p.icon !== "function" ? p.icon : BUILT_IN_ACTION_ICONS[a.key] ?? DEFAULT_COMMAND_ICON,
+      icon: p.icon && typeof p.icon !== "function" ? p.icon : BUILT_IN_ACTION_ICONS[a.key],
       tone: a.danger ? "danger" : placement === "primary" ? "accent" : "normal",
       placement,
     });

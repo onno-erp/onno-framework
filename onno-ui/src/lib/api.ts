@@ -864,11 +864,12 @@ export const api = {
   /** Calendar window with continuation metadata; row-shaped widgets must retain `hasMore`. */
   listCatalogWindowPage: (name: string, params: URLSearchParams) =>
     fetchJson<CollectionPage<EntityRecord>>(`${BASE}/list/catalogs/${toSnakeCase(name)}?${params.toString()}`),
+  /** Silent: the picker shows a failed search in its own list, with a retry. */
   searchRefOptions: (request: RefOptionSearch) =>
     fetchJson<EntityRecord[]>(`${BASE}/ref-options/search`, {
       method: "POST",
       body: JSON.stringify(request),
-    }),
+    }, { silent: true }),
   /**
    * The target's list descriptor for the "Show all…" picker dialog (#411): its default columns
    * and filters, no write affordances.

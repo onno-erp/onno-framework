@@ -62,9 +62,9 @@ describe("RecordForm nullable enums (#270)", () => {
 
     const select = screen.getByRole("combobox");
     expect(select).toHaveTextContent("Active");
-    expect(select.querySelector('[style*="background-color"]')).toBeNull();
+    expect(select.querySelector('[style*="background-color"]')).not.toBeNull();
     fireEvent.keyDown(select, { key: "ArrowDown" });
-    expect((await screen.findByRole("option", { name: "Active" })).querySelector('[style*="background-color"]')).toBeNull();
+    expect((await screen.findByRole("option", { name: "Active" })).querySelector('[style*="background-color"]')).not.toBeNull();
     fireEvent.click(await screen.findByRole("option", { name: "No selection" }));
     fireEvent.click(screen.getByRole("button", { name: "Write" }));
 

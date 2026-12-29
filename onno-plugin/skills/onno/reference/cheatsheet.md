@@ -422,7 +422,7 @@ because they are not Java field references.
     `hidden`, `hideInList`, `hideInForm`, `group`, `width: "full"|"half"`, `input: "textarea"|"switch"|"image"|"images"|"file"|"color"|
     "avatar"|"map"`, `format: { money: "USD" } | { number: { decimals, grouping } } | { percent:
     { decimals } } | { date: "short"|"medium"|"long"|"full" | Intl options }`, `render(value,
-    record)`, `placeholder`, `hint`, `refSecondary`, `filterBy: { targetField: formField }`,
+    record)`, `placeholder`, `hint`, `refSecondary` (field or array; for every picker of an entity use its `reference: { secondary: [...] }`), `filterBy: { targetField: formField }`,
     `openButton`, `clearButton`, `uniqueWithinSection`.
   - `pages: [{ path, component, label, icon, roles, when(model), view }]` — `"/"` is home; an
     entity route (`/documents/orders`) replaces that default screen; `:param`/`*` captures reach

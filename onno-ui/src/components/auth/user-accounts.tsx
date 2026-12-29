@@ -1,5 +1,5 @@
 import { useAppReadOnly } from "../../lib/read-only";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Copy, KeyRound, LogOut, Plus, UserRoundCheck, UserRoundX } from "lucide-react";
 import { api, ApiError } from "../../lib/api";
 import { notifyError } from "../../lib/notify-error";
@@ -14,8 +14,12 @@ import { Card, CardContent } from "../ui/card";
 import { DialogShell } from "../ui/dialog-shell";
 import { HintIcon } from "../ui/hint-icon";
 import { Input } from "../ui/input";
-import { Label } from "../ui/label";
-import { useAppLocale, useMessages } from "../../providers/messages-provider";
+import { Field } from "../ui/blocks";
+import { useFormatters } from "../../hooks/use-formatters";
+import { copyToClipboard } from "../../lib/utils";
+import { ActionDialog } from "../actions/action-dialog";
+import { WidgetSkeleton } from "../widgets/widget-state";
+import { useMessages } from "../../providers/messages-provider";
 import { ChangePasswordForm } from "./change-password-form";
 
 const parseRoles = (text: string) =>
@@ -23,9 +27,8 @@ const parseRoles = (text: string) =>
 
 /** A timestamp in the app's language, or a dash. */
 function useWhen() {
-  const locale = useAppLocale();
-  return (iso?: string | null) =>
-    iso ? new Date(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) : "—";
+  const { date } = useFormatters();
+  return (iso?: string | null) => date(iso, { dateStyle: "medium", timeStyle: "short" }) || "—";
 }
 
 /**
@@ -129,7 +132,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
         {unavailable ? (
           <p className="mt-3 text-sm text-muted-foreground">{unavailable}</p>
         ) : !accounts ? (
-          <div className="mt-3 h-24 animate-pulse rounded-control bg-muted/40" />
+          <WidgetSkeleton className="mt-3 h-24" />
         ) : (
           <div className="mt-3 overflow-x-auto">
             <table className="w-full text-sm">
@@ -149,7 +152,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
                       <button
                         disabled={readOnly}
                         type="button"
-                        className="text-left font-medium hover:underline"
+                        className="rounded-field text-left font-medium outline-none enabled:hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                         onClick={() => setEditing(a)}
                       >
                         {a.username}
@@ -183,7 +186,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
                         <Button
                           size="icon"
                           variant="ghost"
-                          className="h-8 w-8"
+                          className="size-8 text-muted-foreground"
                           tooltip={t("users.reset.hint")}
                           aria-label={t("users.reset", { name: a.username })}
                           onClick={() => void reset(a)}
@@ -193,7 +196,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
                         <Button
                           size="icon"
                           variant="ghost"
-                          className="h-8 w-8"
+                          className="size-8 text-muted-foreground"
                           tooltip={t("users.signOut.hint")}
                           aria-label={t("users.signOut", { name: a.username })}
                           onClick={() => void run(t("users.signedOut"), () => api.signOutUserAccount(a.id))}
@@ -203,7 +206,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
                         <Button
                           size="icon"
                           variant="ghost"
-                          className="h-8 w-8"
+                          className="size-8 text-muted-foreground"
                           tooltip={t(a.enabled ? "users.disable.hint" : "users.enable.hint")}
                           aria-label={t(a.enabled ? "users.disable" : "users.enable", { name: a.username })}
                           onClick={() =>
@@ -268,7 +271,7 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
               tooltip={t("users.secret.copy")}
               aria-label={t("users.secret.copy")}
               onClick={() =>
-                navigator.clipboard?.writeText(secret.password).then(() => toast.success(t("users.secret.copied")), () => {})
+                void copyToClipboard(secret.password).then((copied) => { if (copied) toast.success(t("users.secret.copied")); })
               }
             >
               <Copy />
@@ -280,20 +283,28 @@ function UserAccountsBody({ title, hint }: UserAccountsProps) {
   );
 }
 
-function RoleHints({ roles, onPick }: { roles: string[]; onPick: (role: string) => void }) {
-  if (!roles.length) return null;
+const addRole = (text: string, role: string) => parseRoles(`${text} ${role}`).join(", ");
+
+/** The roles as text, with the known ones to pick from under it. */
+function RolesField({ value, onChange, knownRoles }: { value: string; onChange: (value: string) => void; knownRoles: string[] }) {
+  const t = useMessages();
   return (
-    <div className="flex flex-wrap gap-1">
-      {roles.map((r) => (
-        <button key={r} type="button" onClick={() => onPick(r)}>
-          <Badge variant="outline">{r}</Badge>
-        </button>
-      ))}
+    <div className="flex flex-col gap-2">
+      <Field label={t("users.roles")}>
+        <Input placeholder="MANAGER, CLERK" autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} />
+      </Field>
+      {knownRoles.length ? (
+        <div className="flex flex-wrap gap-1">
+          {knownRoles.map((role) => (
+            <Button key={role} type="button" variant="outline" size="toolbar" className="h-7 px-2.5" tooltip={false} onClick={() => onChange(addRole(value, role))}>
+              {role}
+            </Button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
-
-const addRole = (text: string, role: string) => parseRoles(`${text} ${role}`).join(", ");
 
 function CreateUserDialog({
   knownRoles,
@@ -307,66 +318,20 @@ function CreateUserDialog({
   const t = useMessages();
   const [username, setUsername] = useState("");
   const [roles, setRoles] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
 
-  const submit = async (e?: FormEvent) => {
-    e?.preventDefault();
-    setSaving(true);
-    setError(null);
-    try {
-      const created = await api.createUserAccount(username, parseRoles(roles));
-      onCreated(created.account.username, created.temporaryPassword);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSaving(false);
-    }
+  const submit = async () => {
+    const created = await api.createUserAccount(username, parseRoles(roles));
+    onCreated(created.account.username, created.temporaryPassword);
   };
 
   return (
-    <DialogShell
-      title={t("users.new")}
-      description={t("users.new.description")}
-      onOpenChange={(open) => !open && onClose()}
-      size="sm"
-      footer={
-        <>
-          <Button variant="ghost" tooltip={false} onClick={onClose}>
-            {t("action.cancel")}
-          </Button>
-          <Button tooltip={t(username.trim() ? "users.create.hint" : "users.new.needsName")}
-            disabled={saving || !username.trim()} onClick={() => void submit()}>
-            {t("users.create")}
-          </Button>
-        </>
-      }
-    >
-      <form className="flex flex-col gap-3" onSubmit={submit}>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="new-user-name">{t("users.username")}</Label>
-          <Input
-            id="new-user-name"
-            autoFocus
-            autoComplete="off"
-            placeholder="name@company.com"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="new-user-roles">{t("users.roles")}</Label>
-          <Input
-            id="new-user-roles"
-            placeholder="MANAGER, CLERK"
-            value={roles}
-            onChange={(e) => setRoles(e.target.value)}
-          />
-          <RoleHints roles={knownRoles} onPick={(r) => setRoles((t) => addRole(t, r))} />
-        </div>
-        {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-      </form>
-    </DialogShell>
+    <ActionDialog open onOpenChange={(open) => { if (!open) onClose(); }} title={t("users.new")} description={t("users.new.description")}
+      confirmLabel={t("users.create")} disabled={!username.trim()} onConfirm={submit}>
+      <Field label={t("users.username")} required>
+        <Input autoFocus autoComplete="off" placeholder="name@company.com" value={username} onChange={(e) => setUsername(e.target.value)} />
+      </Field>
+      <RolesField value={roles} onChange={setRoles} knownRoles={knownRoles} />
+    </ActionDialog>
   );
 }
 
@@ -384,40 +349,18 @@ function RolesDialog({
   const t = useMessages();
   const when = useWhen();
   const [roles, setRoles] = useState(account.roles.join(", "));
-  const [error, setError] = useState<string | null>(null);
 
   const save = async () => {
-    setError(null);
-    try {
-      await api.updateUserAccount(account.id, { roles: parseRoles(roles) });
-      onSaved();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
+    await api.updateUserAccount(account.id, { roles: parseRoles(roles) });
+    onSaved();
   };
 
   return (
-    <DialogShell
-      title={account.username}
+    <ActionDialog open onOpenChange={(open) => { if (!open) onClose(); }} title={account.username}
       description={t("users.roles.description", { created: when(account.createdAt), password: when(account.passwordChangedAt) })}
-      onOpenChange={(open) => !open && onClose()}
-      size="sm"
-      footer={
-        <>
-          <Button variant="ghost" tooltip={false} onClick={onClose}>
-            {t("action.cancel")}
-          </Button>
-          <Button tooltip={t("users.roles.hint")} onClick={() => void save()}>{t("users.roles.save")}</Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="edit-user-roles">{t("users.roles")}</Label>
-        <Input id="edit-user-roles" value={roles} onChange={(e) => setRoles(e.target.value)} />
-        <RoleHints roles={knownRoles} onPick={(r) => setRoles((t) => addRole(t, r))} />
-        {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-      </div>
-    </DialogShell>
+      confirmLabel={t("users.roles.save")} onConfirm={save}>
+      <RolesField value={roles} onChange={setRoles} knownRoles={knownRoles} />
+    </ActionDialog>
   );
 }
 
@@ -465,7 +408,7 @@ function ChangePasswordBody({ title, hint }: ChangePasswordProps) {
           {readOnly ? (
             <p className="text-sm text-muted-foreground">{t("password.readOnly")}</p>
           ) : supported === null ? (
-            <div className="h-24 animate-pulse rounded-control bg-muted/40" />
+            <WidgetSkeleton className="h-24" />
           ) : supported ? (
             <ChangePasswordForm onChanged={() => { toast.success(t("password.changed")); }} />
           ) : (

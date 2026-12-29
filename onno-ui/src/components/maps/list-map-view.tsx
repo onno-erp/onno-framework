@@ -1,7 +1,7 @@
 import { shortRecordNumber } from "../../lib/record-number";
 import { useEntityEvents } from "../../hooks/use-entity-events";
 import { useEffect, useMemo, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Spinner } from "../ui/spinner";
 import type { Feature } from "geojson";
 import { featuresFromRow, geoSourceFrom, type GeoSource } from "../../lib/geo";
 import { MapView } from "./map-view";
@@ -146,7 +146,7 @@ export function ListMapView({
         )}
         style={fill ? undefined : { height }}
       >
-        <Loader2 className="mr-2 size-4 animate-spin" /> {t("loading.generic")}
+        <Spinner className="mr-2" /> {t("loading.generic")}
       </div>
     );
   }

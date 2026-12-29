@@ -1,4 +1,4 @@
-import { Badge, Button, HintIcon, parseApiError, text as t, toast, useTranslate } from "@onno/ui";
+import { Badge, Button, ErrorState, HintIcon, LoadingState, locale, parseApiError, text as t, toast, useTranslate } from "@onno/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, FileSpreadsheet, FileText, RotateCcw, Upload } from "@onno/ui/icons";
 
@@ -78,7 +78,7 @@ function TemplateRow({ form, uploadsEnabled, reload }: { form: TemplateInfo; upl
     }
   };
 
-  const uploadedAt = form.uploadedAt ? new Date(form.uploadedAt).toLocaleString() : "";
+  const uploadedAt = form.uploadedAt ? new Date(form.uploadedAt).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" }) : "";
   return (
     <li className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3 last:border-b-0">
       <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -163,8 +163,8 @@ export function PrintTemplates({ title, hint }: { title?: string; hint?: string 
     void load();
   }, [load]);
 
-  if (error) return <p role="alert" className="text-sm text-destructive">{error}</p>;
-  if (!data) return null;
+  if (error && !data) return <ErrorState error={error} onRetry={() => { setError(""); void load(); }} />;
+  if (!data) return <LoadingState rows={3} />;
   return (
     <section className="flex flex-col gap-3">
       <h3 className="flex items-center gap-1.5 text-sm font-medium">{title || msg("title")}<HintIcon text={hint} size={13} /></h3>
