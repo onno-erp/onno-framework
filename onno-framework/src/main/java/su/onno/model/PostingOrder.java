@@ -12,7 +12,8 @@ public enum PostingOrder {
 
     /**
      * A backdated post or unpost restores later documents that wrote to the same chronological
-     * register, then reposts them oldest-first.
+     * register, then reposts them oldest-first. {@code @Dimension(sequenceKey = true)} limits this to
+     * the documents the change can reach.
      */
     CHRONOLOGICAL
 }

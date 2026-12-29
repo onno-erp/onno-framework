@@ -15,6 +15,7 @@ import net.jqwik.api.Label;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import net.jqwik.api.Tag;
+import net.jqwik.api.constraints.IntRange;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -57,6 +58,29 @@ class ChronologicalPostingProperties {
     }
 
     /**
+     * One document is first posted on another date, then moved to its own date by a repost. Every
+     * document between the two dates was costed with or without it and must be recalculated.
+     */
+    @Property(tries = 100)
+    @Label("CHRONOLOGICAL register: a repost with another date == date-order posting")
+    void repostWithAnotherDateEqualsDateOrder(@ForAll("scenarios") Scenario scenario,
+                                              @ForAll @IntRange(max = 6) int pick,
+                                              @ForAll @IntRange(max = 8) int firstDay) {
+        Run reference = dateOrderedRun(scenario.documents());
+
+        Run run = new Run(scenario.documents());
+        DocumentObject moved = run.documents.get(pick % run.documents.size());
+        LocalDateTime date = moved.getDate();
+        moved.setDate(run.base.plusDays(firstDay).plusHours(1));
+        Assume.that(run.postAll(scenario.postingOrder())); // valid on the first date as well
+        moved.setDate(date);
+        // Movements are staged against the current balance first, which can be empty by now.
+        Assume.that(run.tryRepost(moved));
+
+        assertSameState(scenario.documents(), run, reference);
+    }
+
+    /**
      * Same property when several documents share one timestamp. DISABLED: it fails today. The restoration orders documents
      * by (date, id) ({@code PostingEngine.documentOrder}) but only reverses documents dated
      * <em>strictly</em> after the requested one, so an equal-timestamp document posted earlier is
@@ -80,8 +104,15 @@ class ChronologicalPostingProperties {
     }
 
     private void assertOrderIndependent(Scenario scenario) {
-        List<Spec> specs = scenario.documents();
+        Run reference = dateOrderedRun(scenario.documents());
 
+        Run shuffled = new Run(scenario.documents());
+        assertThat(shuffled.postAll(scenario.postingOrder())).as("some document can always be posted").isTrue();
+
+        assertSameState(scenario.documents(), shuffled, reference);
+    }
+
+    private static Run dateOrderedRun(List<Spec> specs) {
         Run reference = new Run(specs);
         List<Integer> dateOrder = new ArrayList<>();
         for (int i = 0; i < specs.size(); i++) dateOrder.add(i);
@@ -91,19 +122,10 @@ class ChronologicalPostingProperties {
             boolean posted = reference.tryPost(index);
             Assume.that(posted); // only scenarios that are valid in date order
         }
+        return reference;
+    }
 
-        Run shuffled = new Run(specs);
-        List<Integer> pending = new ArrayList<>(scenario.postingOrder());
-        while (!pending.isEmpty()) {
-            List<Integer> rejected = new ArrayList<>();
-            for (int index : pending) {
-                if (!shuffled.tryPost(index)) rejected.add(index);
-            }
-            assertThat(rejected).as("some document can always be posted; stuck with %s", rejected)
-                    .hasSizeLessThan(pending.size());
-            pending = rejected;
-        }
-
+    private static void assertSameState(List<Spec> specs, Run shuffled, Run reference) {
         assertThat(shuffled.totals()).as("final totals").isEqualTo(reference.totals());
         for (int i = 0; i < specs.size(); i++) {
             if (specs.get(i).issue()) {
@@ -161,6 +183,26 @@ class ChronologicalPostingProperties {
                 return true;
             } catch (InsufficientBalanceException | IllegalStateException rejected) {
                 // negative balance, or "No stock" from the fixture: a legitimate business rejection
+                return false;
+            }
+        }
+
+        /** Posts in the given order, retrying rejected documents; false when none of the rest can be posted. */
+        boolean postAll(List<Integer> order) {
+            List<Integer> pending = order;
+            while (!pending.isEmpty()) {
+                List<Integer> rejected = pending.stream().filter(index -> !tryPost(index)).toList();
+                if (rejected.size() == pending.size()) return false;
+                pending = rejected;
+            }
+            return true;
+        }
+
+        boolean tryRepost(DocumentObject document) {
+            try {
+                HARNESS.engine.repost(document);
+                return true;
+            } catch (IllegalStateException noStock) {
                 return false;
             }
         }

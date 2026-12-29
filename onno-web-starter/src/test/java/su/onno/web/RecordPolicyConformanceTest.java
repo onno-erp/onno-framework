@@ -173,7 +173,7 @@ class RecordPolicyConformanceTest {
         }
         ROUTES.put("GET /api/events", Route.SCOPED_ELSEWHERE);
         for (String r : List.of(
-                "GET /", "GET /api/theme", "GET /api/config", "GET /api/branding",
+                "GET /", "GET /manifest.webmanifest", "GET /api/theme", "GET /api/config", "GET /api/branding",
                 // The model lists entity names/routes/rights only — never record data — and only the
                 // entities the caller can read (asserted in uiViewSurfacesAreScoped).
                 "GET /api/ui/model",

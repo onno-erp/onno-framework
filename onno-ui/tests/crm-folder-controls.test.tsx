@@ -85,3 +85,22 @@ it("opens a row's menu from its visible options button and moves focus into it",
   await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
   await waitFor(() => expect(options).toHaveFocus());
 });
+
+it("renames a group from a right-click on its row, and deletes it from the group's own button", async () => {
+  const fetcher = mount([{ key: "vip", label: "VIP", customerIds: [] }]);
+  const folder = await screen.findByRole("button", { name: /^VIP/ });
+  fireEvent.contextMenu(folder);
+  fireEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
+  const name = await screen.findByRole("textbox", { name: "Group name" });
+  expect(screen.getByRole("button", { name: "Save name" })).toBeDisabled();
+  fireEvent.change(name, { target: { value: "Signed" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+  const sent = (operation: string, key: string) => fetcher.mock.calls.some(([url, init]) => String(url).startsWith("/api/crm/chat-groups")
+    && init?.method === "POST" && JSON.parse(String(init.body)).operation === operation && JSON.parse(String(init.body)).key === key);
+  await waitFor(() => expect(sent("rename", "vip")).toBe(true));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  fireEvent.click(await screen.findByRole("button", { name: /^Signed/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Group options" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: /^Delete group/ }));
+  await waitFor(() => expect(sent("delete", "group_1")).toBe(true));
+});

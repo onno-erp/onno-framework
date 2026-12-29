@@ -120,13 +120,16 @@ describe("AppShell tab titles", () => {
     expect(screen.getByRole("button", { name: "Back" })).toBeEnabled();
   });
 
-  it("hides the sidebar and hands focus to the toggle that brings it back", async () => {
+  it("hides and shows the sidebar from one toggle, which stays in place and keeps focus", async () => {
     render(<MemoryRouter initialEntries={["/catalogs/customers"]}><AppShell /></MemoryRouter>);
-    fireEvent.click(await screen.findByRole("button", { name: "Collapse navigation" }));
-    const expand = await screen.findByRole("button", { name: "Expand navigation" });
-    await waitFor(() => expect(expand).toHaveFocus());
-    fireEvent.click(expand);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Collapse navigation" })).toHaveFocus());
+    const toggle = await screen.findByRole("button", { name: "Collapse navigation" });
+    toggle.focus();
+    fireEvent.click(toggle);
+    expect(await screen.findByRole("button", { name: "Expand navigation" })).toBe(toggle);
+    expect(toggle).toHaveFocus();
+    fireEvent.click(toggle);
+    expect(await screen.findByRole("button", { name: "Collapse navigation" })).toBe(toggle);
+    expect(toggle).toHaveFocus();
   });
 
   it("gives an app's own navigation a header row and a footer at the bottom", async () => {
@@ -307,8 +310,8 @@ describe("AppShell tab titles", () => {
     vi.stubGlobal("scrollTo", vi.fn());
     // A navigation root, where the bottom bar shows once the model has loaded.
     render(<MemoryRouter initialEntries={["/catalogs/customers"]}><AppShell /></MemoryRouter>);
-    // Phone: the stretched bottom bar, not the compact tablet one pinned to a corner.
-    const bar = () => screen.getByRole("button", { name: "More" }).parentElement!;
+    // Phone: the stretched bottom bar, not the compact tablet one.
+    const bar = () => screen.getByRole("button", { name: "More" }).closest("[data-bottom-bar]")!;
     await screen.findByRole("button", { name: "More" });
     expect(bar()).not.toHaveClass("w-fit");
 
@@ -325,7 +328,7 @@ describe("AppShell tab titles", () => {
     vi.stubGlobal("scrollTo", vi.fn());
     render(<MemoryRouter initialEntries={["/catalogs/customers"]}><AppShell /></MemoryRouter>);
     const more = await screen.findByRole("button", { name: "More" });
-    expect(more.parentElement).not.toHaveClass("w-fit");
+    expect(more.closest("[data-bottom-bar]")).not.toHaveClass("w-fit");
 
     screenWidth.resize(911);
     expect(screen.queryByRole("button", { name: "More" })).not.toBeInTheDocument();

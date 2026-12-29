@@ -23,6 +23,9 @@ Posting is typed Java. There is no string-mapped posting rule or validation expr
   receive the same instance and hooks may replay.
 - Posting atomically claims an existing live, unposted document. A repeated core `post(...)` is
   rejected before movements are persisted; use atomic `repost(...)` for an intentional recalculation.
+- Post the version you loaded: `post`/`repost` throw `OptimisticLockException` if another save
+  committed since, and saving an instance loaded before a post/unpost throws
+  `OptimisticLockingFailureException`. Reload and retry; never set `posted` on a stored document.
 - Who may post is its own right: `RoleGrants` grants `post(Doc.class)` (post and re-post) and
   `unpost(Doc.class)` separately (each implies write; `write` alone allows neither) on the REST/MCP/UI command path (`403` otherwise;
   a posted document must be unposted before it can be deleted). Direct `PostingService` calls are trusted code.
@@ -31,7 +34,10 @@ Posting is typed Java. There is no string-mapped posting rule or validation expr
 - A posting `@DomainEvent` outbox row is inserted on the posting transaction's JDBI handle. An
   outbox failure rolls back the posting; a posting rollback cannot leave a phantom event.
 - `handlePosting(PostingContext)` should only stage register movements. Normal posting invokes it
-  before transactional persistence; preview and chronological restoration may replay it.
+  before transactional persistence; preview and chronological restoration may replay it, and a
+  deadlock or serialization failure repeats it (`onno.posting.max-attempts`) on the document as
+  `beforePost` left it. `beforePost`, `afterPost` and post events of the document run once. State
+  kept outside the document (a counter, a call to another system) is not reset: do not keep any.
 - For external APIs, notifications, or other bean-backed side effects, listen for
   `DocumentPostedEvent` / `DocumentUnpostedEvent` with a Spring `@EventListener`.
 - Lifecycle hooks run on domain objects created by reflection; they do not have Spring dependency
@@ -130,14 +136,25 @@ remain nonnegative under backdated post/repost/unpost:
         type = AccumulationType.BALANCE,
         postingOrder = PostingOrder.CHRONOLOGICAL)
 class InventoryCost extends AccumulationRecord {
+    @Dimension(sequenceKey = true)
+    private Ref<Product> product;
+    // resources
 }
 ```
 
-A backdated post/repost/unpost then reverses later affected documents newest-first and reposts them
-oldest-first in one serializable transaction. Balance queries performed from `handlePosting` see the
+A backdated post/repost/unpost then reverses later affected documents together and reposts them
+oldest-first in one serializable transaction. A repost that moves the document to another date also
+recalculates the documents between the old and the new date. Balance queries performed from `handlePosting` see the
 restoration transaction. The dependency closure crosses other chronological registers touched by
 those documents. Keep posting deterministic and free of external side effects; restored documents
 do not re-emit `DocumentPostedEvent`.
+
+`sequenceKey = true` is optional and worth declaring on any cost register with many products. Without
+it a backdated change replays every later document of the register; with it only the documents the
+change can reach, including through documents that span several products. It promises that a
+document's movements depend on register balances only for the products it moves. Query them
+through the repository with the key in the filter. A read without it, of a product the document
+does not move, or of a register without a key (such as independent stock) fails the post with a `FrameworkException`; hand-written SQL is not detected.
 
 ## Rules And Defaults
 

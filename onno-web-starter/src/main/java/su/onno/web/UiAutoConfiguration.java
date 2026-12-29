@@ -40,6 +40,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
+import org.springframework.http.CacheControl;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 @AutoConfiguration(after = {OnnoAutoConfiguration.class, OnnoServicesAutoConfiguration.class})
@@ -51,9 +52,11 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
     // The SPA shell with onno.ui.path baked in — shared by the deep-link fallback resolver and the
     // root controller so both serve a shell that knows the app's mount prefix.
     private final SpaIndexHtml spaIndexHtml;
+    private final AppManifest appManifest;
 
     public UiAutoConfiguration(UiProperties uiProperties) {
-        this.spaIndexHtml = new SpaIndexHtml(uiProperties.getPath());
+        this.spaIndexHtml = new SpaIndexHtml(uiProperties);
+        this.appManifest = new AppManifest(uiProperties.getBranding(), spaIndexHtml.basePath());
     }
 
     /**
@@ -93,12 +96,26 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
         // this handler at the emitted assets directories themselves (#339).
         registry.addResourceHandler("/assets/**")
                 .addResourceLocations(app + "assets/", shell + "assets/")
-                .resourceChain(true);
+                // Files Vite did not fingerprint are fetched again each time: packaged jars often carry
+                // a constant timestamp, so Last-Modified would answer 304 for a file a deployment changed.
+                .setCacheControl(CacheControl.noCache().cachePrivate())
+                .setUseLastModified(false)
+                .setEtagGenerator(UiAutoConfiguration::contentTag)
+                // No server-side resolver cache: it does not tell the encodings a client refuses apart.
+                .resourceChain(false)
+                .addResolver(new BundledAssets(SpaIndexHtml.APP_LOCATION, SpaIndexHtml.DEFAULT_LOCATION));
 
         // Exact root files retain their full filename and therefore resolve from the bundle root.
         // Keep both handlers file-only so missing files and API routes never become the SPA shell.
-        registry.addResourceHandler("/favicon.svg", "/manifest.webmanifest")
+        registry.addResourceHandler("/favicon.svg")
                 .addResourceLocations(app, shell)
+                .resourceChain(true);
+        // As for /assets/: the locations name the directory, since the pattern's prefix is stripped.
+        registry.addResourceHandler("/app-icons/**")
+                .addResourceLocations(app + "app-icons/", shell + "app-icons/")
+                .setCacheControl(CacheControl.noCache().cachePrivate())
+                .setUseLastModified(false)
+                .setEtagGenerator(UiAutoConfiguration::contentTag)
                 .resourceChain(true);
 
         String[] navigationPatterns = base.isEmpty()
@@ -112,13 +129,34 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
             navigation.addResourceLocations(app, shell);
         }
         navigation
+                // The shell is built at startup; a jar's timestamp says nothing about it.
+                .setUseLastModified(false)
                 .resourceChain(true)
                 .addResolver(new SpaResourceResolver(spaIndexHtml, base));
     }
 
+    private static final java.util.Map<String, String> CONTENT_TAGS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** A file's content as its ETag, so that one a deployment did not change is not sent again. */
+    private static String contentTag(org.springframework.core.io.Resource resource) {
+        try {
+            String url = resource.getURL().toString();
+            String known = CONTENT_TAGS.get(url);
+            if (known != null) return known;
+            try (var content = resource.getInputStream()) {
+                String tag = org.springframework.util.DigestUtils.md5DigestAsHex(content);
+                // Packaged files cannot change while the server runs; loose ones can, in development.
+                if (org.springframework.util.ResourceUtils.isJarURL(resource.getURL())) CONTENT_TAGS.put(url, tag);
+                return tag;
+            }
+        } catch (java.io.IOException e) {
+            return null;
+        }
+    }
+
     @Bean
     public SpaIndexController spaIndexController() {
-        return new SpaIndexController(spaIndexHtml);
+        return new SpaIndexController(spaIndexHtml, appManifest);
     }
 
     /**
@@ -269,6 +307,7 @@ public class UiAutoConfiguration implements WebMvcConfigurer {
                         "org.springframework.boot.devtools.settings.DevToolsSettings",
                         UiAutoConfiguration.class.getClassLoader());
         EventPublisher publisher = new EventPublisher(access, devMode, clocks.getIfAvailable(() -> InfrastructureTime.SYSTEM_CLOCK));
+        publisher.setShellVersion(spaIndexHtml.version());
         publisher.setRecordScopes(recordScopeCompiler, jdbi, registry);
         return publisher;
     }

@@ -354,16 +354,39 @@
     --onno-toast-shadow:
       0 10px 32px hsl(0 0% 0% / 0.09),
       0 2px 8px hsl(0 0% 0% / 0.05);
+    /* Which way the stack grows from its edge: up (-1) or down (1). */
+    --onno-toast-dir: -1;
+    --onno-toast-margin: 20px;
     position: fixed;
-    right: 20px;
-    bottom: 20px;
+    right: max(var(--onno-toast-margin), env(safe-area-inset-right, 0px));
+    /* Above the bottom navigation, whose height the mobile shell publishes, or the open keyboard. */
+    bottom: calc(var(--onno-toast-margin) + max(
+      var(--onno-bottom-navigation, env(safe-area-inset-bottom, 0px)), var(--onno-toast-keyboard, 0px)));
     z-index: 100;
-    width: min(440px, calc(100vw - 40px));
+    width: min(440px, calc(100vw - 2 * var(--onno-toast-margin)));
     height: 0;
     margin: 0;
     padding: 0;
     list-style: none;
     outline: none;
+  }
+
+  .onno-toaster[data-side="top"] {
+    --onno-toast-dir: 1;
+    --onno-toast-origin: top;
+    top: calc(var(--onno-toast-margin) + env(safe-area-inset-top, 0px));
+    bottom: auto;
+  }
+
+  .onno-toaster[data-align="left"] {
+    right: auto;
+    left: max(var(--onno-toast-margin), env(safe-area-inset-left, 0px));
+  }
+
+  .onno-toaster[data-align="center"] {
+    right: 0;
+    left: 0;
+    margin-inline: auto;
   }
 
   .dark .onno-toaster {
@@ -379,10 +402,13 @@
     --onno-toast-shrink: calc(1 - var(--onno-toast-scale));
     --onno-toast-height: var(--toast-frontmost-height, var(--toast-height));
     --onno-toast-offset-y: calc(
-      var(--toast-offset-y) * -1 +
-        (var(--toast-index) * var(--onno-toast-gap) * -1) +
+      var(--toast-offset-y) * var(--onno-toast-dir) +
+        (var(--toast-index) * var(--onno-toast-gap) * var(--onno-toast-dir)) +
         var(--toast-swipe-movement-y)
     );
+    /* Enters across the nearest edge: the side it is aligned to, else the top or bottom. */
+    --onno-toast-enter-x: 0px;
+    --onno-toast-enter-y: calc(var(--onno-toast-dir) * -1 * (100% + var(--onno-toast-margin)));
     position: absolute;
     right: 0;
     bottom: 0;
@@ -402,13 +428,12 @@
       translateX(var(--toast-swipe-movement-x))
       translateY(
         calc(
-          var(--toast-swipe-movement-y) -
-            (var(--toast-index) * var(--onno-toast-peek)) -
-            (var(--onno-toast-shrink) * var(--onno-toast-height))
+          var(--toast-swipe-movement-y) + var(--onno-toast-dir) *
+            (var(--toast-index) * var(--onno-toast-peek) + var(--onno-toast-shrink) * var(--onno-toast-height))
         )
       )
       scale(var(--onno-toast-scale));
-    transform-origin: bottom right;
+    transform-origin: bottom;
     transition:
       transform 500ms var(--ease-smooth-out),
       opacity 500ms ease,
@@ -425,6 +450,29 @@
     content: "";
   }
 
+  .onno-toaster[data-side="top"] .onno-toast {
+    top: 0;
+    bottom: auto;
+    transform-origin: top;
+  }
+
+  .onno-toaster[data-align="right"] .onno-toast {
+    --onno-toast-enter-x: calc(100% + 24px);
+    --onno-toast-enter-y: var(--onno-toast-offset-y);
+    transform-origin: right var(--onno-toast-origin, bottom);
+  }
+
+  .onno-toaster[data-align="left"] .onno-toast {
+    --onno-toast-enter-x: calc(-100% - 24px);
+    --onno-toast-enter-y: var(--onno-toast-offset-y);
+    transform-origin: left var(--onno-toast-origin, bottom);
+  }
+
+  .onno-toaster[data-side="top"] .onno-toast::after {
+    top: auto;
+    bottom: 100%;
+  }
+
   .dark .onno-toast {
     background: hsl(var(--secondary));
   }
@@ -439,7 +487,7 @@
   .onno-toast[data-starting-style],
   .onno-toast[data-ending-style]:not([data-limited]):not([data-swipe-direction]) {
     opacity: 0;
-    transform: translateX(calc(100% + 24px)) translateY(var(--onno-toast-offset-y));
+    transform: translateX(var(--onno-toast-enter-x)) translateY(var(--onno-toast-enter-y));
   }
 
   .onno-toast[data-ending-style][data-swipe-direction="down"] {
@@ -641,6 +689,54 @@
     color: var(--onno-toast-text);
   }
 
+  /* A title alone sits level with its icon and buttons. */
+  .onno-toast__content:not(:has(.onno-toast__description)) {
+    align-items: center;
+  }
+
+  /* As tall as its text: the phone default. */
+  .onno-toaster[data-density="compact"] .onno-toast__content {
+    min-height: 0;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+    padding: 0.75rem 0.875rem;
+  }
+
+  .onno-toaster[data-density="compact"] .onno-toast__copy {
+    flex: 1 1 11rem;
+    gap: 2px;
+  }
+
+  .onno-toaster[data-density="compact"] .onno-toast__content:not(:has(.onno-toast__description)) .onno-toast__copy {
+    flex-basis: 7.5rem;
+  }
+
+  .onno-toaster[data-density="compact"] .onno-toast__icon {
+    flex-basis: 20px;
+    width: 20px;
+    height: 20px;
+    background: none;
+  }
+
+  .onno-toaster[data-density="compact"] .onno-toast__actions {
+    margin-left: auto;
+  }
+
+  /* A finger's size without a taller toast. */
+  .onno-toast__action,
+  .onno-toast__cancel {
+    position: relative;
+  }
+
+  @media (pointer: coarse) {
+    .onno-toast__action::after,
+    .onno-toast__cancel::after {
+      position: absolute;
+      inset: -5px -3px;
+      content: "";
+    }
+  }
+
   .onno-toast__action:hover {
     background: color-mix(in srgb, hsl(var(--foreground)) 88%, transparent);
     box-shadow:
@@ -702,8 +798,7 @@
   /* Phones: the `mobile` viewport (MOBILE_QUERY in lib/viewport.ts). */
   @media not all and (min-width: 768px) {
     .onno-toaster {
-      right: 12px;
-      bottom: 12px;
+      --onno-toast-margin: 12px;
       width: calc(100vw - 24px);
     }
   }
@@ -784,12 +879,14 @@
 
   /* iOS auto-zooms in on tap when the focused input's font-size is below 16px,
      and never zooms back out. Floor form controls at 16px on touch devices to
-     suppress the zoom without disabling user-scalable globally. */
+     suppress the zoom without disabling user-scalable globally. `!important`: the
+     components' own text sizes are utilities, which outrank this layer. */
   @media (hover: none) and (pointer: coarse) {
     input,
     textarea,
-    select {
-      font-size: 16px;
+    select,
+    [contenteditable]:not([contenteditable="false"]) {
+      font-size: 16px !important;
     }
   }
 
@@ -1049,6 +1146,29 @@
   [data-filter-sidebar] [data-list-toolbar] > div + div { margin-top: 10px; padding-top: 10px; }
 }
 
+/* ExpandSurface: the room animates, the content stays put. Hidden only once the room is gone, so it does not blink out. */
+.onno-expand-surface {
+  min-width: 0;
+  overflow: hidden;
+  transition: width var(--resize-dur, 300ms) var(--resize-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+    grid-template-rows var(--resize-dur, 300ms) var(--resize-ease, cubic-bezier(0.22, 1, 0.36, 1));
+}
+.onno-expand-surface[data-expand-surface="x"] { flex-shrink: 0; }
+.onno-expand-surface[data-expand-surface="x"] > .onno-expand-surface-content { height: 100%; }
+.onno-expand-surface[data-expand-surface="y"] { display: grid; }
+.onno-expand-surface[data-expand-surface="y"] > .onno-expand-surface-content { min-height: 0; overflow: hidden; }
+.onno-expand-surface-content {
+  transition: opacity var(--resize-dur, 300ms) var(--resize-ease, cubic-bezier(0.22, 1, 0.36, 1)), visibility 0s;
+}
+.onno-expand-surface[data-state="closed"] > .onno-expand-surface-content {
+  opacity: 0;
+  visibility: hidden;
+  transition-delay: 0s, var(--resize-dur, 300ms);
+}
+@media (prefers-reduced-motion: reduce) {
+  .onno-expand-surface, .onno-expand-surface-content { transition: none !important; }
+}
+
 /* Fixed-width contents prevent labels reflowing while the workspace gains/releases space. */
 .onno-filter-sidebar-resize {
   width: 220px;
@@ -1074,6 +1194,12 @@
    the exit animation ends. */
 [data-slot="checkbox"] {
   transition: background-color 140ms ease-out, border-color 140ms ease-out, transform 100ms ease-out;
+}
+/* A finger needs more than a 16 px box. The target grows around it, within one 40 px row. */
+@media (pointer: coarse) {
+  [data-slot="checkbox"], [data-onno-hint] { position: relative; }
+  [data-slot="checkbox"]::after { content: ""; position: absolute; inset: -12px -10px; }
+  [data-onno-hint]::after { content: ""; position: absolute; inset: -8px; }
 }
 [data-slot="checkbox"]:active:not(:disabled) { transform: scale(0.9); }
 [data-slot="checkbox-indicator"] svg * { stroke-dasharray: 24; stroke-dashoffset: 0; }

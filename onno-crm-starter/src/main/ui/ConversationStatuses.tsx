@@ -6,6 +6,6 @@ export function useConversationStatuses() {
   const [error,setError]=useState("");
   const load=useCallback(()=>{void request<EntityRecord[]>("/statuses").then(rows=>{setStatuses(rows.filter(row=>!row.deletionMark));setError("");}).catch(()=>setError("Could not load conversation statuses."));},[]);
   useEffect(load,[load]);
-  useUiEvents(load,{types:["created","updated","deleted"],entityType:"catalog"});
+  useUiEvents(load,{types:["created","updated","deleted"],entityType:"catalog",resync:true});
   return {statuses,error};
 }

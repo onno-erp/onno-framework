@@ -191,6 +191,11 @@ public final class UiMessages {
         d.put("crm.group.new", "New group…");
         d.put("crm.group.options", "Group options");
         d.put("crm.group.remove", "Remove from group");
+        d.put("crm.group.rename", "Rename…");
+        d.put("crm.group.renameTitle", "Rename group");
+        d.put("crm.chat.messageMenu", "Message options");
+        d.put("crm.chat.copyMessage", "Copy text");
+        d.put("crm.chat.messageCopied", "Message copied.");
         d.put("crm.group.save", "Save name");
         d.put("crm.group.settings", "Group settings");
         d.put("crm.inbox.list", "Conversation list");
@@ -366,6 +371,10 @@ public final class UiMessages {
         d.put("crm.inbox.channelsAndAccounts", "Channels and accounts");
         d.put("crm.inbox.chatSelection", "Chat selection");
         d.put("crm.inbox.conversations", "Conversations");
+        d.put("crm.inbox.chatCount", "{count} chats");
+        d.put("crm.inbox.chatsLoaded", "{count} loaded chats");
+        d.put("crm.inbox.chatsInView", "{count} chats in the current view");
+        d.put("crm.inbox.folderCount", "{count} folders");
         d.put("crm.inbox.emptyFolder", "No chats in this folder match the current filters.");
         d.put("crm.inbox.everything", "Everything");
         d.put("crm.inbox.folders", "Folders");
@@ -853,6 +862,7 @@ public final class UiMessages {
         d.put("shell.themeDark", "Dark");
         d.put("shell.themeSystem", "System");
         d.put("shell.signOut", "Sign out");
+        d.put("shell.menuPinned", "Pinned menu");
         d.put("shell.menu", "Menu");
         d.put("shell.more", "More");
         d.put("shell.collapseNavigation", "Collapse navigation");
@@ -950,6 +960,11 @@ public final class UiMessages {
         d.put("list.clearSelection", "Clear selection");
         d.put("list.selectLoaded", "Select loaded rows");
         d.put("list.selectAll", "Select all matching rows");
+        d.put("list.selectAllShort", "Select all");
+        d.put("list.select", "Select");
+        d.put("list.sort", "Sort");
+        d.put("list.sortAscending", "ascending");
+        d.put("list.sortDescending", "descending");
         d.put("list.selectingAll", "Selecting all matching rows…");
         d.put("list.selectAllFailed", "Could not select all matching rows. Try again.");
         d.put("list.selectRow", "Select {row}");
@@ -1000,6 +1015,13 @@ public final class UiMessages {
         d.put("list.granYear", "Year");
         // Faceted filter bar: chip labels, date-range presets, clear-all.
         d.put("list.filters", "Filters");
+        d.put("list.addFilter", "Add filter");
+        d.put("list.addFilterPlaceholder", "Add filter…");
+        d.put("list.filterOptions", "Filter…");
+        d.put("list.removeFilter", "Remove filter {label}");
+        d.put("list.filterIs", "is");
+        d.put("list.filterIsAnyOf", "is any of");
+        d.put("list.filterContains", "contains");
         d.put("list.filterHint", "Filter by {label}");
         d.put("list.clear", "Clear");
         d.put("list.clearAll", "Clear all");
@@ -1036,6 +1058,22 @@ public final class UiMessages {
         d.put("error.generic.body", "The page couldn't be loaded. This may be temporary — try again.");
         d.put("error.unexpected", "Something went wrong on the server. Try again.");
         d.put("error.retry", "Try again");
+        d.put("error.unreachable", "Can't reach the server");
+        d.put("error.unreachable.hint", "Trying again every few seconds.");
+        d.put("session.expired", "Your session ended. Sign in again to continue; your unsaved changes are kept.");
+        d.put("session.ssoTab", "Finish signing in in the new tab, then come back here. Your unsaved changes are kept.");
+        d.put("session.signOutUnsaved", "You have work that is not saved or sent. Sign out and lose it?");
+        d.put("session.signOutFailed", "Couldn't sign out: the server didn't answer. You are still signed in.");
+        d.put("connection.lost", "Connection lost");
+        d.put("connection.lost.hint", "Reconnecting. What you typed stays on this page.");
+        d.put("version.available", "A new version is ready");
+        d.put("version.available.hint", "Reload when it suits you.");
+        d.put("version.reload", "Reload");
+        d.put("version.later", "Later");
+        d.put("version.unsaved", "You have unsaved changes");
+        d.put("version.unsaved.hint", "Save them first, or reload and lose them.");
+        d.put("version.reloadAnyway", "Reload anyway");
+        d.put("error.outdated", "This page is from an older version. Reload it to go on.");
         d.put("error.home", "Go to home");
         d.put("error.signIn", "Sign in");
 

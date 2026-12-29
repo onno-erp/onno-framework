@@ -3,7 +3,7 @@ import { InboxSkeleton, ConversationListSkeleton, type ConversationRowOptions, c
 import { ScheduleCall } from "./ScheduleCall";
 import { LogActivity } from "./LogActivity";
 import { ExtensionSlot, openRoute, type ExtensionContext } from "@onno/ui";
-import { ChatGroupActions, NewChatGroup } from "./ChatGroupActions";
+import { ChatGroupMenu, NewChatGroup } from "./ChatGroupActions";
 import { composerDrafts, hasDraftText } from "./composerDrafts";
 import { MailboxSearch } from "./MailboxSearch";
 import { mailboxAccounts, type MailboxAccount } from "./mailboxApi";
@@ -21,13 +21,13 @@ import { text as hostText, useLocale, useTranslate, useMobileDetail, usePageSlid
  * tree re-renders when the server's `onno.ui.messages` overlay arrives.
  */
 const t = hostText;
-import { createContext, useContext, useId, type ComponentType } from "react";
+import { createContext, Fragment, useContext, useId, type ComponentType, type ReactNode } from "react";
 import { ChannelLogo } from "./ChannelLogo";
 import { ContactPanel, useWorkspace, action, resolveConfig, useCrmPresentation, CrmPresentationProvider, type ConversationFolder, type CrmIcon, type CrmPresentation, type ServerConfig, type Config } from "./CrmWorkspace";
 import { ChatMessageRenderers, type ChatMessageRenderer } from "./chatMessageRenderers";
-import { EntityListView, Button, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, api, useUiEvents, applyListOptions, type EntityRecord, type ListRendererProps, type ListRendererComponent, type ListCustomization, type ListDescriptor, type ListFilter, type ListView } from "@onno/ui";
+import { EntityListView, Button, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, api, useUiEvents, applyListOptions, type EntityRecord, type FilterMenuItem, type ListRendererProps, type ListRendererComponent, type ListCustomization, type ListDescriptor, type ListFilter, type ListView } from "@onno/ui";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Settings2, ContactRound, Folder, ChevronRight, ArrowLeft, X, MoreHorizontal, MailSearch } from "@onno/ui/icons";
+import { AtSign, MessagesSquare, Settings2, ContactRound, Folder, ChevronRight, ArrowLeft, X, MoreHorizontal, MailSearch } from "@onno/ui/icons";
 import { string, workspaceCommand } from "./crmModel";
 import { ChatTimeline, CrmAvatar, type ChatTimelineProps } from "./ChatTimeline";
 import { ConversationRow, type ConversationRowComponent, type ConversationRowMenu } from "./ConversationRow";
@@ -154,6 +154,11 @@ function InboxBody({ toolbar, chrome, loading, rows: channelRows, total, open, s
   const folderRows = (key: string) => rows.filter(row => owner(row)?.key === key);
   // Keep the outgoing detail page populated while it slides away.
   const displayedFolder = activeFolder ?? folders.find(folder => folder.key === lastFolderKey) ?? folders[0];
+  /** A folder row, with the group's own menu on right-click where the group can be changed. */
+  const folderMenu = (key: string, row: ReactNode) => {
+    const group = readOnly ? undefined : chatGroups.groups.find(item => item.key === key);
+    return group ? <ChatGroupMenu key={`folder:${key}`} group={group} change={chatGroups.change}>{row}</ChatGroupMenu> : <Fragment key={`folder:${key}`}>{row}</Fragment>;
+  };
   const detailRows = displayedFolder ? folderRows(displayedFolder.key) : [];
   useEffect(() => {
     if (folderKey && !folders.some(folder => folder.key === folderKey)) setFolderKey(null);
@@ -438,7 +443,7 @@ function InboxBody({ toolbar, chrome, loading, rows: channelRows, total, open, s
           <div data-slide-page="root" ref={rootListRef} className="crm-folder-page crm-folder-root flex min-h-0 min-w-0 flex-col" aria-hidden={!!activeFolder} {...(activeFolder ? {inert: true} : {})}>
             {!toolbar && <div className="flex min-h-16 shrink-0 flex-col justify-center border-b border-border/50 px-3 py-3">
               <div className="text-sm font-semibold">{t("crm.inbox.conversations")}</div>{chatGroups.error && <p role="alert" className="text-xs text-destructive">{chatGroups.error}</p>}
-              <div className="mt-0.5 text-[11px] text-muted-foreground">{conversationCount(total, channelRows.length)}{folders.length ? ` · ${folders.length} folders` : ""}</div>
+              <div className="mt-0.5 text-[11px] text-muted-foreground">{conversationCount(total, channelRows.length)}{folders.length ? ` · ${t("crm.inbox.folderCount", { count: folders.length })}` : ""}</div>
             </div>}
             <ConversationList {...pagination} active={!activeFolder}>
               {!rows.length && !folders.length && (loading ? <ConversationListSkeleton /> : <p className="p-4 text-sm text-muted-foreground">{t("crm.inbox.noMatches")}</p>)}
@@ -450,13 +455,13 @@ function InboxBody({ toolbar, chrome, loading, rows: channelRows, total, open, s
                   if (shown.has(folder.key)) return null;
                   shown.add(folder.key);
                   const members = folderRows(folder.key);
-                  return <Button variant="ghost" key={`folder:${folder.key}`} data-folder-key={folder.key} type="button" onClick={() => openFolder(folder.key)} className="h-auto whitespace-normal font-normal flex w-full items-center gap-3 rounded-field px-3 py-3 text-left hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  return folderMenu(folder.key, <Button variant="ghost" data-folder-key={folder.key} type="button" onClick={() => openFolder(folder.key)} className="h-auto whitespace-normal font-normal flex w-full items-center gap-3 rounded-field px-3 py-3 text-left hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     <FolderTile folder={folder} />
                     <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-semibold">{folder.label}</span><span className="mt-1 block truncate text-[11px] text-muted-foreground">{members.map(member => string(member, "customerDisplay", string(member, "description"))).join(", ")}</span></span>
                     <span className="text-xs tabular-nums text-muted-foreground">{members.length}</span><ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                  </Button>;
+                  </Button>);
                 });
-                return <>{entries}{folders.filter(folder => !shown.has(folder.key)).map(folder => <Button variant="ghost" key={folder.key} data-folder-key={folder.key} type="button" onClick={() => openFolder(folder.key)} className="h-auto whitespace-normal font-normal flex w-full items-center gap-3 rounded-field px-3 py-3 text-left text-muted-foreground hover:bg-muted/50"><FolderTile folder={folder} size="size-9" icon={16} /><span className="flex-1 text-sm">{folder.label}</span><span className="text-xs">0</span><ChevronRight className="size-4" /></Button>)}</>;
+                return <>{entries}{folders.filter(folder => !shown.has(folder.key)).map(folder => folderMenu(folder.key, <Button variant="ghost" data-folder-key={folder.key} type="button" onClick={() => openFolder(folder.key)} className="h-auto whitespace-normal font-normal flex w-full items-center gap-3 rounded-field px-3 py-3 text-left text-muted-foreground hover:bg-muted/50"><FolderTile folder={folder} size="size-9" icon={16} /><span className="flex-1 text-sm">{folder.label}</span><span className="text-xs">0</span><ChevronRight className="size-4" /></Button>))}</>;
               })()}
             </ConversationList>
           </div>
@@ -464,8 +469,8 @@ function InboxBody({ toolbar, chrome, loading, rows: channelRows, total, open, s
             <div className="flex min-h-16 shrink-0 items-center gap-2 border-b border-border/50 px-3 py-3">
               <Button variant="ghost" size="sm" aria-label={t("crm.inbox.back")} onClick={() => setFolderKey(null)}><ArrowLeft className="size-4" /></Button>
               {displayedFolder && <FolderTile folder={displayedFolder} size="size-8" icon={16} />}
-              <div className="min-w-0"><div className="truncate text-sm font-semibold">{displayedFolder?.label}</div><div className="mt-0.5 text-[11px] text-muted-foreground">{detailRows.length} chats in the current view</div></div>
-              {!readOnly && chatGroups.groups.filter(group => group.key === displayedFolder?.key).map(group => <ChatGroupActions key={group.key} group={group} change={chatGroups.change} />)}
+              <div className="min-w-0"><div className="truncate text-sm font-semibold">{displayedFolder?.label}</div><div className="mt-0.5 text-[11px] text-muted-foreground">{t("crm.inbox.chatsInView", { count: detailRows.length })}</div></div>
+              {!readOnly && chatGroups.groups.filter(group => group.key === displayedFolder?.key).map(group => <ChatGroupMenu key={group.key} button className="ml-auto shrink-0" group={group} change={chatGroups.change} />)}
             </div>
             <ConversationList {...pagination} active={!!activeFolder}>
               {displayedFolder && detailRows.map(rowFor)}
@@ -602,6 +607,8 @@ export type CrmInboxToolbar = {
   placement?: "header" | "renderer";
   /** Persistent channel/account navigation beside the inbox where there is room. */
   filterSidebar?: boolean;
+  /** Gather filters, channels and accounts behind one filter button, the set ones shown as chips under the search. */
+  filterMenu?: boolean;
   /** On narrow screens, gather the controls into a sheet instead of a row. */
   mobile?: "inline" | "sheet";
   /** Which of the list's controls show (default all): `search`, `filters`, `views`, `workspaces`, `extensions`, … */
@@ -706,8 +713,12 @@ export function CrmInbox({ workspace: configuredKey = "", modes = [], conversati
     set: (key: string, value: string | undefined) => setView(current => ({ ...current, [key]: value })),
   }), [view]);
   const flat = view.grouping === "flat";
-  const [channel, setChannel] = useState("");
-  const [account, setAccount] = useState("");
+  // The filter menu takes several of each; the inbox's other controls pick one.
+  const [channelSet, setChannelSet] = useState<string[]>([]);
+  const [accountSet, setAccountSet] = useState<string[]>([]);
+  const channel = channelSet[0] ?? "", account = accountSet[0] ?? "";
+  const setChannel = useCallback((value: string) => setChannelSet(value ? [value] : []), []);
+  const setAccount = useCallback((value: string) => setAccountSet(value ? [value] : []), []);
   const conversationPath = conversationId ? `/conversation/${encodeURIComponent(conversationId)}` : "";
   // The feed opens sorted as the list will ask for it, so its bootstrap rows seed the list.
   const sort = listOptions?.sort;
@@ -750,7 +761,7 @@ export function CrmInbox({ workspace: configuredKey = "", modes = [], conversati
     // refreshKey: an inbox-page invalidation re-reads the workspace, not just its rows — folders are
     // computed from application data (stage, event membership) and move when that data moves.
   },[configuredKey,conversationPath,mode,refreshKey,sortQuery]);
-  useUiEvents(()=>setRefreshKey(value=>value+1),{types:["updated"],entityType:"page",entityName:"crm-inbox-workspaces"});
+  useUiEvents(()=>setRefreshKey(value=>value+1),{types:["updated"],entityType:"page",entityName:"crm-inbox-workspaces",resync:true});
   // One component identity for the life of the inbox. A new function type here would remount the
   // inbox on every feed refresh — reading a message refreshes the workspace, and the open folder,
   // the selected chat and the draft would all reset. The body reads the current feed from a ref;
@@ -800,7 +811,12 @@ export function CrmInbox({ workspace: configuredKey = "", modes = [], conversati
     return {feed:(list as {feed:string}).feed, query:sortQuery, rows:feed.rows, total:feed.total,
       nextCursor:feed.nextCursor ?? null, hasMore:feed.hasMore};
   }, [feed, list, feedPath, conversationPath, sortQuery]);
-  const queryParams = useMemo(() => ({eq: [channel && `channel,${channel}`, showAccountFilter && account && `inbox,${account}`].filter(Boolean) as string[]}), [channel,account,showAccountFilter]);
+  const queryParams = useMemo((): Record<string, string[]> => {
+    const chosen = [["channel", channelSet], ["inbox", showAccountFilter ? accountSet : []]] as const;
+    const params = (many: boolean) => chosen.flatMap(([field, values]) => values.length > 1 === many ? values.map(value => `${field},${value}`) : []);
+    const several = params(true);
+    return several.length ? { eq: params(false), in: several } : { eq: params(false) };
+  }, [channelSet, accountSet, showAccountFilter]);
   const accounts = feed?.channelAccounts ?? [];
   const channels = [...new Set(accounts.map(item => item.channel).filter(Boolean))].map(value => ({ value, label: channelLabel(value, channelLabels) }));
   const modeControls = modes.length > 1 ? <div className="flex flex-wrap items-center gap-1" aria-label={t("crm.inbox.view")}>
@@ -832,6 +848,18 @@ export function CrmInbox({ workspace: configuredKey = "", modes = [], conversati
       <SelectContent><SelectItem value="all">{t("crm.inbox.allAccounts")}</SelectItem>{accounts.filter(item => !channel || item.channel === channel).map(item => <SelectItem key={item.id} value={item.id}>{item.label}</SelectItem>)}</SelectContent>
     </Select>}
   </div> : undefined;
+  const menuFilters: FilterMenuItem[] = !toolbarProps.filterMenu ? [] : [
+    ...(showChannelFilters && channels.length > 1 ? [{ key: "crm.channel", label: t("crm.chat.channel"), icon: MessagesSquare,
+      options: channels.map(item => ({ ...item, icon: <ChannelLogo channel={item.value} className="size-4" /> })),
+      multi: true, list: true, selected: channelSet, onChange: (next: string[]) => {
+        setChannelSet(next);
+        // An account of a channel no longer chosen would leave an empty list.
+        if (next.length) setAccountSet(current => current.filter(id => next.includes(accounts.find(item => item.id === id)?.channel ?? "")));
+      } }] : []),
+    ...(showAccountFilter && accounts.length > 1 ? [{ key: "crm.account", label: t("crm.inbox.account"), icon: AtSign,
+      options: accounts.filter(item => !channelSet.length || channelSet.includes(item.channel)).map(item => ({ value: item.id, label: item.label, icon: <ChannelLogo channel={item.channel} className="size-4" /> })),
+      multi: true, list: true, selected: accountSet, onChange: setAccountSet }] : []),
+  ];
   if(error)return <p role="alert">{error}</p>;
   // Folders or everything: a reading preference, not a filter — "Everything" drops the grouping
   // without dropping a single chat. Only offered where there is folding to drop. The toolbar is
@@ -870,9 +898,9 @@ export function CrmInbox({ workspace: configuredKey = "", modes = [], conversati
         .crm-account-select { width:45%; }
       }
     `}</style>
-    <EntityListView key={`${feed?.key}${conversationPath}`} initialPage={initialPage} list={list} renderer={renderer} toolbarPlacement={toolbarProps.placement === "renderer" ? "renderer" : "header"} refreshKey={refreshKey} headerExtra={<>{showToolbarControl("workspaces") && modeControls}{showToolbarControl("extensions") && toolbar}</>} toolbarContent={toolbarProps.filterSidebar || toolbarProps.mobile === "sheet" ? flatChannelControls : channelControls}
+    <EntityListView key={`${feed?.key}${conversationPath}`} initialPage={initialPage} list={list} renderer={renderer} toolbarPlacement={toolbarProps.placement === "renderer" ? "renderer" : "header"} refreshKey={refreshKey} headerExtra={<>{showToolbarControl("workspaces") && modeControls}{showToolbarControl("extensions") && toolbar}</>} toolbarContent={toolbarProps.filterMenu ? undefined : toolbarProps.filterSidebar || toolbarProps.mobile === "sheet" ? flatChannelControls : channelControls}
       toolbarFooter={connectionsLink}
-      toolbarOptions={{filterSidebar:!!toolbarProps.filterSidebar, compactPresentation:toolbarProps.mobile === "sheet" ? "sheet" : "inline", controls:toolbarProps.controls,
+      toolbarOptions={{filterSidebar:!!toolbarProps.filterSidebar && !toolbarProps.filterMenu, filterMenu:!!toolbarProps.filterMenu, extraFilters:menuFilters, compactPresentation:toolbarProps.mobile === "sheet" ? "sheet" : "inline", controls:toolbarProps.controls,
         views:toolbarProps.views, filterKeys:toolbarProps.filters, actionKeys:toolbarProps.actions, title:toolbarProps.title !== false, count:toolbarProps.count !== false,
         viewSwitcher:toolbarProps.viewSwitcher !== false, search:toolbarProps.search !== false}} queryParams={queryParams} />
   </div></InboxExtras.Provider></ChatMessageRenderers></CrmPresentationProvider> : <InboxSkeleton />;

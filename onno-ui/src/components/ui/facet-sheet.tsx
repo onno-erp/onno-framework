@@ -72,6 +72,11 @@ export function FacetSheet({
     contentRef.current = node;
     setPortalContainer(node);
   }, []);
+  // Read while rendering, before an `autoFocus` input inside takes the focus.
+  const opener = useRef<Element | null>(null);
+  const wasOpen = useRef(false);
+  if (open && !wasOpen.current) opener.current = document.activeElement;
+  wasOpen.current = open;
   const onOpenChange = (open: boolean) => {
     if (!open) onClose();
   };
@@ -122,7 +127,20 @@ export function FacetSheet({
     <FacetSheetContext.Provider value={true}><Root open={open} onOpenChange={onOpenChange} direction="bottom" closeThreshold={0.32}>
       <Drawer.Portal>
         <Drawer.Overlay className={`fixed inset-0 z-50 ${dialogBackdropClass}`} />
-        <Drawer.Content ref={setContentRef} className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col rounded-t-2xl border-t bg-popover pb-[max(env(safe-area-inset-bottom),0.75rem)] text-popover-foreground shadow-raised outline-none">
+        <Drawer.Content ref={setContentRef}
+          // Vaul leaves the focus on the page. An `autoFocus` input inside has it already.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            if (!contentRef.current?.contains(document.activeElement)) contentRef.current?.focus({ preventScroll: true });
+          }}
+          // Back to what opened it, unless the choice made has moved the focus on.
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const active = document.activeElement;
+            if (active && active !== document.body && !contentRef.current?.contains(active)) return;
+            if (opener.current instanceof HTMLElement) opener.current.focus({ preventScroll: true });
+          }}
+          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col rounded-t-2xl border-t bg-popover pb-[max(env(safe-area-inset-bottom),0.75rem)] text-popover-foreground shadow-raised outline-none">
           <Drawer.Handle className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border" />
           <Drawer.Title className="sr-only">{label}</Drawer.Title>
           <div className="flex shrink-0 items-center justify-between px-4 pt-2">

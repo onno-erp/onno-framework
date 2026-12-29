@@ -81,6 +81,11 @@ export type EntityCustomization = {
    * Presentation only: listing a field here neither shows it nor orders it.
    */
   fields?: Record<string, FieldCustomization>;
+  /**
+   * What one record is called, as it reads mid-sentence (`"order"`): titles say "New order" and
+   * "Order SO-42" instead of the entity's plural name.
+   */
+  singular?: string;
   /** Conditional row tint, evaluated per list row. */
   rowStyle?: (row: EntityRecord) => RowTone;
   /**
@@ -212,6 +217,8 @@ export type ListFilterType = "options" | "multiOptions" | "contains" | "startsWi
 export type ListFilter = {
   field: string;
   label: string;
+  /** Shown in the filter menu and its chips. */
+  icon?: IconSource;
   /**
    * The control; omitted, it follows the field's type: an enum or reference → `"multiOptions"`, a
    * date → `"dateRange"`, a number → `"numberRange"`, text → `"contains"`.
@@ -292,7 +299,9 @@ export function applyListOptions(list: ListDescriptor, o: ListCustomization): Li
       return {
         key: f.field,
         label: f.label,
-        column: columnFor(list, f.field),
+        ...(f.icon ? { icon: f.icon } : {}),
+        // The server's own filter knows its key: a feed's computed facet ("pipelineStage") has no column to derive.
+        column: fallback?.column ?? columnFor(list, f.field),
         type: f.type ?? fallback?.type ?? inferFilterType(list, f),
         // Choices loaded from a catalog's records by the list itself.
         ...(f.optionsFrom ? { optionsFrom: f.optionsFrom } : {}),
@@ -412,6 +421,7 @@ export function applyForm(form: FormDescriptor, customizations: EntityCustomizat
     if (c.fields) d = applyFormFields(d, c.fields);
     if (c.commands) d = applyCommandPresentation(d, c.commands);
     if (c.recordPanels?.length) d = { ...d, panels: [...(d.panels ?? []), ...c.recordPanels] };
+    if (c.singular) d = { ...d, singular: c.singular };
     if (c.relations) d = { ...d, relations: { ...(d.relations ?? {}), ...c.relations } };
   }
   return d;

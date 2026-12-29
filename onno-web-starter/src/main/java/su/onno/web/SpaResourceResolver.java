@@ -28,6 +28,8 @@ class SpaResourceResolver extends AbstractResourceResolver {
     protected Resource resolveResourceInternal(HttpServletRequest request, String requestPath,
                                                List<? extends Resource> locations,
                                                ResourceResolverChain chain) {
+        // The file as built lacks what the server adds to it, so its own name serves the shell too.
+        if (requestPath.equals("index.html")) return indexHtml.resource();
         if (!isNavigationRequest(request, requestPath)) {
             return chain.resolveResource(request, requestPath, locations);
         }

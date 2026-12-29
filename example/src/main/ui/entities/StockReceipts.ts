@@ -3,6 +3,7 @@ import type { EntityCustomization } from "@onno/ui";
 
 export const stockReceipts = {
   icon: Receipt,
+  singular: "stock receipt",
   list: {
     columns: ["number", "date", "supplier", "posted"],
     sort: "-date",

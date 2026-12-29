@@ -8,6 +8,12 @@ import su.onno.fixtures.TestSalesRegister;
 import su.onno.model.AccumulationType;
 import su.onno.model.PostingOrder;
 
+import su.onno.annotations.AccumulationRegister;
+import su.onno.annotations.Dimension;
+import su.onno.annotations.InformationRegister;
+import su.onno.model.AccumulationRecord;
+import su.onno.model.InformationRecord;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -76,6 +82,39 @@ class RegisterMetadataScannerTest {
         AccumulationRegisterDescriptor desc = scanner.scanRegister(TestCostRegister.class);
 
         assertThat(desc.postingOrder()).isEqualTo(PostingOrder.CHRONOLOGICAL);
+    }
+
+    @AccumulationRegister(name = "Keyed", postingOrder = PostingOrder.CHRONOLOGICAL)
+    static class KeyedRegister extends AccumulationRecord {
+        @Dimension(sequenceKey = true) private String product;
+        @Dimension private String batch;
+    }
+
+    @AccumulationRegister(name = "KeyedIndependent")
+    static class KeyedIndependentRegister extends AccumulationRecord {
+        @Dimension(sequenceKey = true) private String product;
+    }
+
+    @InformationRegister(name = "KeyedFacts")
+    static class KeyedInformationRegister extends InformationRecord {
+        @Dimension(sequenceKey = true) private String product;
+    }
+
+    @Test
+    void scanRegister_sequenceKey() {
+        assertThat(scanner.scanRegister(KeyedRegister.class).sequenceKey())
+                .extracting(AttributeDescriptor::fieldName).containsExactly("product");
+        assertThat(scanner.scanRegister(TestCostRegister.class).sequenceKey()).isEmpty();
+    }
+
+    @Test
+    void scanRegister_sequenceKeyWithoutChronologicalOrder_throws() {
+        assertThatThrownBy(() -> scanner.scanRegister(KeyedIndependentRegister.class))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("[product]").hasMessageContaining("CHRONOLOGICAL");
+        assertThatThrownBy(() -> scanner.scanInformationRegister(KeyedInformationRegister.class))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("chronological accumulation registers");
     }
 
     @Test

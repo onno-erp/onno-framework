@@ -8,6 +8,7 @@ import su.onno.model.HierarchicalCatalogObject;
 import su.onno.model.DocumentObject;
 import su.onno.model.InformationRecord;
 import su.onno.model.Periodicity;
+import su.onno.model.PostingOrder;
 import su.onno.model.TabularSectionRow;
 import su.onno.types.Ref;
 import su.onno.types.PolyRef;
@@ -28,6 +29,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 
 public class MetadataScanner {
@@ -183,10 +185,28 @@ public class MetadataScanner {
         allFields.addAll(resources);
         validateSidecarConflicts(clazz, allFields);
 
+        Set<String> keyFields = sequenceKeyFields(clazz, AccumulationRecord.class);
+        if (!keyFields.isEmpty() && reg.postingOrder() != PostingOrder.CHRONOLOGICAL) {
+            throw new IllegalArgumentException(clazz.getName() + " declares @Dimension(sequenceKey = true) on "
+                    + keyFields + ", which only applies to postingOrder = PostingOrder.CHRONOLOGICAL");
+        }
+
         return new AccumulationRegisterDescriptor(
                 logicalName, displayTitle, tableName, totalsTableName, clazz, type,
                 reg.allowNegative(), reg.postingOrder(), reg.context(),
-                dimensions, resources);
+                dimensions, resources,
+                dimensions.stream().filter(dimension -> keyFields.contains(dimension.fieldName())).toList());
+    }
+
+    private static Set<String> sequenceKeyFields(Class<?> clazz, Class<?> stopClass) {
+        Set<String> fields = new TreeSet<>();
+        for (Class<?> c = clazz; c != null && c != stopClass && c != Object.class; c = c.getSuperclass()) {
+            for (Field field : c.getDeclaredFields()) {
+                Dimension dimension = field.getAnnotation(Dimension.class);
+                if (dimension != null && dimension.sequenceKey()) fields.add(field.getName());
+            }
+        }
+        return fields;
     }
 
     @SuppressWarnings("unchecked")
@@ -259,6 +279,10 @@ public class MetadataScanner {
         }
         if (!InformationRecord.class.isAssignableFrom(clazz)) {
             throw new IllegalArgumentException(clazz.getName() + " must extend InformationRecord");
+        }
+        if (!sequenceKeyFields(clazz, InformationRecord.class).isEmpty()) {
+            throw new IllegalArgumentException(clazz.getName() + " declares @Dimension(sequenceKey = true),"
+                    + " which only applies to chronological accumulation registers");
         }
 
         String logicalName = reg.name();

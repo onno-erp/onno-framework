@@ -8,6 +8,7 @@ import { DirtyFormsProvider } from "../lib/dirty-forms";
 import { QuickCreateProvider } from "../lib/quick-create";
 import { AgentConnection } from "../components/shell/agent-connection";
 import { SidePanel } from "../lib/side-panel";
+import { ConnectionStatus, NewVersionNotice } from "../components/shell/page-status";
 import { UpdateNotice } from "../components/shell/update-notice";
 import { WindowLayer } from "../components/ui/window-manager";
 import { CommandFeedbackProvider } from "../lib/command-feedback";
@@ -20,6 +21,8 @@ export function AuthenticatedWorkspace() {
     <TimeRangeProvider>
       <NotificationsProvider>
         <PresenceProvider>
+          <ConnectionStatus />
+          <NewVersionNotice />
           <UpdateNotice />
           <NotificationCenter />
           <CommandFeedbackProvider>
@@ -46,7 +49,8 @@ function WorkspaceWithChat() {
     strip: <AgentConnection onReserve={setChatWidth} columns={columns} />,
   }), [chatWidth, columns]);
   return (
-    <div className="h-dvh overflow-hidden">
+    // The page reaches under a phone's notch and rounded corners; its content stays clear of them.
+    <div className="h-dvh overflow-hidden pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)]">
       <SidePanel value={sidePanel}>
         <AppShell />
       </SidePanel>

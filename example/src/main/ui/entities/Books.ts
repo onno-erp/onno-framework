@@ -5,6 +5,7 @@ import { BookTiles } from "../components/BookTiles";
 /** Books: the default list opens on the "Shelf" tiles; the form is the default one. */
 export const books = {
   icon: BookOpen,
+  singular: "book",
   list: {
     columns: ["description", "author", "category", "price", "supplier"],
     sort: "description",

@@ -417,18 +417,42 @@ restoration explicitly:
         postingOrder = PostingOrder.CHRONOLOGICAL,
         context = "Inventory")
 public class InventoryCostRegister extends AccumulationRecord {
+    @Dimension(sequenceKey = true)
+    private Ref<Product> product;
+    // resources
 }
 ```
 
 A backdated post/repost/unpost reverses later affected documents and reposts them in date order in one
 serializable transaction. The backdated document's own movements are computed against the register
 as of its date: later documents are reversed first, then its `handlePosting` runs again inside the
-restoring transaction. Documents with identical timestamps are not re-sequenced among themselves
+restoring transaction. When a repost or unpost follows a date change, the restoration starts at the
+earlier of the document's date and the date its movements stand on. Documents with identical timestamps are not re-sequenced among themselves
 (known gap, see `ChronologicalPostingProperties`). Keep `handlePosting` deterministic and free of
 external side effects.
+
+Without a sequence key a backdated change replays every later document of the register. Declare
+`@Dimension(sequenceKey = true)` on the dimension whose values are costed independently (usually the
+product) to replay only the documents the change can reach, directly or through a document that spans
+several products. It promises that movements depend on register balances only for the key values the
+document itself moves. Read them through the register repositories, filtered by the key; a document
+that moves such a register must not read registers without a key, such as an independent stock
+register. Posting fails with a `FrameworkException` when `handlePosting` breaks the promise, except
+for hand-written SQL, which it cannot see.
+
+Posting locks register totals in one order per operation and repeats what the database still aborts
+as a deadlock or serialization failure (`onno.posting.max-attempts`, default 10). `handlePosting` may
+therefore run several times, each time on the document as `beforePost` left it. `beforePost`,
+`beforeUnpost` and the document's rules run once; `afterPost` and events run once, after the commit.
+Nothing is repeated inside a transaction the caller opened, and refusals are never repeated.
+
 Posting atomically claims an existing live, unposted document before writing movements. Core
 `post(...)` rejects an already-posted document; use the atomic `repost(...)` operation when an
-intentional recalculation is required. A posting `@DomainEvent` outbox row is written on the same
+intentional recalculation is required. Posting does not raise the document's version. Instead, a
+save of a document that was posted or unposted after it was loaded is refused as stale
+(`OptimisticLockingFailureException`, HTTP 409), and `post`/`repost` refuse an instance whose content
+was changed by a later save (`OptimisticLockException`, HTTP 409): load the document again and retry.
+Never set `posted` yourself on a stored document. A posting `@DomainEvent` outbox row is written on the same
 JDBI handle as the posting mutation, so both commit or roll back together. Repository save/delete
 outbox rows likewise join the active Spring JDBC transaction. Unposting a draft or deleted
 document is rejected.
@@ -1340,11 +1364,12 @@ heavy dependencies back into these initial loading graphs.
 in one `EntityCustomization<E>` per entity**, its own file `entities/Orders.ts`
 (`export const orders = { … } satisfies EntityCustomization<"Orders">`), registered as
 `defineApp({ entities: { Orders: orders } })`. It applies wherever the entity shows — its default
-list and form, embedded `<EntityList entity="Orders" />`, custom pages: `icon`, `list` (columns,
+list and form, embedded `<EntityList entity="Orders" />`, custom pages: `icon`, `singular` (`"order"`: "New order"), `list` (columns,
 filters, grouping, calendar, timeline, …), `form`, `fields`, `rowStyle`, `commands`, `recordPanels`,
 `comments`, `relations`. Selection and order are always explicit arrays (`list.columns`, `form.fields`); `fields`
 is presentation only, keyed by field (`"items.book"` for line columns) — its key order selects and
-orders nothing. Logical entity names are checked against the generated model.
+orders nothing. Logical entity names are checked against the generated model. Phones show the same
+`list.columns` as two-line rows (title, amount, status, then the rest); no separate phone configuration.
 
 - **Entity pages** exist only when the layout differs from the default: `{ list: "Orders",
   component: OrdersPage }` receives `ListPageProps<E>` (`list`, the server descriptor), `{ record:
@@ -1386,7 +1411,14 @@ orders nothing. Logical entity names are checked against the generated model.
   `Navigation`, `NavigationSection`, `NavigationGroup`, `NavigationLink`, and `DefaultNavigation`.
   `NavigationProps` provides the resolved tree, active path, mobile flag and desktop header/footer.
   Custom links share model/page gates and the shell dispatcher. The default desktop sidebar
-  also exposes the `shell.navigation.footer` and `shell.navigation.actions` outlets. See [onno-ui/README.md](onno-ui/README.md) for examples.
+  also exposes the `shell.navigation.footer` and `shell.navigation.actions` outlets. Use `useSidebar()`
+  for a custom toggle, `collapsible: false` for a fixed section caption and `pinned: "bottom"` for a
+  section below the account. `ExpandSurface` keeps a panel mounted and inert while closed.
+  See [onno-ui/README.md](onno-ui/README.md) for examples.
+- **Menus and filters.** Use `ContextMenu` for right-click actions and `DropdownMenu` for buttons.
+  Both take the same `ContextMenuItem`, `ContextMenuCheckboxItem` and `ContextMenuSub` rows.
+  `defineApp({ listFilters: "menu" })` opts entity lists into `FilterMenu` and `FilterChips`.
+  The CRM inbox opts in with `toolbar.filterMenu`. Preserve the server's column key for computed facets.
 - **Login page**: `defineApp({ login: MyLogin })` replaces `/login` (the seeded `pages/LoginPage.tsx`
   starts as `<DefaultLogin {...props} />`) (a one-time code form, a lone
   "Sign in with Keycloak" button, …). It gets `LoginPageProps` and signs in with `useSignIn()`
@@ -1394,6 +1426,10 @@ orders nothing. Logical entity names are checked against the generated model.
   `su.onno.auth.spi.LoginMethod` bean, `redirect(provider)` for SSO); compose `LoginLayout`,
   `SignInMethods`, `PasswordLogin`, `SsoButtons`, `LoginButton`. A `LoginMethod` only names the
   user; the framework creates the session. Do not hand-roll a login controller.
+- **Toasts**: `defineApp({ toasts: { position, density, duration, limit, mobile } })` places and sizes
+  every toast; `mobile` overrides single settings on phones, which default to `compact`. Raise them
+  with `toast`; never mount a second host. The shell itself reports a lost connection, an expired
+  session and a newly deployed version.
 - **Another server**: `defineApp({ backend })` (an `AppBackend`: `auth` required, `model`,
   `config`, `branding` optional) runs the shell on a server that is not `onno-web-starter`; live
   events, notifications and presence are off. Only for a UI whose server is not onno — an onno app

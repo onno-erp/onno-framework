@@ -14,6 +14,7 @@ import type { NavigationProps } from "../components/shell/navigation";
 import type { UiExtension } from "./extension-types";
 import type { LoginPageProps } from "../components/auth/sign-in";
 import type { AppBackend } from "./shell-backend";
+import type { ToastSettings } from "../components/ui/toast";
 
 const RecordForm = lazyComponent(async () => ({
   default: (await import("../components/entities/record-form")).RecordForm,
@@ -68,7 +69,7 @@ export type NavItemSpec =
   | NavGroupSpec;
 
 export type NavGroupSpec = { title: string; icon?: IconSource; actions?: ReactNode; roles?: string[]; permission?: string; items: NavItemSpec[] };
-export type NavSectionSpec = { title?: string | null; icon?: IconSource; actions?: ReactNode; roles?: string[]; permission?: string; items: NavItemSpec[] };
+export type NavSectionSpec = { title?: string | null; icon?: IconSource; actions?: ReactNode; collapsible?: boolean; pinned?: "bottom"; roles?: string[]; permission?: string; items: NavItemSpec[] };
 
 export type AppDefinition = {
   flavor?: "standard" | "phase";
@@ -82,8 +83,12 @@ export type AppDefinition = {
   navigation?: NavSectionSpec[] | ((model: AppModel, defaults: ShellNavSection[]) => ShellNavSection[]);
   /** Components contributed to the UI's named outlets ({@link ExtensionSlot}s). */
   extensions?: UiExtension[];
+  /** How every list offers its filters: a chip each in the toolbar (`"chips"`, the default) or one filter menu (`"menu"`). */
+  listFilters?: "chips" | "menu";
   /** Optional policy for date charts and dashboard ranges. */
   timeAxis?: import("./time-axis").TimeAxis;
+  /** Where toasts appear, how large they are and how long they stay; `mobile` overrides on phones. */
+  toasts?: ToastSettings;
   /** The app's own login page, replacing the framework's (`/login`). */
   login?: ComponentType<LoginPageProps>;
   /** The app's own server in place of onno's REST API (see {@link AppBackend}). */
@@ -104,9 +109,11 @@ export type AppConfig = {
   routes: Route[];
   /** Whether the signed-in user may use a page: its roles, permission and (possibly async) condition. */
   pageAllowed: (page: PageDefinition) => boolean;
+  /** Whether that is still unknown: the model or the page's condition has not answered yet. */
+  pagePending: (page: PageDefinition) => boolean;
 };
 
-const EMPTY: AppConfig = { app: {}, routes: [], pageAllowed: () => true };
+const EMPTY: AppConfig = { app: {}, routes: [], pageAllowed: () => true, pagePending: () => false };
 const AppConfigContext = createContext<AppConfig>(EMPTY);
 
 /** Resolve a registration through the readable model. Missing optional entities have no route. */
@@ -116,17 +123,25 @@ export function pagePath(page: PageDefinition, model: AppModel | null): string |
   return entity ? entity.route + (page.record ? "/:id" : "") : null;
 }
 
+/** An app's own record page lays the fields out itself; what the entity is called still comes from its customization. */
+function AuthoredRecord({ form, component }: { form: FormDescriptor; component: ComponentType<{ form: RecordFormState }> }) {
+  const singular = useEntityCustomizations(form.kind, form.name).reduce<string | undefined>((name, c) => c.singular || name, undefined);
+  const named = useMemo(() => (singular && !form.singular ? { ...form, singular } : form), [form, singular]);
+  return <RecordForm form={named} component={component} />;
+}
+
 /** The page component behind its `roles`/`permission`/`when` gate. */
 function gated(page: PageDefinition): ComponentType<RouteProps> {
   const Page = page.component;
   function GatedPage(props: RouteProps) {
-    const { pageAllowed } = useContext(AppConfigContext);
+    const { pageAllowed, pagePending } = useContext(AppConfigContext);
+    if (pagePending(page)) return null;
     if (!pageAllowed(page)) {
       return <p className="p-4 text-sm text-muted-foreground">This page is not available.</p>;
     }
     if (page.record) {
       const descriptor = props.view && "form" in props.view ? props.view.form as unknown as FormDescriptor : null;
-      return descriptor ? <RecordForm form={descriptor} component={Page as ComponentType<{ form: RecordFormState }>} /> : null;
+      return descriptor ? <AuthoredRecord form={descriptor} component={Page as ComponentType<{ form: RecordFormState }>} /> : null;
     }
     if (page.list) {
       const list = props.view && "list" in props.view ? props.view.list as unknown as ListDescriptor : null;
@@ -175,6 +190,7 @@ export function AppConfigProvider({ app, children }: { app: AppDefinition; child
     app,
     routes,
     pageAllowed: (page) => !!model && allowed(model, page) && (!page.when || answers.get(page) === true),
+    pagePending: (page) => !model || (!!page.when && allowed(model, page) && !answers.has(page)),
   }), [app, routes, model, answers]);
   return <AppConfigContext.Provider value={value}>{children}</AppConfigContext.Provider>;
 }
@@ -302,6 +318,8 @@ export function buildNavigation(
       title: s.title ?? null,
       icon: s.icon,
       ...(s.actions ? { actions: s.actions } : {}),
+      ...(s.collapsible === false ? { collapsible: false } : {}),
+      ...(s.pinned ? { pinned: s.pinned } : {}),
       items: s.items.map(resolve).filter((i): i is NavItem => !!i),
     }))
     .filter((s) => s.items.length > 0 || !!s.actions);

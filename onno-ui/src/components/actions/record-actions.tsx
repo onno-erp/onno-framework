@@ -47,6 +47,10 @@ export type RecordAction = {
   /** A command's group ("Change status"): the menu lists grouped items under its heading. */
   group?: string;
 };
+
+/** An entry of the ⋯ menu that its host runs itself. */
+export type RecordMenuItem = { key: string; label: string; icon: ReactNode; disabled?: boolean; onSelect: () => void };
+
 export function leavesPane(url: string): boolean {
   return /^onno:\/\/(catalogs|documents)\/[^/?]+\?(.*&)?focus=/.test(url);
 }
@@ -89,7 +93,11 @@ async function runAsync(url: string, inputs: CommandFormValues | undefined, feed
 
 // Exported so the combined record surface (RecordForm) can render the same cluster
 // inline — the form is already React, so it needs no custom-element mount.
-export function RecordActions({ items, beforeMenu }: { items: RecordAction[]; beforeMenu?: ReactNode }) {
+export function RecordActions({ items, beforeMenu, menuItems: ownItems = [] }: {
+  items: RecordAction[]; beforeMenu?: ReactNode;
+  /** The host's own entries at the top of the ⋯ menu: header buttons a phone has no room for. */
+  menuItems?: RecordMenuItem[];
+}) {
   const t = useMessages();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState<Set<string>>(new Set());
@@ -129,7 +137,7 @@ export function RecordActions({ items, beforeMenu }: { items: RecordAction[]; be
       );
   }, [feedback, t]);
 
-  if (items.length === 0 && !beforeMenu) return null;
+  if (items.length === 0 && !beforeMenu && !ownItems.length) return null;
   const inline = items.filter((a) => a.placement !== "menu");
   // Ungrouped items first, then each group under its heading (in first-seen order).
   const menuItems = items.filter((a) => a.placement === "menu");
@@ -173,7 +181,7 @@ export function RecordActions({ items, beforeMenu }: { items: RecordAction[]; be
       })}
 
       {beforeMenu}
-      {menu.length ? (
+      {menu.length || ownItems.length ? (
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
             <button
@@ -186,13 +194,20 @@ export function RecordActions({ items, beforeMenu }: { items: RecordAction[]; be
           </PopoverTrigger>
           <PopoverContent
             align="end"
-            className="max-h-[70vh] w-56 overflow-y-auto p-1"
+            className="max-h-[70vh] w-56 overflow-y-auto p-1 max-md:[&_button]:min-h-10"
             onCloseAutoFocus={(event) => {
               if (!skipReturnFocus.current) return;
               skipReturnFocus.current = false;
               event.preventDefault();
             }}
           >
+            {ownItems.map((it) => (
+              <button key={it.key} type="button" disabled={it.disabled}
+                className="flex w-full items-center gap-2 rounded-field px-2.5 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-accent disabled:opacity-60"
+                onClick={() => { skipReturnFocus.current = true; setOpen(false); it.onSelect(); }}>
+                {it.icon}{it.label}
+              </button>
+            ))}
             {menuGroups.map(({ group, items: groupItems }) => (
               <div key={group ?? ""} className={cn(group && "mt-1 border-t border-border pt-1")}>
                 {group ? (

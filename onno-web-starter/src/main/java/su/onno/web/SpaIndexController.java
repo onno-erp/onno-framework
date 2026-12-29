@@ -1,6 +1,7 @@
 package su.onno.web;
 
 import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -21,8 +22,17 @@ class SpaIndexController {
 
     private final SpaIndexHtml indexHtml;
 
-    SpaIndexController(SpaIndexHtml indexHtml) {
+    private final AppManifest manifest;
+
+    SpaIndexController(SpaIndexHtml indexHtml, AppManifest manifest) {
         this.indexHtml = indexHtml;
+        this.manifest = manifest;
+    }
+
+    @GetMapping(value = "/manifest.webmanifest")
+    public ResponseEntity<byte[]> manifest() {
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType("application/manifest+json"))
+                .cacheControl(CacheControl.noCache()).body(manifest.body());
     }
 
     @GetMapping(value = "/", produces = MediaType.TEXT_HTML_VALUE)
@@ -32,6 +42,6 @@ class SpaIndexController {
             // Mounted under a prefix — send the root to it so the SPA loads inside its basename.
             return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(basePath)).build();
         }
-        return ResponseEntity.ok().contentType(MediaType.TEXT_HTML).body(indexHtml.resource());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.TEXT_HTML).body(indexHtml.resource());
     }
 }

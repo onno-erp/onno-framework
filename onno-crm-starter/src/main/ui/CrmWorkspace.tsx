@@ -114,7 +114,7 @@ export function useWorkspace() {
   const [error, setError] = useState("");
   const load = useCallback(() => request<{ workspace: Workspace }>("/workspace").then(r => { setWorkspace(r.workspace); setError(""); }).catch(e => setError(e.message)), []);
   useEffect(() => { void load(); }, [load]);
-  useUiEvents(() => { void load(); }, { types: ["updated"], entityName: "CrmConversations", entityType: "catalog" });
+  useUiEvents(() => { void load(); }, { types: ["updated"], entityName: "CrmConversations", entityType: "catalog", resync: true });
   return { workspace, error, reload: load };
 }
 export function action(config: Config | undefined, key: string) { return config?.actions.find(a => a.key === key && a.visible); }
@@ -186,7 +186,7 @@ export function ContactPanel({ id, row = {}, config, customer = null, inboxRoute
   const [error, setError] = useState("");
   const load = useCallback(async () => { const c = await request<Contact>(`/contacts/${id}`); setContact(c); }, [id]);
   useEffect(() => { let alive = true; setContact(null); setError(""); request<Contact>(`/contacts/${id}`).then(c => { if (alive) setContact(c); }).catch(e => { if (alive) setError(e.message); }); return () => { alive = false; }; }, [id]);
-  useUiEvents(() => { void load().catch(e => setError(e.message)); }, { types: ["updated"], entityType: "catalog", id });
+  useUiEvents(() => { void load().catch(e => setError(e.message)); }, { types: ["updated"], entityType: "catalog", id, resync: true });
   useUiEvents(() => { void load().catch(e => setError(e.message)); }, { types: ["updated"], entityType: "tag", id });
   if (!contact) return <p role={error ? "alert" : "status"} className={`p-4 text-xs ${error ? "text-destructive" : "text-muted-foreground"}`}>{error || "Loading contact…"}</p>;
   const currentId = String(contact.fields.id);

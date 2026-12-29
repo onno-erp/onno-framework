@@ -7,13 +7,14 @@ import { UndoEntry } from "../../lib/undo-history";
 import type { ListRoute } from "../../lib/list-route";
 import { notifyError } from "../../lib/notify-error";
 import { ResponsiveActionPanel } from "../ui/responsive-action-panel";
-import { nearestScrollAncestor, trailingPaddingTo } from "../../lib/fill-height";
+import { nearestScrollAncestor, scrollerInset, trailingPaddingTo } from "../../lib/fill-height";
 import { ExtensionSlot } from "../../lib/ui-extensions";
+import type { ExtensionSlotProps } from "../../lib/extension-types";
 import { Button, buttonVariants } from "../ui/button";
 import { ListSelectionCheckbox, selectLoaded } from "./list-selection-checkbox";
-import { memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { PageGutterContext } from "../../lib/page-gutter";
-import { ArrowDown, ArrowLeftRight, ArrowUp, CalendarDays, Check, ChevronsUpDown, Copy, ExternalLink, FileSpreadsheet, FileText, GanttChart, LayoutGrid, Link2, ListFilter, Loader2, Map as MapIcon, PanelLeftClose, PanelLeftOpen, Plus, Rows3, Search, SquarePlus, Table2, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowLeftRight, ArrowUp, CalendarDays, Check, ChevronsUpDown, Copy, ExternalLink, FileSpreadsheet, FileText, GanttChart, LayoutGrid, Link2, ListFilter, Loader2, Map as MapIcon, PanelLeftClose, PanelLeftOpen, Plus, Rows3, Search, SquareCheck, SquarePlus, Table2, Trash2, X } from "lucide-react";
 import { CalendarDate, getLocalTimeZone, parseDate, startOfMonth, startOfYear, today } from "@internationalized/date";
 import { toast } from "../ui/toast";
 import type { ListMapConfig } from "../maps/list-map-view";
@@ -30,6 +31,10 @@ import {
   type PresentedCommand,
 } from "../../lib/commands";
 import { GroupedList } from "./entity-list-grouped";
+import { PHONE_ROW_H, PhoneRowCells, PhoneRowSkeleton, phoneRowLayout } from "./phone-row";
+import { PhoneListBar, PhoneSortFacet, type PhoneListAction } from "./phone-list-bar";
+import { useLongPress } from "../../lib/use-long-press";
+import { useViewport } from "../../lib/viewport";
 import { initialFilterState, normalizeNumberBound, numberRangeLabel, type FilterState } from "./list-defaults";
 import { listColumnPixelWidth } from "./list-column-width";
 import { PresenceAvatars } from "../collaboration/presence-avatars";
@@ -51,8 +56,11 @@ import {
   ContextMenuSeparator,
   ContextMenuShortcut,
   ContextMenuSub,
+  DropdownMenu,
 } from "../ui/context-menu";
-import { Icon } from "../../lib/icons";
+import { Icon, type IconSource } from "../../lib/icons";
+import { useAppConfig } from "../../lib/app-config";
+import { FilterChips, FilterMenu, type FilterMenuItem } from "./filter-menu";
 import { api, ApiError, downloadJson, downloadSelection, handleUnauthorized, isSessionLapse, parseApiError } from "../../lib/api";
 import { useAuthUser } from "../../providers/auth-provider";
 import { useCommandFeedback } from "../../lib/command-feedback";
@@ -113,8 +121,15 @@ export type ListColumn = {
   sortable?: boolean;
 };
 
-function responseKey(col: ListColumn): string {
+export function responseKey(col: ListColumn): string {
   return col.fieldName || col.columnName;
+}
+
+/** What a row's checkbox calls it: its description, else its first column as shown. */
+export function rowLabel(row: EntityRecord, columns: ListColumn[], index: number, t: Translate): string {
+  const text = row.description ?? row._description;
+  if (text) return String(text);
+  return (columns[0] && displayCellValue(rawCellValue(row, columns[0], t), columns[0])) || String(index + 1);
 }
 
 export function entityRowId(row: EntityRecord): string | null {
@@ -160,6 +175,8 @@ export type FilterOption = { value: string; label: string; color?: string; avata
 export type ListFilterControl = {
   key: string;
   label: string;
+  /** Shown before the label in the filter menu and its chips. */
+  icon?: IconSource;
   column: string;
   type: "options" | "multiOptions" | "contains" | "startsWith" | "dateRange" | "numberRange";
   options: FilterOption[];
@@ -429,7 +446,7 @@ function fetchFeed(url: string): Promise<any> {
 }
 
 /** The underlying cell string: a resolved ref/enum label, the posted badge, or the raw value. */
-function rawCellValue(row: EntityRecord, col: ListColumn, t: Translate): string {
+export function rawCellValue(row: EntityRecord, col: ListColumn, t: Translate): string {
   const key = responseKey(col);
   if (key === "posted" || col.columnName === "_posted") {
     return t(row[key] === true ? "status.posted" : "status.draft");
@@ -443,7 +460,7 @@ function rawCellValue(row: EntityRecord, col: ListColumn, t: Translate): string 
  * A full date-time with no authored format falls back to the locale default — a raw
  * "2026-07-05T00:58:48.232+00:00" is machine output, never a display value.
  */
-function displayCellValue(raw: string, col: ListColumn): string {
+export function displayCellValue(raw: string, col: ListColumn): string {
   if (raw === "__SECRET_SET__") return "•••• set";
   const formatted = formatValue(raw, col.format);
   if (formatted !== null) return formatted;
@@ -988,6 +1005,8 @@ function SearchChip({
   onCommit,
   openWidth,
   debounceMs = 0,
+  iconOnly = false,
+  solid = false,
 }: {
   /** Collapsed-chip label, no ellipsis — the input's placeholder appends one on open. */
   label: string;
@@ -996,6 +1015,10 @@ function SearchChip({
   openWidth: number;
   /** >0: keystrokes commit after this pause (TextFacet semantics); 0: every keystroke commits. */
   debounceMs?: number;
+  /** Collapse to the icon alone (a committed query still shows its badge). */
+  iconOnly?: boolean;
+  /** A plain outline: the dashes mark an unset filter, and beside the filter menu there are none. */
+  solid?: boolean;
 }) {
   // Starts open when a query was restored (e.g. from the URL)… and immediately blurs closed into
   // the badge form, which is fine — the query stays visible either way.
@@ -1023,7 +1046,7 @@ function SearchChip({
   const [chipW, setChipW] = useState<number | null>(null);
   useLayoutEffect(() => {
     if (!open && chipRef.current) setChipW(chipRef.current.offsetWidth + 2);
-  }, [open, value]);
+  }, [open, value, iconOnly]);
   const active = !!value;
   return (
     <div
@@ -1034,7 +1057,7 @@ function SearchChip({
           ? "border-solid border-input bg-transparent"
           : active
             ? "border-solid border-input bg-accent text-foreground"
-            : "border-dashed border-input bg-transparent text-muted-foreground hover:border-solid hover:bg-accent hover:text-foreground"
+            : cn(solid ? "border-solid" : "border-dashed", "border-input bg-transparent text-muted-foreground hover:border-solid hover:bg-accent hover:text-foreground")
       )}
       style={{ width: open ? openWidth : chipW ?? undefined }}
     >
@@ -1058,12 +1081,13 @@ function SearchChip({
         className={cn(
           // A touch more right padding than the px-3 facet chips: the leading icon shifts the
           // label right, so a symmetric inset reads tighter on the trailing side.
-          "inline-flex h-full items-center gap-1.5 whitespace-nowrap pl-3 pr-4 text-xs font-medium outline-none",
+          "inline-flex h-full items-center gap-1.5 whitespace-nowrap text-xs font-medium outline-none",
+          iconOnly ? "px-3" : "pl-3 pr-4",
           open && "pointer-events-none"
         )}
       >
         <Search className="size-3.5 shrink-0 opacity-60" />
-        <span className={cn("transition-opacity duration-200", open && "opacity-0")}>{label}</span>
+        {iconOnly ? null : <span className={cn("transition-opacity duration-200", open && "opacity-0")}>{label}</span>}
         {active ? (
           <span className={cn("inline-flex items-center gap-1.5 transition-opacity duration-200", open && "opacity-0")}>
             <FacetDivider />
@@ -1589,7 +1613,7 @@ const OVERSCAN = 8;
 // The window moves in steps of this many rows: scroll events inside one step render nothing at all,
 // where following every pixel would re-render the whole list on each frame.
 const WINDOW_STEP = 4;
-const windowTop = (scrollTop: number) => Math.floor(scrollTop / (ROW_H * WINDOW_STEP)) * ROW_H * WINDOW_STEP;
+const windowTop = (scrollTop: number, rowH: number) => Math.floor(scrollTop / (rowH * WINDOW_STEP)) * rowH * WINDOW_STEP;
 
 const NO_FILTERS: ListFilterControl[] = [];
 
@@ -1675,6 +1699,10 @@ export function EntityListView({
     compactPresentation?: "inline" | "sheet";
     /** Show persistent navigation beside a custom workspace when its container has room. */
     filterSidebar?: boolean;
+    /** Gather the filters behind one button (`FilterMenu`) with the set ones as chips below, instead of a chip per filter. */
+    filterMenu?: boolean;
+    /** Filters the host applies itself (through `queryParams`), listed in the menu before the list's own. */
+    extraFilters?: FilterMenuItem[];
   };
 }) {
   // A `renderer` prop is a custom body on its own: it is the list's custom view (opened by default
@@ -1689,6 +1717,13 @@ export function EntityListView({
   const [exportBusy, setExportBusy] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const touchToolbar = useTouchLayout();
+  // A phone shows a record as two lines under a head of its own; a picker keeps the table it scores.
+  const phone = useViewport() === "mobile" && !selectMode;
+  const rowH = phone ? PHONE_ROW_H : ROW_H;
+  const rowHRef = useRef(rowH);
+  rowHRef.current = rowH;
+  // Choosing rows on a phone: started from the ⋯ sheet or by holding a row, and kept while none is chosen.
+  const [choosing, setChoosing] = useState(false);
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const sidebarId = useId();
@@ -1705,7 +1740,9 @@ export function EntityListView({
     observer.observe(toolbarElement);
     return () => observer.disconnect();
   }, [toolbarElement]);
-  const mobileControls = toolbarOptions?.filterSidebar || (touchToolbar || (availableToolbarWidth != null && availableToolbarWidth < 560))
+  const { app } = useAppConfig();
+  const filterMenu = toolbarOptions?.filterMenu ?? (app.listFilters === "menu" && !toolbarOptions?.filterSidebar);
+  const mobileControls = toolbarOptions?.filterSidebar || !filterMenu && (touchToolbar || (availableToolbarWidth != null && availableToolbarWidth < 560))
     && toolbarOptions?.compactPresentation === "sheet";
   const showControl = (key: string) => !toolbarOptions?.controls || toolbarOptions.controls.includes(key);
   const queryParamSig = JSON.stringify(queryParams ?? {});
@@ -1906,6 +1943,9 @@ export function EntityListView({
   const scheduleMode = calendarMode || timelineMode;
   // Grouped view replaces the flat table (never shown together with the map or a custom body).
   const grouped = !!groupBy && !mapMode && !customMode && !scheduleMode;
+  // A band already names the value its rows share; a period band does not name the day.
+  const bandColumn = grouped && !groupCol?.date ? groupBy : null;
+  const phoneRow = useMemo(() => phoneRowLayout(columns.filter((c) => c.columnName !== bandColumn)), [columns, bandColumn]);
   // Catalog/document rows open their record; register rows (movements/balance) have no detail route,
   // so they aren't clickable. Also gates the single-row live patch (registers have no row identity).
   const openable = kind === "catalogs" || kind === "documents";
@@ -1926,6 +1966,10 @@ export function EntityListView({
   // as a default list page, unless a <Page> around it already provides one.
   const inPage = useContext(PageGutterContext);
   const ownsSurfacePadding = !list.embedded || (list.fill === true && !inPage);
+  // Rows on their own route run on under the phone's floating navigation: the list covers its page's
+  // bottom padding and ends its own scroll body with the same room instead.
+  const bleeds = surfaceMode && ownsSurfacePadding && !mapMode && !scheduleMode && !(customMode && toolbarPlacement === "renderer");
+  const bodyInset = bleeds ? { paddingBottom: "var(--onno-page-inset-bottom, 0px)", scrollPaddingBottom: "var(--onno-page-inset-bottom, 0px)" } : undefined;
 
   // Last successfully resolved late-bound descriptors. A failed menu-open refresh deliberately
   // keeps this snapshot (or the startup static descriptors before the first success).
@@ -2113,6 +2157,8 @@ export function EntityListView({
     (list.newUrl ? 90 : 0);
   const constrainedActions = toolbarWidth != null && toolbarWidth < controlsWidthEstimate + 170;
   const compact = toolbarWidth != null && toolbarWidth < 560;
+  // With the filters in one menu a narrow list takes two lines: its title, then search, the menu and the actions.
+  const stacked = compact && filterMenu;
   // Secondary commands drop their labels before they crowd the filters out of the rail.
   const iconCommands = compact || constrainedActions || (filters.length > 2 && toolbarWidth != null && toolbarWidth < 1280);
 
@@ -2121,13 +2167,17 @@ export function EntityListView({
   // table's overall min-width (below) keeps the columns readable — when the card is narrower
   // than that, the table scrolls horizontally instead of cramming the columns.
   const DATA_COL_MIN = 150;
+  // On a phone the short system identifiers give their spare width to the columns after them.
+  const columnMin = (c: ListColumn) =>
+    listColumnPixelWidth(c.width) ?? (compact && (c.columnName === "_number" || c.columnName === "_code") ? 84 : DATA_COL_MIN);
   const ACTION_COL_W = rowButtonCommands.length ? rowButtonCommands.length * 36 + 8 : 0;
   const showSelectionCheckboxes = list.selectionCheckboxes === true && openable;
   const template = (showSelectionCheckboxes ? "20px " : "") +
     columns
       .map((c) => {
         const px = listColumnPixelWidth(c.width);
-        return px == null ? "minmax(0,1fr)" : `${px}px`;
+        const share = columnMin(c) / DATA_COL_MIN;
+        return px == null ? `minmax(0,${share}fr)` : `${px}px`;
       })
       .concat(ACTION_COL_W ? [`${ACTION_COL_W}px`] : [])
       .join(" ");
@@ -2139,17 +2189,14 @@ export function EntityListView({
     const id = r ? entityRowId(r) : null;
     return id != null && viewersById.has(id);
   });
-  const leftPad = listHasPresence ? "pl-11 pr-4" : "px-4";
+  const leftPad = listHasPresence && !phone ? "pl-11 pr-4" : "px-4";
 
   // Natural minimum width of the table: each column at its authored width (or DATA_COL_MIN),
   // plus the action column, the 12px inter-column gaps and the 32px (px-4) row padding. When the
   // card is wider, the grid fills it (1fr expands); when narrower, this drives a horizontal scroll.
   const trackCount = columns.length + (ACTION_COL_W ? 1 : 0) + (showSelectionCheckboxes ? 1 : 0);
   const minTableWidth =
-    columns.reduce((sum, c) => {
-      const px = listColumnPixelWidth(c.width);
-      return sum + (px ?? DATA_COL_MIN);
-    }, 0) +
+    columns.reduce((sum, c) => sum + columnMin(c), 0) +
     ACTION_COL_W + (showSelectionCheckboxes ? 20 : 0) +
     Math.max(0, trackCount - 1) * 12 +
     32;
@@ -2283,12 +2330,12 @@ export function EntityListView({
       } else if (soft && prevCursorRef.current) {
         const el = scrollRef.current;
         const top = el?.scrollTop ?? 0;
-        const idx = Math.min(Math.floor(top / ROW_H), (rowsRef.current?.length ?? 1) - 1);
+        const idx = Math.min(Math.floor(top / rowHRef.current), (rowsRef.current?.length ?? 1) - 1);
         const anchorRow = idx >= 0 ? rowsRef.current?.[idx] : undefined;
         const anchorId = anchorRow ? entityRowId(anchorRow) : null;
         if (anchorId) {
           params.set("focus", anchorId);
-          keep = { id: anchorId, offset: top - idx * ROW_H };
+          keep = { id: anchorId, offset: top - idx * rowHRef.current };
         }
       }
       const bootstrap = bootstrapPage.current;
@@ -2357,9 +2404,9 @@ export function EntityListView({
     const idx = pageRows.findIndex((row) => entityRowId(row) === plan.id);
     if (idx < 0) return;
     el.scrollTop = plan.mode === "center"
-      ? Math.max(0, idx * ROW_H - Math.max(0, el.clientHeight - ROW_H) / 2)
-      : idx * ROW_H + plan.offset;
-    setScrollTop(windowTop(el.scrollTop));
+      ? Math.max(0, idx * rowHRef.current - Math.max(0, el.clientHeight - rowHRef.current) / 2)
+      : idx * rowHRef.current + plan.offset;
+    setScrollTop(windowTop(el.scrollTop, rowHRef.current));
   }, [pageRows]);
 
   // Prepend the window above the first loaded row (a focused window's prevCursor), keeping the
@@ -2385,8 +2432,8 @@ export function EntityListView({
         if (!above.length) return;
         const el = scrollRef.current;
         if (el) {
-          el.scrollTop += above.length * ROW_H;
-          setScrollTop(windowTop(el.scrollTop));
+          el.scrollTop += above.length * rowHRef.current;
+          setScrollTop(windowTop(el.scrollTop, rowHRef.current));
         }
         setHeadOffset((offset) => offset + above.length);
         setPageRows([...above, ...current]);
@@ -2498,7 +2545,7 @@ export function EntityListView({
       const sc = nearestScrollAncestor(el);
       if (sc) {
         const offsetInContent = top - sc.getBoundingClientRect().top - sc.clientTop + sc.scrollTop;
-        const trailingPadding = trailingPaddingTo(el, sc);
+        const trailingPadding = trailingPaddingTo(el, sc) + (bleeds ? 0 : scrollerInset(sc));
         setSurfaceH(Math.max(240, Math.floor(sc.clientHeight - offsetInContent - trailingPadding)));
       } else {
         setSurfaceH(Math.max(240, Math.floor(window.innerHeight - top)));
@@ -2518,7 +2565,7 @@ export function EntityListView({
       window.removeEventListener("resize", measure);
       ro.disconnect();
     };
-  }, [surfaceMode]);
+  }, [surfaceMode, bleeds]);
 
   // Embedded mode only: cap the scroll body at the space to the visible bottom of the enclosing
   // scroller so a big in-page list scrolls internally rather than stretching the host page.
@@ -2530,7 +2577,7 @@ export function EntityListView({
       const top = el.getBoundingClientRect().top;
       const sc = nearestScrollAncestor(el);
       const bottom = sc
-        ? sc.getBoundingClientRect().top + sc.clientTop + sc.clientHeight
+        ? sc.getBoundingClientRect().top + sc.clientTop + sc.clientHeight - scrollerInset(sc)
         : window.innerHeight;
       setMaxBodyH(Math.max(160, Math.floor(bottom - top - 20)));
     };
@@ -2559,25 +2606,25 @@ export function EntityListView({
     apply();
     // The remounted body starts unscrolled — resync the window offset (the state may still hold
     // the pre-swap scroll position, which would blank the first rows).
-    setScrollTop(windowTop(el.scrollTop));
+    setScrollTop(windowTop(el.scrollTop, rowHRef.current));
     const ro = new ResizeObserver(apply);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [surfaceMode, grouped, mapMode, customMode, scheduleMode]);
+  }, [surfaceMode, grouped, mapMode, customMode, scheduleMode, phone]);
 
   // Body scroll: drive the virtual window and fetch the next keyset window as the end nears.
   const onScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
-    setScrollTop(windowTop(el.scrollTop));
+    setScrollTop(windowTop(el.scrollTop, rowHRef.current));
     if (
       hasMore &&
       !loadingMoreRef.current &&
-      el.scrollTop + el.clientHeight >= el.scrollHeight - ROW_H * OVERSCAN
+      el.scrollTop + el.clientHeight >= el.scrollHeight - rowHRef.current * OVERSCAN
     ) {
       loadMore();
     }
-    if (hasPrevious && !loadingPrevRef.current && el.scrollTop <= ROW_H * OVERSCAN) {
+    if (hasPrevious && !loadingPrevRef.current && el.scrollTop <= rowHRef.current * OVERSCAN) {
       loadPrevious();
     }
   }, [hasMore, loadMore, hasPrevious, loadPrevious]);
@@ -2635,14 +2682,22 @@ export function EntityListView({
   const selectAllRequest = useRef<AbortController | null>(null);
   const [selectingAll, setSelectingAll] = useState(false);
   const [allMatchingIds, setAllMatchingIds] = useState<Set<string> | null>(null);
-  const clearSelection = useCallback(() => {
+  // The rows chosen by hand, for what the server says of a single one (`_actions`): a grouped body holds its own.
+  const chosenRows = useRef(new Map<string, EntityRecord>());
+  /** Nothing is selected, but a phone goes on choosing. */
+  const dropSelection = useCallback(() => {
     selectAllRequest.current?.abort();
     selectAllRequest.current = null;
     setSelectingAll(false);
     setAllMatchingIds(null);
     setSelected(new Set());
+    chosenRows.current.clear();
     selAnchorRef.current = null;
   }, []);
+  const clearSelection = useCallback(() => {
+    dropSelection();
+    setChoosing(false);
+  }, [dropSelection]);
   useEffect(() => () => { selectAllRequest.current?.abort(); }, []);
 
   // Walk the scoped feed independently of the visible window, including collapsed groups and
@@ -2696,6 +2751,20 @@ export function EntityListView({
     clearSelection();
     setSelected(new Set(ids));
   }, [clearSelection]);
+  const selecting = phone && (choosing || selected.size > 0 || selectingAll);
+  // The rail's filters give way to the selection's actions: those start at their beginning.
+  const railShowsActions = phone && selected.size > 0;
+  useLayoutEffect(() => { railRef.current?.scrollTo?.({ left: 0 }); }, [railShowsActions]);
+  const longPress = useLongPress(phone && openable && !mobileControls);
+  const startChoosing = useCallback((id: string, row: EntityRecord) => {
+    chosenRows.current.set(id, row);
+    setChoosing(true);
+    setSelected((prev) => selectLoaded(prev, [id], true));
+  }, []);
+  const toggleChosen = useCallback((id: string, row: EntityRecord) => {
+    chosenRows.current.set(id, row);
+    setSelected((prev) => selectLoaded(prev, [id], !prev.has(id)));
+  }, []);
   const toggleAllSelection = (checked: boolean) => { if (checked) void selectAllMatching(); else clearSelection(); };
 
   // Open the row context menu — shared by the flat table's rows and the grouped view's (the menu
@@ -2726,8 +2795,11 @@ export function EntityListView({
 
   // A changed query invalidates the selection's row set — indices shift, rows drop out.
   useEffect(() => {
+    dropSelection();
+  }, [debounced, filterSig, queryParamSig, baseWhereSig, sortKey, groupBy, granularity, dropSelection]);
+  useEffect(() => {
     clearSelection();
-  }, [kind, name, feedBase, debounced, filterSig, queryParamSig, baseWhereSig, sortKey, groupBy, granularity, view, clearSelection]);
+  }, [kind, name, feedBase, view, clearSelection]);
 
   // A confirmation applies only to the exact selection that armed it.
   useEffect(() => { setArmedDelete(false); }, [selected]);
@@ -2746,7 +2818,7 @@ export function EntityListView({
   // menu/dialog/drawer is a higher layer — it takes this press (and consumes it itself); the
   // selection clears on the next one. Cascade: layer → selection → tab.
   useEffect(() => {
-    if (selected.size === 0 && !selectingAll) return;
+    if (selected.size === 0 && !selectingAll && !choosing) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       if (isInteractiveLayerOpen()) return;
@@ -2755,7 +2827,7 @@ export function EntityListView({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [selected.size, selectingAll, clearSelection]);
+  }, [selected.size, selectingAll, choosing, clearSelection]);
 
   // One batch runs at a time. A ref (not the pending set) is the re-entrancy guard: a setState
   // updater's side effects aren't guaranteed to run synchronously (React only eager-evaluates the
@@ -2960,10 +3032,10 @@ export function EntityListView({
       mode.onHighlight(loadedRows[next]);
       const scroller = scrollRef.current;
       if (scroller) {
-        const top = next * ROW_H;
+        const top = next * rowHRef.current;
         if (top < scroller.scrollTop) scroller.scrollTop = top;
-        else if (top + ROW_H > scroller.scrollTop + scroller.clientHeight) {
-          scroller.scrollTop = top + ROW_H - scroller.clientHeight;
+        else if (top + rowHRef.current > scroller.scrollTop + scroller.clientHeight) {
+          scroller.scrollTop = top + rowHRef.current - scroller.clientHeight;
         }
       }
       if (next >= loadedRows.length - 3 && hasMore) loadMore();
@@ -2975,13 +3047,13 @@ export function EntityListView({
   // Virtual window: render only rows overlapping the viewport (± overscan), padding the scroller
   // above/below with the height of rows not drawn.
   const virtual = pageRows != null;
-  const startIdx = virtual ? Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN) : 0;
+  const startIdx = virtual ? Math.max(0, Math.floor(scrollTop / rowH) - OVERSCAN) : 0;
   const endIdx = virtual
-    ? Math.min(loadedRows.length, Math.ceil((scrollTop + viewportH) / ROW_H) + WINDOW_STEP + OVERSCAN)
+    ? Math.min(loadedRows.length, Math.ceil((scrollTop + viewportH) / rowH) + WINDOW_STEP + OVERSCAN)
     : loadedRows.length;
   const visibleRows = pageRows == null ? [] : loadedRows.slice(startIdx, endIdx);
-  const padTop = startIdx * ROW_H;
-  const padBottom = Math.max(0, (loadedRows.length - endIdx) * ROW_H);
+  const padTop = startIdx * rowH;
+  const padBottom = Math.max(0, (loadedRows.length - endIdx) * rowH);
 
   // The custom renderer's contract (see ListRendererProps): a stable descriptor slice plus
   // ref-stable open callbacks, so a memoized renderer isn't re-rendered by unrelated list state.
@@ -3260,11 +3332,6 @@ export function EntityListView({
             </ContextMenuItem>
           );
         };
-        // Built-ins: batch = label + open + delete; single = open/duplicate/copy-link/delete — minus
-        // the write items (edit, dup, delete) when the viewer can't write the entity.
-        const itemCount = onlyMenuActions
-          ? onlyMenuActions.length
-          : (batch ? (canWrite ? 3 : 2) : canWrite ? 5 : 2) + flatCustom.length + submenus.length;
         const showDuplicate = canWrite && !builtInHidden("duplicate");
         const showDelete = canWrite && !builtInHidden("delete");
         return (
@@ -3275,7 +3342,6 @@ export function EntityListView({
               if (!o) close();
             }}
             width={216}
-            estimatedHeight={itemCount * 38 + 24}
           >
             {!onlyMenuActions && <ExtensionSlot name="entity.list.context-menu" context={{execute:async(key,input)=>{const c=allCommands.find(c=>c.key===key&&c.target!=="collection");if(!c)throw new Error("Unknown row command");if(batch)await runBatchCommand(c,[...selected],input as CommandFormValues,true);else await runCommand(c,rowMenu.id,input as CommandFormValues,true);},surface:"entity-list",kind,name,recordId:rowMenu.id,record:rowMenu.row,selectedIds:[...selected],permissions:{canWrite},refresh:reload,closeMenu:close,openRecord:(kind,name,id)=>openRoute(`onno://${kind}/${name}/${id}`)}} />}
             {onlyMenuActions ? (
@@ -3412,18 +3478,106 @@ export function EntityListView({
   const oneCard = !fullBleed && tableBody;
   const bodyGutter = fullBleed ? "p-4" : undefined;
   const relocateToolbar = toolbarPlacement === "renderer" && customMode && !!CustomRenderer;
+  const shownFilters = filters
+    .filter((f) => showControl("filters") && (!toolbarOptions?.filterKeys || toolbarOptions.filterKeys.includes(f.key)))
+    .sort((a, b) => toolbarOptions?.filterKeys ? toolbarOptions.filterKeys.indexOf(a.key) - toolbarOptions.filterKeys.indexOf(b.key) : 0);
+  const filterItems: FilterMenuItem[] = !filterMenu || mapMode ? [] : [...(toolbarOptions?.extraFilters ?? []), ...shownFilters.map((f): FilterMenuItem => {
+    const state = filterState[f.key];
+    const base = { key: f.key, label: f.label, icon: f.icon };
+    const set = (next: FilterState[string]) => setFilterState((s) => ({ ...s, [f.key]: next }));
+    if (f.type === "dateRange" || f.type === "numberRange") {
+      return { ...base, type: f.type === "dateRange" ? "dates" : "numbers", from: state?.from ?? "", to: state?.to ?? "", onChange: set };
+    }
+    if (f.type === "contains" || f.type === "startsWith") return { ...base, type: "text", value: state?.text ?? "", onChange: (text) => set({ text }) };
+    const multi = f.type === "multiOptions";
+    return { ...base, options: f.options, multi, selected: multi ? state?.in ?? [] : state?.eq ? [state.eq] : [],
+      onChange: (next) => set(multi ? { in: next } : { eq: next[0] ?? "" }) };
+  })];
   const dockFilters = !!toolbarOptions?.filterSidebar && relocateToolbar && !touchToolbar && workspaceWidth >= 1100;
+  // Beside the title and the actions a phone leaves the filter rail no width at all: it gets its own row.
+  const stackedRail = compact && !mobileControls && !filterMenu;
+  // Next to the title a count shows whole or not at all: without room it wraps onto a clipped second line.
+  const clipCount = stackedRail && !headerExtra && !selected.size && !selectingAll;
+  const phoneBar = phone && !mobileControls && !relocateToolbar;
+  const railInUse = selected.size > 0 || (!mapMode && ((filters.length > 0 && showControl("filters"))
+    || (!customMode && !scheduleMode && groupable.length > 0 && showControl("grouping"))));
+  const viewSwitcher = showControl("views") && toolbarOptions?.viewSwitcher !== false && allowedViews.length > 1 ? (
+    // Table plus whichever alternate bodies the list declares.
+    <Segmented
+      value={activeView}
+      onChange={setView}
+      options={[
+        { value: "table" as const, icon: Table2, label: compact || phone ? undefined : t("list.tableView"), ariaLabel: t("list.tableView") },
+        ...(list.map
+          ? [{ value: "map" as const, icon: MapIcon, label: compact || phone ? undefined : t("list.mapView"), ariaLabel: t("list.mapView") }]
+          : []),
+        ...(list.calendar
+          ? [{ value: "calendar" as const, icon: CalendarDays, label: compact || phone ? undefined : t("list.calendarView"), ariaLabel: t("list.calendarView") }]
+          : []),
+        ...(list.timeline
+          ? [{ value: "timeline" as const, icon: GanttChart, label: compact || phone ? undefined : t("list.timelineView"), ariaLabel: t("list.timelineView") }]
+          : []),
+        ...(list.custom && CustomRenderer
+          ? [{
+              value: "custom" as const,
+              icon: LayoutGrid,
+              label: compact || phone ? undefined : list.custom.label || t("list.customView"),
+              ariaLabel: list.custom.label || t("list.customView"),
+            }]
+          : []),
+      ].filter(option => allowedViews.includes(option.value as ListView))}
+    />
+  ) : null;
+  const selectionContext: ExtensionSlotProps["context"] = {execute:async(key,input)=>{const c=allCommands.find(c=>c.key===key&&c.target!=="collection");if(!c)throw new Error("Unknown selection command");await runBatchCommand(c,[...selected],input as CommandFormValues,true);},surface:"entity-list",kind,name,selectedIds:[...selected],permissions:{canWrite},refresh:reload,openRecord:(kind,name,id)=>openRoute(`onno://${kind}/${name}/${id}`)};
+  const collectionContext: ExtensionSlotProps["context"] = {execute:async(key,input)=>{const c=allCommands.find(c=>c.key===key&&c.target==="collection");if(!c)throw new Error("Unknown list command");await runCommand(c,undefined,input as CommandFormValues,true);},surface:"entity-list",kind,name,selectedIds:[...selected],permissions:{canWrite},refresh:reload,openRecord:(kind,name,id)=>openRoute(`onno://${kind}/${name}/${id}`)};
+  const renderedCommands = collectionCommands.filter(c => showControl("actions") && (!toolbarOptions?.actionKeys || toolbarOptions.actionKeys.includes(c.key)));
+  // One chosen row: what the server says of that record. Of several, each is checked when the command runs.
+  const onlyId = selected.size === 1 ? [...selected][0] : null;
+  const onlyRow = onlyId ? (pageRows ?? []).find((row) => row && entityRowId(row) === onlyId) ?? chosenRows.current.get(onlyId) : undefined;
+  const selectionCommands = recordCommands
+    .map((command) => ({ command, state: onlyId ? resolvedCommandStates[onlyId]?.[command.key] ?? (onlyRow && rowCommandState(onlyRow)?.[command.key]) : undefined }))
+    .filter(({ state }) => state?.visible !== false);
+  // Next to Open on a phone, where a long run of commands would leave it off the screen.
+  const deleteSelected = canWrite && !builtInHidden("delete") ? <Button size="toolbar" variant="subtle" className="hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
+                tooltip={t(armedDelete ? "tooltip.batch.deleteConfirm" : "tooltip.batch.delete")}
+                disabled={pending.has("batch:__delete")} onClick={() => {
+                  if (!armedDelete) { setArmedDelete(true); return; }
+                  setArmedDelete(false); void runBatchDelete([...selected]);
+                }}><Trash2 />{armedDelete ? t("batch.deleteConfirm", { n: selected.size }) : t("action.delete")}</Button> : null;
+  const exportOffered = canExport && !picking && !mapMode && !scheduleMode;
+  const rowsShown = !mapMode && !customMode && !scheduleMode;
+  const phoneActions: PhoneListAction[] = phoneBar ? [
+    ...[...renderedCommands].sort((a, b) => Number(b.placement === "primary") - Number(a.placement === "primary")).map((c) => ({
+      key: c.key, label: c.title, description: c.description, icon: commandIcon(c), busy: pending.has(c.key), run: () => { void runCommand(c); } })),
+    ...(openable && rowsShown ? [{ key: "__select", label: t("list.select"), icon: SquareCheck, run: () => setChoosing(true) }] : []),
+    ...(exportOffered ? (["xlsx", "csv"] as const).map((format) => ({
+      key: `__export-${format}`, label: `${t("list.export")} ${format.toUpperCase()}`, icon: format === "xlsx" ? FileSpreadsheet : FileText, busy: exportBusy, run: () => { void exportList(format); } })) : []),
+  ] : [];
+  const searchField = <div className="relative min-w-0 flex-1">
+    <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+    <Input type="search" aria-label={t("list.searchLabel")} placeholder={t("list.searchLabel")} value={query} onChange={event => setQuery(event.target.value)}
+      className={cn("w-full pl-8 shadow-none [&::-webkit-search-cancel-button]:hidden", touchToolbar ? "h-10 text-base" : "h-8")} />
+  </div>;
   const listToolbar = (
       <div data-list-toolbar="" className={relocateToolbar ? "shrink-0 min-w-0 border-b border-border/50 bg-card" : cn("shrink-0 overflow-hidden", !mobileControls && "border-b border-border bg-card", !mobileControls && !oneCard && !fullBleed && "mb-3 rounded-card border")}>
-      <div className={cn("flex min-h-12 min-w-0 items-center gap-2 py-2", fullBleed ? "px-4" : "px-3")}>
+      {phoneBar ? <PhoneListBar gutter="px-4" embedded={!!list.embedded || inPage}
+        title={showControl("title") && toolbarOptions?.title !== false ? list.title : undefined}
+        count={showControl("count") && toolbarOptions?.count !== false && countValue != null ? String(countValue) : undefined}
+        search={!mapMode && list.searchable && showControl("search") && toolbarOptions?.search !== false ? { value: query, onChange: setQuery } : undefined}
+        filter={filterItems.length ? <FilterMenu items={filterItems} footer={toolbarFooter} className="size-10 [&_svg]:size-5" /> : undefined}
+        actions={phoneActions}
+        onNew={list.newUrl && showControl("create") ? () => openRoute(list.newUrl!) : undefined}
+        selection={selecting ? { count: selected.size, busy: selectingAll, all: allSelectionState === true, selectAll: () => void selectAllMatching(), clear: clearSelection } : undefined}
+      /> : null}
+      <div className={cn("flex min-w-0 items-center gap-2", phoneBar ? "pb-3 empty:hidden" : "min-h-12 py-2", (stackedRail || stacked) && !phoneBar && "flex-wrap", phoneBar ? "" : fullBleed ? "px-4" : "px-3")}>
         {/* title + host control + row count. The host-provided control (e.g. the register's
             Balance/Movements toggle) sits between the fixed title and the count, so a changing
             count (or the "…" while it loads) never shifts the control the user is clicking. */}
-        <div className="mr-1 flex min-h-8 min-w-0 items-center gap-2">
-          {showControl("title") && toolbarOptions?.title !== false && <h1 className="max-w-40 shrink-0 truncate whitespace-nowrap text-base font-medium text-foreground" title={list.title}>{list.title}</h1>}
+        {phoneBar ? null : <div className={cn("mr-1 flex min-h-8 min-w-0 items-center gap-2", stackedRail && "flex-1", clipCount && "h-8 flex-wrap content-start gap-y-8 overflow-hidden")}>
+          {showControl("title") && toolbarOptions?.title !== false && <h1 className={cn("truncate whitespace-nowrap text-base font-medium text-foreground", stackedRail ? "min-w-0 leading-8" : "max-w-40")} title={list.title}>{list.title}</h1>}
           {headerExtra}
-          {selected.size > 0 && <ExtensionSlot name="entity.list.selection" className="flex-nowrap" context={{execute:async(key,input)=>{const c=allCommands.find(c=>c.key===key&&c.target!=="collection");if(!c)throw new Error("Unknown selection command");await runBatchCommand(c,[...selected],input as CommandFormValues,true);},surface:"entity-list",kind,name,selectedIds:[...selected],permissions:{canWrite},refresh:reload,openRecord:(kind,name,id)=>openRoute(`onno://${kind}/${name}/${id}`)}} />}
-          {showControl("count") && toolbarOptions?.count !== false && <span className="min-w-0 truncate text-xs tabular-nums text-muted-foreground">
+          {selected.size > 0 && <ExtensionSlot name="entity.list.selection" className="flex-nowrap" context={selectionContext} />}
+          {showControl("count") && toolbarOptions?.count !== false && !(stackedRail && selected.size > 0) && <span className="min-w-0 truncate text-xs tabular-nums text-muted-foreground">
             {countValue == null ? "…" : t("list.count", { count: countValue })}
           </span>}
           {selectingAll ? <span role="status" className="text-xs text-muted-foreground">{t("list.selectingAll")}</span> : null}
@@ -3439,26 +3593,38 @@ export function EntityListView({
             </button>
           ) : null}
 
-        </div>
+        </div>}
 
         {/* Flexible facet rail — the only horizontally scrolling zone. Keeping it min-w-0 lets it
             yield to both fixed edge clusters instead of forcing search/New beyond the card. The
             scroller carries a little padding (with negative margins compensating) so a chip's
             focus ring isn't clipped by overflow-x-auto; the relative wrapper anchors the
             left/right fades that signal chips hidden past either edge. */}
-        <div className="relative flex min-w-0 flex-1 items-center">
+        <div className={cn("relative flex min-w-0 flex-1 items-center", stackedRail && !phoneBar && "order-last basis-full", stackedRail && !phoneBar && !railInUse && "hidden")}>
           <div
             data-filter-rail=""
             ref={railRef}
             onScroll={measureRail}
-            className="-mx-1 -my-1 flex w-full items-center gap-2 overflow-x-auto overscroll-x-contain px-1 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            data-phone-rail={phoneBar ? "" : undefined}
+            className={cn("-my-1 flex w-full items-center gap-2 overflow-x-auto overscroll-x-contain py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+              // On a phone the chips run on past the screen's edge, which says "more" by itself.
+              phoneBar ? "px-4" : "-mx-1 px-1")}
           >
+          {phoneBar && !selected.size ? <>
+            {viewSwitcher}
+            {headerExtra}
+          </> : null}
+          {phoneBar && selected.size > 0 ? <ExtensionSlot name="entity.list.selection" className="flex-nowrap" context={selectionContext} /> : null}
+          {phoneBar && !selected.size && rowsShown && columns.some((c) => c.sortable !== false) ? (
+            <PhoneSortFacet columns={columns.filter((c) => c.sortable !== false && c.label)} sort={sort} onSort={setSort} triggerClassName={facetTriggerCls(false)} />
+          ) : null}
           {selected.size > 0 && !mapMode && !customMode && !scheduleMode ? (
-            <div role="group" aria-label={t("list.selectionActions")} className="flex shrink-0 items-center gap-2 border-r border-border pr-2">
+            <div role="group" aria-label={t("list.selectionActions")} className={cn("flex shrink-0 items-center gap-2", !phoneBar && "border-r border-border pr-2")}>
               {canWrite && SelectionWidget ? <SelectionWidget ids={[...selected]} complete={() => { clearSelection(); reload(); }} /> : null}
               <Button size="toolbar" variant="subtle" tooltip={t("tooltip.batch.open")} onClick={() => {
                 for (const id of selected) openRoute(rowOpenUrl(kind, name, id), { newWorkspaceTab: true });
               }}><ExternalLink />{t("action.open")}</Button>
+              {phoneBar ? deleteSelected : null}
               {(list.selectionDownloads ?? []).filter(d => !builtInHidden(d.key)).map(d => (
                 <Button key={d.key} size="toolbar" variant="subtle" tooltip={false} disabled={pending.has(`download:${d.key}`)}
                   onClick={() => void runSelectionDownload(d, [...selected])}>
@@ -3466,26 +3632,24 @@ export function EntityListView({
                   {d.title}
                 </Button>
               ))}
-              {recordCommands.map(c => (
-                <Button key={c.key} size="toolbar" variant="subtle" tooltip={c.description || false} disabled={pending.has(`batch:${c.key}`)}
+              {selectionCommands.map(({ command: c, state }, i) => <Fragment key={c.key}>
+                {/* A command's title may only make sense under its group: "Confirmed" of "Change status". */}
+                {phoneBar && c.group && c.group !== selectionCommands[i - 1]?.command.group
+                  ? <span className="whitespace-nowrap pl-1 text-xs text-muted-foreground">{c.group}</span> : null}
+                <Button size="toolbar" variant="subtle" tooltip={c.description || false} disabled={state?.enabled === false || pending.has(`batch:${c.key}`)}
                   onClick={() => { setArmedDelete(false); void runBatchCommand(c, [...selected]); }}>
                   {pending.has(`batch:${c.key}`) ? <Loader2 className="animate-spin" />
-                    : <Icon name={commandIcon(c)} size={16} />}
-                  {c.title}
+                    : <Icon name={commandIcon(c, onlyRow ?? null)} size={16} />}
+                  {state?.title || c.title}
                 </Button>
-              ))}
-              {canWrite && !builtInHidden("delete") ? <Button size="toolbar" variant="subtle" className="hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
-                tooltip={t(armedDelete ? "tooltip.batch.deleteConfirm" : "tooltip.batch.delete")}
-                disabled={pending.has("batch:__delete")} onClick={() => {
-                  if (!armedDelete) { setArmedDelete(true); return; }
-                  setArmedDelete(false); void runBatchDelete([...selected]);
-                }}><Trash2 />{armedDelete ? t("batch.deleteConfirm", { n: selected.size }) : t("action.delete")}</Button> : null}
+              </Fragment>)}
+              {phoneBar ? null : deleteSelected}
             </div>
           ) : null}
           {/* group-by (+ granularity for a date column) — a facet chip like the filters beside it.
               Hidden on the map (it fetches its own rows) and on a custom body (grouping renders the
               grouped table, which the custom renderer replaces). */}
-          {!mapMode && !customMode && !scheduleMode && showControl("grouping") && groupable.length ? (
+          {rowsShown && !(phoneBar && selected.size) && showControl("grouping") && groupable.length ? (
             <GroupByFacet
               groupable={groupable}
               groupBy={groupBy}
@@ -3496,8 +3660,8 @@ export function EntityListView({
           ) : null}
 
         {/* filter facets */}
-        {!mapMode &&
-          filters.filter(f => showControl("filters") && (!toolbarOptions?.filterKeys || toolbarOptions.filterKeys.includes(f.key))).sort((a,b)=>toolbarOptions?.filterKeys ? toolbarOptions.filterKeys.indexOf(a.key)-toolbarOptions.filterKeys.indexOf(b.key) : 0).map((f) => {
+        {!mapMode && !filterMenu && !(phoneBar && selected.size) &&
+          shownFilters.map((f) => {
             if (f.type === "dateRange") {
               return (
                 <DateRangeFacet
@@ -3550,7 +3714,7 @@ export function EntityListView({
               />
             );
           })}
-          {!mapMode && activeFilterCount > 0 ? (
+          {!mapMode && !filterMenu && !(phoneBar && selected.size) && activeFilterCount > 0 ? (
             <button
               type="button"
               onClick={clearAllFilters}
@@ -3568,53 +3732,28 @@ export function EntityListView({
             aria-hidden="true"
             className={cn(
               "pointer-events-none absolute inset-y-0 -left-1 z-10 w-16 bg-gradient-to-r from-card from-25% via-card/80 to-transparent transition-opacity duration-200",
-              railEdges.left ? "opacity-100" : "opacity-0"
+              railEdges.left && !phoneBar ? "opacity-100" : "opacity-0"
             )}
           />
           <div
             aria-hidden="true"
             className={cn(
               "pointer-events-none absolute inset-y-0 -right-1 z-10 w-16 bg-gradient-to-l from-card from-25% via-card/80 to-transparent transition-opacity duration-200",
-              railEdges.right ? "opacity-100" : "opacity-0"
+              railEdges.right && !phoneBar ? "opacity-100" : "opacity-0"
             )}
           />
         </div>
 
         {/* right cluster — search, view toggle, collection commands, New */}
-        <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-2">
+        {phoneBar ? showControl("extensions") && <ExtensionSlot name="entity.list.actions" className="flex-nowrap pr-4" context={collectionContext} /> : <div className={cn("flex flex-nowrap items-center gap-2", stacked ? "w-full" : "ml-auto shrink-0")}>
           {/* search — a facet-grammar chip that expands inline into the search input (SearchChip) */}
           {!mobileControls && !mapMode && list.searchable && showControl("search") && toolbarOptions?.search !== false ? (
-            <SearchChip label={t("list.searchLabel")} value={query} onCommit={setQuery} openWidth={constrainedActions ? 160 : 208} />
+            stacked ? searchField : <SearchChip label={t("list.searchLabel")} value={query} onCommit={setQuery} openWidth={constrainedActions ? 160 : 208} iconOnly={stackedRail} solid={filterMenu} />
           ) : null}
-          {showControl("views") && toolbarOptions?.viewSwitcher !== false && allowedViews.length > 1 ? (
-            // Table plus whichever alternate bodies the list declares.
-            <Segmented
-              value={activeView}
-              onChange={setView}
-              options={[
-                { value: "table" as const, icon: Table2, label: compact ? undefined : t("list.tableView"), ariaLabel: t("list.tableView") },
-                ...(list.map
-                  ? [{ value: "map" as const, icon: MapIcon, label: compact ? undefined : t("list.mapView"), ariaLabel: t("list.mapView") }]
-                  : []),
-                ...(list.calendar
-                  ? [{ value: "calendar" as const, icon: CalendarDays, label: compact ? undefined : t("list.calendarView"), ariaLabel: t("list.calendarView") }]
-                  : []),
-                ...(list.timeline
-                  ? [{ value: "timeline" as const, icon: GanttChart, label: compact ? undefined : t("list.timelineView"), ariaLabel: t("list.timelineView") }]
-                  : []),
-                ...(list.custom && CustomRenderer
-                  ? [{
-                      value: "custom" as const,
-                      icon: LayoutGrid,
-                      label: compact ? undefined : list.custom.label || t("list.customView"),
-                      ariaLabel: list.custom.label || t("list.customView"),
-                    }]
-                  : []),
-              ].filter(option => allowedViews.includes(option.value as ListView))}
-            />
-          ) : null}
-          {showControl("extensions") && <ExtensionSlot name="entity.list.actions" className="flex-nowrap" context={{execute:async(key,input)=>{const c=allCommands.find(c=>c.key===key&&c.target==="collection");if(!c)throw new Error("Unknown list command");await runCommand(c,undefined,input as CommandFormValues,true);},surface:"entity-list",kind,name,selectedIds:[...selected],permissions:{canWrite},refresh:reload,openRecord:(kind,name,id)=>openRoute(`onno://${kind}/${name}/${id}`)}} />}
-          {collectionCommands.filter(c => showControl("actions") && (!toolbarOptions?.actionKeys || toolbarOptions.actionKeys.includes(c.key))).map((c) => {
+          {filterItems.length ? <FilterMenu items={filterItems} footer={toolbarFooter} /> : null}
+          {viewSwitcher}
+          {showControl("extensions") && <ExtensionSlot name="entity.list.actions" className="flex-nowrap" context={collectionContext} />}
+          {renderedCommands.map((c) => {
             const busy = pending.has(c.key);
             const primary = c.placement === "primary";
             // Without its own icon a command would show the shared fallback dot, so it keeps its label.
@@ -3657,26 +3796,23 @@ export function EntityListView({
               {compact ? null : t("action.new")}
             </button>
           ) : null}
-          {canExport && !picking && !mapMode && !scheduleMode ? (
-            <Popover open={exportOpen} onOpenChange={setExportOpen}>
-              <PopoverTrigger asChild>
-                <Button type="button" size="toolbar" variant="ghost" className="px-2 text-muted-foreground" disabled={exportBusy}
-                  tooltip={t("tooltip.list.export")} aria-label={t("list.export")} aria-haspopup="menu">
-                  {exportBusy ? <Loader2 className="animate-spin" /> : <Icon name="download" size={16} />}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="end" role="menu" aria-label={t("list.export")} className="min-w-40 p-1">
-                <ContextMenuItem disabled={exportBusy} onSelect={() => void exportList("xlsx")}>
-                  <FileSpreadsheet aria-hidden="true" /> XLSX
-                </ContextMenuItem>
-                <ContextMenuItem disabled={exportBusy} onSelect={() => void exportList("csv")}>
-                  <FileText aria-hidden="true" /> CSV
-                </ContextMenuItem>
-              </PopoverContent>
-            </Popover>
+          {exportOffered ? (
+            <DropdownMenu open={exportOpen} onOpenChange={setExportOpen} label={t("list.export")} width={160} trigger={
+              <Button type="button" size="toolbar" variant="ghost" className="px-2 text-muted-foreground" disabled={exportBusy}
+                tooltip={t("tooltip.list.export")} aria-label={t("list.export")}>
+                {exportBusy ? <Loader2 className="animate-spin" /> : <Icon name="download" size={16} />}
+              </Button>}>
+              <ContextMenuItem disabled={exportBusy} onSelect={() => void exportList("xlsx")}>
+                <FileSpreadsheet aria-hidden="true" /> XLSX
+              </ContextMenuItem>
+              <ContextMenuItem disabled={exportBusy} onSelect={() => void exportList("csv")}>
+                <FileText aria-hidden="true" /> CSV
+              </ContextMenuItem>
+            </DropdownMenu>
           ) : null}
-        </div>
+        </div>}
       </div>
+      {filterItems.length && !(phoneBar && selected.size) ? <FilterChips items={filterItems} className={cn("pb-2", phoneBar || fullBleed ? "px-4" : "px-3")} footer={toolbarFooter} /> : null}
       {toolbarContent && <div className="border-t border-border/50 px-2.5 py-2">{toolbarContent}</div>}
       </div>
 
@@ -3684,7 +3820,17 @@ export function EntityListView({
 
   const filterTrigger = <Button variant="subtle" tooltip={t("list.filters")} aria-label={t("list.filters")} aria-expanded={filterSheetOpen} onClick={dockFilters || toolbarOptions?.filterSidebar ? () => setFilterSheetOpen(value => !value) : undefined} className="relative size-9 shrink-0 rounded-field border-input bg-muted p-0"><ListFilter className="size-4" />{activeFilterCount + (queryParams?.eq?.length ?? 0) > 0 && <span className="absolute right-1 top-1 size-2 rounded-full bg-primary" />}</Button>;
   const filterContents = <div data-compact-filter-sheet="" className="onno-compact-controls w-full min-w-0">{listToolbar}</div>;
-  const toolbarPresentation = mobileControls ? <div data-compact-list-toolbar="" className="onno-compact-controls min-w-0 w-full">
+  // The menu takes the filters out of the toolbar, so a list on its own surface needs one line: search and the menu.
+  const menuToolbar = <div data-filter-menu-toolbar="" className="min-w-0 w-full">
+    <div className="flex items-center gap-1">
+      {list.searchable && showControl("search") && toolbarOptions?.search !== false ? searchField : <span className="flex-1" />}
+      <FilterMenu items={filterItems} footer={toolbarFooter} className={touchToolbar ? "size-10" : undefined} />
+    </div>
+    <FilterChips items={filterItems} footer={toolbarFooter} className="pt-2" />
+    {headerExtra ? <div className="pt-2 empty:hidden">{headerExtra}</div> : null}
+    {toolbarContent ? <div className="pt-2">{toolbarContent}</div> : null}
+  </div>;
+  const toolbarPresentation = filterMenu && relocateToolbar ? menuToolbar : mobileControls ? <div data-compact-list-toolbar="" className="onno-compact-controls min-w-0 w-full">
     <div className="flex items-center gap-2">
       {dockFilters && <Button variant="subtle" aria-label={t(sidebarCollapsed ? "list.showSidebar" : "list.hideSidebar")} tooltip={t(sidebarCollapsed ? "list.showSidebar" : "list.hideSidebar")} aria-expanded={!sidebarCollapsed} aria-controls={sidebarId} onClick={() => setSidebarCollapsed(value => !value)} className="relative size-9 shrink-0 rounded-field border-input bg-muted p-0">
         {sidebarCollapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
@@ -3721,7 +3867,8 @@ export function EntityListView({
         surfaceMode && "overflow-hidden",
         oneCard && "overflow-hidden rounded-card border border-border bg-card"
       )}
-      style={surfaceMode && surfaceH != null ? { height: surfaceH } : undefined}
+      style={surfaceMode && surfaceH != null
+        ? { height: surfaceH, ...(bleeds ? { marginBottom: "calc(-1 * var(--onno-page-inset-bottom, 0px))" } : {}) } : undefined}
     >
       {!relocateToolbar && presentedToolbar}
 
@@ -3760,8 +3907,9 @@ export function EntityListView({
           <div
             ref={scrollRef}
             onScroll={onScroll}
+            data-scroll-body=""
             className={cn("min-w-0 flex-1 overflow-auto", surfaceMode && "min-h-0")}
-            style={surfaceMode ? undefined : { maxHeight: maxBodyH }}
+            style={surfaceMode ? bodyInset : { maxHeight: maxBodyH }}
           >
             {pageRows == null && !relocateToolbar ? (
               <div className="flex items-center justify-center py-10 text-sm text-muted-foreground">
@@ -3823,6 +3971,12 @@ export function EntityListView({
           toggleAllSelection={toggleAllSelection}
           openRowMenu={openRowMenu}
           selectMode={selectMode}
+          phoneRow={phone ? phoneRow : undefined}
+          selecting={selecting}
+          holdRow={longPress}
+          startChoosing={startChoosing}
+          toggleChosen={toggleChosen}
+          bodyInset={bodyInset}
         />
       ) : (
       /* table card — one scroller for both axes; the header sticks to the top (so it scrolls
@@ -3846,15 +4000,16 @@ export function EntityListView({
         <div
           ref={scrollRef}
           onScroll={onScroll}
+          data-scroll-body=""
           className={cn(
             "overflow-auto overscroll-contain",
             surfaceMode && "min-h-0 flex-1"
           )}
-          style={surfaceMode ? undefined : { maxHeight: maxBodyH }}
+          style={surfaceMode ? bodyInset : { maxHeight: maxBodyH }}
         >
-          <div className="w-full" style={{ minWidth: minTableWidth }}>
-            {/* sticky header */}
-            <div
+          <div className="w-full" style={phone ? undefined : { minWidth: minTableWidth }}>
+            {/* sticky header (a phone row has no columns to head) */}
+            {phone ? null : <div
               className={cn("sticky top-0 z-10 grid items-center gap-3 border-b border-border bg-card py-2", leftPad)}
               style={{ gridTemplateColumns: template }}
             >
@@ -3866,7 +4021,7 @@ export function EntityListView({
               /> : null}
               {columns.map(renderColumnHeader)}
               {rowButtonCommands.length ? <span aria-hidden="true" /> : null}
-            </div>
+            </div>}
 
             {/* body — a virtual window, with spacers standing in for off-screen rows. */}
             {loadFailed ? (
@@ -3875,6 +4030,8 @@ export function EntityListView({
               <div className="px-4 py-10 text-center text-sm text-muted-foreground">
                 {debounced ? t("empty.noMatches") : t("empty.noRecords")}
               </div>
+            ) : pageRows == null && phone ? (
+              <PhoneRowSkeleton count={Math.min(pageSize, 10)} media={!!phoneRow.media} />
             ) : pageRows == null ? (
               // Loading placeholder — static bars (no pulse), one card-row each.
               Array.from({ length: Math.min(pageSize, 10) }).map((_, i) => (
@@ -3964,7 +4121,12 @@ export function EntityListView({
                         e.preventDefault();
                         openRoute(url, { newWorkspaceTab: true });
                       }}
+                      {...(recordId ? longPress(() => startChoosing(recordId, row)) : undefined)}
                       onClick={(e) => {
+                        if (selecting) {
+                          if (recordId) toggleChosen(recordId, row);
+                          return;
+                        }
                         // ⌘/Ctrl toggles a row in and out; Shift selects the range from the last
                         // toggled row. Plain click opens the record — or, mid-selection, just
                         // drops the selection (so a stray click can't navigate away from it).
@@ -3999,6 +4161,8 @@ export function EntityListView({
                       }}
                       onContextMenu={(e) => {
                         if (!url || !recordId) return; // register rows: keep the browser menu
+                        // On a phone a held finger chooses the row (useLongPress).
+                        if (phone && (e.nativeEvent as PointerEvent).pointerType === "touch") { e.preventDefault(); return; }
                         // Yield to an active text selection, like the global row menu does.
                         const sel = window.getSelection();
                         if (sel && !sel.isCollapsed && sel.toString().trim()) return;
@@ -4011,7 +4175,8 @@ export function EntityListView({
                       className={cn(
                         // Hover highlight is owned by the [data-onno-row]:hover rule in index.css.
                         // Register rows aren't clickable (no detail route), so no pointer cursor.
-                        "relative grid items-center gap-3 border-b border-border/50 text-sm tabular-nums",
+                        "relative items-center gap-3 border-b border-border/50 text-sm tabular-nums",
+                        phone ? "flex select-none [-webkit-touch-callout:none]" : "grid",
                         url && "cursor-pointer",
                         leftPad,
                         // Conditional formatting (`style`, `_style` for register compatibility);
@@ -4019,10 +4184,10 @@ export function EntityListView({
                         !isSelected && rowStyleClass(entityRowTone(row, list.rowStyle)),
                         isSelected && "bg-primary/10"
                       )}
-                      style={{ minHeight: ROW_H, gridTemplateColumns: template }}
+                      style={phone ? { height: rowH } : { minHeight: ROW_H, gridTemplateColumns: template }}
                     >
-                      {showSelectionCheckboxes ? <ListSelectionCheckbox
-                        label={t("list.selectRow", { row: String(row.description ?? row._description ?? row[columns[0]?.columnName] ?? absIdx + 1) })}
+                      {(phone ? selecting : showSelectionCheckboxes) ? <ListSelectionCheckbox
+                        label={t("list.selectRow", { row: rowLabel(row, columns, absIdx, t) })}
                         disabled={!recordId}
                         checked={isSelected}
                         onChange={checked => {
@@ -4031,7 +4196,7 @@ export function EntityListView({
                           setSelected(prev => selectLoaded(prev, [recordId], checked));
                         }}
                       /> : null}
-                      {columns.map((c) =>
+                      {phone ? <PhoneRowCells row={row} layout={phoneRow} viewers={rowViewers} /> : columns.map((c) =>
                         c.cellMenu ? (
                           // A column's `cellMenu`: right-clicking THIS cell (e.g. the status pill)
                           // opens just its submenu's choices at the cursor — one click closer
@@ -4059,12 +4224,12 @@ export function EntityListView({
                           <ListCell key={c.columnName} row={row} col={c} />
                         )
                       )}
-                      {rowViewers ? (
+                      {rowViewers && !phone ? (
                         <div className="pointer-events-none absolute left-0 top-1/2 z-10 flex w-11 -translate-y-1/2 items-center justify-end pr-1.5">
                           <PresenceAvatars viewers={rowViewers} size={16} max={3} overlap />
                         </div>
                       ) : null}
-                      {rowButtonCommands.length ? (
+                      {rowButtonCommands.length && !phone ? (
                         <div className="flex items-center justify-end gap-1">
                           {rowButtonCommands.map((c) => {
                             // Per-record state: the server attaches each row's {visible, enabled,

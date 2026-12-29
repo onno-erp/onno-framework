@@ -14,6 +14,7 @@ import su.onno.metadata.MetadataRegistry;
 import su.onno.metadata.MetadataScanner;
 import su.onno.model.DocumentObject;
 import su.onno.model.TabularSectionRow;
+import su.onno.repository.OptimisticLockException;
 import su.onno.repository.RegisterRepositoryImpl;
 import su.onno.rules.BusinessRule;
 import su.onno.rules.HasBusinessRules;
@@ -158,7 +159,8 @@ class PostingWriteBoundaryTest {
     void postingDoesNotOverwriteSavedHeaderLinesOrVersionEvenWithAStaleObject(Operation operation) {
         BoundaryDocument document = storedDocument(1, false);
         prepare(operation, document);
-        // Another writer committed after this object was loaded. Posting must not overwrite it.
+        // Another writer committed after this object was loaded. Posting must not overwrite it, nor
+        // write movements computed from content that is no longer stored.
         jdbi.useHandle(handle -> {
             handle.createUpdate("UPDATE " + descriptor.tableName()
                             + " SET memo = 'concurrent edit', _version = 8 WHERE _id = :id")
@@ -167,10 +169,16 @@ class PostingWriteBoundaryTest {
                     .bind("id", document.getLines().getFirst().getId()).execute();
         });
         var before = storedValues(document);
+        var movements = activeStock(document);
 
-        run(operation, document);
+        if (operation == Operation.PREVIEW) {
+            run(operation, document);
+        } else {
+            assertThatThrownBy(() -> run(operation, document)).isInstanceOf(OptimisticLockException.class);
+        }
 
         assertThat(storedValues(document)).isEqualTo(before);
+        assertThat(activeStock(document)).isEqualTo(movements);
     }
 
     @ParameterizedTest
@@ -297,6 +305,11 @@ class PostingWriteBoundaryTest {
         });
         documents.put(document.getId(), document);
         return document;
+    }
+
+    private List<UUID> activeStock(BoundaryDocument document) {
+        return stock.getRecordsByDocument(document.getId()).stream()
+                .filter(TestStockRegister::isActive).map(TestStockRegister::getId).toList();
     }
 
     private String lineTable() {

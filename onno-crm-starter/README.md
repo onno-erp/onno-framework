@@ -353,6 +353,11 @@ stable (module-level), so the hooks run in the same order on every render. Custo
 remain `messageRenderers` (`{ id, priority?, matches, component }`). A renderer that throws falls
 back to the default drawing.
 
+Every menu in the inbox is onno's `ContextMenu` (`docs/EXTENDING.md`): a conversation row's, a chat group's (rename, delete:
+right-click its row, or ⋯ inside it) and a message's (copy its text, retry a failed reply). Contributions to
+`crm.chat.context-menu` and `crm.chat.message.context-menu` draw their rows with `ContextMenuItem` and its siblings; the outlet's
+`closeMenu()` closes the menu from anywhere else.
+
 The row menu (right-click or ⋯) lists the conversation's `Commands<Conversation>` that need no
 input. Commands with a `.group("Change status")` appear under that submenu. A command that asks for
 input stays with the conversation's own actions, through `crm.chat.header` contributions and
@@ -371,6 +376,7 @@ The inbox exposes these outlets:
 - `crm.chat.context-menu`, which gets the conversation's `actions` and `execute`;
 - `crm.chat.message.actions`: beside each message, with the message as `record`, for example to
   quote, forward or create a task from it;
+- `crm.chat.message.context-menu`: rows in a message's right-click menu, with the message as `record`;
 - `crm.chat.timeline.start`: pinned above the history, for example an order summary;
 - `crm.contact.profile` (directly under the profile card) and `crm.contact.actions`;
 - `crm.contact.page.aside`, on `CrmContactPage`;
@@ -591,7 +597,7 @@ restored mail archived in Gmail. All mailbox paths live in `src/main/ui/mailboxA
 | --- | --- |
 | `workspace`, `modes`, `conversation` | The workspace bean by key; other workspaces offered as a switch (`[{ workspace, icon }]`); a conversation to open |
 | `list` | The conversation list, as an entity list customization: `columns`, `labels`, `sort`, `filters`, `groupable`, `view: "inbox" \| "table"`, `inboxLabel` |
-| `toolbar` | `placement: "renderer"` (controls inside the conversation pane), `filterSidebar`, `mobile: "sheet"`, `controls`, `channels`, `accounts`, `views`, `filters`, `actions`, `title`, `count`, `viewSwitcher`, `search` |
+| `toolbar` | `placement: "renderer"` (controls inside the conversation pane), `filterMenu`, `filterSidebar`, `mobile: "sheet"`, `controls`, `channels`, `accounts`, `views`, `filters`, `actions`, `title`, `count`, `viewSwitcher`, `search` |
 | `layouts` | Toolbar regions (`start`, `center`, `end`, `secondary`, `overflow`, `hidden`) per pane: `list`, `mobileList`, `chat`, `narrowChat`, `mobileChat`, `composer`, `mobileComposer` |
 | `row` | `showAccount`, `showChannelBadge`, `previewLines`, `badges: [{ field, equals, label }]` |
 | `rowTitle`, `rowPreview` | The conversation fields a row's title and preview show (default the customer, the last message) |
@@ -620,6 +626,11 @@ ignored. Layout and visibility never grant access to unavailable commands.
 
 A conversation's record route opens in the workspace holding it when the app adds
 `{ path: "/catalogs/crm_conversations/:id", component: CrmConversationPage, view: false }` to its pages.
+
+`toolbar.filterMenu` puts every filter, channel and account behind one button beside the search (or
+the F key), with the set ones as chips under it; with `placement: "renderer"` the toolbar is that one
+line, and what an app adds to `crm.inbox.toolbar` sits below it. Give a list filter an `icon` for its row
+in the menu. It takes the place of `filterSidebar` and of `mobile: "sheet"` (phones get the same menu); several channels or accounts can be picked.
 
 With `toolbar.filterSidebar` and `placement: "renderer"`, a persistent navigation column appears
 to the left of the inbox when its container is at least 1100px wide; narrower containers use the

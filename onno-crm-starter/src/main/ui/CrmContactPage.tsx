@@ -25,7 +25,7 @@ export function useCrmContact(id: string | null | undefined) {
       .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : t("crm.error.conversation")));
   }, [id]);
   useEffect(() => { setContact(null); void load(); }, [load]);
-  useUiEvents(() => { void load(); }, { types: ["updated"], entityType: "catalog", id: id ?? undefined });
+  useUiEvents(() => { void load(); }, { types: ["updated"], entityType: "catalog", id: id ?? undefined, resync: true });
   useUiEvents(() => { void load(); }, { types: ["created", "updated"], entityType: "catalog", entityName: "CrmConversations" });
   return { contact, error, reload: load };
 }

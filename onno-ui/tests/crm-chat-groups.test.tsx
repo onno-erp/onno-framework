@@ -38,7 +38,8 @@ it("creates a named group from the submenu and closes on success",async()=>{
 it("moves to existing groups and retains errors without pretending a move succeeded",async()=>{
   const change=vi.fn().mockRejectedValue(new Error("Group no longer exists"));
   render(<ContactRowMenu id="customer" conversationId="chat" groups={[{key:"one",label:"VIP",customerIds:[]},{key:"two",label:"Later",customerIds:[]}]} groupKey="one" canEdit onOpen={()=>{}} onGroupChange={change}><button>Chat</button></ContactRowMenu>);
-  openMenu();fireEvent.click(screen.getByRole("menuitem",{name:"Later"}));
+  openMenu();expect(screen.getByRole("menuitemcheckbox",{name:"VIP"})).toHaveAttribute("aria-checked","true");
+  fireEvent.click(screen.getByRole("menuitemcheckbox",{name:"Later"}));
   expect(await screen.findByRole("alert")).toHaveTextContent("Group no longer exists");
   expect(change).toHaveBeenCalledWith({operation:"move",key:"two",conversationId:"chat"});
   change.mockResolvedValue(undefined);fireEvent.click(screen.getByRole("menuitem",{name:"Remove from group"}));

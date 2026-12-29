@@ -54,7 +54,7 @@ export function EntityTags({ kind, name, id, readOnly: locked = false }: EntityT
     // Assignments name the owner, but a shared library edit can name the tag catalog itself.
     if (event.entityName && entityNameKey(event.entityName) === entityNameKey(name) && event.id && event.id !== id) return;
     refresh.current();
-  }, { types: ["updated"], entityType: "tag" });
+  }, { types: ["updated"], entityType: "tag", resync: true });
   const mutate = async (work: () => Promise<unknown>) => {
     setBusy(true); setError("");
     try { await work(); await load(); window.dispatchEvent(new Event("onno-tags-changed")); setQuery(""); }
@@ -119,7 +119,7 @@ export function EntityTagMenu({ kind, name, id, readOnly: locked = false }: Enti
     {!loading && !library.length && !error && <p className="px-3 py-2 text-xs text-muted-foreground">{t("tags.catalogEmpty")}</p>}
     {library.map(tag => {
       const checked = assigned.some(selected => selected.id === tag.id);
-      return <ContextMenuCheckboxItem key={tag.id} role="menuitemcheckbox" aria-checked={checked}
+      return <ContextMenuCheckboxItem key={tag.id}
         checked={checked} disabled={readOnly || busy} onSelect={() => {
           setBusy(true); setError("");
           void request(`${base}/${id}/${tag.id}`, checked ? "DELETE" : "POST")

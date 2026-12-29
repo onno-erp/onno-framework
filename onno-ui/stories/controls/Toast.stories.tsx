@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { api, Button, redo, toast, toastUndoable, undo, UndoEntry } from "@onno/ui";
+import { Truck } from "@onno/ui/icons";
 
 /**
  * Transient notifications, rendered by the shell's Toaster. Use `toast.success/info/warning/error`
@@ -26,6 +27,29 @@ export const Kinds: Story = {
         setTimeout(() => toast.success("Imported 42 rows", { id }), 1500);
       }}>Loading → success</Button>
       <Button variant="ghost" onClick={() => toast.dismiss()}>Dismiss all</Button>
+    </div>
+  ),
+};
+
+/**
+ * `defineApp({ toasts })` places and sizes every toast of the app. A phone already gets the compact
+ * size across its width; `mobile` changes only what should differ there.
+ */
+export const AtTheTopCompact: Story = {
+  parameters: { onno: { model: false, app: { toasts: { position: "top-center", density: "compact", duration: 4000 } } } },
+  render: () => (
+    <Button onClick={() => {
+      toast.success("Posted", { description: "3 stock movements written." });
+      toast("Order deleted", { action: { label: "Undo", onClick: () => toast.success("Restored") } });
+    }}>Show two</Button>
+  ),
+};
+
+export const OwnIcon: Story = {
+  render: () => (
+    <div className="flex gap-2">
+      <Button variant="outline" onClick={() => toast("Delivery on its way", { icon: <Truck /> })}>Own icon</Button>
+      <Button variant="outline" onClick={() => toast("Copied", { icon: false })}>No icon</Button>
     </div>
   ),
 };

@@ -167,6 +167,9 @@ export type { SectionVariant } from "./lib/section-variant";
 /** A dropdown in one element (options in, value out). */
 export { SelectField, type SelectFieldProps, type SelectOption } from "./components/fields/select-field";
 /** Search and filters, and a table, over data the page loads itself; entity records are `EntityList`. */
+export { FilterMenu, FilterChips, filterMenuItemActive, type FilterMenuIcon, type FilterMenuItem, type FilterMenuOption, type FilterMenuProps } from "./components/lists/filter-menu";
+export { ExpandSurface, type ExpandSurfaceProps } from "./components/ui/expand-surface";
+export { useSidebar } from "./components/shell/desktop-navigation";
 export { FilterBar, filterDates, filterList, type FilterBarProps, type FilterSpec, type FilterValues } from "./components/lists/filter-bar";
 export { DataTable, type DataTableProps, type DataColumn } from "./components/lists/data-table";
 /** A confirmation, optionally with inputs: busy state and the failure are handled. */
@@ -180,7 +183,11 @@ export { Segmented } from "./components/ui/segmented";
 export { Card, CardHeader, CardTitle, CardDescription, CardContent } from "./components/ui/card";
 export { Popover, PopoverAnchor, PopoverTrigger, PopoverContent } from "./components/ui/popover";
 export { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "./components/ui/select";
-export { ContextMenuContent, ContextMenuItem, ContextMenuSub } from "./components/ui/context-menu";
+export { copyToClipboard } from "./lib/utils";
+export {
+  ContextMenu, ContextMenuButton, ContextMenuCheckboxItem, ContextMenuContent, ContextMenuGroup, ContextMenuItem, ContextMenuLabel,
+  ContextMenuSearch, ContextMenuSeparator, ContextMenuShortcut, ContextMenuSub, ContextMenuTrigger, DropdownMenu,
+} from "./components/ui/context-menu";
 export { DialogShell } from "./components/ui/dialog-shell";
 export { FloatingWindow, windows, useWindow, useOpenWindows } from "./components/ui/window-manager";
 export type { WindowSpec, WindowState, WindowOptions, WindowHandle, WindowControls, WindowInfo } from "./components/ui/window-manager";
@@ -211,7 +218,7 @@ export { applyListOptions } from "./lib/entity-customizations";
  */
 export const useCommandPresentations = useCommandPresentationsImpl as unknown as
   (kind: string, name: string) => Record<string, import("./public-types").CommandPresentation>;
-export { toast } from "./components/ui/toast";
+export { toast, type ToastLayout, type ToastOptions, type ToastPosition, type ToastSettings } from "./components/ui/toast";
 /**
  * Undo (⌘Z) covers every record write of `api` and the write hooks by itself. Pass one `UndoEntry` to
  * several api calls to take them back together, and to `toastUndoable` for an Undo button.
@@ -283,7 +290,9 @@ export const useCommand = data.useCommand as unknown as <E extends EntityName>(e
 // ---- live events ------------------------------------------------------------------------------
 
 export type UiEvent = { type: string; entityType?: string; entityName?: string; id?: string; [key: string]: unknown };
-export type UiEventFilter = { types?: readonly string[]; entityType?: string; entityName?: string; id?: string };
+export type UiEventFilter = { types?: readonly string[]; entityType?: string; entityName?: string; id?: string;
+  /** Also call the listener with `{ type: "resync" }` when events may have been missed (a lost connection): load again. */
+  resync?: boolean };
 
 /**
  * Subscribe to the shell's shared live-update stream (never open your own EventSource). Entity data

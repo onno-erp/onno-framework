@@ -92,7 +92,8 @@ function readCsrfToken(): string | null {
  */
 export async function streamUiEvents(
   onEvent: (event: UiEvent) => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  onActivity?: () => void,
 ) {
   const res = await fetch(`${BASE}/events`, {
     signal,
@@ -116,6 +117,8 @@ export async function streamUiEvents(
   while (!signal.aborted) {
     const { value, done } = await reader.read();
     if (done) break;
+    // Keep-alive comments count: silence is how a dead connection shows.
+    onActivity?.();
     buffer += decoder.decode(value, { stream: true });
 
     let boundary = buffer.indexOf("\n\n");
@@ -769,7 +772,9 @@ export const api = {
     }
     return fetchJson<T>(normalized, undefined, {silent:true});
   },
-  getCurrentUser: () => fetchJson<AuthUser>(`${BASE}/auth/me`),
+  // Never shared with a request already under way: that one may have been answered for the session
+  // before a sign-in or sign-out, or may hang.
+  getCurrentUser: () => doFetch<AuthUser>(`${BASE}/auth/me`),
   getAgentStatus: () => fetchJson<AgentStatus>(`${BASE}/agent/status`, undefined, { silent: true }),
   startAgentConnection: () =>
     fetchJson<{ authorizeUrl: string }>(`${BASE}/agent/connection/attempt`, { method: "POST" }, { silent: true }),
@@ -797,7 +802,7 @@ export const api = {
       body: JSON.stringify(input),
     }, { silent: true }),
   logout: () =>
-    fetchJson<void>(`${BASE}/auth/logout`, { method: "POST" }),
+    fetchJson<void>(`${BASE}/auth/logout`, { method: "POST" }, { silent: true }),
   // Database-mode accounts. The caller renders its own error text, so these stay silent.
   getPasswordPolicy: () =>
     fetchJson<{ minLength: number }>(`${BASE}/auth/password-policy`, undefined, { silent: true }),

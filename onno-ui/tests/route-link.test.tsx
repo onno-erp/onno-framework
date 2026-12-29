@@ -94,3 +94,23 @@ it("honors a click handler that prevents navigation", () => {
   fireEvent.click(screen.getByRole("link", { name: "Reports" }));
   expect(actions).toEqual([]);
 });
+
+it("keeps app pages inside an iOS home-screen app, where a new window shows Safari's controls", () => {
+  const opened: string[] = [];
+  const capture = (event: Event) => opened.push((event as CustomEvent<string>).detail);
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  window.addEventListener("onno:open-tab", capture);
+  vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { standalone: true }));
+  try {
+    openRoute("/reports", { newTab: true });
+    openRoute("/%2e%2e/settings", { newTab: true });
+    render(<RouteLink to="/orders" target="_blank">Orders</RouteLink>);
+    expect(fireEvent.click(screen.getByRole("link", { name: "Orders" }))).toBe(false);
+    expect(opened).toEqual(["/reports", "/orders"]);
+    expect(open).not.toHaveBeenCalled();
+  } finally {
+    window.removeEventListener("onno:open-tab", capture);
+    vi.unstubAllGlobals();
+    vi.stubGlobal("__onnoBasePath", "/workspace");
+  }
+});

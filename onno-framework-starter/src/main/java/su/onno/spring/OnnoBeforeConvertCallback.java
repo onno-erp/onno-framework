@@ -19,9 +19,11 @@ import su.onno.validation.BeanValidation;
 import su.onno.validation.ValidationErrors;
 
 import org.jdbi.v3.core.Jdbi;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.relational.core.mapping.event.BeforeConvertCallback;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public class OnnoBeforeConvertCallback implements BeforeConvertCallback<Object> {
@@ -60,8 +62,9 @@ public class OnnoBeforeConvertCallback implements BeforeConvertCallback<Object> 
     }
 
     /**
-     * Enables the posted re-check of a soft delete: the stored row is locked and read on the save's
-     * transaction, so a document posted after it was loaded is not marked deleted with stale state.
+     * Enables the posted re-check of a document save and soft delete: the stored row is locked and
+     * read on the save's transaction, so a document posted or unposted after it was loaded is
+     * neither overwritten nor marked deleted with stale state.
      */
     public void setJdbi(Jdbi jdbi) {
         this.jdbi = jdbi;
@@ -162,6 +165,10 @@ public class OnnoBeforeConvertCallback implements BeforeConvertCallback<Object> 
             });
         }
 
+        if (!deleting && aggregate instanceof DocumentObject document && !document.isNew()) {
+            requireCurrentPostingState(document);
+        }
+
         // Encrypt secret attributes so the row written holds ciphertext. The plaintext is
         // restored on the in-memory instance by OnnoAfterSaveCallback once the write lands.
         time(operationName("encrypt-secrets", aggregate), aggregate, () ->
@@ -170,22 +177,36 @@ public class OnnoBeforeConvertCallback implements BeforeConvertCallback<Object> 
         return aggregate;
     }
 
+    private void requireUnpostedForDelete(DocumentObject document) {
+        if (lockStoredPosted(document).orElse(false)) throw EntityDeleteService.postedDocument(document);
+    }
+
+    /**
+     * A save writes the whole row, {@code _posted} included. Refuse it when the document was posted
+     * or unposted after this instance was loaded, as any other stale save: writing the old flag back
+     * would undo the unpost, or leave a draft with active movements.
+     */
+    private void requireCurrentPostingState(DocumentObject document) {
+        lockStoredPosted(document).filter(stored -> stored != document.isPosted()).ifPresent(stored -> {
+            throw new OptimisticLockingFailureException("Document " + document.getId() + " was "
+                    + (stored ? "posted" : "unposted") + " after it was loaded; load it again before saving");
+        });
+    }
+
     /**
      * Posting flips {@code _posted} without bumping the version, so the optimistic lock alone would
-     * not notice a post that landed after the document was loaded. Lock the row on the save's
-     * transaction (JDBI joins it) and re-read the flag; a concurrent post then waits for this delete
-     * and finds the document deletion-marked.
+     * not notice a post or unpost that landed after the document was loaded. Lock the row on the
+     * save's transaction (JDBI joins it) and re-read the flag; a concurrent post then waits for this
+     * write and finds the new version or the deletion mark.
      */
-    private void requireUnpostedForDelete(DocumentObject document) {
-        if (jdbi == null) return;
+    private Optional<Boolean> lockStoredPosted(DocumentObject document) {
+        if (jdbi == null) return Optional.empty();
         DocumentDescriptor desc = registry.getDocumentDescriptor(document.getClass());
-        boolean posted = jdbi.withHandle(h -> h.createQuery(
+        return jdbi.withHandle(h -> h.createQuery(
                         "SELECT _posted FROM " + desc.tableName() + " WHERE _id = :id FOR UPDATE")
                 .bind("id", document.getId())
                 .mapTo(Boolean.class)
-                .findOne()
-                .orElse(false));
-        if (posted) throw EntityDeleteService.postedDocument(document);
+                .findOne());
     }
 
     /** The validatable attributes for a catalog/document aggregate, or null for anything else. */

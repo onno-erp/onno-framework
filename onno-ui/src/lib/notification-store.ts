@@ -163,6 +163,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   }, [loadFirstPage]);
 
   useUiEvents((ev: UiEvent) => {
+    if (ev.type === "resync") {
+      void loadFirstPage();
+      return;
+    }
     if (!ev.id) return;
     // A trimmed peer-node event (no title) can't be rendered from itself — refetch the head instead.
     if (!ev.title) {
@@ -200,7 +204,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         types: s.types.includes(type) ? s.types : [type, ...s.types],
       };
     });
-  }, { types: ["notification"] });
+  }, { types: ["notification"], resync: true });
 
   const loadMore = useCallback(async () => {
     const notifications = shellBackend().notifications;

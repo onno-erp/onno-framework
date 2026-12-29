@@ -120,7 +120,7 @@ export function useCrmConversation({ conversation, workspace, onActivity }: UseC
   }, [conversation, workspace, historyPages]);
 
   useEffect(() => { void reload(); }, [reload]);
-  useUiEvents(() => { void reload(); }, { types: ["created", "updated", "deleted"], entityType: "catalog", entityName: "CrmConversationMessages" });
+  useUiEvents(() => { void reload(); }, { types: ["created", "updated", "deleted"], entityType: "catalog", entityName: "CrmConversationMessages", resync: true });
   useUiEvents(() => { void reload(); }, { types: ["created", "updated", "deleted"], entityType: "comment", entityName: "crm_conversations", id: id || undefined });
   useUiEvents(() => { void reload(); }, { types: ["updated"], entityType: "page", entityName: "crm-inbox-workspaces" });
 

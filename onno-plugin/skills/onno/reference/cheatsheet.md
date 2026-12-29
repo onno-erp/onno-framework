@@ -93,6 +93,9 @@ put the localized label in `title`; route compatibility still depends on that st
 set `allowNegative=true` only for a balance whose domain permits debt or overdrafts. The policy is
 ignored for `TURNOVER` registers. `postingOrder=CHRONOLOGICAL` reverses and reposts later affected
 documents after a backdated post/repost/unpost; use it for order-dependent calculations such as average cost.
+`@Dimension(sequenceKey=true)` (default `false`, chronological registers only) limits that replay to
+documents reachable through equal key values; `handlePosting` must then read only registers with a
+key, filtered by it and only for the keys it moves (checked, except for hand-written SQL).
 
 ### `@InformationRegister` (on a class extending `InformationRecord`)
 `name` (required), `title=""` (display label; falls back to `name`), `tableName=""`,
@@ -267,9 +270,15 @@ validation exception/payload.
   sections. Save and commit derived fields first; keep posting calculations in local variables
   (or non-persisted fields) rather than mutating `@Attribute`/`@TabularSection` fields, as
   posting never writes them back and passes the same instance to `DocumentPostedEvent`.
+  A deadlock or serialization failure repeats the operation (`onno.posting.max-attempts`, default 10):
+  `handlePosting` runs again on the document as `beforePost` left it, while `beforePost`, `afterPost`
+  and events run once. Nothing is repeated inside a transaction the caller opened.
   Core `post` rejects an already-posted document; `repost` reverses old movements and writes the
   recalculated set in one transaction, preserving the old posting if recalculation fails. Unpost
   rejects drafts and deleted documents.
+  Post/repost throw `OptimisticLockException` when the document was saved after the instance was
+  loaded. Posting keeps the version, but a repository save of an instance loaded before a
+  post/unpost throws `OptimisticLockingFailureException`. Reload and retry in both cases.
   Preview stages/returns movements without claiming the document, checking negative balances, or
   simulating chronological restoration, so it is not a guarantee that post succeeds. Save and
   commit before posting.
@@ -395,7 +404,7 @@ because they are not Java field references.
   `plugins: [onno()]` from `@onno/ui/vite` (`onno({ backend })` for the dev proxy target).
 - `defineApp({ entities, pages, navigation, extensions })` — once, in `main.tsx`:
   - `entities: { [logicalName]: EntityCustomization<E> }` — one per entity (`entities/Orders.ts`,
-    `satisfies EntityCustomization<"Orders">`), applied wherever it shows — `icon`, `comments`,
+    `satisfies EntityCustomization<"Orders">`), applied wherever it shows — `icon`, `singular` ("order" → "New order"), `comments`,
     `list`, `form`, `fields`,
     `rowStyle(record) → "danger"|"warning"|"success"|"accent"|"muted"|null`,
     `commands: { key: { placement: "primary"|"menu"|"row"|"hidden", icon, title } | placement }`

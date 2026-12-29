@@ -33,4 +33,18 @@ class ListColumnTypeTest {
         assertThat(descriptor.get("columns")).asList().singleElement()
                 .satisfies(c -> assertThat(((Map<?, ?>) c).get("type")).isEqualTo("number"));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void registerColumnsCarryTheirType() {
+        Map<String, Object> register = ViewDescriptors.registerDescriptor(Map.of(
+                "name", "Stock", "type", "BALANCE",
+                "dimensions", List.of(Map.of("columnName", "book", "displayName", "Book", "isRef", true, "javaType", "Ref")),
+                "resources", List.of(Map.of("columnName", "quantity", "displayName", "Quantity", "javaType", "BigDecimal"))),
+                "stock", UiMessages.defaults());
+        assertThat((List<Map<String, Object>>) register.get("views"))
+                .extracting(view -> ((List<Map<String, Object>>) ((Map<String, Object>) view.get("list")).get("columns"))
+                        .stream().map(column -> column.get("type")).toList())
+                .containsExactly(List.of("ref", "number"), List.of("date", "enum", "ref", "number"));
+    }
 }

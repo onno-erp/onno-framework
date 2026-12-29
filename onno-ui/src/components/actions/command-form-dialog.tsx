@@ -264,7 +264,8 @@ export function CommandFormDialog({
           onValueChange={(next) => onChange(next === NO_SELECTION_VALUE ? "" : next)}
         >
           <SelectTrigger id={id} autoFocus={autoFocus} aria-label={f.label}>
-            <SelectValue placeholder={t("form.select", { name: f.label })} />
+            {/* The label is given, not read from the option: on a phone the options mount only once opened. */}
+            <SelectValue placeholder={t("form.select", { name: f.label })}>{value || undefined}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             {!f.required ? (

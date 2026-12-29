@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createDraftStore, DRAFT_TTL_MS, EMPTY_DRAFT, MAX_DRAFT_CHARS, MAX_STORED_DRAFTS, type ComposerDraft } from "../../onno-crm-starter/src/main/ui/composerDrafts";
 
 const PREFIX = "onno.crm.draft.v1|";
@@ -111,4 +111,28 @@ it("works in memory when storage is unavailable or full", () => {
   const quota = store(() => full);
   quota.write(key, draft({ body: "Not persisted" }));
   expect(quota.read(key)?.body).toBe("Not persisted");
+});
+
+it("keeps a page left over from the previous user away from the next one's storage", () => {
+  localStorage.setItem("onno.session.owner", "anna");
+  const annas = store();
+  annas.write("w|1", { ...EMPTY_DRAFT, body: "from anna" });
+  const saved = localStorage.getItem("onno.crm.draft.v1|w|1")!;
+  localStorage.clear();
+  localStorage.setItem("onno.session.owner", "boris");
+  annas.write("w|1", { ...EMPTY_DRAFT, body: "late" });
+  expect(localStorage.getItem("onno.crm.draft.v1|w|1")).toBeNull();
+  // Even one that slipped in between is not read as the next user's own.
+  localStorage.setItem("onno.crm.draft.v1|w|1", saved);
+  expect(store().read("w|1")).toBeNull();
+  expect(localStorage.getItem("onno.crm.draft.v1|w|1")).toBeNull();
+});
+
+it("does not adopt the next user's storage in a page that opens the inbox too late", () => {
+  localStorage.setItem("onno.session.owner", "boris");
+  store().write("w|1", { ...EMPTY_DRAFT, body: "from boris" });
+  vi.stubGlobal("__onnoPageOwner", "anna");
+  expect(store().read("w|1")).toBeNull();
+  vi.unstubAllGlobals();
+  expect(store().read("w|1")?.body).toBe("from boris");
 });

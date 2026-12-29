@@ -76,6 +76,8 @@ Both in `onno-web-starter/src/main/java/su/onno/web/`.
 
 **Serving the UI** — `SpaIndexHtml`, `UiAutoConfiguration`: the app's own build if its jar has one
 (`classpath:/onno-app/`), else the default shell from the starter jar (`classpath:/static/ui/`).
+`BundledAssets` serves the build's files precompressed and immutable; `AppManifest` generates the web
+app manifest an installed app uses.
 
 ## 3. The package `@onno/ui`
 
@@ -130,6 +132,10 @@ state, so a component's behaviour depends only on its props and the providers ab
   record. Views mounting during that window receive the pending changes. Query refetches batch
   independently. Posting's `register/*` refreshes both kinds of register.
   Comments, presence, tasks and notifications use `useUiEvents(listener, filter)` over the same stream.
+  After a gap in the stream everything refetches (`resync` in the filter); `page-status.tsx` reports a
+  lost connection and a newly deployed version.
+- Unsaved edits: forms report to `lib/dirty-forms.ts`. The shell asks before a tab closes or a phone's
+  Back leaves; `lib/page-leave.ts` makes the browser ask before the page unloads.
 - Per-session state (notifications, presence, dirty forms, the quick-create hand-off): providers
   mounted in `App.tsx`. Opening and closing screens goes through `openRoute`/`closeRoute`
   (`lib/navigation.ts`), which the shell alone listens to. The workspace rules (an open replaces the
@@ -286,7 +292,7 @@ npm run test:run --workspace=@onno/ui
 
 How an entity presents is one `EntityCustomization<E>` per entity in `entities/` —
 `export const books = { … } satisfies EntityCustomization<"Books">` — registered with
-`defineApp({ entities })`. It holds the `icon`, `list` (columns, filters, grouping, custom views),
+`defineApp({ entities })`. It holds the `icon`, `singular` (one record's name, "order", for "New order"), `list` (columns, filters, grouping, custom views),
 `form` (`fields`: the header fields shown, in order), `fields` (presentation only, keyed by field;
 its key order selects and orders nothing), `rowStyle`, `commands`, `recordPanels`, `comments` and `relations` (a join entity such as `Supplier Offers` edited inline from each side and saved with the record),
 and applies wherever the entity shows. Icons are imported components from `@onno/ui/icons`.
@@ -314,7 +320,9 @@ List selection: the header checkbox and ⌘A/Ctrl+A select every record matching
 Navigation sections and nested groups accept React `actions` and recursive `items`; `roles`
 and `permission` filter branches and empty groups disappear. Desktop active routes reveal ancestor groups; the
 mobile More menu uses the same tree, while bottom tabs derive from its leaf destinations.
-An untitled section shows its links without a heading. To restyle the same shell with Onest,
+An untitled section shows its links without a heading. `collapsible: false` keeps a section
+open, and `pinned: "bottom"` puts it at the foot of the sidebar. The sidebar opens and closes from one toggle that stays in
+place; an app's own control uses `useSidebar()`. To restyle the same shell with Onest,
 tighter corners and an ink and lime palette, set `defineApp({ flavor: "phase" })`.
 Compare the [bookstore](../example/README.md) in separate tabs at `/` and `/#phase`.
 

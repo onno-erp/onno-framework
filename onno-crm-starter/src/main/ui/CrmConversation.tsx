@@ -31,7 +31,7 @@ export function useCrmWorkspaceConversation(workspace: string, conversationId: s
     .then(next => { setFeed(next); setError(""); })
     .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : t("crm.error.conversation"))), [workspace, conversationId]);
   useEffect(() => { void load(); }, [load]);
-  useUiEvents(() => { void load(); }, { types: ["created", "updated"], entityType: "catalog", entityName: "CrmConversations" });
+  useUiEvents(() => { void load(); }, { types: ["created", "updated"], entityType: "catalog", entityName: "CrmConversations", resync: true });
   useUiEvents(() => { void load(); }, { types: ["updated"], entityType: "page", entityName: "crm-inbox-workspaces" });
   const { workspace: shared } = useWorkspace();
   const inherited = useCrmPresentation();

@@ -1,7 +1,7 @@
 import { useEntityEvents } from "../../hooks/use-entity-events";
 import { openRoute } from "../../lib/navigation";
 import { ListSelectionCheckbox, selectLoaded } from "./list-selection-checkbox";
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type Ref, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type Ref, type SetStateAction } from "react";
 import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { cn, enumDotStyle, rowStyleClass } from "../../lib/utils";
 import { useFormatters } from "../../hooks/use-formatters";
@@ -21,7 +21,11 @@ import {
   type ListAggregate,
   type ListColumn,
   type ListSelectMode,
+  rowLabel,
 } from "./entity-list";
+
+import { PHONE_ROW_H, PhoneRowCells, type PhoneRowLayout } from "./phone-row";
+import type { useLongPress } from "../../lib/use-long-press";
 
 // Only localize the header. Live updates match groups by the original server label.
 function groupLabel(label: string, granularity: string, date: Formatters["date"]): string {
@@ -89,7 +93,22 @@ export function GroupedList({
   selectMode,
   rowStyle,
   renderColumnHeader,
+  phoneRow,
+  selecting = false,
+  holdRow,
+  startChoosing,
+  toggleChosen,
+  bodyInset,
 }: {
+  /** Set on a phone: rows are two lines laid out by it, without a table header. */
+  phoneRow?: PhoneRowLayout;
+  /** A phone is choosing rows: a tap toggles one. */
+  selecting?: boolean;
+  holdRow?: ReturnType<typeof useLongPress>;
+  startChoosing?: (id: string, row: EntityRecord) => void;
+  toggleChosen?: (id: string, row: EntityRecord) => void;
+  /** Room the scroll body ends with, under the phone's floating navigation. */
+  bodyInset?: CSSProperties;
   renderColumnHeader?: (column: ListColumn) => ReactNode;
   /** The app's conditional row tint. */
   rowStyle?: (row: EntityRecord) => RowTone;
@@ -329,11 +348,12 @@ export function GroupedList({
           "overflow-auto overscroll-contain",
           surfaceMode && "min-h-0 flex-1"
         )}
-        style={surfaceMode ? undefined : { maxHeight: scrollCap }}
+        data-scroll-body=""
+        style={surfaceMode ? bodyInset : { maxHeight: scrollCap }}
       >
-        <div className="w-full" style={{ minWidth: minTableWidth }}>
+        <div className="w-full" style={phoneRow ? undefined : { minWidth: minTableWidth }}>
           {/* Shared clickable headers keep sorting available while rows are grouped. */}
-          <div
+          {phoneRow ? null : <div
             className={cn("sticky top-0 z-10 grid items-center gap-3 border-b border-border bg-card py-2", leftPad)}
             style={{ gridTemplateColumns: template }}
           >
@@ -347,7 +367,7 @@ export function GroupedList({
                 {c.label}
               </span>
             ))}
-          </div>
+          </div>}
 
           {groups == null ? (
             Array.from({ length: 6 }).map((_, i) => (
@@ -384,7 +404,7 @@ export function GroupedList({
                       "disabled:cursor-default disabled:hover:bg-[color-mix(in_srgb,hsl(var(--muted))_40%,hsl(var(--card)))]",
                       // 1px under the 33px column header (which sits above at z-10), so no slit of
                       // scrolling row pixels shows between the two sticky layers.
-                      "sticky top-8 z-[9]"
+                      phoneRow ? "sticky top-0 z-[9]" : "sticky top-8 z-[9]"
                     )}
                     style={{ minHeight: ROW_H }}
                   >
@@ -479,7 +499,12 @@ export function GroupedList({
                         onMouseDown={(e) => {
                           if (e.shiftKey && rowId) e.preventDefault();
                         }}
+                        {...(rowId && holdRow && startChoosing ? holdRow(() => startChoosing(rowId, row)) : undefined)}
                         onClick={(e) => {
+                          if (selecting) {
+                            if (rowId) toggleChosen?.(rowId, row);
+                            return;
+                          }
                           if (rowId && (e.metaKey || e.ctrlKey || e.shiftKey)) {
                             e.preventDefault();
                             setSelected((prev) => {
@@ -509,6 +534,7 @@ export function GroupedList({
                         }}
                         onContextMenu={(e) => {
                           if (!url || !rowId) return; // keep the browser menu for non-openable rows
+                          if (phoneRow && (e.nativeEvent as PointerEvent).pointerType === "touch") { e.preventDefault(); return; }
                           // Yield to an active text selection, like the flat table does.
                           const sel = window.getSelection();
                           if (sel && !sel.isCollapsed && sel.toString().trim()) return;
@@ -517,7 +543,8 @@ export function GroupedList({
                           openRowMenu({ x: e.clientX, y: e.clientY, id: rowId, url, row });
                         }}
                         className={cn(
-                          "grid items-center gap-3 border-b border-border/50 text-sm tabular-nums",
+                          phoneRow ? "flex select-none [-webkit-touch-callout:none]" : "grid",
+                          "items-center gap-3 border-b border-border/50 text-sm tabular-nums",
                           url && "cursor-pointer",
                           leftPad,
                           // Conditional formatting (`style`, with `_style` compatibility);
@@ -525,18 +552,19 @@ export function GroupedList({
                           !isSelected && rowStyleClass(entityRowTone(row, rowStyle)),
                           isSelected && "bg-primary/10"
                         )}
-                        style={{ minHeight: ROW_H, gridTemplateColumns: template }}
+                        style={phoneRow ? { height: PHONE_ROW_H } : { minHeight: ROW_H, gridTemplateColumns: template }}
                       >
-                        {selectionCheckboxes ? <ListSelectionCheckbox
-                          label={t("list.selectRow", { row: String(row.description ?? row._description ?? row[columns[0]?.columnName] ?? absIdx + 1) })}
+                        {(phoneRow ? selecting : selectionCheckboxes) ? <ListSelectionCheckbox
+                          label={t("list.selectRow", { row: rowLabel(row, columns, absIdx, t) })}
                           disabled={!rowId} checked={isSelected}
                           onChange={checked => {
                             if (!rowId) return;
                             selAnchorRef.current = absIdx;
+                            if (phoneRow) { toggleChosen?.(rowId, row); return; }
                             setSelected(prev => selectLoaded(prev, [rowId], checked));
                           }}
                         /> : null}
-                        {columns.map((c) =>
+                        {phoneRow ? <PhoneRowCells row={row} layout={phoneRow} /> : columns.map((c) =>
                           c.cellMenu && rowId && url ? (
                             // A column's `cellMenu`: right-clicking this cell opens just its submenu's
                             // choices — same shortcut the flat table offers.

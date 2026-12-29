@@ -250,7 +250,30 @@ Generated `LocalDateTime` fields use `DateTimePicker`.
 CRM message bodies can be drawn by the app: `<CrmInbox messageRenderers={[…]} />` takes
 `ChatMessageRenderer`s from `@onno/crm` with predicate/priority selection and a plain-text fallback.
 
-`@onno/ui` also exports `ContextMenuContent` and `ContextMenuItem` for pointer-positioned and keyboard-invoked menus.
+`@onno/ui` also exports onno's menus, one set of rows for two surfaces. A right-click menu that also has a visible button:
+
+```tsx
+<ContextMenu>
+  <ContextMenuTrigger>
+    <OrderRow order={order} />
+    <ContextMenuButton><Button variant="ghost" aria-label="Order options"><MoreHorizontal /></Button></ContextMenuButton>
+  </ContextMenuTrigger>
+  <ContextMenuContent>
+    <ContextMenuItem onSelect={open}><ExternalLink />Open</ContextMenuItem>
+    <ContextMenuSub icon={<Tag />} label="Tags">
+      {tags.map(tag => <ContextMenuCheckboxItem key={tag.id} checked={tag.set} onSelect={() => toggle(tag)}>{tag.name}</ContextMenuCheckboxItem>)}
+    </ContextMenuSub>
+    <ContextMenuSeparator />
+    <ContextMenuItem variant="destructive" onSelect={remove}><Trash2 />Delete</ContextMenuItem>
+  </ContextMenuContent>
+</ContextMenu>
+```
+
+`DropdownMenu` (`label`, `trigger`) hangs the same rows from any button. Choosing a row closes the menu, unless it has
+`closeOnSelect={false}`; checkbox rows stay open. Arrow keys, Home, End, a row's first letter, Escape, giving focus back and
+staying inside the window are built in. A submenu opens on the side with room, or under its row on a phone.
+`ContextMenuTrigger`'s `native` leaves some right-clicks (a link, selected text) to the browser. `ContextMenuContent` can
+still be driven by `open` and `position` alone.
 
 ### Structured record tags
 

@@ -719,7 +719,7 @@ function ChartSource(props: ChartProps) {
   }, [model, config]);
   if (!resolved) {
     return (
-      <Card className="overflow-hidden">
+      <Card data-chart-card="" className="overflow-hidden">
         <CardHeader className="flex-row items-start justify-between gap-3 space-y-0 p-4 pb-1">
           <div className="flex items-center gap-1.5">
             <CardTitle className="text-[13px] font-medium">{props.title}</CardTitle>
@@ -904,7 +904,7 @@ function ChartBody({ props, config, resolved, rows }: { props: ChartProps; confi
     );
 
   return (
-    <Card className="overflow-hidden">
+    <Card data-chart-card="" className="overflow-hidden">
       <CardHeader className="flex-row items-start justify-between gap-3 space-y-0 p-4 pb-1">
         <div className="flex items-center gap-1.5">
           <CardTitle className="text-[13px] font-medium">{title}</CardTitle>
@@ -1296,8 +1296,8 @@ function renderChart(
         )}
         {config.grid && <CartesianGrid stroke="hsl(var(--border))" strokeOpacity={0.6} strokeDasharray="3 3" />}
         <XAxis dataKey="label" {...axis} />
-        {leftAxis.visible && <YAxis {...axis} width={40} tickFormatter={fmtAxis} domain={domain} scale={leftAxis.scale}
-          label={leftAxis.label ? { value: leftAxis.label, angle: -90, position: "insideLeft" } : undefined} />}
+        {leftAxis.visible && <YAxis {...axis} width={40 + (leftAxis.label ? AXIS_TITLE_W : 0)} tickFormatter={fmtAxis} domain={domain} scale={leftAxis.scale}
+          label={axisTitle(leftAxis.label)} />}
         <Tooltip wrapperStyle={TOOLTIP_WRAPPER} cursor={{ stroke: "hsl(var(--border))" }} content={<ChartTooltipContent format={tooltipValue} fallbackName={seriesName} />} />
         {seriesLegend}
         {thresholdLines}
@@ -1346,8 +1346,8 @@ function renderChart(
       {refArea && <ReferenceArea x1={refArea.x1} x2={refArea.x2} strokeOpacity={0} fill="hsl(var(--primary))" fillOpacity={0.12} />}
       {config.grid && <CartesianGrid stroke="hsl(var(--border))" strokeDasharray="3 3" vertical={false} />}
       <XAxis dataKey="label" {...axis} />
-      {leftAxis.visible && <YAxis {...axis} width={52} tickFormatter={fmtAxis} domain={domain} scale={leftAxis.scale}
-        label={leftAxis.label ? { value: leftAxis.label, angle: -90, position: "insideLeft" } : undefined} />}
+      {leftAxis.visible && <YAxis {...axis} width={52 + (leftAxis.label ? AXIS_TITLE_W : 0)} tickFormatter={fmtAxis} domain={domain} scale={leftAxis.scale}
+        label={axisTitle(leftAxis.label)} />}
       <Tooltip wrapperStyle={TOOLTIP_WRAPPER} cursor={{ fill: "hsl(var(--accent) / 0.2)", stroke: "none" }} content={<ChartTooltipContent format={tooltipValue} fallbackName={seriesName} />} />
       {seriesLegend}
       {thresholdLines}
@@ -1372,6 +1372,17 @@ function renderChart(
       })}
     </BarChart>
   );
+}
+
+/** Room for an axis title beside the tick labels, so the two never print over each other. */
+const AXIS_TITLE_W = 20;
+
+/** An axis title: small and muted, centred along its axis at the chart's outer edge. */
+function axisTitle(label: string | undefined, side: "left" | "right" = "left") {
+  return label ? {
+    value: label, angle: side === "left" ? -90 : 90, position: side === "left" ? "insideLeft" as const : "insideRight" as const,
+    offset: 4, style: { textAnchor: "middle" as const, fill: "hsl(var(--muted-foreground))", fontSize: 12 },
+  } : undefined;
 }
 
 function legendPlacement(position: ChartConfig["legend"]) {
@@ -1438,9 +1449,9 @@ function renderMulti(
       {sides.map((side) => {
         const a = config.axes[side];
         // An invisible axis is still declared (hidden): its series reference it by id.
-        return <YAxis key={side} yAxisId={side} orientation={side} hide={!a.visible} {...axis} width={side === "left" ? 40 : 36}
+        return <YAxis key={side} yAxisId={side} orientation={side} hide={!a.visible} {...axis} width={(side === "left" ? 40 : 36) + (a.label ? AXIS_TITLE_W : 0)}
           tickFormatter={axisFmt(side)} domain={[a.min ?? "auto", a.max ?? "auto"]} scale={a.scale}
-          label={a.label ? { value: a.label, angle: side === "left" ? -90 : 90, position: side === "left" ? "insideLeft" : "insideRight" } : undefined} />;
+          label={axisTitle(a.label, side)} />;
       })}
       <Tooltip wrapperStyle={TOOLTIP_WRAPPER} cursor={{ fill: "hsl(var(--accent) / 0.2)", stroke: "none" }} content={<ChartTooltipContent format={tooltipValue} />} />
       {config.legend !== "hidden" && <Legend {...legendPlacement(config.legend)}

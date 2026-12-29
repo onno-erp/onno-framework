@@ -89,7 +89,8 @@ single-target `Ref<T>` with `PolyRef`.
 `BALANCE` registers reject negative resource totals by default; declare `allowNegative = true` only
 for a balance whose domain permits debt or overdrafts. Set `postingOrder = CHRONOLOGICAL` only on
 registers whose later documents must be restored after a backdated post/unpost (for example
-moving-average inventory cost).
+moving-average inventory cost), and mark its independently costed dimension
+`@Dimension(sequenceKey = true)` so that only documents the change can reach are replayed.
 
 The exact attributes and defaults of every annotation, the fields each base class carries, and all
 lifecycle interfaces are in [reference/cheatsheet.md](reference/cheatsheet.md). Read it before

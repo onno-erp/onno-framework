@@ -28,7 +28,9 @@ constant.
 
 BALANCE resources reject negative totals during posting unless the register explicitly declares
 `allowNegative = true`. Use `postingOrder = CHRONOLOGICAL` when backdated post/unpost must preserve
-order-dependent historical balances, not only the current total.
+order-dependent historical balances, not only the current total. On such a register add
+`@Dimension(sequenceKey = true)` to the dimension costed independently (usually the product), so a
+backdated change replays only the documents it can affect; see `onno-posting` for the promise it makes.
 
 ## Read The Examples
 
