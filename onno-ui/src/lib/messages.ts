@@ -647,6 +647,7 @@ export const DEFAULT_MESSAGES: Record<string, string> = {
   "undo.protected": "A removed line held protected values, so it can't be undone",
   "undo.partial": "Only partly undone",
   "undo.blocked": "This change can't be undone",
+  "undo.unsaved": "Save or discard the open edits of this record first",
   "undo.busy": "Still being saved, try again in a moment",
   "toast.deleted": "Deleted",
   "action.open": "Open",

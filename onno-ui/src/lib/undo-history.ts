@@ -24,6 +24,8 @@ export class UndoEntry {
   /** One of its writes cannot be taken back, so none is: ⌘Z says so instead of passing it over. */
   blocked = false;
   at = 0;
+  /** Whose it is: see {@link undoHistory.session}. */
+  readonly session = session;
 }
 
 const LIMIT = 100;
@@ -84,33 +86,34 @@ export const undoHistory = {
   },
 
   /**
-   * A write starts, as part of `entry` while that is open, else as an action of its own. Call the result
-   * when it is over: with its answer's `@undo`, or with "failed".
+   * A write starts, as part of `entry` or as an action of its own. Call the result when it is over: with
+   * its answer's `@undo`, or with "failed". It also keeps the action open, so holding one over several
+   * writes in a row keeps them together.
    */
   write(entry?: UndoEntry): (answer: UndoSteps | undefined | "failed") => void {
-    const began = session;
-    const own = !entry || !open.has(entry);
-    const target = own ? undoHistory.open() : entry;
-    const action = open.get(target)!;
-    action.writing++;
-    action.active = Date.now();
+    const target = entry ?? undoHistory.open();
+    const action = open.get(target);
+    if (action) {
+      action.writing++;
+      action.active = Date.now();
+    }
     return (answer) => {
       // Signed out meanwhile: not the next user's to undo.
-      if (began !== session) return;
-      action.writing--;
-      action.active = Date.now();
+      if (target.session !== session) return;
       if (answer !== "failed") {
         writes++;
         future = [];
-        // The action was given up, but its write did happen.
-        if (answer && open.has(target)) record(answer, target);
-        else if (answer) {
-          const late = new UndoEntry();
-          record(answer, late);
-          publish(late);
+        if (answer) record(answer, target);
+        // The action was closed or given up, and may be undone already: this would be a part of it.
+        if (answer && !open.has(target)) {
+          target.blocked = true;
+          if (!past.includes(target)) publish(target);
         }
       }
-      if (own) action.over = true;
+      if (!action) return;
+      action.writing--;
+      action.active = Date.now();
+      if (!entry) action.over = true;
       if (open.has(target)) finish(target, action);
     };
   },
@@ -125,7 +128,7 @@ export const undoHistory = {
           if (Date.now() - action.active < STALLED) continue;
           // Half of it is known at most, so nothing of it is offered.
           open.delete(entry);
-          if (entry.records.length) entry.blocked = true;
+          entry.blocked = entry.records.length > 0 || action.writing > 0;
           publish(entry);
           action.finish();
         }

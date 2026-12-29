@@ -14,6 +14,12 @@ export type DirtyForms = {
   clear: (path: string) => void;
 };
 
+/** The same for code outside React, by form: undo asks before it changes a record. */
+const unsaved = new Map<object, string>();
+
+/** Whether an open form of this record, in any tab, has unsaved edits. */
+export const hasUnsavedEdits = (path: string): boolean => [...unsaved.values()].includes(path);
+
 const formOf = (path: string) => path.split("?")[0];
 
 /** Outside a provider (a form rendered on its own): nothing asks, so nothing is recorded. */
@@ -49,17 +55,20 @@ export function useFormDirty(path: string): { isDirty: () => boolean; mark: () =
   const mark = useCallback(() => {
     dirty.current = true;
     holdPage(owner, true);
+    unsaved.set(owner, formOf(path));
     forms.mark(path);
   }, [forms, path, owner]);
   const clear = useCallback(() => {
     dirty.current = false;
     holdPage(owner, false);
+    unsaved.delete(owner);
     forms.clear(path);
   }, [forms, path, owner]);
   const isDirty = useCallback(() => dirty.current, []);
   useEffect(() => () => {
     dirty.current = false;
     holdPage(owner, false);
+    unsaved.delete(owner);
     forms.clear(path);
   }, [forms, path, owner]);
   return useMemo(() => ({ isDirty, mark, clear }), [isDirty, mark, clear]);

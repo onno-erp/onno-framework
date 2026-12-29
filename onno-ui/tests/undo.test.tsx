@@ -8,6 +8,7 @@ vi.mock("@/components/ui/toast", () => ({
 import { RecordForm, type FormDescriptor } from "@/components/entities/record-form";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
+import { listenForNavigation } from "@/lib/navigation";
 import { toastUndoable, undo, useUndoShortcuts } from "@/lib/undo";
 import { undoHistory, undoTogether, type UndoEntry } from "@/lib/undo-history";
 
@@ -158,12 +159,65 @@ it("waits for a single write too instead of taking back the one before", async (
   await waitFor(() => expect(sent).toEqual([["DELETE 2"]]));
 });
 
-it("a write made for an action that is over stands on its own", async () => {
+it("offers nothing of an action that goes on writing after it is over", async () => {
+  render(<Shortcuts />);
   let entry!: UndoEntry;
   await undoTogether(async (undo) => { entry = undo; await api.updateDocument("orders", "1", {}, { undo }); });
   await api.updateDocument("orders", "2", {}, { undo: entry });
-  expect(entry.steps).toEqual(["PUT 1"]);
-  expect(undoHistory.top()?.steps).toEqual(["PUT 2"]);
+  press("z");
+  await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("This change can't be undone", expect.anything()));
+  expect(undoHistory.top()).toBeUndefined();
+  // Also once the user has been told.
+  await api.updateDocument("orders", "3", {}, { undo: entry });
+  expect(undoHistory.top()?.blocked).toBe(true);
+  expect(sent).toEqual([]);
+});
+
+it("keeps a batch of many requests in its action when another write fails first", async () => {
+  render(<Shortcuts />);
+  const slow = held();
+  intercept("/orders/batch-delete", () => slow.until);
+  intercept("/orders/bad", async () => { throw new TypeError("offline"); });
+  let batch!: Promise<unknown>;
+  await expect(undoTogether((undo) => {
+    batch = api.batchDelete("documents", "orders", Array.from({ length: 501 }, (_, i) => String(i)), { undo });
+    return Promise.all([batch, api.deleteDocument("orders", "bad", { undo })]);
+  })).rejects.toThrow();
+  press("z");
+  slow.release();
+  await batch;
+  await waitFor(() => expect(sent).toEqual([["POST 2", "POST 1"]]));
+});
+
+it("does not offer what an action that was given up still writes", async () => {
+  vi.useFakeTimers();
+  try {
+    const slow = held();
+    intercept("/orders/slow", () => slow.until);
+    const action = undoTogether((undo) => api.deleteDocument("orders", "slow", { undo }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    await undo();
+    expect(toast.warning).toHaveBeenLastCalledWith("This change can't be undone", expect.anything());
+    slow.release();
+    await action;
+    expect(undoHistory.top()?.blocked).toBe(true);
+    await undo();
+    expect(sent).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("an undo the server never answers does not block the next session", async () => {
+  await api.updateDocument("orders", "1", {});
+  answer = () => new Promise(() => {});
+  void undo();
+  await waitFor(() => expect(sent).toHaveLength(1));
+  undoHistory.clear();
+  answer = () => json(change("back"));
+  await api.updateDocument("orders", "2", {});
+  await undo();
+  expect(sent).toHaveLength(2);
 });
 
 it("offers nothing of an action with a write that cannot be taken back, and says so", async () => {
@@ -336,4 +390,58 @@ it("undoes unsaved edits of an open form before older saved changes", async () =
   await waitFor(() => expect(screen.getByDisplayValue("old")).toBeTruthy());
   press("z");
   await waitFor(() => expect(sent).toEqual([["PUT 1"]]));
+});
+
+const deleted = () => json(change("back", "deleted"));
+const closed = () => {
+  const paths: string[] = [];
+  const stop = listenForNavigation({ open: () => {}, close: (path) => void paths.push(path) });
+  return { paths, stop };
+};
+
+it("does not touch a record whose open form has unsaved edits", async () => {
+  const { paths, stop } = closed();
+  await api.createDocument("orders", {});
+  render(<><Shortcuts /><RecordForm form={form} /></>);
+  fireEvent.change(screen.getByDisplayValue("old"), { target: { value: "new" } });
+  answer = deleted;
+  // What the button on the toast does.
+  await undo();
+  expect(sent).toEqual([]);
+  expect(toast.warning).toHaveBeenCalledWith("Save or discard the open edits of this record first", expect.anything());
+  expect(undoHistory.top()?.steps).toEqual(["POST 1"]);
+  expect(screen.getByDisplayValue("new")).toBeTruthy();
+
+  press("z");
+  await waitFor(() => expect(screen.getByDisplayValue("old")).toBeTruthy());
+  await undo();
+  expect(sent).toHaveLength(1);
+  expect(paths).toEqual(["/documents/orders/1"]);
+  stop();
+});
+
+it("leaves a form open that was edited while its record was being taken back", async () => {
+  const { paths, stop } = closed();
+  await api.createDocument("orders", {});
+  render(<RecordForm form={form} />);
+  const slow = held();
+  answer = async () => { await slow.until; return deleted(); };
+  const undone = undo();
+  await waitFor(() => expect(sent).toHaveLength(1));
+  fireEvent.change(screen.getByDisplayValue("old"), { target: { value: "new" } });
+  slow.release();
+  await undone;
+  expect(paths).toEqual([]);
+  expect(screen.getByDisplayValue("new")).toBeTruthy();
+  stop();
+});
+
+it("leaves the edits of a form in another workspace tab alone", async () => {
+  await api.updateDocument("orders", "2", {});
+  render(<><Shortcuts /><div data-testid="tab"><RecordForm form={{ ...form, id: "9" } as FormDescriptor} /></div></>);
+  fireEvent.change(screen.getByDisplayValue("old"), { target: { value: "new" } });
+  screen.getByTestId("tab").style.visibility = "hidden";
+  press("z");
+  await waitFor(() => expect(sent).toEqual([["PUT 1"]]));
+  expect(screen.getByDisplayValue("new")).toBeTruthy();
 });

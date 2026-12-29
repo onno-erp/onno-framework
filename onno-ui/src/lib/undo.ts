@@ -1,22 +1,27 @@
 import { useEffect, useMemo } from "react";
 import { toast, type ToastOptions } from "../components/ui/toast";
 import { api, ApiError } from "./api";
+import { hasUnsavedEdits } from "./dirty-forms";
 import { isEditableTarget, isInteractiveLayerOpen, useGlobalKeybindings, type Keybinding } from "./keybindings";
 import { translateOutsideReact } from "./messages-outside-react";
 import { closeRoute } from "./navigation";
 import { notifyError } from "./notify-error";
 import { invalidateEntity } from "./query";
 import { shortRecordNumber } from "./record-number";
-import { UndoEntry, undoHistory, type UndoSteps } from "./undo-history";
+import { UndoEntry, undoHistory, type RecordChange, type UndoSteps } from "./undo-history";
 
 /** Every toast about an undoable action, so a later one replaces it with its button. */
 const TOAST = "onno-undo";
 
 // One at a time: ⌘Z pressed three times takes back three actions, in order.
 let queue: Promise<void> = Promise.resolve();
+let queued = undoHistory.session();
 
 function run(redo: boolean, pick: () => UndoEntry | undefined): Promise<void> {
   const session = undoHistory.session();
+  // An undo the last session never got an answer to is not waited for.
+  if (queued !== session) queue = Promise.resolve();
+  queued = session;
   queue = queue.then(async () => {
     // Half an action is nobody's to undo: one that is still writing goes first, whole.
     const settled = await undoHistory.settled();
@@ -26,10 +31,16 @@ function run(redo: boolean, pick: () => UndoEntry | undefined): Promise<void> {
       return;
     }
     const entry = pick();
+    if (entry && !entry.blocked && undoHistory.has(entry, redo) && entry.records.some((record) => hasUnsavedEdits(pathOf(record)))) {
+      toast.warning(translateOutsideReact()("undo.unsaved"), { id: TOAST, description: subject(entry.records) });
+      return;
+    }
     if (entry && undoHistory.take(entry, redo)) await carryOut(entry, redo);
   });
   return queue;
 }
+
+const pathOf = ({ kind, name, id }: RecordChange) => `/${kind}/${name}/${id}`;
 
 async function carryOut(entry: UndoEntry, redo: boolean): Promise<void> {
   const t = translateOutsideReact();
@@ -51,8 +62,8 @@ async function carryOut(entry: UndoEntry, redo: boolean): Promise<void> {
     }
     const records = back.records.length ? back.records : entry.records;
     for (const route of new Set(records.map(({ kind, name }) => `/${kind}/${name}`))) invalidateEntity(route);
-    // A record that is gone again has no screen to stay on.
-    for (const { change, kind, name, id } of back.records) if (change === "deleted") closeRoute(`/${kind}/${name}/${id}`);
+    // A record that is gone again has no screen to stay on, unless someone began to type there meanwhile.
+    for (const record of back.records) if (record.change === "deleted" && !hasUnsavedEdits(pathOf(record))) closeRoute(pathOf(record));
     return { description: subject(records), action: !back.blocked && undoHistory.has(back, !redo) ? button(back, !redo) : undefined };
   };
   try {

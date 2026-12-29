@@ -1068,7 +1068,9 @@ export const api = {
     const run = (undo: FetchOptions["undo"]) => fetchBatch(`${BASE}/${kind}/${name}/batch-delete`, ids, (chunk) => ({ ids: chunk }),
       (url, init) => undoable(url, init, { ...opts, undo }));
     // However many requests it takes, it is one action.
-    return opts?.undo === undefined ? undoTogether(run) : run(opts.undo);
+    if (!opts?.undo) return opts?.undo === false ? run(false) : undoTogether(run);
+    const over = undoHistory.write(opts.undo);
+    return run(opts.undo).finally(() => over("failed"));
   },
   /** Take back writes by the steps they were answered with, the latest first; resolves to the steps that redo them. */
   applyUndo: async (steps: string[]): Promise<UndoSteps | undefined> =>

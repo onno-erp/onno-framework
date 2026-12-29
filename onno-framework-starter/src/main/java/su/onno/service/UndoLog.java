@@ -137,6 +137,9 @@ public final class UndoLog {
         var row = entity.logical(after);
         var from = entity.values(row);
         var to = entity.values(old);
+        // Before comparing: a line may have been replaced by one that differs in nothing else.
+        entity.addProtected(row, from);
+        entity.addProtected(old, to);
         from.entrySet().removeIf(e -> same(e.getValue(), to.get(e.getKey())));
         to.keySet().retainAll(from.keySet());
         UUID id = Entity.uuid(row.get("id"));
@@ -145,8 +148,6 @@ public final class UndoLog {
         if (entity.hidesPrevious(old, row, to.keySet(), body) || !from.isEmpty() && Boolean.TRUE.equals(row.get("posted"))) {
             cannotUndo("updated", entity.document(), entity.name(), id, entity.title(row));
         } else if (!from.isEmpty()) {
-            entity.addProtected(row, from);
-            entity.addProtected(old, to);
             add("updated", new Step(Action.SAVE, entity.document(), entity.name(), id, entity.title(row),
                     Entity.version(row), Entity.version(old), from, to));
         }
@@ -162,19 +163,24 @@ public final class UndoLog {
         add("restored", entity.step(Action.DELETE, entity.logical(stored), was));
     }
 
-    /** {@code stored} is null when the posting cannot be taken back. */
-    void posted(Entity entity, DocumentObject document, Map<String, Object> stored) {
-        posting("posted", Action.UNPOST, entity, document, stored);
+    /** {@code stored} is null when the caller no longer sees the record. */
+    void posted(Entity entity, DocumentObject document, Map<String, Object> stored, boolean reversible) {
+        posting("posted", Action.UNPOST, entity, document, stored, reversible);
     }
 
-    void unposted(Entity entity, DocumentObject document, Map<String, Object> stored) {
-        posting("unposted", Action.POST, entity, document, stored);
+    void unposted(Entity entity, DocumentObject document, Map<String, Object> stored, boolean reversible) {
+        posting("unposted", Action.POST, entity, document, stored, reversible);
     }
 
-    private void posting(String change, Action back, Entity entity, DocumentObject document, Map<String, Object> stored) {
-        var row = stored == null ? null : entity.logical(stored);
+    private void posting(String change, Action back, Entity entity, DocumentObject document, Map<String, Object> stored,
+                         boolean reversible) {
+        if (stored == null) {
+            cannotUndo();
+            return;
+        }
+        var row = entity.logical(stored);
         // Another version was saved before the record could be read again, so its values are not the posted ones.
-        if (row == null || !Objects.equals(document.getVersion(), Entity.version(row))) {
+        if (!reversible || !Objects.equals(document.getVersion(), Entity.version(row))) {
             cannotUndo(change, true, entity.name(), document.getId(), Objects.toString(document.getNumber(), ""));
         } else {
             add(change, entity.step(back, row, document.getVersion()));
@@ -253,7 +259,6 @@ public final class UndoLog {
             attributes().stream().filter(a -> all || writable("", a)).forEach(a -> out.put(a.fieldName(), row.get(a.fieldName())));
             for (TabularSectionDescriptor section : sections()) {
                 var columns = section.attributes().stream().filter(a -> all || writable(section.name() + ".", a)).toList();
-                if (columns.isEmpty()) continue;
                 var lines = new ArrayList<Map<String, Object>>();
                 for (Map<?, ?> line : lines(row, section)) {
                     var values = new LinkedHashMap<String, Object>();
@@ -301,6 +306,9 @@ public final class UndoLog {
                 // A save replaces the lines as a whole, and a new secret shows in no comparison.
                 if ((changed.contains(section.name()) || body.containsKey(section.name()))
                         && (holdsSecret(before, section) || holdsSecret(after, section))) return true;
+                // A replaced line may have lost a protected reference that the caller sees neither here nor there.
+                if (!lineIds(before, section).equals(lineIds(after, section))
+                        && (masksProtected(before, section) || masksProtected(after, section))) return true;
             }
             return masksAny(before, changed) || masksAny(after, changed);
         }
@@ -311,6 +319,15 @@ public final class UndoLog {
             return sections().stream().filter(section -> fields.contains(section.name()))
                     .anyMatch(section -> lines(row, section).stream().anyMatch(line ->
                             section.attributes().stream().anyMatch(a -> restricted(line, a.fieldName()))));
+        }
+
+        private boolean masksProtected(Map<String, Object> row, TabularSectionDescriptor section) {
+            return lines(row, section).stream().anyMatch(line -> section.attributes().stream()
+                    .anyMatch(a -> !writable(section.name() + ".", a) && restricted(line, a.fieldName())));
+        }
+
+        private static List<String> lineIds(Map<String, Object> row, TabularSectionDescriptor section) {
+            return lines(row, section).stream().map(line -> String.valueOf(line.get("id"))).toList();
         }
 
         /** Whether the record holds a secret, whose change nobody could see. */

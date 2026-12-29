@@ -749,8 +749,10 @@ hold on to it for as long as undo should be offered.
   each commit on their own, as `post` does, so a posting step ends one such transaction and the next
   starts after it. When a step still fails after an earlier one was committed, the answer is `409` with
   code `undo_partial`, the reason as `detail`, and an `@undo` for the part that was done.
-- An undo never waits for a record that someone else is writing right now: the answer is `409` with code
-  `undo_busy`. Nothing was done, and the same request may succeed a moment later.
+- A save, delete or restore step does not wait for a record that someone else is writing right now: the
+  answer is `409` with code `undo_busy`, and the same request may succeed a moment later. When posting
+  steps before it were committed, it is `undo_partial` instead. A posting step waits like `post` and
+  `unpost` do.
 - When the undo of a line change does not bring back the protected values a line had, because the line
   comes back as a new one or the entity's hooks compute others, the answer is `422` with code
   `undo_protected` and nothing is saved.
@@ -759,8 +761,11 @@ hold on to it for as long as undo should be offered.
   is the answer to:
   - a change that involved a secret or a reference the caller may not see;
   - a save of a posted document, and posting a posted document again, whose old movements nobody kept;
-  - a post by someone without the `unpost` grant, or an unpost by someone without `post`;
+  - an unpost, whose movements may have come from older values than the document holds; the unpost that
+    takes back a post does have a redo, since the document is then known to be as that post left it;
+  - a post by someone without the `unpost` grant;
   - a write by someone who may not read the entity, or that took the record out of their sight.
+    A posting then answers with `@undo` alone, without the record.
 - `@undo` is absent when nothing was changed.
 - Only the caller's own writes are recorded, not what hooks and event listeners write besides. Commands
   (`Commands` beans), settings, comments and tags are not recorded either.

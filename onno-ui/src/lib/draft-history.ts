@@ -70,8 +70,9 @@ export function useDraftHistory<T extends readonly [Part, ...Part[]]>({ state, e
   useEffect(() => registerDraft({
     at: (redo) => {
       const h = history.current;
-      // A form in a background tab keeps its edits to itself.
-      if (!latest.current.enabled || !root.current?.getClientRects().length || !(redo ? h.future : h.past).length) return undefined;
+      // A form in a background tab keeps its edits to itself. Workspace tabs stay laid out while hidden.
+      if (!latest.current.enabled || !root.current?.getClientRects().length
+        || getComputedStyle(root.current).visibility === "hidden" || !(redo ? h.future : h.past).length) return undefined;
       return redo ? h.undoneAt : h.at;
     },
     step: (redo) => {

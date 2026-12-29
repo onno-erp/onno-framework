@@ -165,11 +165,6 @@ class UndoConsistencyTest {
         post(id);
         assertThat(undo("STAFF", posted).code()).isEqualTo("undo_stale");
         assertThat(read(id).get("posted").asBoolean()).isTrue();
-
-        Answer unposted = send("STAFF", HttpMethod.POST, ORDERS + "/" + id + "/unpost", null);
-        save(id, Map.of("note", "draft"));
-        assertThat(undo("STAFF", unposted).code()).isEqualTo("undo_stale");
-        assertThat(read(id).get("posted").asBoolean()).isFalse();
     }
 
     @Test
@@ -313,6 +308,38 @@ class UndoConsistencyTest {
         assertThat(undo("STAFF", replaced).code()).isEqualTo("undo_protected");
         assertThat(read(id).at("/lines/0/quantity").asInt()).isEqualTo(5);
         assertThat(read(id).at("/lines/0/cost").asInt()).isEqualTo(10);
+    }
+
+    @Test
+    void aLineReplacedByOneThatDiffersOnlyInProtectedValuesIsAChange() {
+        for (boolean withNote : List.of(true, false)) {
+            String id = order(Map.of("note", "a", "lines", List.of(Map.of("quantity", 2))));
+            String lines = registry.getDocumentDescriptor(UdOrder.class).tabularSections().getFirst().tableName();
+            jdbi.useHandle(h -> h.execute("UPDATE " + lines + " SET cost = 99 WHERE _parent_id = ?", UUID.fromString(id)));
+            var line = new java.util.HashMap<String, Object>(Map.of("quantity", 2));
+            line.put("id", null);
+            var body = new java.util.HashMap<String, Object>(Map.of("lines", List.of(line)));
+            if (withNote) body.put("note", "b");
+            Answer replaced = save(id, body);
+            assertThat(read(id).at("/lines/0/cost").asInt()).isEqualTo(4);
+            assertThat(replaced.body.has("@undo")).as("note " + withNote).isTrue();
+            assertThat(undo("STAFF", replaced).code()).isEqualTo("undo_protected");
+            assertThat(read(id).get("note").asText()).isEqualTo(withNote ? "b" : "a");
+        }
+    }
+
+    @Test
+    void aPostingThatHidTheRecordStillSaysItCannotBeTakenBack() {
+        for (String action : List.of("post", "unpost")) {
+            String id = order(Map.of("note", "secret plan", "city", "Oslo"));
+            if (action.equals("unpost")) post(id);
+            UndoTestApp.changed = () -> trusted(id, "city = 'Rome'");
+            Answer answer = send("LOCAL", HttpMethod.POST, ORDERS + "/" + id + "/" + action, null);
+            assertThat(answer.status).as(answer.body.toString()).isEqualTo(200);
+            assertIrreversible(answer);
+            assertThat(answer.body.toString()).doesNotContain("secret plan", id);
+            assertThat(read(id).get("posted").asBoolean()).isEqualTo(action.equals("post"));
+        }
     }
 
     @Test

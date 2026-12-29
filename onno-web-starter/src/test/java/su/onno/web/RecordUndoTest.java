@@ -164,6 +164,28 @@ class RecordUndoTest {
     }
 
     @Test
+    void anUnpostHasNoUndoSinceItsMovementsMayNotBeWhatTheDocumentSays() throws Exception {
+        String tenant = tenant("North", "");
+        String id = write(HttpMethod.POST, JOBS, Map.of("tenant", tenant, "lines", List.of(Map.of("minutes", 2)))).get("id").asText();
+        write(HttpMethod.POST, JOBS + "/" + id + "/post", null);
+        write(HttpMethod.PUT, JOBS + "/" + id, Map.of("lines", List.of(Map.of("minutes", 7))));
+        assertThat(minutes(tenant)).isEqualTo(2);
+        var unposted = write(HttpMethod.POST, JOBS + "/" + id + "/unpost", null);
+        assertThat(unposted.at("/@undo/records/0/change").asText()).isEqualTo("unposted");
+        assertThat(unposted.at("/@undo").has("steps")).isFalse();
+    }
+
+    @Test
+    void takingBackAPostCanBeRedoneWithTheSameMovements() throws Exception {
+        String tenant = tenant("North", "");
+        String id = write(HttpMethod.POST, JOBS, Map.of("tenant", tenant, "lines", List.of(Map.of("minutes", 2)))).get("id").asText();
+        var undone = undo(200, write(HttpMethod.POST, JOBS + "/" + id + "/post", null));
+        assertThat(minutes(tenant)).isZero();
+        undo(200, undone);
+        assertThat(minutes(tenant)).isEqualTo(2);
+    }
+
+    @Test
     void stepsGiveNoRightsTheCallerLacks() throws Exception {
         String tenant = tenant("North", "first");
         var edited = write(HttpMethod.PUT, TENANTS + "/" + tenant, Map.of("description", "South"));

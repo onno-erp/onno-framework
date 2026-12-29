@@ -134,17 +134,30 @@ public class DocumentCommandService {
     }
 
     public Map<String, Object> post(DocumentDescriptor desc, UUID id, AccessSubject subject) {
-        return command(desc, subject, undo -> {
+        command(desc, subject, undo -> {
             postRecord(desc, id, subject, undo, null);
-            return query.get(subject, desc, id);
+            return null;
         });
+        return answer(desc, id, subject);
     }
 
     public Map<String, Object> unpost(DocumentDescriptor desc, UUID id, AccessSubject subject) {
-        return command(desc, subject, undo -> {
+        command(desc, subject, undo -> {
             unpostRecord(desc, id, subject, undo, null);
-            return query.get(subject, desc, id);
+            return null;
         });
+        return answer(desc, id, subject);
+    }
+
+    /**
+     * The record a posting answers with. When undo is recorded, a record that a listener took out of the
+     * caller's sight is an empty answer, not a failure: the posting is committed, and the client has to
+     * learn that it cannot be taken back.
+     */
+    private Map<String, Object> answer(DocumentDescriptor desc, UUID id, AccessSubject subject) {
+        if (UndoLog.current() == null) return query.get(subject, desc, id);
+        Map<String, Object> stored = committed(desc, id, subject);
+        return stored == null ? Map.of() : stored;
     }
 
     /**
@@ -395,8 +408,8 @@ public class DocumentCommandService {
         }
         // Posting again replaced movements that nobody kept, and whoever may not unpost cannot take a post back.
         if (undo != null) {
-            undo.posted(undoable(desc, subject), doc, !again && access.canUnpost(subject, desc)
-                    ? committed(desc, id, subject) : null);
+            undo.posted(undoable(desc, subject), doc, committed(desc, id, subject),
+                    !again && access.canUnpost(subject, desc));
         }
     }
 
@@ -427,9 +440,11 @@ public class DocumentCommandService {
             expected.require(doc);
             postingService.unpostUnchanged(doc);
         }
+        // The movements may come from older values than the document holds now, and posting it would write others.
+        // Only an undo step knows that they do not: the document is as that post left it.
         if (undo != null) {
-            undo.unposted(undoable(desc, subject), doc,
-                    access.canPost(subject, desc) ? committed(desc, id, subject) : null);
+            undo.unposted(undoable(desc, subject), doc, committed(desc, id, subject),
+                    expected != null && access.canPost(subject, desc));
         }
     }
 
