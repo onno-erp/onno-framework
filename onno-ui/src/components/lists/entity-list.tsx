@@ -3123,6 +3123,8 @@ export function EntityListView({
             ) : (
               // Pad above/below with the height of rows outside the virtual window.
               <div style={{ paddingTop: padTop, paddingBottom: padBottom }}>
+                {/* Where the missing rows belong: above the first one. */}
+                {topUpRetry === loadPrevious ? <ListLoadError onRetry={topUpRetry} /> : null}
                 {visibleRows.map((row, i) => {
                   const absIdx = startIdx + i;
                   const recordId = openable ? entityRowId(row) : null;
@@ -3345,7 +3347,7 @@ export function EntityListView({
                 <Spinner />
                 {t("list.loadingMore")}
               </div>
-            ) : topUpRetry ? (
+            ) : topUpRetry && topUpRetry !== loadPrevious ? (
               <ListLoadError onRetry={topUpRetry} />
             ) : null}
           </div>

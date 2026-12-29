@@ -70,6 +70,27 @@ describe("FilterMenu", () => {
     vi.unstubAllGlobals();
   });
 
+  it("says a filter's own search failed beside what others found, and tries it again", async () => {
+    let fail = true;
+    vi.stubGlobal("fetch", vi.fn(async () => (fail ? new Response("{}", { status: 500 })
+      : new Response(JSON.stringify({ rows: [{ id: "p", description: "Ann Smith" }], hasMore: false, nextCursor: null })))));
+    try {
+      const plain = { multi: true, selected: [], onChange: vi.fn() };
+      render(<FilterMenu items={[
+        { ...plain, key: "company", label: "Company", options: [{ value: "c", label: "Smith Ltd" }], list: true },
+        { ...plain, key: "person", label: "Person", options: [{ value: "a", label: "Ada" }], list: true, searchCatalog: "FailingPeople" },
+      ]} />);
+      fireEvent.change(openMenu(), { target: { value: "smith" } });
+      const retry = await screen.findByRole("menuitem", { name: /Person.*Try again/ }, { timeout: 8000 });
+      expect(screen.getByRole("menuitemcheckbox", { name: /Smith Ltd/ })).toBeInTheDocument();
+      fail = false;
+      fireEvent.click(retry);
+      expect(await screen.findByRole("menuitemcheckbox", { name: /Ann Smith/ })).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }, 12_000);
+
   it("sets several choices and several filters without closing; a new chip goes after the others", () => {
     const onStage = vi.fn();
     render(<Harness onStage={onStage} />);

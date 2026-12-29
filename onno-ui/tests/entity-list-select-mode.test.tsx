@@ -233,7 +233,7 @@ describe("list select mode (#411)", () => {
     expect(await screen.findByText("Row 0")).toBeInTheDocument();
   });
 
-  it("loads the window above once a list that stands at its top has filled up", async () => {
+  it("loads the window above a full list that stands at its top", async () => {
     let fail = true;
     const feed = vi.fn(async (input: RequestInfo | URL) => {
       const params = new URL(String(input), "http://localhost").searchParams;

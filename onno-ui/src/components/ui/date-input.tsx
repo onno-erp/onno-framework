@@ -176,7 +176,11 @@ function FieldParts({ withCalendar, isRequired, isDisabled, isReadOnly, placehol
   const typedDay = year == null || month == null || day == null ? null
     : toCalendar(new CalendarDate(field.calendar, year, month, day), new GregorianCalendar());
 
+  // The calendar button is off in a locked field, yet Alt+Down in a segment would still open the popover.
+  React.useEffect(() => { if (locked && picker.isOpen) picker.setOpen(false); }, [locked, picker]);
+
   const commit = (date: DateValue, at: Time | null) => {
+    if (locked) return;
     const chosen = toCalendarDate(date);
     const next = picker.hasTime ? toCalendarDateTime(chosen, at ?? defaultTime(placeholder)) : chosen;
     // The same wall time again would resolve a stored moment anew, and could move it by an hour.
@@ -227,7 +231,7 @@ function FieldParts({ withCalendar, isRequired, isDisabled, isReadOnly, placehol
       {withCalendar ? (
         <>
           <CalendarButton />
-          <Popover className={popoverCls}>
+          {locked ? null : <Popover className={popoverCls}>
             {/* The popover's own time field must not find the state of this field. */}
             <DateFieldStateContext.Provider value={null}>
               <Dialog className="outline-none">
@@ -243,7 +247,7 @@ function FieldParts({ withCalendar, isRequired, isDisabled, isReadOnly, placehol
                 />
               </Dialog>
             </DateFieldStateContext.Provider>
-          </Popover>
+          </Popover>}
         </>
       ) : null}
     </>

@@ -242,7 +242,17 @@ describe("Tabular section editing", () => {
     expect(paste("90071992547409.93001")).toBe(false);
     expect(screen.getByText(/^Cells pasted: 0\. Not taken: 1/)).toBeInTheDocument();
     expect(screen.getByTestId("rows").textContent).toBe('[{"quantity":1}]');
+    expect(paste("90071992547409.93001e0")).toBe(false);
+    expect(paste('"12\n34"')).toBe(false);
     expect(paste("$12")).toBe(true);
+    expect(paste("1e5")).toBe(true);
+  });
+  it("leaves a date cell from its last segment with Tab", () => {
+    render(<Editor meta={{ ...section, attributes: [attribute("at", { javaType: "LocalDateTime" }), attribute("product")] }} initial={[{ at: "2026-09-09T14:30" }]} />);
+    const segments = within(screen.getByRole("group", { name: "Row 1: at" })).getAllByRole("spinbutton");
+    segments[segments.length - 1].focus();
+    fireEvent.keyDown(document.activeElement!, { key: "Tab" });
+    expect(field(1, "product")).toHaveFocus();
   });
   it("keeps the lines a pasted 'no' adds", () => {
     render(<Editor meta={{ ...section, attributes: [attribute("paid", { javaType: "boolean" })] }} initial={[{}]} />);
@@ -303,6 +313,19 @@ describe("Line grid values and widths", () => {
       expect(cellFromText(at, "2026-02-31T00:00:00Z", "en")).toBeUndefined();
     } finally {
       publishDisplayTimeZone(undefined);
+    }
+  });
+  it("makes no number of uneven groups or of two lines", () => {
+    const decimal = attribute("price", { javaType: "BigDecimal" });
+    for (const locale of ["en", "ru", "de"]) {
+      for (const text of ["12\n34", "1,23.45", "1.23,45", "12 34", "1234 567", "1.2.3", "1,2,3", ",", "-"]) {
+        expect(cellFromText(decimal, text, locale), `${locale} ${text}`).toBeUndefined();
+      }
+      expect(cellFromText(decimal, "1 234 567,5", locale)).toBe(1234567.5);
+      expect(cellFromText(decimal, "\u22121\u202f234.50", locale)).toBe(-1234.5);
+      expect(cellFromText(decimal, "1’234.5", locale)).toBe(1234.5);
+      expect(cellFromText(decimal, "12,34,567.89", locale)).toBe(1234567.89);
+      expect(cellFromText(decimal, ".5", locale)).toBe(0.5);
     }
   });
   it("refuses numbers whose digits would be lost", () => {

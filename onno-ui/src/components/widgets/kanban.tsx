@@ -244,9 +244,16 @@ function KanbanBoard(props: KanbanProps) {
     const seq = ++request.current;
     if (!source) return;
     const name = toSnakeCase(source.entityName);
-    const page = source.entityType === "document"
-      ? await api.listDocumentsPage(name, undefined, undefined, source.where, { limit: 500 })
-      : source.entityType === "catalog" ? await api.listCatalogPage(name, source.where, { limit: 500 }) : null;
+    let page = null;
+    try {
+      page = source.entityType === "document"
+        ? await api.listDocumentsPage(name, undefined, undefined, source.where, { limit: 500 })
+        : source.entityType === "catalog" ? await api.listCatalogPage(name, source.where, { limit: 500 }) : null;
+    } catch (failure) {
+      // An answer to an earlier question, good or bad, says nothing about this one.
+      if (seq !== request.current) return;
+      throw failure;
+    }
     if (seq !== request.current) return;
     setItems(page?.rows ?? []);
     setHasMore(page?.hasMore === true);
@@ -423,6 +430,9 @@ function KanbanBoard(props: KanbanProps) {
                                 <div
                                   ref={dragProvided.innerRef}
                                   {...dragProvided.draggableProps}
+                                  // A card that cannot be dragged gets no handle props, and still opens with the keyboard.
+                                  role="button"
+                                  tabIndex={0}
                                   {...dragProvided.dragHandleProps}
                                   // @hello-pangea/dnd's DraggableStyle predates radix's CSSProperties
                                   // augmentation (the `--radix-*` index signature), so re-assert the

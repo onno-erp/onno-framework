@@ -66,28 +66,57 @@ export function parseClipboardCells(text: string): string[][] {
 }
 
 /** The digits that carry a number's value, without its sign, point and outer zeros. */
-const significantDigits = (plain: string) => plain.replace(/e.*$|[-.]/g, "").replace(/^0+|0+$/g, "");
+const significantDigits = (plain: string) => plain.replace(/e.*$|[-.]/gi, "").replace(/^0+|0+$/g, "");
+
+/** Whole thousands: "1 234 567", "1,234", or "12,34,567" as India writes it. Null when the groups are uneven. */
+function ungroup(text: string, mark: string): string | null {
+  const parts = text.split(mark);
+  if (parts.length === 1) return text;
+  const even = parts.every((part, i) => (i === 0 ? /^\d{1,3}$/ : i === parts.length - 1 ? /^\d{3}$/ : /^\d{2,3}$/).test(part));
+  return even ? parts.join("") : null;
+}
 
 /** `exact` refuses a number that a JavaScript number, which the form holds, would round. */
 function parseNumber(text: string, locale: string | undefined, exact: boolean): number | undefined {
-  let s = text.replace(/[\s\u00a0\u202f'’]/g, "").replace(/^\u2212/, "-");
+  const [, sign, body] = /^([-\u2212]?)[ \u00a0]*([\d.,'’ \u00a0\u2009\u202f]+)$/.exec(text.trim()) ?? [];
+  if (!body) return undefined;
+  const s = body.replace(/[\u00a0\u2009\u202f]/g, " ").replace(/’/g, "'");
   const comma = s.lastIndexOf(",");
   const dot = s.lastIndexOf(".");
-  if (comma >= 0 && dot >= 0) {
-    // Both are there: the last one is the decimal separator.
-    s = comma > dot ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
-  } else if (comma >= 0 || dot >= 0) {
+  // Both are there: the last one is the decimal separator.
+  let decimal = Math.max(comma, dot);
+  if (decimal >= 0 && (comma < 0 || dot < 0)) {
     // "1,234" is a thousand and more in English, and one and a bit in Russian. "1.234" is a thousand
     // and more in German only: Russian groups with a space. Seven digits, as Spanish leaves four ungrouped.
     const parts = new Intl.NumberFormat(locale).formatToParts(1234567.5);
     const separator = (type: string) => parts.find((part) => part.type === type)?.value;
-    if (comma >= 0) s = separator("decimal") !== "," && /^-?\d{1,3}(,\d{3})+$/.test(s) ? s.replace(/,/g, "") : s.replace(",", ".");
-    else if (separator("group") === "." && /^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+    const groups = comma >= 0 ? separator("decimal") !== "," : separator("group") === ".";
+    if (groups && ungroup(s, s[decimal]) !== null) decimal = -1;
   }
-  if (!/^-?(?:\d+\.?\d*|\.\d+)$/.test(s)) return undefined;
-  const number = Number(s);
+  const whole = decimal < 0 ? s : s.slice(0, decimal);
+  const fraction = decimal < 0 ? "" : s.slice(decimal + 1);
+  const mark = /\D/.exec(whole)?.[0];
+  // "1.2.3" has no decimal separator, and "1,23.45" is a slip rather than 123.45.
+  if (mark && mark === s[decimal]) return undefined;
+  const digits = mark ? ungroup(whole, mark) : whole;
+  if (digits === null || !/^\d*$/.test(fraction) || !(digits + fraction)) return undefined;
+  const plain = `${sign ? "-" : ""}${digits || "0"}.${fraction || "0"}`;
+  const number = Number(plain);
   if (!Number.isFinite(number)) return undefined;
-  return exact && significantDigits(s) !== significantDigits(number.toExponential()) ? undefined : number;
+  return exact && significantDigits(plain) !== significantDigits(number.toExponential()) ? undefined : number;
+}
+
+const isBinary = (type: string) => /^(?:double|float)$/i.test(type);
+
+/** Whether a number's text says more than the column's control would keep of it, which would then round it unnoticed. */
+export function losesNumber(attr: AttributeMeta, raw: string, locale?: string): boolean {
+  const text = raw.trim();
+  if (/^[-+]?(?:\d+\.?\d*|\.\d+)e[-+]?\d+$/i.test(text)) {
+    const number = Number(text);
+    return !Number.isFinite(number)
+      || !isBinary(attr.javaType.split(".").pop() ?? "") && significantDigits(text.replace("+", "")) !== significantDigits(number.toExponential());
+  }
+  return /^[\s\d.,'’\u2212-]*\d[\s\d.,'’-]*$/.test(text) && cellFromText(attr, raw, locale) === undefined;
 }
 
 const TRUE = /^(?:true|yes|y|1|x|\+|✓|да|истина)$/i;
@@ -110,7 +139,7 @@ export function cellFromText(attr: AttributeMeta, raw: string, locale?: string):
   }
   if (!text) return "";
   if (isNumberType(type)) {
-    const number = parseNumber(text, locale, !/^(?:double|float)$/i.test(type));
+    const number = parseNumber(text, locale, !isBinary(type));
     return /^(?:BigInteger|Integer|int|Long|long|Short|short)$/.test(type) && !Number.isSafeInteger(number) ? undefined : number;
   }
   if (type === "LocalTime") {

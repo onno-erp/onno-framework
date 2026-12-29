@@ -75,6 +75,13 @@ describe("clearing a date field", () => {
 });
 
 describe("the date popover", () => {
+  it.each([{ isReadOnly: true }, { isDisabled: true }])("opens nothing from the keyboard with %j", (props) => {
+    const { onChange, segment } = field(DateTimePicker, "2026-09-09T14:37", props);
+    fireEvent.keyDown(segment("day"), { key: "ArrowDown", altKey: true });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it("closes once a day is picked in a date field", async () => {
     const { onChange } = field(DatePicker, "2019-04-23");
     await open();

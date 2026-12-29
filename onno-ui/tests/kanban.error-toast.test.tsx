@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { setModel } from "@/lib/model-store";
 
@@ -73,6 +73,20 @@ async function dragToPosted(post: () => Response) {
   });
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
+
+it("ignores the failure of a question it no longer asks", async () => {
+  const cards: { url: string; fail: () => void }[] = [];
+  vi.stubGlobal("fetch", vi.fn((url: string) => new Promise((_, reject) => {
+    if (url.includes("limit=500")) cards.push({ url, fail: () => reject(new TypeError("Failed to fetch")) });
+  })));
+  const view = render(<Kanban title="Orders" entity="Orders" where={{ number: "1" }} />);
+  await waitFor(() => expect(cards).toHaveLength(1));
+  view.rerender(<Kanban title="Orders" entity="Orders" where={{ number: "2" }} />);
+  await waitFor(() => expect(cards).toHaveLength(2));
+  await act(async () => { cards[0].fail(); await new Promise((resolve) => setTimeout(resolve, 0)); });
+  expect(screen.queryByRole("button", { name: /try again/i })).toBeNull();
+  expect(toast.error).not.toHaveBeenCalled();
+});
 
 describe("Kanban move failure (#505)", () => {
   it("shows the api layer's toast once when the server rejects the post", async () => {

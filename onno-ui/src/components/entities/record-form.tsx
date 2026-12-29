@@ -49,7 +49,7 @@ import { DatePicker } from "../fields/date-picker";
 import { DateTimePicker } from "../fields/date-time-picker";
 import { TimePicker } from "../fields/time-picker";
 import { InstantPicker } from "../fields/instant-picker";
-import { LINE_ACTION_WIDTH, LINE_NUMBER_WIDTH, cellFromText, lineColumn, lineTableWidth, parseClipboardCells } from "./line-grid";
+import { LINE_ACTION_WIDTH, LINE_NUMBER_WIDTH, cellFromText, lineColumn, lineTableWidth, losesNumber, parseClipboardCells } from "./line-grid";
 import { localeOutsideReact } from "../../lib/messages-outside-react";
 import { lazyComponent } from "../../lib/lazy-component";
 import { ImagePicker, GalleryPicker } from "../fields/image-picker";
@@ -1408,7 +1408,8 @@ export function TabularSectionEditor({
   const title = section.label || section.name.charAt(0).toUpperCase() + section.name.slice(1).replace(/_/g, " ");
   const controls = (cell: Element) => Array.from(cell.querySelectorAll<HTMLElement>(
     'input:not([type="hidden"]):not(:disabled), textarea:not(:disabled), button:not(:disabled), [tabindex="0"]'
-  )).filter((el) => el.getAttribute("aria-disabled") !== "true");
+    // A date field keeps inputs of its own that Tab never reaches.
+  )).filter((el) => el.getAttribute("aria-disabled") !== "true" && !el.matches('input[tabindex="-1"]'));
   const focusCell = (row: number, column: number) => {
     const cell = root.current?.querySelector(`[data-row="${row}"][data-column="${column}"]`);
     const target = cell && controls(cell)[0];
@@ -1547,8 +1548,7 @@ export function TabularSectionEditor({
     const locale = localeOutsideReact();
     if (cells.length === 1 && cells[0].length === 1) {
       // The control would round a number too long to hold, unnoticed. Text around one stays its business.
-      if (target instanceof HTMLInputElement && target.type === "number" && /^[\s\d.,'’\u2212-]*\d[\s\d.,'’-]*$/.test(text)
-          && cellFromText(columns[column], cells[0][0], locale) === undefined) {
+      if (target instanceof HTMLInputElement && target.type === "number" && losesNumber(columns[column], cells[0][0], locale)) {
         event.preventDefault();
         setRemoved(null);
         setPasted({ taken: 0, cleared: 0, skipped: 1, changed: false, before: rows });
