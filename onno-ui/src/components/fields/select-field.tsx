@@ -30,6 +30,15 @@ export interface SelectFieldProps<T extends string = string> {
 // Radix reserves the empty string for "no value", so the clear choice needs a value of its own.
 const CLEAR = "__onno_clear__";
 
+function OptionLabel({ option }: { option: SelectOption }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      {option.color ? <span aria-hidden="true" className="size-2 shrink-0 rounded-pill" style={{ backgroundColor: option.color }} /> : null}
+      {option.label}
+    </span>
+  );
+}
+
 /**
  * A dropdown over a short list of options, in one element: the shared `Select` with its phone
  * sheet and keyboard behaviour. A choice of records is `RefSelect`; two to four options that fit
@@ -39,19 +48,20 @@ export function SelectField<T extends string = string>({
   value, onChange, options, placeholder, clearLabel, disabled, className, ...rest
 }: SelectFieldProps<T>) {
   const t = useMessages();
+  const selected = options.find((option) => option.value === value);
   return (
     <Select value={value === "" ? "" : value} disabled={disabled} onValueChange={(next) => onChange(next === CLEAR ? "" : (next as T))}>
       <SelectTrigger {...rest} className={cn("min-w-0", value === "" && "text-muted-foreground", className)}>
-        <SelectValue placeholder={placeholder ?? clearLabel ?? t("select.option")} />
+        {/* The label is given, not read from the option: on a phone the options mount only once opened. */}
+        <SelectValue placeholder={placeholder ?? clearLabel ?? t("select.option")}>
+          {selected ? <OptionLabel option={selected} /> : undefined}
+        </SelectValue>
       </SelectTrigger>
       <SelectContent>
         {clearLabel ? <SelectItem value={CLEAR}>{clearLabel}</SelectItem> : null}
         {options.map((option) => (
           <SelectItem key={option.value} value={option.value} disabled={option.disabled}>
-            <span className="flex min-w-0 items-center gap-2">
-              {option.color ? <span aria-hidden="true" className="size-2 shrink-0 rounded-pill" style={{ backgroundColor: option.color }} /> : null}
-              {option.label}
-            </span>
+            <OptionLabel option={option} />
           </SelectItem>
         ))}
       </SelectContent>
