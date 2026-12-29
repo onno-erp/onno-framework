@@ -124,7 +124,7 @@ type SegmentOrder = ("day" | "month" | "year")[];
  * thing everywhere; with slashes or dashes the parts come in the field's own order.
  */
 export function parsePastedDate(text: string, order: SegmentOrder): { date: string; time?: string } | null {
-  const match = /^(\d{1,4})([./-])(\d{1,2})\2(\d{1,4})(?:(?:,?[ \u00a0\u202f]+|T)(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?)?$/.exec(text.trim());
+  const match = /^(\d{1,4})([./-])(\d{1,2})\2(\d{1,4})(?:(?:,?[ \u00a0\u202f]+|T)(\d{1,2}):(\d{2})(?::[0-5]\d(?:\.\d+)?)?)?$/.exec(text.trim());
   if (!match) return null;
   const [, a, separator, b, c, hour, minute] = match;
   const parts: SegmentOrder = a.length === 4 ? ["year", "month", "day"] : separator === "." ? ["day", "month", "year"] : order;

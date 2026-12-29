@@ -498,7 +498,9 @@ function RefSelectOptions({
   }, []);
   useEffect(measure, [items, target, measure]);
 
+  // The arrows and the screen reader leave options alone that answer an earlier question.
   const step = (by: 1 | -1) => {
+    if (!settled) return;
     for (let i = active + by; i >= 0 && i < rows.length; i += by) {
       if (blocked(rows[i])) continue;
       setAt({ asked, id: optionId(rows[i]) });
@@ -535,7 +537,7 @@ function RefSelectOptions({
         aria-expanded={rows.length > 0}
         aria-controls={listId}
         aria-autocomplete="list"
-        aria-activedescendant={rows[active] ? `${listId}-${active}` : undefined}
+        aria-activedescendant={settled && rows[active] ? `${listId}-${active}` : undefined}
       />
       <div
         ref={listRef}

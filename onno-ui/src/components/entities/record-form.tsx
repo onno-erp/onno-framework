@@ -1546,8 +1546,8 @@ export function TabularSectionEditor({
     const cells = parseClipboardCells(text);
     const locale = localeOutsideReact();
     if (cells.length === 1 && cells[0].length === 1) {
-      // The control would round a number too long to hold, unnoticed.
-      if (target instanceof HTMLInputElement && target.type === "number" && /^\s*-?\d+\s*$/.test(text)
+      // The control would round a number too long to hold, unnoticed. Text around one stays its business.
+      if (target instanceof HTMLInputElement && target.type === "number" && /^[\s\d.,'’\u2212-]*\d[\s\d.,'’-]*$/.test(text)
           && cellFromText(columns[column], cells[0][0], locale) === undefined) {
         event.preventDefault();
         setRemoved(null);
@@ -1585,7 +1585,9 @@ export function TabularSectionEditor({
         }
         if (raw.trim()) taken++;
         // The value already there: nothing to change, nor to start over in the cells it narrows.
-        if (plain(value) === plain(next[at][attr.fieldName])) return;
+        // A blank cell equals an unset one; a pasted "no" does not, or its new line would count as empty.
+        const held = next[at][attr.fieldName];
+        if (value === held || !raw.trim() && plain(value) === plain(held)) return;
         next[at] = withCell(section.attributes, next[at], attr.fieldName, value);
         changed = true;
         if (!raw.trim()) cleared++;

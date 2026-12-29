@@ -193,7 +193,7 @@ describe("pasting a date", () => {
     expect(parsePastedDate("04/23/2019", [...us])).toEqual({ date: "2019-04-23" });
     expect(parsePastedDate("23/04/2019 9:05", ["day", "month", "year"])).toEqual({ date: "2019-04-23", time: "09:05" });
     expect(parsePastedDate("2019-04-23T14:30:00", [...us])).toEqual({ date: "2019-04-23", time: "14:30" });
-    for (const bad of ["31.02.2019", "23.04.19", "23.04.2019 25:00", "hello", ""]) expect(parsePastedDate(bad, [...us])).toBeNull();
+    for (const bad of ["31.02.2019", "23.04.19", "23.04.2019 25:00", "2026-09-10T14:30:99", "hello", ""]) expect(parsePastedDate(bad, [...us])).toBeNull();
   });
 
   it("fills the field, keeping the time a pasted day does not have", () => {

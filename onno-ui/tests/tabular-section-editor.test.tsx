@@ -236,6 +236,23 @@ describe("Tabular section editing", () => {
     expect(screen.getByText(/^Cells pasted: 1\. Not taken: 1/)).toBeInTheDocument();
     expect(screen.getByTestId("rows").textContent).toBe('[{"quantity":1,"product":"Paper"}]');
   });
+  it("refuses a lone decimal it would round, and leaves other text to the control", () => {
+    render(<Editor meta={{ ...section, attributes: [attribute("quantity", { javaType: "BigDecimal" })] }} initial={[{ quantity: 1 }]} />);
+    const paste = (text: string) => fireEvent.paste(field(1, "quantity"), { clipboardData: { getData: () => text } });
+    expect(paste("90071992547409.93001")).toBe(false);
+    expect(screen.getByText(/^Cells pasted: 0\. Not taken: 1/)).toBeInTheDocument();
+    expect(screen.getByTestId("rows").textContent).toBe('[{"quantity":1}]');
+    expect(paste("$12")).toBe(true);
+  });
+  it("keeps the lines a pasted 'no' adds", () => {
+    render(<Editor meta={{ ...section, attributes: [attribute("paid", { javaType: "boolean" })] }} initial={[{}]} />);
+    const paste = (text: string) => fireEvent.paste(within(screen.getByRole("group", { name: "Row 1: paid" })).getByRole("checkbox"),
+      { clipboardData: { getData: () => text } });
+    paste("no\nno");
+    expect(screen.getByTestId("rows").textContent).toBe('[{"paid":false},{"paid":false}]');
+    paste("yes\nno\nno");
+    expect(screen.getByTestId("rows").textContent).toBe('[{"paid":true},{"paid":false},{"paid":false}]');
+  });
   it("shows an empty locked cell as text", () => {
     render(<Editor readOnly initial={[{ product: "" }]} />);
     expect(within(screen.getByRole("group", { name: "Row 1: product" })).queryByRole("textbox")).toBeNull();

@@ -191,6 +191,8 @@ describe("reference options", () => {
     const search = screen.getByRole("combobox");
     expect(search).toHaveAttribute("aria-activedescendant");
     fireEvent.change(search, { target: { value: "b" } });
+    // Nor while the options on screen still answer the text before.
+    expect(search).not.toHaveAttribute("aria-activedescendant");
     await screen.findByRole("button", { name: /Try again|Retry/ });
     expect(search).not.toHaveAttribute("aria-activedescendant");
     expect(search).toHaveAttribute("aria-expanded", "false");

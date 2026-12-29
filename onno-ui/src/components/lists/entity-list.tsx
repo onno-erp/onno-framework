@@ -2063,16 +2063,18 @@ export function EntityListView({
 
   // Select mode: the picker may hide most of a window. Until the rows it does offer fill the body
   // there is nothing to scroll, so go on to the next window, one at a time, then to those above a
-  // list opened on a record; a failure waits for Retry.
+  // list opened on a record; a failure waits for Retry. A list that fills up while it stands at its
+  // top needs the window above as well: no scroll event will ask for it.
   const toppingUp = picking && !grouped && pageRows != null && (hasMore || hasPrevious);
   const topUpRetry = selectMode?.loadError?.onRetry
-    ?? (!toppingUp ? undefined : hasMore ? (loadMoreFailed ? loadMore : undefined) : loadPrevFailed ? loadPrevious : undefined);
+    ?? (!toppingUp ? undefined : hasMore && loadMoreFailed ? loadMore : loadPrevFailed ? loadPrevious : undefined);
   const topUpHeld = topUpRetry != null || loadingMore || loadingPrev;
   useEffect(() => {
-    if (!toppingUp || topUpHeld || (loadedRows.length > 0 && loadedRows.length * rowH > viewportH)) return;
-    if (hasMore) loadMore();
-    else loadPrevious();
-  }, [toppingUp, topUpHeld, hasMore, loadedRows, rowH, viewportH, loadMore, loadPrevious]);
+    if (!toppingUp || topUpHeld) return;
+    const filled = loadedRows.length > 0 && loadedRows.length * rowH > viewportH;
+    if (!filled && hasMore) loadMore();
+    else if (hasPrevious && !(filled && scrollRef.current?.scrollTop)) loadPrevious();
+  }, [toppingUp, topUpHeld, hasMore, hasPrevious, loadedRows, rowH, viewportH, loadMore, loadPrevious]);
 
   // Select mode keyboard: ↑/↓ move the highlight over the drawn rows and Enter activates it, while
   // focus is inside this list (its search box included). The highlighted row is scrolled into view.

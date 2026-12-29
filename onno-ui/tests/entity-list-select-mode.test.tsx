@@ -233,6 +233,26 @@ describe("list select mode (#411)", () => {
     expect(await screen.findByText("Row 0")).toBeInTheDocument();
   });
 
+  it("loads the window above once a list that stands at its top has filled up", async () => {
+    let fail = true;
+    const feed = vi.fn(async (input: RequestInfo | URL) => {
+      const params = new URL(String(input), "http://localhost").searchParams;
+      if (params.get("before")) {
+        return fail ? new Response("{}", { status: 500 })
+          : response({ rows: [{ id: "above", description: "Above" }], hasMore: false, nextCursor: null, hasPrevious: false, prevCursor: null });
+      }
+      if (params.get("cursor")) return response({ rows: rows(60).slice(2), hasMore: true, nextCursor: "n2", hasPrevious: true, prevCursor: "x" });
+      return response({ rows: rows(2), hasMore: true, nextCursor: "n1", focus: "r1", hasPrevious: true, prevCursor: "p1" });
+    });
+    vi.stubGlobal("fetch", feed);
+    render(<Picker onActivate={vi.fn()} focus="r1" />);
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(feed.mock.calls.filter(([url]) => String(url).includes("before="))).toHaveLength(1);
+    fail = false;
+    fireEvent.click(retry);
+    expect(await screen.findByText("Above")).toBeInTheDocument();
+  });
+
   it("leaves an ordinary list untouched: rows open their record", async () => {
     render(<EntityListView list={list()} />);
     await screen.findByText("Row 1");
