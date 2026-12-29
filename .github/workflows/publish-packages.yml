@@ -13,8 +13,9 @@ on:
 
 # Full releases publish to Maven Central (Central Portal) and the onno Maven repository; pre-releases
 # only to the onno Maven repository. Not GitHub Packages — so no `packages: write`.
-# `contents: write` is still needed to create the GitHub release.
+# `contents: write` is still needed to create the GitHub release, `actions: read` to look up CI runs.
 permissions:
+  actions: read
   contents: write
 
 jobs:
@@ -74,7 +75,29 @@ jobs:
         run: npm ci && node ../.github/scripts/npm-audit.mjs && npm run docs:build
         working-directory: docs
 
+      - name: Look for a CI run that passed on the same files
+        # The tree, not the commit: a merge commit has the files of the branch CI ran on. The tree covers
+        # the workflows too, so the run found did the same checks. No answer means running them here.
+        id: ci
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree="$(git rev-parse 'HEAD^{tree}')"
+          run="$(curl -fsSL --retry 3 -H "Authorization: Bearer ${GH_TOKEN}" \
+              "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?status=success&per_page=100" \
+            | jq -r --arg tree "${tree}" --arg repo "${GITHUB_REPOSITORY}" \
+              'first(.workflow_runs[] | select(.head_commit.tree_id == $tree and .head_repository.full_name == $repo) | .html_url) // empty')" \
+            || run=""
+          echo "run=${run}" >> "${GITHUB_OUTPUT}"
+          if [[ -n "${run}" ]]; then
+            echo "::notice::Skipping Check: these files passed it in ${run}"
+          else
+            echo "::notice::No successful CI run has these files; running Check"
+          fi
+
       - name: Check
+        if: steps.ci.outputs.run == ''
         run: ./gradlew clean check -PreleaseVersion="${{ steps.version.outputs.release_version }}"
 
       - name: Verify local publication and Javadoc

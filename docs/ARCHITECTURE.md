@@ -1129,7 +1129,7 @@ Running more than one instance behind a load balancer needs these, beyond a shar
   `./gradlew publishToMavenLocal`.
 - **Publishing**: the vanniktech maven-publish plugin publishes to the Maven Central Portal
   (`SONATYPE_HOST=CENTRAL_PORTAL`, `SONATYPE_AUTOMATIC_RELEASE=true`). Pushing a `vX.Y.Z` tag runs
-  `clean check`, signs, uploads, auto-releases, and creates a GitHub release; `-rcN` tags publish
+  `clean check` (skipped when `CI` already passed on the same files), signs, uploads, auto-releases, and creates a GitHub release; `-rcN` tags publish
   pre-releases. Consumers need only `mavenCentral()` and the `su.onno:*` coordinates.
   Maven Central does not allow replacing a released version — a bad tag is permanent.
 

@@ -2,13 +2,12 @@ name: CI
 
 # Not on pull_request: a PR is verified on request, from the Actions tab or with
 # `gh workflow run CI --ref <branch>`, and always once more when it lands on main.
+# Not on tags: the release workflow runs the same checks unless CI already passed on the same files.
 on:
   workflow_dispatch:
   push:
     branches:
       - main
-    tags:
-      - "v*.*.*"
 
 permissions:
   contents: read
