@@ -7,6 +7,7 @@ import su.onno.posting.PostedDocumentLoader;
 
 import org.jdbi.v3.core.Handle;
 import org.springframework.context.ApplicationContext;
+import org.springframework.data.jdbc.core.JdbcAggregateOperations;
 import org.springframework.data.repository.CrudRepository;
 import org.springframework.data.repository.support.Repositories;
 import org.springframework.jdbc.datasource.ConnectionHolder;
@@ -16,7 +17,9 @@ import javax.sql.DataSource;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * Loads complete Spring Data document aggregates, including tabular sections, for chronological
@@ -27,6 +30,7 @@ public final class SpringPostedDocumentLoader implements PostedDocumentLoader {
     private static final int DOCUMENTS_PER_STATEMENT = 1000;
 
     private final MetadataRegistry registry;
+    private final ApplicationContext context;
     private final Repositories repositories;
     private final DataSource dataSource;
 
@@ -37,6 +41,7 @@ public final class SpringPostedDocumentLoader implements PostedDocumentLoader {
     /** @param dataSource the one posting and the repositories share, or {@code null} to load on another connection */
     public SpringPostedDocumentLoader(MetadataRegistry registry, ApplicationContext context, DataSource dataSource) {
         this.registry = registry;
+        this.context = context;
         this.repositories = new Repositories(context);
         this.dataSource = dataSource;
     }
@@ -47,11 +52,22 @@ public final class SpringPostedDocumentLoader implements PostedDocumentLoader {
      */
     @Override
     public List<DocumentObject> load(Handle handle, Collection<UUID> documentIds) {
-        if (dataSource == null || TransactionSynchronizationManager.hasResource(dataSource)) return load(documentIds);
+        return onConnectionOf(handle, () -> load(documentIds));
+    }
+
+    /** Asks the persistence layer itself: a document type needs no typed repository. */
+    @Override
+    public Optional<DocumentObject> load(Handle handle, Class<? extends DocumentObject> type, UUID documentId) {
+        JdbcAggregateOperations aggregates = context.getBean(JdbcAggregateOperations.class);
+        return onConnectionOf(handle, () -> Optional.ofNullable(aggregates.findById(documentId, type)));
+    }
+
+    private <T> T onConnectionOf(Handle handle, Supplier<T> work) {
+        if (dataSource == null || TransactionSynchronizationManager.hasResource(dataSource)) return work.get();
         TransactionSynchronizationManager.bindResource(dataSource,
                 new ConnectionHolder(handle.getConnection(), true));
         try {
-            return load(documentIds);
+            return work.get();
         } finally {
             TransactionSynchronizationManager.unbindResource(dataSource);
         }

@@ -16,13 +16,18 @@ Posting is typed Java. There is no string-mapped posting rule or validation expr
 
 - Save the document and let it commit, then post. Do not wrap save + post in one Spring
   `@Transactional` method.
-- Post, repost, preview and chronological restoration do not invoke `beforeWrite` or save
+- Apart from the save passed to `repost(doc, save)`, post, repost, preview and chronological restoration do not invoke `beforeWrite` or save
   document attributes/tabular sections. Compute persisted derived fields in the ordinary save
   pipeline, and keep posting-only calculations in local variables (or non-persisted fields)
   rather than mutating persistent document fields, since `AfterPostHandler`/`DocumentPostedEvent`
   receive the same instance and hooks may replay.
 - Posting atomically claims an existing live, unposted document. A repeated core `post(...)` is
   rejected before movements are persisted; use atomic `repost(...)` for an intentional recalculation.
+- To change a posted document, use `posting.repost(doc, () -> repository.save(doc))`, outside any
+  transaction. It saves and reposts in one transaction, so a refusal (for example, goods of a moved
+  receipt were already issued) keeps the old content and movements. `save(...)` followed by
+  `repost(doc)` keeps the new content when the repost is refused. Posting hooks and events get the
+  document as stored, loaded again after the save, not the instance you passed.
 - Post the version you loaded: `post`/`repost` throw `OptimisticLockException` if another save
   committed since, and saving an instance loaded before a post/unpost throws
   `OptimisticLockingFailureException`. Reload and retry; never set `posted` on a stored document.
@@ -36,7 +41,9 @@ Posting is typed Java. There is no string-mapped posting rule or validation expr
 - `handlePosting(PostingContext)` should only stage register movements. Normal posting invokes it
   before transactional persistence; preview and chronological restoration may replay it, and a
   deadlock or serialization failure repeats it (`onno.posting.max-attempts`) on the document as
-  `beforePost` left it. `beforePost`, `afterPost` and post events of the document run once. State
+  `beforePost` left it. `beforePost`, `afterPost` and post events of the document run once; only
+  `repost(document, save)` repeats the save, `beforePost` and the rules with the attempt, and once
+  when the new content is the first to move a chronological register. State
   kept outside the document (a counter, a call to another system) is not reset: do not keep any.
 - For external APIs, notifications, or other bean-backed side effects, listen for
   `DocumentPostedEvent` / `DocumentUnpostedEvent` with a Spring `@EventListener`.

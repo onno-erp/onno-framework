@@ -241,7 +241,7 @@ specified in [docs/HEADLESS_READ_API.md](../docs/HEADLESS_READ_API.md).
 |--------|------|-------|
 | GET | `/{name}/{id}` | One document with its tabular sections inlined. |
 | POST | `/{name}` | Create. Header fields plus tabular-section arrays keyed by section name; the number is generated when omitted. |
-| PUT | `/{name}/{id}` | Partial update; supplied tabular sections are replaced wholesale. `version` for optimistic locking. |
+| PUT | `/{name}/{id}` | Partial update; supplied tabular sections are replaced wholesale. `version` for optimistic locking. `?repost=true` also reposts a posted document in the same transaction: both or neither; needs the `post` grant, `409` when it is not posted. |
 | POST | `/{name}/{id}/post` | Post a draft, or atomically reverse and recalculate a posted one. Needs the `post` grant (which implies write). |
 | POST | `/{name}/{id}/unpost` | Reverse a posted document. Needs the `unpost` grant; `BeforeUnpostHandler` may veto. |
 | GET | `/{name}/{id}/posting-preview` | The movements a post would write, without writing them. |

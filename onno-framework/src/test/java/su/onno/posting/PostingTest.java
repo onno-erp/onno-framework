@@ -316,6 +316,56 @@ class PostingTest {
     }
 
     @Test
+    void repost_awayFromStockAlreadyUsed_isRefusedAndKeepsTheOriginalPosting() {
+        UUID product = UUID.randomUUID();
+        UUID warehouse = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        TestReceipt receipt = createReceipt(warehouse, product, new BigDecimal("10"));
+        engine.post(receipt);
+        engine.post(createReceipt(warehouse, product, new BigDecimal("-4")));
+
+        receipt.setWarehouse(other);
+
+        assertThatThrownBy(() -> engine.repost(receipt))
+                .isInstanceOfSatisfying(su.onno.error.InsufficientBalanceException.class, refused -> {
+                    assertThat(refused.dimensions()).containsEntry("warehouse", warehouse);
+                    assertThat(refused.shortfall()).isEqualByComparingTo("4");
+                });
+        assertStockBalance(product, warehouse, "6");
+        assertThat(stockPersistence.getBalance(Map.of("product", product, "warehouse", other))).isEmpty();
+        assertThat(stockPersistence.getRecordsByDocument(receipt.getId()))
+                .singleElement()
+                .matches(TestStockRegister::isActive);
+
+        receipt.getItems().clear();
+        assertThatThrownBy(() -> engine.repost(receipt))
+                .as("without any new movements")
+                .isInstanceOf(su.onno.error.InsufficientBalanceException.class);
+        assertStockBalance(product, warehouse, "6");
+    }
+
+    @Test
+    void repost_thatTakesAnIssueOffAnOverdrawnBalance_isAccepted() {
+        UUID product = UUID.randomUUID();
+        UUID overdrawn = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        TestReceipt receipt = createReceipt(overdrawn, product, new BigDecimal("4"));
+        engine.post(receipt);
+        engine.post(createReceipt(other, product, new BigDecimal("4")));
+        TestReceipt issue = createReceipt(overdrawn, product, new BigDecimal("-4"));
+        engine.post(issue);
+        String totals = registry.getRegisterDescriptor(TestStockRegister.class).totalsTableName();
+        jdbi.useHandle(h -> h.createUpdate("UPDATE " + totals + " SET quantity = -9 WHERE warehouse = :warehouse")
+                .bind("warehouse", overdrawn).execute());
+
+        issue.setWarehouse(other);
+        engine.repost(issue);
+
+        assertStockBalance(product, overdrawn, "-5");
+        assertStockBalance(product, other, "0");
+    }
+
+    @Test
     void post_concurrentDuplicateRequests_onlyOneWritesMovements() {
         UUID product = UUID.randomUUID();
         UUID warehouse = UUID.randomUUID();
@@ -515,6 +565,25 @@ class PostingTest {
 
         assertThat(backdated.isPosted()).isFalse();
         assertThat(issue.getCost()).isEqualByComparingTo("50.00");
+        assertCostBalance(product, "5", "50.00");
+    }
+
+    /** The issue shares the receipt's timestamp, so the restoration does not replay it and it cannot object itself. */
+    @Test
+    void changingAChronologicalReceipt_checksTheBalanceItLeaves() {
+        UUID product = UUID.randomUUID();
+        LocalDateTime date = LocalDateTime.of(2026, 1, 1, 10, 0);
+        TestCostReceipt receipt = createCostReceipt("CR-001", date, product, new BigDecimal("10"), new BigDecimal("100"));
+        engine.post(receipt);
+        engine.post(createCostIssue("CI-001", date, product, new BigDecimal("5")));
+
+        receipt.setProduct(UUID.randomUUID());
+        assertThatThrownBy(() -> engine.repost(receipt))
+                .isInstanceOf(su.onno.error.InsufficientBalanceException.class);
+        assertThatThrownBy(() -> engine.unpost(receipt))
+                .isInstanceOf(su.onno.error.InsufficientBalanceException.class);
+
+        assertThat(isPosted(receipt)).isTrue();
         assertCostBalance(product, "5", "50.00");
     }
 

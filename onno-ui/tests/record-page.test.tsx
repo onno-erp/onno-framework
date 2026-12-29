@@ -8,13 +8,14 @@ import {
 } from "@testing-library/react";
 import { Truck } from "lucide-react";
 
-const { updateDocument, postDocument, validateRecord } = vi.hoisted(() => ({
+const { updateDocument, updateAndRepostDocument, postDocument, validateRecord } = vi.hoisted(() => ({
   updateDocument: vi.fn(),
+  updateAndRepostDocument: vi.fn(),
   postDocument: vi.fn(),
   validateRecord: vi.fn(),
 }));
 vi.mock("@/lib/api", () => ({
-  api: { updateDocument, postDocument, validateRecord },
+  api: { updateDocument, updateAndRepostDocument, postDocument, validateRecord },
   ApiError: class extends Error {},
 }));
 vi.mock("@/components/fields/ref-select", () => ({ RefSelect: () => null }));
@@ -141,6 +142,38 @@ describe("composed record pages", () => {
     await waitFor(() =>
       expect(tracker!.isDirty("/documents/receipts/receipt-1")).toBe(false),
     );
+  });
+
+  it("saves and reposts a posted document in one request, and keeps the edits when it is refused", async () => {
+    updateAndRepostDocument.mockRejectedValueOnce(new Error("Insufficient quantity"));
+    validateRecord.mockResolvedValue({ fieldErrors: {}, formErrors: [] });
+    let tracker: DirtyForms;
+    function Probe() {
+      tracker = useDirtyForms();
+      return null;
+    }
+    const form = descriptor();
+    render(
+      <DirtyFormsProvider>
+        <Probe />
+        <RecordForm form={{ ...form, initial: { ...form.initial, posted: true } }} component={CustomPage} />
+      </DirtyFormsProvider>,
+    );
+    fireEvent.change(screen.getByLabelText("Custom editor"), { target: { value: "moved" } });
+    fireEvent.click(screen.getByText("Save custom"));
+    await waitFor(() =>
+      expect(updateAndRepostDocument).toHaveBeenCalledWith(
+        "receipts", "receipt-1", expect.objectContaining({ note: "moved" }), { silent: true }),
+    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "Write" })).toBeEnabled());
+    expect(screen.getByLabelText("Custom editor")).toHaveValue("moved");
+    expect(tracker!.isDirty("/documents/receipts/receipt-1")).toBe(true);
+
+    updateAndRepostDocument.mockResolvedValueOnce({ id: "receipt-1", note: "moved", posted: true });
+    fireEvent.click(screen.getByText("Save custom"));
+    await waitFor(() => expect(tracker!.isDirty("/documents/receipts/receipt-1")).toBe(false));
+    expect(updateDocument).not.toHaveBeenCalled();
+    expect(postDocument).not.toHaveBeenCalled();
   });
 
   it("clears line pickers when a custom header field changes their filter source", async () => {
