@@ -96,6 +96,9 @@ export const undoHistory = {
     if (action) {
       action.writing++;
       action.active = Date.now();
+    } else if (target.session === session) {
+      // Closed or given up: what it still writes would be left out, so ⌘Z offers none of it from here on.
+      target.blocked = true;
     }
     return (answer) => {
       // Signed out meanwhile: not the next user's to undo.
@@ -104,7 +107,7 @@ export const undoHistory = {
         writes++;
         future = [];
         if (answer) record(answer, target);
-        // The action was closed or given up, and may be undone already: this would be a part of it.
+        // Given up while this was under way, or undone before it began.
         if (answer && !open.has(target)) {
           target.blocked = true;
           if (!past.includes(target)) publish(target);

@@ -946,7 +946,7 @@ export const api = {
       body: JSON.stringify(data),
     }, opts),
   deleteCatalogItem: (name: string, id: string, opts?: FetchOptions) =>
-    undoable<void>(`${BASE}/catalogs/${name}/${id}`, { method: "DELETE" }, opts),
+    undoable(`${BASE}/catalogs/${name}/${id}`, { method: "DELETE" }, opts).then(() => undefined),
   /** Server-side copy of a record: same attributes, fresh id/code. Backs the list's ⌘V paste. */
   duplicateCatalogItem: (name: string, id: string, opts?: FetchOptions) =>
     undoable<EntityRecord>(`${BASE}/catalogs/${name}/${id}/duplicate`, { method: "POST" }, opts),
@@ -987,7 +987,7 @@ export const api = {
       body: JSON.stringify(data),
     }, opts),
   deleteDocument: (name: string, id: string, opts?: FetchOptions) =>
-    undoable<void>(`${BASE}/documents/${name}/${id}`, { method: "DELETE" }, opts),
+    undoable(`${BASE}/documents/${name}/${id}`, { method: "DELETE" }, opts).then(() => undefined),
   /** Server-side copy of a document (attributes + line items, unposted, dated now). Backs ⌘V paste. */
   duplicateDocument: (name: string, id: string, opts?: FetchOptions) =>
     undoable<EntityRecord>(`${BASE}/documents/${name}/${id}/duplicate`, { method: "POST" }, opts),

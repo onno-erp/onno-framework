@@ -20,7 +20,7 @@ public class UndoTestApp {
     /** What a test runs once a change is committed, before its caller goes on. */
     static volatile Runnable changed;
 
-    enum UdRole implements RoleKey { STAFF, READER, CLERK, POSTER, BLIND, LOCAL }
+    enum UdRole implements RoleKey { STAFF, READER, CLERK, BLIND, LOCAL }
 
     @Bean
     RoleGrants undoRoles() {
@@ -28,7 +28,6 @@ public class UndoTestApp {
                 .role(UdRole.STAFF, r -> r.write(UdCustomer.class).post(UdOrder.class).unpost(UdOrder.class))
                 .role(UdRole.READER, r -> r.read(UdOrder.class))
                 .role(UdRole.CLERK, r -> r.write(UdOrder.class))
-                .role(UdRole.POSTER, r -> r.post(UdOrder.class))
                 .role(UdRole.BLIND, r -> r.post(UdOrder.class).unpost(UdOrder.class))
                 .role(UdRole.LOCAL, r -> r.post(UdOrder.class).unpost(UdOrder.class));
     }

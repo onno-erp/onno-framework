@@ -189,6 +189,25 @@ it("keeps a batch of many requests in its action when another write fails first"
   await waitFor(() => expect(sent).toEqual([["POST 2", "POST 1"]]));
 });
 
+it("offers nothing of a closed action once it starts another write", async () => {
+  render(<Shortcuts />);
+  let entry!: UndoEntry;
+  await undoTogether(async (undo) => { entry = undo; await api.updateDocument("orders", "1", {}, { undo }); });
+  const slow = held();
+  intercept("/orders/slow", () => slow.until);
+  const late = api.deleteDocument("orders", "slow", { undo: entry });
+  press("z");
+  await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("This change can't be undone", expect.anything()));
+  slow.release();
+  await late;
+  expect(sent).toEqual([]);
+});
+
+it("a delete answers with nothing", async () => {
+  expect(await api.deleteDocument("orders", "1")).toBeUndefined();
+  expect(await api.deleteCatalogItem("books", "1")).toBeUndefined();
+});
+
 it("does not offer what an action that was given up still writes", async () => {
   vi.useFakeTimers();
   try {
@@ -316,17 +335,6 @@ it("an undo that a new change overtook leaves nothing to redo", async () => {
   expect(toast.success).toHaveBeenLastCalledWith("Undone", expect.objectContaining({ action: undefined }));
 });
 
-it("says when only a part was undone, and offers to take that back", async () => {
-  render(<Shortcuts />);
-  await api.updateDocument("orders", "1", {});
-  answer = () => json({ code: "undo_partial", detail: "Not today", ...change("post again", "unposted") }, 409);
-  press("z");
-  await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("Only partly undone",
-    expect.objectContaining({ description: "Not today", action: expect.objectContaining({ label: "Redo" }) })));
-  expect(undoHistory.top()).toBeUndefined();
-  expect(undoHistory.top(true)?.steps).toEqual(["post again"]);
-});
-
 it("a new change ends the redo, and an opted-out write is not recorded", async () => {
   render(<Shortcuts />);
   await api.updateDocument("orders", "1", {});
@@ -418,6 +426,14 @@ it("does not touch a record whose open form has unsaved edits", async () => {
   expect(sent).toHaveLength(1);
   expect(paths).toEqual(["/documents/orders/1"]);
   stop();
+});
+
+it("knows an open form by any spelling of its entity", async () => {
+  await api.updateDocument("orders", "1", {});
+  render(<RecordForm form={{ ...form, name: "Orders" } as FormDescriptor} />);
+  fireEvent.change(screen.getByDisplayValue("old"), { target: { value: "new" } });
+  await undo();
+  expect(sent).toEqual([]);
 });
 
 it("leaves a form open that was edited while its record was being taken back", async () => {

@@ -161,18 +161,19 @@ Everything an app can import is in [`src/index.ts`](src/index.ts); the types are
 | Mobile, outlets | `useMobileDetail`, `usePageSlide`, `ExtensionSlot`. |
 
 **Undo and redo.** ⌘Z / Ctrl+Z takes back the last record change made in this browser tab, and ⇧⌘Z,
-Ctrl+Shift+Z or Ctrl+Y does it again: create, save, delete, duplicate, paste and post, one record
+Ctrl+Shift+Z or Ctrl+Y does it again: create, save, delete, duplicate and paste, one record
 or a batch, and drags in a calendar or board. In a form it first steps through the unsaved edits. A text
 field keeps its own undo while the cursor is in it. The history holds the last 100 actions and ends with a
-reload or sign-out. Commands, settings, comments and tags are not covered. Neither are an unpost, changes
-to a posted document, changed secrets and a few other cases listed in
+reload or sign-out. Commands, settings, comments and tags are not covered. Neither are post, unpost
+and save-and-post, changes to a posted document, changed secrets and a few other cases listed in
 [Undo and redo](../docs/HEADLESS_READ_API.md#undo-and-redo): ⌘Z then says that the change can't be undone.
 It also leaves a record alone while an open form holds unsaved edits of it, and asks to save or discard those.
 
 Pages get this for free: the write hooks and `api` record every record write. To offer the Undo button in
 a toast, or to make several writes one step, use `undoTogether`. The step joins the history when the
 function is over and every write it started is answered, also when some failed. ⌘Z pressed in the middle
-waits for it. Await every call inside the function. If it goes on writing after it is over, or one of the writes cannot be taken back, the step as a whole cannot:
+waits for it. Await every call inside the function. If it goes on writing
+after it is over, or one of the writes cannot be taken back, the step as a whole cannot:
 
 ```tsx
 import { api, toast, toastUndoable, undoTogether } from "@onno/ui";

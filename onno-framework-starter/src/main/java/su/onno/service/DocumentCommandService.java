@@ -121,7 +121,7 @@ public class DocumentCommandService {
                                        AccessSubject subject) {
         return command(desc, subject, undo -> {
             if (undo == null) return updateRecord(desc, id, requestBody, subject);
-            requireUndoable(desc, id, UndoLog.Action.SAVE, subject);
+            requireUndoable(desc, id, subject);
             // Both states are read under the row lock, so another save is in neither or in both.
             return store.inTransaction(() -> {
                 guard.lock(desc.tableName(), id);
@@ -133,9 +133,12 @@ public class DocumentCommandService {
         });
     }
 
+    // Posting has no undo: neither the document's version nor its values show whose movements are in the registers.
+
     public Map<String, Object> post(DocumentDescriptor desc, UUID id, AccessSubject subject) {
         command(desc, subject, undo -> {
-            postRecord(desc, id, subject, undo, null);
+            postRecord(desc, id, subject);
+            if (undo != null) undo.posting("posted", undoable(desc, subject), committed(desc, id, subject));
             return null;
         });
         return answer(desc, id, subject);
@@ -143,7 +146,8 @@ public class DocumentCommandService {
 
     public Map<String, Object> unpost(DocumentDescriptor desc, UUID id, AccessSubject subject) {
         command(desc, subject, undo -> {
-            unpostRecord(desc, id, subject, undo, null);
+            unpostRecord(desc, id, subject);
+            if (undo != null) undo.posting("unposted", undoable(desc, subject), committed(desc, id, subject));
             return null;
         });
         return answer(desc, id, subject);
@@ -160,42 +164,18 @@ public class DocumentCommandService {
         return stored == null ? Map.of() : stored;
     }
 
-    /**
-     * The posting command of an undo step: refused as stale unless the document still has
-     * {@code expected}'s version and posting state. The posting transaction re-checks both. Nothing fails
-     * after that transaction, so an exception means that nothing was posted.
-     */
-    void postExpected(DocumentDescriptor desc, UUID id, UndoLog.Action action, Expected expected, AccessSubject subject) {
-        command(desc, subject, undo -> {
-            if (action == UndoLog.Action.UNPOST) unpostRecord(desc, id, subject, undo, expected);
-            else postRecord(desc, id, subject, undo, expected);
-            return null;
-        });
-    }
-
-    /** What a document must still be for an undo step to post or unpost it. */
-    record Expected(Integer version, boolean posted) {
-        void require(DocumentObject doc) {
-            if (doc.isPosted() != posted || !Objects.equals(doc.getVersion(), version)) {
-                throw new RecordUndo.StaleUndoException();
-            }
-        }
-    }
-
     public void delete(DocumentDescriptor desc, UUID id, AccessSubject subject) {
         command(desc, subject, undo -> {
             if (undo == null) {
                 deleteRecord(desc, id, subject);
                 return null;
             }
-            requireUndoable(desc, id, UndoLog.Action.DELETE, subject);
+            requireUndoable(desc, id, subject);
             return store.inTransaction(() -> {
                 guard.lock(desc.tableName(), id);
-                DocumentObject stored = load(desc, id);
-                Integer version = stored.getVersion();
-                boolean live = !stored.isDeletionMark();
+                boolean live = !load(desc, id).isDeletionMark();
                 deleteRecord(desc, id, subject);
-                if (live) undo.deleted(undoable(desc, subject), snapshot(desc, id, subject), version);
+                if (live) undo.deleted(undoable(desc, subject), snapshot(desc, id, subject));
                 return null;
             });
         });
@@ -208,14 +188,12 @@ public class DocumentCommandService {
     public Map<String, Object> restore(DocumentDescriptor desc, UUID id, AccessSubject subject) {
         return command(desc, subject, undo -> {
             if (undo == null) return restoreRecord(desc, id, subject);
-            requireUndoable(desc, id, UndoLog.Action.RESTORE, subject);
+            requireUndoable(desc, id, subject);
             return store.inTransaction(() -> {
                 guard.lock(desc.tableName(), id);
-                DocumentObject stored = load(desc, id);
-                Integer version = stored.getVersion();
-                boolean deleted = stored.isDeletionMark();
+                boolean deleted = load(desc, id).isDeletionMark();
                 Map<String, Object> restored = restoreRecord(desc, id, subject);
-                if (deleted) undo.restored(undoable(desc, subject), restored, version);
+                if (deleted) undo.restored(undoable(desc, subject), restored);
                 return restored;
             });
         });
@@ -242,13 +220,9 @@ public class DocumentCommandService {
     }
 
     /** What an undo step needs before anything about the record is looked at. */
-    void requireUndoable(DocumentDescriptor desc, UUID id, UndoLog.Action action, AccessSubject subject) {
+    void requireUndoable(DocumentDescriptor desc, UUID id, AccessSubject subject) {
         properties.requireWritable();
-        switch (action) {
-            case SAVE, DELETE, RESTORE -> access.requireWrite(subject, desc);
-            case POST -> access.requirePost(subject, desc);
-            case UNPOST -> access.requireUnpost(subject, desc);
-        }
+        access.requireWrite(subject, desc);
         guard.requireInScope(desc.javaClass(), desc.tableName(), id, subject, AccessMode.WRITE);
     }
 
@@ -393,27 +367,19 @@ public class DocumentCommandService {
         return errors.isEmpty();
     }
 
-    private void postRecord(DocumentDescriptor desc, UUID id, AccessSubject subject,
-                            UndoLog undo, Expected expected) {
+    private void postRecord(DocumentDescriptor desc, UUID id, AccessSubject subject) {
         properties.requireWritable();
         access.requirePost(subject, desc);
         guard.requireInScope(desc.javaClass(), desc.tableName(), id, subject, AccessMode.WRITE);
         DocumentObject doc = loadLive(desc, id);
-        if (expected != null) expected.require(doc);
-        boolean again = doc.isPosted();
-        if (again) {
+        if (doc.isPosted()) {
             postingService.repost(doc);
         } else {
             postingService.post(doc);
         }
-        // Posting again replaced movements that nobody kept, and whoever may not unpost cannot take a post back.
-        if (undo != null) {
-            undo.posted(undoable(desc, subject), doc, committed(desc, id, subject),
-                    !again && access.canUnpost(subject, desc));
-        }
     }
 
-    /** The record after its posting was committed. Failing to read it only costs the undo. */
+    /** The record after its posting was committed. Null when the caller no longer sees it. */
     private Map<String, Object> committed(DocumentDescriptor desc, UUID id, AccessSubject subject) {
         try {
             return query.get(subject, desc, id);
@@ -428,24 +394,11 @@ public class DocumentCommandService {
         return postingService.preview(loadLive(desc, id));
     }
 
-    private void unpostRecord(DocumentDescriptor desc, UUID id, AccessSubject subject,
-                              UndoLog undo, Expected expected) {
+    private void unpostRecord(DocumentDescriptor desc, UUID id, AccessSubject subject) {
         properties.requireWritable();
         access.requireUnpost(subject, desc);
         guard.requireInScope(desc.javaClass(), desc.tableName(), id, subject, AccessMode.WRITE);
-        DocumentObject doc = loadLive(desc, id);
-        if (expected == null) {
-            postingService.unpost(doc);
-        } else {
-            expected.require(doc);
-            postingService.unpostUnchanged(doc);
-        }
-        // The movements may come from older values than the document holds now, and posting it would write others.
-        // Only an undo step knows that they do not: the document is as that post left it.
-        if (undo != null) {
-            undo.unposted(undoable(desc, subject), doc, committed(desc, id, subject),
-                    expected != null && access.canPost(subject, desc));
-        }
+        postingService.unpost(loadLive(desc, id));
     }
 
     /**

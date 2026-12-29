@@ -57,6 +57,7 @@ import type { Translate } from "../../lib/messages";
 import { useQuickCreate } from "../../lib/quick-create";
 import { useFormDirty } from "../../lib/dirty-forms";
 import { useDraftHistory } from "../../lib/draft-history";
+import { toast } from "../ui/toast";
 import { toastUndoable } from "../../lib/undo";
 import { undoHistory } from "../../lib/undo-history";
 import { useTabTitle } from "../../lib/tab-titles";
@@ -933,7 +934,7 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
     setServerFormErrors([]);
     setSaving(true);
     const sentRevisions = { ...rowRevisions.current };
-    // Save and post are one action, so one ⌘Z takes back both.
+    // Save and post are one action, and posting cannot be taken back: ⌘Z must not offer the save alone.
     const undo = undoHistory.open();
     try {
       const payload = buildPayload();
@@ -953,7 +954,9 @@ export function useRecordForm(form: FormDescriptor): RecordFormState {
       }
       const savedId = String(isEdit ? id : saved.id);
       // Confirm the save before posting, so a posting failure reported below is the toast in front.
-      if (isEdit) toastUndoable(t("toast.saved"), undo);
+      // Posting it next leaves nothing to undo.
+      if (isEdit && thenPost) toast.success(t("toast.saved"));
+      else if (isEdit) toastUndoable(t("toast.saved"), undo);
       // Post after a successful save when requested. The document is already persisted, so
       // a posting failure (e.g. a validation/balance error) surfaces a toast but the saved
       // record still opens — the user can fix it and re-post. api.postDocument re-posts a

@@ -8,7 +8,7 @@ import { closeRoute } from "./navigation";
 import { notifyError } from "./notify-error";
 import { invalidateEntity } from "./query";
 import { shortRecordNumber } from "./record-number";
-import { UndoEntry, undoHistory, type RecordChange, type UndoSteps } from "./undo-history";
+import { UndoEntry, undoHistory, type UndoSteps } from "./undo-history";
 
 /** Every toast about an undoable action, so a later one replaces it with its button. */
 const TOAST = "onno-undo";
@@ -31,7 +31,7 @@ function run(redo: boolean, pick: () => UndoEntry | undefined): Promise<void> {
       return;
     }
     const entry = pick();
-    if (entry && !entry.blocked && undoHistory.has(entry, redo) && entry.records.some((record) => hasUnsavedEdits(pathOf(record)))) {
+    if (entry && !entry.blocked && undoHistory.has(entry, redo) && entry.records.some(hasUnsavedEdits)) {
       toast.warning(translateOutsideReact()("undo.unsaved"), { id: TOAST, description: subject(entry.records) });
       return;
     }
@@ -39,8 +39,6 @@ function run(redo: boolean, pick: () => UndoEntry | undefined): Promise<void> {
   });
   return queue;
 }
-
-const pathOf = ({ kind, name, id }: RecordChange) => `/${kind}/${name}/${id}`;
 
 async function carryOut(entry: UndoEntry, redo: boolean): Promise<void> {
   const t = translateOutsideReact();
@@ -63,7 +61,7 @@ async function carryOut(entry: UndoEntry, redo: boolean): Promise<void> {
     const records = back.records.length ? back.records : entry.records;
     for (const route of new Set(records.map(({ kind, name }) => `/${kind}/${name}`))) invalidateEntity(route);
     // A record that is gone again has no screen to stay on, unless someone began to type there meanwhile.
-    for (const record of back.records) if (record.change === "deleted" && !hasUnsavedEdits(pathOf(record))) closeRoute(pathOf(record));
+    for (const record of back.records) if (record.change === "deleted" && !hasUnsavedEdits(record)) closeRoute(`/${record.kind}/${record.name}/${record.id}`);
     return { description: subject(records), action: !back.blocked && undoHistory.has(back, !redo) ? button(back, !redo) : undefined };
   };
   try {
@@ -83,10 +81,6 @@ async function carryOut(entry: UndoEntry, redo: boolean): Promise<void> {
     }
     if (error instanceof ApiError && error.code === "undo_protected") {
       toast.warning(t("undo.protected"), { id: TOAST, description: subject(entry.records) });
-      return;
-    }
-    if (error instanceof ApiError && error.code === "undo_partial") {
-      toast.warning(t("undo.partial"), { id: TOAST, ...done(error.undo), description: error.detail });
       return;
     }
     // Refused for good, unless the server never answered.

@@ -133,56 +133,23 @@ class RecordUndoTest {
     }
 
     @Test
-    void aDocumentCreatedAndPostedIsTakenBackAsOneAndRedone() throws Exception {
-        var created = write(HttpMethod.POST, JOBS, Map.of("tenant", tenant("North", ""), "note", "job",
-                "lines", List.of(Map.of("minutes", 1.25), Map.of("minutes", 2))));
-        String id = created.get("id").asText();
-        var posted = write(HttpMethod.POST, JOBS + "/" + id + "/post", null);
-        var undone = undo(200, posted, created);
-        assertThat(read(JOBS, id).get("posted").asBoolean()).isFalse();
-        assertThat(read(JOBS, id).get("deletionMark").asBoolean()).isTrue();
-        undo(200, undone);
-        assertThat(read(JOBS, id).get("posted").asBoolean()).isTrue();
-        assertThat(read(JOBS, id).get("lines")).hasSize(2);
-    }
-
-    @Test
-    void whatChangesAPostedDocumentHasNoUndo() throws Exception {
+    void postingHasNoUndo() throws Exception {
         String tenant = tenant("North", "");
-        String id = write(HttpMethod.POST, JOBS, Map.of("tenant", tenant, "lines", List.of(Map.of("minutes", 2)))).get("id").asText();
-        var posted = write(HttpMethod.POST, JOBS + "/" + id + "/post", null);
-
-        // Its movements stand on the old lines or on the new ones, and nobody kept which.
-        var saved = write(HttpMethod.PUT, JOBS + "/" + id, Map.of("lines", List.of(Map.of("minutes", 7))));
-        var again = write(HttpMethod.POST, JOBS + "/" + id + "/post", null);
-        for (var answer : List.of(saved, again)) {
+        var created = write(HttpMethod.POST, JOBS, Map.of("tenant", tenant, "lines", List.of(Map.of("minutes", 2))));
+        String job = JOBS + "/" + created.get("id").asText();
+        var posted = write(HttpMethod.POST, job + "/post", null);
+        var saved = write(HttpMethod.PUT, job, Map.of("lines", List.of(Map.of("minutes", 7))));
+        var again = write(HttpMethod.POST, job + "/post", null);
+        // The document may say the same as before while its movements do not, so neither shows whose they are.
+        write(HttpMethod.PUT, job, Map.of("lines", List.of(Map.of("minutes", 2))));
+        undo(409, created);
+        assertThat(minutes(tenant)).isEqualTo(7);
+        var unposted = write(HttpMethod.POST, job + "/unpost", null);
+        for (var answer : List.of(posted, saved, again, unposted)) {
             assertThat(answer.at("/@undo/records")).hasSize(1);
+            assertThat(answer.at("/@undo/records/0/title").asText()).isEqualTo(created.get("number").asText());
             assertThat(answer.at("/@undo").has("steps")).isFalse();
         }
-        undo(409, posted);
-        assertThat(minutes(tenant)).isEqualTo(7);
-    }
-
-    @Test
-    void anUnpostHasNoUndoSinceItsMovementsMayNotBeWhatTheDocumentSays() throws Exception {
-        String tenant = tenant("North", "");
-        String id = write(HttpMethod.POST, JOBS, Map.of("tenant", tenant, "lines", List.of(Map.of("minutes", 2)))).get("id").asText();
-        write(HttpMethod.POST, JOBS + "/" + id + "/post", null);
-        write(HttpMethod.PUT, JOBS + "/" + id, Map.of("lines", List.of(Map.of("minutes", 7))));
-        assertThat(minutes(tenant)).isEqualTo(2);
-        var unposted = write(HttpMethod.POST, JOBS + "/" + id + "/unpost", null);
-        assertThat(unposted.at("/@undo/records/0/change").asText()).isEqualTo("unposted");
-        assertThat(unposted.at("/@undo").has("steps")).isFalse();
-    }
-
-    @Test
-    void takingBackAPostCanBeRedoneWithTheSameMovements() throws Exception {
-        String tenant = tenant("North", "");
-        String id = write(HttpMethod.POST, JOBS, Map.of("tenant", tenant, "lines", List.of(Map.of("minutes", 2)))).get("id").asText();
-        var undone = undo(200, write(HttpMethod.POST, JOBS + "/" + id + "/post", null));
-        assertThat(minutes(tenant)).isZero();
-        undo(200, undone);
-        assertThat(minutes(tenant)).isEqualTo(2);
     }
 
     @Test

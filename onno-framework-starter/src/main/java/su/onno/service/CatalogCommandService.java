@@ -88,7 +88,7 @@ public class CatalogCommandService {
                                        AccessSubject subject) {
         return command(desc, subject, undo -> {
             if (undo == null) return updateRecord(desc, id, requestBody, subject);
-            requireUndoable(desc, id, UndoLog.Action.SAVE, subject);
+            requireUndoable(desc, id, subject);
             // Both states are read under the row lock, so another save is in neither or in both.
             return store.inTransaction(() -> {
                 guard.lock(desc.tableName(), id);
@@ -106,14 +106,12 @@ public class CatalogCommandService {
                 deleteRecord(desc, id, subject);
                 return null;
             }
-            requireUndoable(desc, id, UndoLog.Action.DELETE, subject);
+            requireUndoable(desc, id, subject);
             return store.inTransaction(() -> {
                 guard.lock(desc.tableName(), id);
-                CatalogObject stored = load(desc, id);
-                Integer version = stored.getVersion();
-                boolean live = !stored.isDeletionMark();
+                boolean live = !load(desc, id).isDeletionMark();
                 deleteRecord(desc, id, subject);
-                if (live) undo.deleted(undoable(desc, subject), snapshot(desc, id, subject), version);
+                if (live) undo.deleted(undoable(desc, subject), snapshot(desc, id, subject));
                 return null;
             });
         });
@@ -126,14 +124,12 @@ public class CatalogCommandService {
     public Map<String, Object> restore(CatalogDescriptor desc, UUID id, AccessSubject subject) {
         return command(desc, subject, undo -> {
             if (undo == null) return restoreRecord(desc, id, subject);
-            requireUndoable(desc, id, UndoLog.Action.RESTORE, subject);
+            requireUndoable(desc, id, subject);
             return store.inTransaction(() -> {
                 guard.lock(desc.tableName(), id);
-                CatalogObject stored = load(desc, id);
-                Integer version = stored.getVersion();
-                boolean deleted = stored.isDeletionMark();
+                boolean deleted = load(desc, id).isDeletionMark();
                 Map<String, Object> restored = restoreRecord(desc, id, subject);
-                if (deleted) undo.restored(undoable(desc, subject), restored, version);
+                if (deleted) undo.restored(undoable(desc, subject), restored);
                 return restored;
             });
         });
@@ -160,7 +156,7 @@ public class CatalogCommandService {
     }
 
     /** What an undo step needs before anything about the record is looked at. */
-    void requireUndoable(CatalogDescriptor desc, UUID id, UndoLog.Action action, AccessSubject subject) {
+    void requireUndoable(CatalogDescriptor desc, UUID id, AccessSubject subject) {
         properties.requireWritable();
         access.requireWrite(subject, desc);
         guard.requireInScope(desc.javaClass(), desc.tableName(), id, subject, AccessMode.WRITE);

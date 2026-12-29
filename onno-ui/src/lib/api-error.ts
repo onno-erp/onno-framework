@@ -1,5 +1,4 @@
 import type { CommandFeedback } from "./types";
-import type { UndoSteps } from "./undo-history";
 import { translateOutsideReact } from "./messages-outside-react";
 
 /** The server's public detail of a failure whose real cause stays in its log (OnnoProblems.UNEXPECTED). */
@@ -39,9 +38,6 @@ export class ApiError extends Error {
    * {@code notifyError}. Whoever shows it sets the flag, so nobody shows it a second time (#505).
    */
   notified = false;
-
-  /** An undo that stopped halfway (`undo_partial`): what takes back the part that was done. */
-  undo?: UndoSteps;
 }
 
 function object(value: unknown): Record<string, unknown> | undefined {
@@ -83,8 +79,6 @@ export async function parseApiError(response: Response): Promise<ApiError> {
   const candidate = object(body.feedback) ?? body;
   const feedback = SEVERITIES.includes(String(candidate.severity))
     ? candidate as unknown as CommandFeedback : undefined;
-  const error = new ApiError(message, response.status, Object.keys(fields).length ? fields : undefined,
+  return new ApiError(message, response.status, Object.keys(fields).length ? fields : undefined,
     feedback, messages(body.formErrors), text(body.code), detail);
-  error.undo = object(body["@undo"]) as UndoSteps | undefined;
-  return error;
 }

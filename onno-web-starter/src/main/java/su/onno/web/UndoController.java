@@ -1,8 +1,5 @@
 package su.onno.web;
 
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -10,7 +7,6 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import su.onno.access.AccessSubject;
 import su.onno.error.InvalidRequestException;
-import su.onno.error.http.OnnoProblems;
 import su.onno.service.RecordUndo;
 
 import java.util.List;
@@ -37,18 +33,11 @@ public class UndoController {
     public record UndoRequest(List<String> steps) {}
 
     @PostMapping("/api/undo")
-    public ResponseEntity<Object> undo(@RequestBody UndoRequest request, AccessSubject subject) {
+    public Map<String, Object> undo(@RequestBody UndoRequest request, AccessSubject subject) {
         if (request.steps() == null || request.steps().isEmpty() || request.steps().contains(null)) {
             throw new InvalidRequestException("steps is required");
         }
-        try {
-            return ResponseEntity.ok(undo.undo(request.steps(), subject));
-        } catch (RecordUndo.PartialUndoException partial) {
-            // The problem also says what was done, so the client can offer to take that back.
-            ProblemDetail problem = OnnoProblems.create(HttpStatus.CONFLICT, partial.code(), partial.getMessage());
-            partial.answer().forEach(problem::setProperty);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
-        }
+        return undo.undo(request.steps(), subject);
     }
 
     /** Runs a write, recorded when the request asks for it. */

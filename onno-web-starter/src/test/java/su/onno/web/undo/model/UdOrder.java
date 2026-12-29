@@ -4,8 +4,6 @@ import su.onno.annotations.Attribute;
 import su.onno.annotations.Document;
 import su.onno.annotations.TabularSection;
 import su.onno.lifecycle.AfterWriteHandler;
-import su.onno.lifecycle.BeforeDeleteHandler;
-import su.onno.lifecycle.BeforeUnpostHandler;
 import su.onno.lifecycle.BeforeWriteHandler;
 import su.onno.lifecycle.Postable;
 import su.onno.model.DocumentObject;
@@ -18,12 +16,10 @@ import java.util.List;
 /** Everything undo has to be careful about: protected, secret and withheld values, and hooks. */
 @Document(name = "UdOrders")
 public class UdOrder extends DocumentObject
-        implements BeforeWriteHandler, AfterWriteHandler, BeforeDeleteHandler, BeforeUnpostHandler, Postable {
+        implements BeforeWriteHandler, AfterWriteHandler, Postable {
 
     /** What a test runs in the middle of an operation, once. */
     public static volatile Runnable afterWrite;
-    public static volatile Runnable beforeDelete;
-    public static volatile Runnable beforeUnpost;
 
     @Attribute
     private String note;
@@ -57,20 +53,6 @@ public class UdOrder extends DocumentObject
     public void afterWrite() {
         Runnable hook = afterWrite;
         afterWrite = null;
-        if (hook != null) hook.run();
-    }
-
-    @Override
-    public void beforeDelete() {
-        Runnable hook = beforeDelete;
-        beforeDelete = null;
-        if (hook != null) hook.run();
-    }
-
-    @Override
-    public void beforeUnpost() {
-        Runnable hook = beforeUnpost;
-        beforeUnpost = null;
         if (hook != null) hook.run();
     }
 

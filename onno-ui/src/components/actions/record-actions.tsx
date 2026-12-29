@@ -2,10 +2,9 @@ import { useMessages } from "../../providers/messages-provider";
 import type { Translate } from "../../lib/messages";
 import type { IconSource } from "../../lib/icons";
 import { openRoute } from "../../lib/navigation";
-import { toastUndoable } from "../../lib/undo";
-import { undoTogether } from "../../lib/undo-history";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Ellipsis, Loader2 } from "lucide-react";
+import { toast } from "../ui/toast";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import {
   CommandFormDialog,
@@ -80,11 +79,10 @@ async function runAsync(url: string, inputs: CommandFormValues | undefined, feed
   if (r.startsWith("post/") || r.startsWith("unpost/")) {
     const unpost = r.startsWith("unpost/");
     const [, name, id] = r.split("/"); // [post|unpost, name, id]
-    return undoTogether(async (undo) => {
-      if (unpost) await api.unpostDocument(name, id, { undo });
-      else await api.postDocument(name, id, { undo });
-      toastUndoable(t(unpost ? "toast.unposted" : "toast.posted"), undo);
-    });
+    if (unpost) await api.unpostDocument(name, id);
+    else await api.postDocument(name, id);
+    toast.success(t(unpost ? "toast.unposted" : "toast.posted"));
+    return;
   }
   const [, kind, name, key, id] = r.split("/"); // [command, kind, name, key, id]
   const result = await api.runCommand(kind, name, key, id, inputs);

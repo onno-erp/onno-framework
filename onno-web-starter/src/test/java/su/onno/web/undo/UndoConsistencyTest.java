@@ -67,7 +67,7 @@ class UndoConsistencyTest {
 
     @AfterEach
     void noHooks() {
-        UdOrder.afterWrite = UdOrder.beforeDelete = UdOrder.beforeUnpost = UndoTestApp.changed = null;
+        UdOrder.afterWrite = UndoTestApp.changed = null;
     }
 
     // ---- rights come before any comparison
@@ -76,12 +76,9 @@ class UndoConsistencyTest {
     void aGuessedValueTellsNothingToSomeoneWhoMayNotWrite() {
         String id = order(Map.of("note", "secret plan"));
         for (String guess : List.of("secret plan", "wrong")) {
-            for (String action : List.of("SAVE", "DELETE", "RESTORE", "POST", "UNPOST")) {
+            for (String action : List.of("SAVE", "DELETE", "RESTORE")) {
                 assertThat(undo("READER", forged(action, id, Map.of("note", guess))).status).as(action + guess).isEqualTo(403);
             }
-        }
-        for (String action : List.of("POST", "UNPOST")) {
-            assertThat(undo("CLERK", forged(action, id, Map.of("note", "secret plan"))).status).as(action).isEqualTo(403);
         }
     }
 
@@ -91,7 +88,7 @@ class UndoConsistencyTest {
         for (String steps : List.of("null", "[]", "[null]", "{}", "[{\"action\":\"POST\"}]",
                 forged("SAVE", id, Collections.singletonMap("lines", List.of(1))),
                 forged("SAVE", id, Collections.singletonMap("lines", 1)),
-                forged("POST", id, Map.of()).replace("\"document\":true", "\"document\":false"))) {
+                forged("POST", id, Map.of()), forged("UNPOST", id, Map.of()))) {
             assertThat(undo("STAFF", steps).status).as(steps).isEqualTo(400);
         }
     }
@@ -158,40 +155,6 @@ class UndoConsistencyTest {
     }
 
     @Test
-    void postingIsTakenBackOnlyWhileTheDocumentIsAsItWasPosted() {
-        String id = order(Map.of("note", "a"));
-        Answer posted = post(id);
-        save(id, Map.of("note", "theirs"));
-        post(id);
-        assertThat(undo("STAFF", posted).code()).isEqualTo("undo_stale");
-        assertThat(read(id).get("posted").asBoolean()).isTrue();
-    }
-
-    @Test
-    void aChangeToAPostedDocumentHasNoUndo() {
-        String id = order(Map.of("note", "a"));
-        Answer posted = post(id);
-        Answer edited = save(id, Map.of("note", "b"));
-        Answer again = post(id);
-        Answer editedAgain = save(id, Map.of("note", "c"));
-        for (Answer answer : List.of(edited, again, editedAgain)) assertIrreversible(answer);
-        // The post itself neither: its movements were replaced since.
-        assertThat(undo("STAFF", posted).code()).isEqualTo("undo_stale");
-        assertThat(read(id).get("posted").asBoolean()).isTrue();
-        assertThat(read(id).get("note").asText()).isEqualTo("c");
-    }
-
-    @Test
-    void aSaveThatLandsWhileUnpostingWins() {
-        String id = order(Map.of("note", "a"));
-        Answer posted = post(id);
-        UdOrder.beforeUnpost = () -> elsewhere(() -> save(id, Map.of("note", "theirs")));
-        assertThat(undo("STAFF", posted).status).isEqualTo(409);
-        assertThat(read(id).get("posted").asBoolean()).isTrue();
-        assertThat(read(id).get("note").asText()).isEqualTo("theirs");
-    }
-
-    @Test
     void aDeletedRecordChangedSinceIsNotRestored() {
         String id = order(Map.of("note", "a"));
         Answer deleted = send("STAFF", HttpMethod.DELETE, ORDERS + "/" + id, null);
@@ -203,27 +166,6 @@ class UndoConsistencyTest {
     // ---- several steps
 
     @Test
-    void aLaterStepThatCannotApplyLeavesThePostingAlone() {
-        Answer created = send("STAFF", HttpMethod.POST, ORDERS, Map.of("note", "a"));
-        String id = created.id();
-        save(id, Map.of("note", "theirs"));
-        Answer posted = post(id);
-        assertThat(undo("STAFF", posted, created).code()).isEqualTo("undo_stale");
-        assertThat(read(id).get("posted").asBoolean()).isTrue();
-    }
-
-    @Test
-    void aCreateAndPostWithASecretIsTakenBackAndRedone() {
-        Answer created = send("STAFF", HttpMethod.POST, ORDERS, Map.of("note", "a", "token", "t1"));
-        Answer posted = post(created.id());
-        Answer undone = undo("STAFF", posted, created);
-        assertThat(undone.status).isEqualTo(200);
-        assertThat(read(created.id()).get("deletionMark").asBoolean()).isTrue();
-        assertThat(undo("STAFF", undone).status).isEqualTo(200);
-        assertThat(read(created.id()).get("posted").asBoolean()).isTrue();
-    }
-
-    @Test
     void severalSavesOfOneRecordAreTakenBackTogether() {
         String id = order(Map.of("note", "a", "city", "Oslo"));
         Answer first = save(id, Map.of("note", "b"));
@@ -231,40 +173,6 @@ class UndoConsistencyTest {
         assertThat(undo("STAFF", second, first).status).isEqualTo(200);
         assertThat(read(id).get("note").asText()).isEqualTo("a");
         assertThat(read(id).get("city").asText()).isEqualTo("Oslo");
-    }
-
-    @Test
-    void aSaveTogetherWithAPostThatCannotBeTakenBackStays() {
-        String id = order(Map.of("note", "a"));
-        send("POSTER", HttpMethod.PUT, ORDERS + "/" + id, Map.of("note", "b"));
-        assertIrreversible(send("POSTER", HttpMethod.POST, ORDERS + "/" + id + "/post", null));
-    }
-
-    @Test
-    void aPostingThatTookTheRecordOutOfSightIsDoneNotFailed() {
-        String id = order(Map.of("note", "a", "city", "Oslo"));
-        Answer posted = send("LOCAL", HttpMethod.POST, ORDERS + "/" + id + "/post", null);
-        assertThat(posted.steps()).isNotEmpty();
-        UndoTestApp.changed = () -> trusted(id, "city = 'Rome'");
-        Answer undone = undo("LOCAL", posted);
-        assertThat(undone.status).as(undone.body.toString()).isEqualTo(200);
-        assertIrreversible(undone);
-        assertThat(read(id).get("posted").asBoolean()).isFalse();
-    }
-
-    @Test
-    void anUndoThatStopsHalfwaySaysSoAndHowToTakeThatBack() {
-        Answer created = send("STAFF", HttpMethod.POST, ORDERS, Map.of("note", "a"));
-        Answer posted = post(created.id());
-        UdOrder.beforeDelete = () -> { throw new ValidationException("Not today"); };
-        Answer partial = undo("STAFF", posted, created);
-        assertThat(partial.status).isEqualTo(409);
-        assertThat(partial.code()).isEqualTo("undo_partial");
-        assertThat(partial.body.get("detail").asText()).isEqualTo("Not today");
-        assertThat(partial.body.at("/@undo/records")).hasSize(1);
-        assertThat(read(created.id()).get("posted").asBoolean()).isFalse();
-        assertThat(undo("STAFF", partial).status).isEqualTo(200);
-        assertThat(read(created.id()).get("posted").asBoolean()).isTrue();
     }
 
     @Test
@@ -367,7 +275,7 @@ class UndoConsistencyTest {
         Answer created = send("STAFF", HttpMethod.POST, ORDERS, Map.of("note", "secret plan"));
         String id = created.id();
         for (String guess : List.of("secret plan", "wrong")) {
-            for (String action : List.of("SAVE", "DELETE", "RESTORE", "POST", "UNPOST")) {
+            for (String action : List.of("SAVE", "DELETE", "RESTORE")) {
                 assertThat(undo("BLIND", forged(action, id, Map.of("note", guess))).status).as(action + guess).isEqualTo(403);
             }
         }
@@ -376,6 +284,39 @@ class UndoConsistencyTest {
         assertThat(deleted.body.toString()).doesNotContain("secret plan");
         assertIrreversible(deleted);
         assertThat(read(id).get("deletionMark").asBoolean()).isTrue();
+    }
+
+    @Test
+    void aPostingThatShowsTheRecordKeepsWhatWasHidden() {
+        String id = order(Map.of("note", "a", "city", "Rome"));
+        String hidden = read(id).get("number").asText();
+        UndoTestApp.changed = () -> trusted(id, "city = 'Oslo', _number = 'shown'");
+        Answer posted = send("LOCAL", HttpMethod.POST, ORDERS + "/" + id + "/post", null);
+        assertThat(posted.body.get("number").asText()).isEqualTo("shown");
+        assertIrreversible(posted);
+        assertThat(posted.body.toString()).doesNotContain(hidden);
+    }
+
+    @Test
+    void aReferenceWithheldSinceIsNotLeftBehind() {
+        String customer = customer("shown");
+        String id = order(Map.of("note", "a"));
+        Answer linked = save(id, Map.of("note", "b", "customer", customer));
+        jdbi.useHandle(h -> h.execute("UPDATE " + registry.getCatalogDescriptor(UdCustomer.class).tableName()
+                + " SET _description = 'hidden' WHERE _id = ?", UUID.fromString(customer)));
+        assertThat(undo("STAFF", linked).code()).isEqualTo("undo_stale");
+        assertThat(read(id).get("note").asText()).isEqualTo("b");
+    }
+
+    @Test
+    void aReplacedLineWithAWithheldReferenceHasNoUndo() {
+        String id = order(Map.of("lines", List.of(Map.of("quantity", 1))));
+        String lines = registry.getDocumentDescriptor(UdOrder.class).tabularSections().getFirst().tableName();
+        jdbi.useHandle(h -> h.execute("UPDATE " + lines + " SET customer = ? WHERE _parent_id = ?",
+                UUID.fromString(customer("hidden")), UUID.fromString(id)));
+        var line = new java.util.HashMap<String, Object>(Map.of("quantity", 1));
+        line.put("id", null);
+        assertIrreversible(save(id, Map.of("note", "b", "lines", List.of(line))));
     }
 
     @Test

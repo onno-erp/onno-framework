@@ -818,10 +818,8 @@ function Shell() {
         const unpost = rest.startsWith("unpost/");
         const [name, id] = rest.slice((unpost ? "unpost/" : "post/").length).split("/");
         if (!name || !id) return;
-        void undoTogether(async (undo) => {
-          await (unpost ? api.unpostDocument : api.postDocument)(name, id, { undo });
-          toastUndoable(t(unpost ? "toast.unposted" : "toast.posted"), undo);
-        }).catch((error) => commandFeedback.notifyError(error));
+        const op = unpost ? api.unpostDocument(name, id) : api.postDocument(name, id);
+        op.then(() => toast.success(t(unpost ? "toast.unposted" : "toast.posted"))).catch((error) => commandFeedback.notifyError(error));
         return;
       }
       const explicitMain = rest.startsWith("main/");

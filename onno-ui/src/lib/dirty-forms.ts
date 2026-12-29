@@ -1,3 +1,4 @@
+import { entityNameKey } from "./entity-events";
 import { holdPage } from "./page-leave";
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 
@@ -17,8 +18,12 @@ export type DirtyForms = {
 /** The same for code outside React, by form: undo asks before it changes a record. */
 const unsaved = new Map<object, string>();
 
-/** Whether an open form of this record, in any tab, has unsaved edits. */
-export const hasUnsavedEdits = (path: string): boolean => [...unsaved.values()].includes(path);
+/** Whether an open form of this record, in any tab, has unsaved edits. A route may spell the entity's name its own way. */
+export const hasUnsavedEdits = ({ kind, name, id }: { kind: string; name: string; id: string }): boolean =>
+  [...unsaved.values()].some((path) => {
+    const [, formKind, formName, formId, more] = path.split("/");
+    return formKind === kind && formId === id && more === undefined && entityNameKey(formName) === entityNameKey(name);
+  });
 
 const formOf = (path: string) => path.split("?")[0];
 
