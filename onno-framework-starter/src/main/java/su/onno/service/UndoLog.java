@@ -5,6 +5,7 @@ import su.onno.metadata.AttributeDescriptor;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.TabularSectionDescriptor;
+import su.onno.metadata.ValueConverter;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -347,7 +348,7 @@ public final class UndoLog {
         }
 
         private static UUID uuid(Object id) {
-            return id instanceof UUID uuid ? uuid : UUID.fromString(String.valueOf(id));
+            return ValueConverter.toUuid(id);
         }
     }
 }

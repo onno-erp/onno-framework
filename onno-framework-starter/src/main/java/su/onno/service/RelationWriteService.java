@@ -7,6 +7,7 @@ import su.onno.metadata.AttributeDescriptor;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.MetadataRegistry;
+import su.onno.metadata.ValueConverter;
 import su.onno.validation.ValidationException;
 
 import java.util.ArrayList;
@@ -232,7 +233,7 @@ public class RelationWriteService {
         String s = value.toString().trim();
         if (s.isEmpty()) return null;
         try {
-            return UUID.fromString(s);
+            return ValueConverter.toUuid(s);
         } catch (IllegalArgumentException e) {
             throw badRequest("Invalid id: " + s);
         }

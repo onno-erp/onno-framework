@@ -8,6 +8,7 @@ import su.onno.history.HistoryActor;
 import su.onno.history.HistoryActors;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.MetadataRegistry;
+import su.onno.metadata.ValueConverter;
 import su.onno.model.CatalogObject;
 import su.onno.model.HierarchicalCatalogObject;
 import su.onno.repository.OptimisticLockException;
@@ -442,7 +443,7 @@ public class CatalogCommandService {
     private static UUID parseUuid(Object value) {
         if (value == null || "".equals(value)) return null;
         try {
-            return value instanceof UUID uuid ? uuid : UUID.fromString(value.toString());
+            return ValueConverter.toUuid(value);
         } catch (IllegalArgumentException malformed) {
             throw new su.onno.validation.ValidationException("Parent must be a valid UUID", "parent");
         }

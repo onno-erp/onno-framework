@@ -14,6 +14,7 @@ import su.onno.metadata.AttributeDescriptor;
 import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.MetadataRegistry;
 import su.onno.messaging.OutboxWriter;
+import su.onno.metadata.ValueConverter;
 import su.onno.model.AccumulationRecord;
 import su.onno.model.DocumentObject;
 import su.onno.model.PostingOrder;
@@ -23,8 +24,6 @@ import su.onno.period.PeriodOperation;
 import su.onno.repository.OptimisticLockException;
 import su.onno.repository.RegisterRepositoryImpl;
 import su.onno.rules.BusinessRuleValidator;
-import su.onno.types.Ref;
-import su.onno.types.PolyRef;
 
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
@@ -1094,23 +1093,12 @@ public class PostingEngine {
         }
     }
 
-    private Object convertForDb(Object val) {
-        if (val == null) return null;
-        if (val instanceof Ref<?> ref) return ref.id();
-        if (val instanceof PolyRef ref) return ref.externalForm();
-        if (val instanceof Enum<?> e) {
-            var enumDesc = registry.allEnumerations().stream()
-                    .filter(ed -> ed.javaClass().equals(e.getClass()))
-                    .findFirst().orElse(null);
-            if (enumDesc != null) {
-                return enumDesc.values().stream()
-                        .filter(v -> v.name().equals(e.name()))
-                        .findFirst()
-                        .map(v -> (Object) v.id())
-                        .orElse(null);
-            }
+    private Object convertForDb(Object value) {
+        if (value instanceof Enum<?> constant) {
+            return registry.isEnumeration(constant.getDeclaringClass())
+                    ? ValueConverter.registeredEnumId(registry, constant) : constant;
         }
-        return val;
+        return ValueConverter.storedValue(value);
     }
 
     private Object getFieldValue(Object target, String fieldName) {

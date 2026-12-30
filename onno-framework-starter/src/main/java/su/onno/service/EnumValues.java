@@ -1,5 +1,6 @@
 package su.onno.service;
 
+import su.onno.metadata.ValueConverter;
 import su.onno.repository.EnumerationPersistence;
 
 import java.util.ArrayList;
@@ -33,7 +34,7 @@ final class EnumValues {
     static UUID filterId(Class<? extends Enum<?>> enumType, String raw, String subject) {
         String text = raw == null ? "" : raw.trim();
         try {
-            return UUID.fromString(text);
+            return ValueConverter.toUuid(text);
         } catch (IllegalArgumentException notAUuid) {
             return EnumerationPersistence.fromNameOrId(enumType, text)
                     .map(constant -> EnumerationPersistence.resolveId(enumType, constant))

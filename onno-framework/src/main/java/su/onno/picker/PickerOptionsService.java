@@ -3,6 +3,7 @@ package su.onno.picker;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.MetadataRegistry;
+import su.onno.metadata.ValueConverter;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -129,6 +130,6 @@ public final class PickerOptionsService {
 
     private static UUID optionId(Map<String, Object> row) {
         Object value = row.get("_id");
-        return value instanceof UUID id ? id : UUID.fromString(String.valueOf(value));
+        return ValueConverter.toUuid(value);
     }
 }

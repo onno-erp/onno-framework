@@ -1,6 +1,7 @@
 package su.onno.web;
 
 import su.onno.access.WebMutation;
+import su.onno.metadata.ValueConverter;
 import su.onno.service.AccessService;
 import su.onno.service.CatalogQueryService;
 import su.onno.service.DocumentQueryService;
@@ -267,15 +268,7 @@ public final class RefOptionController {
     }
 
     private static UUID rowId(Map<String, Object> row) {
-        Object id = row.get("_id");
-        if (id instanceof UUID uuid) {
-            return uuid;
-        }
-        try {
-            return id == null ? null : UUID.fromString(id.toString());
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
+        return ValueConverter.uuidOrNull(row.get("_id"));
     }
 
     private static su.onno.picker.PickerContext context(SearchRequest request, String kind) {

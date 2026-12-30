@@ -15,6 +15,7 @@ import su.onno.model.AccumulationType;
 import su.onno.model.HierarchicalCatalogObject;
 import su.onno.model.CatalogObject;
 import su.onno.model.DocumentObject;
+import su.onno.types.PolyRef;
 import su.onno.types.Ref;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -98,6 +99,18 @@ class RecordPoliciesTest {
 
     private AccessSubject.User customer() {
         return new AccessSubject.User("a@example.com", Set.of("CUSTOMER"), ownerA, Map.of("regions", List.of("eu")));
+    }
+
+    @Test
+    void uuidScopeUsesBareReferenceIdsAndRejectsUnknownIdentities() {
+        RecordPolicies policies = policies();
+        ScopedEntity.Field field = new ScopedEntity.Field("id", "_id", UUID.class, null);
+        UUID id = UUID.randomUUID();
+        assertThat(policies.coerce(field, PolyRef.of(Owner.class, id))).isEqualTo(id);
+        assertThat(policies.coerce(field, Ref.of(Owner.class, id))).isEqualTo(id);
+        assertThat(policies.coerce(field, "bad")).isSameAs(RecordPolicies.UNMATCHABLE);
+        assertThat(policies.coerce(field, Thread.State.NEW)).isSameAs(RecordPolicies.UNMATCHABLE);
+        assertThat(policies.coerce(field, null)).isNull();
     }
 
     private RecordPolicies policies(RecordAccessPolicy... policies) {

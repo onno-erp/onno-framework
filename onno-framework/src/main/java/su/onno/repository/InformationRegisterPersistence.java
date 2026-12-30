@@ -3,6 +3,7 @@ package su.onno.repository;
 import su.onno.error.FrameworkException;
 import su.onno.metadata.AttributeDescriptor;
 import su.onno.metadata.InformationRegisterDescriptor;
+import su.onno.metadata.ValueConverter;
 import su.onno.model.InformationRecord;
 import su.onno.model.Periodicity;
 import su.onno.types.Ref;
@@ -246,16 +247,7 @@ public class InformationRegisterPersistence<T extends InformationRecord> {
     private void bindFilterParams(SqlStatement<?> stmt, Map<String, Object> filters) {
         if (filters == null) return;
         for (Map.Entry<String, Object> entry : filters.entrySet()) {
-            Object value = entry.getValue();
-            if (value instanceof Ref<?> ref) {
-                stmt.bind("filter_" + entry.getKey(), ref.id());
-            } else if (value instanceof PolyRef ref) {
-                stmt.bind("filter_" + entry.getKey(), ref.externalForm());
-            } else if (value instanceof Enum<?> enumValue) {
-                stmt.bind("filter_" + entry.getKey(), enumStoredValue(enumValue));
-            } else {
-                bindValue(stmt, "filter_" + entry.getKey(), value);
-            }
+            bindValue(stmt, "filter_" + entry.getKey(), entry.getValue());
         }
     }
 
@@ -263,7 +255,7 @@ public class InformationRegisterPersistence<T extends InformationRecord> {
         if (value instanceof LocalDateTime dateTime) {
             stmt.bindBySqlType(name, dateTime, Types.TIMESTAMP);
         } else {
-            stmt.bind(name, value);
+            stmt.bind(name, ValueConverter.storedValue(value));
         }
     }
 
@@ -271,7 +263,7 @@ public class InformationRegisterPersistence<T extends InformationRecord> {
     private T mapRecord(java.sql.ResultSet rs) throws java.sql.SQLException {
         try {
             T record = recordClass.getDeclaredConstructor().newInstance();
-            record.setId(UUID.fromString(rs.getString("_id")));
+            record.setId(ValueConverter.toUuid(rs.getString("_id")));
             if (descriptor.periodicity() != Periodicity.NONE) {
                 LocalDateTime period = rs.getObject("_period", LocalDateTime.class);
                 if (period != null) record.setPeriod(period);
@@ -303,7 +295,7 @@ public class InformationRegisterPersistence<T extends InformationRecord> {
 
         if (type == UUID.class) {
             String val = rs.getString(col);
-            return val != null ? UUID.fromString(val) : null;
+            return val != null ? ValueConverter.toUuid(val) : null;
         } else if (type == String.class) {
             return rs.getString(col);
         } else if (type == java.math.BigDecimal.class) {
@@ -332,11 +324,11 @@ public class InformationRegisterPersistence<T extends InformationRecord> {
             // Enum attributes are stored as their stable UUID — resolve back to the constant
             // rather than leaking the raw UUID through the getObject(...) fallback.
             String val = rs.getString(col);
-            return val != null ? EnumerationPersistence.resolveValue(type, UUID.fromString(val)) : null;
+            return val != null ? EnumerationPersistence.resolveValue(type, ValueConverter.toUuid(val)) : null;
         } else if (Ref.class.isAssignableFrom(type)) {
             String val = rs.getString(col);
             Field field = findField(recordClass, attr.fieldName());
-            return val != null ? Ref.of(refTargetClass(field), UUID.fromString(val)) : null;
+            return val != null ? Ref.of(refTargetClass(field), ValueConverter.toUuid(val)) : null;
         } else if (PolyRef.class.isAssignableFrom(type)) {
             return PolyRef.parse(rs.getString(col));
         }
@@ -349,17 +341,7 @@ public class InformationRegisterPersistence<T extends InformationRecord> {
             try {
                 Field field = findField(recordClass, attr.fieldName());
                 field.setAccessible(true);
-                Object value = field.get(record);
-
-                if (value instanceof Ref<?> ref) {
-                    stmt.bind(attr.fieldName(), ref.id());
-                } else if (value instanceof PolyRef ref) {
-                    stmt.bind(attr.fieldName(), ref.externalForm());
-                } else if (value instanceof Enum<?> enumValue) {
-                    stmt.bind(attr.fieldName(), enumStoredValue(enumValue));
-                } else {
-                    bindValue(stmt, attr.fieldName(), value);
-                }
+                bindValue(stmt, attr.fieldName(), field.get(record));
             } catch (ReflectiveOperationException e) {
                 throw new FrameworkException("Failed to bind field " + attr.fieldName(), e);
             }
@@ -389,11 +371,6 @@ public class InformationRegisterPersistence<T extends InformationRecord> {
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Unknown information-register filter field: " + fieldName));
-    }
-
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    private static UUID enumStoredValue(Enum<?> value) {
-        return EnumerationPersistence.resolveId((Class) value.getDeclaringClass(), value);
     }
 
     private static Class<?> refTargetClass(Field field) {

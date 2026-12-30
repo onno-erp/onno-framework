@@ -9,6 +9,7 @@ import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.MetadataRegistry;
 import su.onno.metadata.ReferenceTargetDescriptor;
+import su.onno.metadata.ValueConverter;
 import su.onno.types.PolyRef;
 
 import org.jdbi.v3.core.Handle;
@@ -147,7 +148,7 @@ final class RecordWriteGuard {
                     id = ref.id();
                 } else {
                     target = target(attr.refTarget());
-                    id = value instanceof UUID u ? u : UUID.fromString(value.toString());
+                    id = ValueConverter.toUuid(value);
                 }
             } catch (IllegalArgumentException malformed) {
                 continue; // the regular coercion reports malformed values
@@ -189,7 +190,7 @@ final class RecordWriteGuard {
                     targetId = ref.id();
                 } else {
                     target = target(attr.refTarget());
-                    targetId = current instanceof UUID u ? u : UUID.fromString(current.toString());
+                    targetId = ValueConverter.toUuid(current);
                 }
             } catch (IllegalArgumentException malformed) {
                 continue;
@@ -203,7 +204,7 @@ final class RecordWriteGuard {
             if (stored == null) stored = loadRaw(table, id);
             Object current = stored == null ? null : stored.get("_parent");
             if (current != null) {
-                UUID parentId = current instanceof UUID u ? u : UUID.fromString(current.toString());
+                UUID parentId = ValueConverter.toUuid(current);
                 ScopeClause scope = scopes.clause(parentType, subject, AccessMode.READ, table);
                 if (!scope.isAll() && !exists(table, parentId, scope)) {
                     body.remove("parent");

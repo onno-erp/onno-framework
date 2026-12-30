@@ -338,6 +338,18 @@ files for structural changes. The diff-based engine lives in
 
 Every applied change-set plus a fresh metadata snapshot is written to `onno_schema_history`.
 
+### Value conversion
+
+Register writes and query filters use `su.onno.metadata.ValueConverter.storedValue` to bind
+domain values to SQL parameters. A `Ref<T>` becomes its UUID. A `PolyRef` keeps both the target
+type and the UUID in its external form. Enum constants use a deterministic UUID derived from the
+declaring class name and the constant name. Other values, including `null`, pass through unchanged.
+
+For UUID input, `toUuid` rejects malformed text and `uuidOrNull` returns `null` for missing or
+malformed input. Callers decide how to handle invalid values. For example, a UUID-based record
+scope compares only the ID of a `PolyRef` and treats a malformed UUID as unmatchable. Record
+scopes and entity defaults use `registeredEnumId` to look up enum IDs in application metadata.
+
 ## Posting engine
 
 Posting turns a document into register movements. A document implements `Postable` and writes
