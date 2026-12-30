@@ -1,6 +1,7 @@
 package su.onno.spring;
 
 import su.onno.metadata.EnumerationDescriptor;
+import su.onno.metadata.ValueConverter;
 import su.onno.repository.EnumerationPersistence;
 import su.onno.types.Ref;
 import su.onno.types.PolyRef;
@@ -62,11 +63,10 @@ public final class EnumUuidConverters {
         }
 
         @Override
-        @SuppressWarnings({"rawtypes", "unchecked"})
         @Nullable
         public Object convert(@Nullable Object source, TypeDescriptor sourceType, TypeDescriptor targetType) {
             if (source == null) return null;
-            return EnumerationPersistence.resolveId((Class) source.getClass(), (Enum) source);
+            return ValueConverter.storedValue(source);
         }
     }
 
@@ -132,7 +132,7 @@ public final class EnumUuidConverters {
             if (source == null) return null;
             String text = ((String) source).trim();
             if (text.isEmpty()) return null;
-            UUID id = UUID.fromString(text);
+            UUID id = ValueConverter.toUuid(text);
             return EnumerationPersistence.resolveValue(targetType.getType(), id);
         }
     }
@@ -188,7 +188,7 @@ public final class EnumUuidConverters {
             if (source == null) return null;
             String text = ((String) source).trim();
             if (text.isEmpty()) return null;
-            UUID id = tryParseUuid(text);
+            UUID id = ValueConverter.uuidOrNull(text);
             if (id == null) return null;
             Class<?> targetGeneric = targetType.getResolvableType().getGeneric(0).resolve();
             if (targetGeneric == null) {
@@ -213,15 +213,6 @@ public final class EnumUuidConverters {
         @Nullable
         public PolyRef convert(String source) {
             return PolyRef.parse(source);
-        }
-    }
-
-    @Nullable
-    private static UUID tryParseUuid(String text) {
-        try {
-            return UUID.fromString(text);
-        } catch (IllegalArgumentException notAUuid) {
-            return null;
         }
     }
 }

@@ -6,6 +6,7 @@ import su.onno.error.OnnoException;
 import su.onno.metadata.AttributeDescriptor;
 import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.TabularSectionDescriptor;
+import su.onno.metadata.ValueConverter;
 import su.onno.security.SecretRedactor;
 import su.onno.service.DocumentCommandService;
 import su.onno.validation.ValidationErrors;
@@ -351,6 +352,6 @@ public class DocumentCsvImportService {
         if (id == null) {
             return null;
         }
-        return id instanceof UUID uuid ? uuid : UUID.fromString(id.toString());
+        return ValueConverter.toUuid(id);
     }
 }

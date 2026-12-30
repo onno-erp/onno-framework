@@ -3,10 +3,9 @@ package su.onno.access;
 import su.onno.metadata.AccumulationRegisterDescriptor;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.DocumentDescriptor;
-import su.onno.metadata.EnumerationDescriptor;
-import su.onno.metadata.EnumerationValueDescriptor;
 import su.onno.metadata.InformationRegisterDescriptor;
 import su.onno.metadata.MetadataRegistry;
+import su.onno.metadata.ValueConverter;
 import su.onno.types.PolyRef;
 import su.onno.types.Ref;
 
@@ -248,18 +247,13 @@ public final class RecordPolicies {
     public Object coerce(ScopedEntity.Field field, Object value) {
         if (value == null) return null;
         if (field.uuidColumn()) {
-            if (value instanceof UUID u) return u;
-            if (value instanceof Ref<?> r) return r.id();
-            if (value instanceof PolyRef p) return p.id();
-            if (value instanceof Enum<?> e) {
-                UUID id = enumId(e);
-                return id == null ? UNMATCHABLE : id;
-            }
-            try {
-                return UUID.fromString(value.toString());
-            } catch (IllegalArgumentException malformed) {
-                return UNMATCHABLE;
-            }
+            // A UUID scope compares only the identity, even for a polymorphic reference.
+            if (value instanceof Ref<?> ref) return ref.id();
+            if (value instanceof PolyRef ref) return ref.id();
+            UUID id = value instanceof Enum<?> constant
+                    ? ValueConverter.registeredEnumId(registry, constant)
+                    : ValueConverter.uuidOrNull(value);
+            return id == null ? UNMATCHABLE : id;
         }
         if (value instanceof Enum<?> e) return e.name();
         return value;
@@ -276,15 +270,6 @@ public final class RecordPolicies {
             if (coerced != null && coerced != UNMATCHABLE) out.add(coerced);
         }
         return out;
-    }
-
-    private UUID enumId(Enum<?> constant) {
-        EnumerationDescriptor e = registry.getEnumerationDescriptor(constant.getDeclaringClass());
-        if (e == null) return null;
-        for (EnumerationValueDescriptor v : e.values()) {
-            if (v.name().equals(constant.name())) return v.id();
-        }
-        return null;
     }
 
     // ---------------------------------------------------------------- validation

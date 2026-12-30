@@ -1,6 +1,8 @@
 package su.onno.service;
 
 
+import su.onno.metadata.ValueConverter;
+
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Optional;
@@ -37,13 +39,7 @@ public record RecordRoute(String kind, String name, UUID id) {
 
     /** {@code value} as a UUID, or {@code null} when it is not one. */
     public static UUID uuidOrNull(Object value) {
-        if (value == null) return null;
-        if (value instanceof UUID u) return u;
-        try {
-            return UUID.fromString(value.toString());
-        } catch (IllegalArgumentException notAUuid) {
-            return null;
-        }
+        return ValueConverter.uuidOrNull(value);
     }
 
     /** Percent-decode one route segment, keeping {@code +} literal; a malformed escape leaves it verbatim. */

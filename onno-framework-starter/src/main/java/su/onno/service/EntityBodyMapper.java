@@ -5,6 +5,7 @@ import su.onno.lifecycle.OnFillingHandler;
 import su.onno.metadata.AttributeDescriptor;
 import su.onno.metadata.MetadataRegistry;
 import su.onno.metadata.ReferenceTargetDescriptor;
+import su.onno.metadata.ValueConverter;
 import su.onno.model.TabularSectionRow;
 import su.onno.metadata.TabularSectionDescriptor;
 import su.onno.repository.EnumerationPersistence;
@@ -203,7 +204,7 @@ class EntityBodyMapper {
         if (id == null) return null;
         TabularSectionRow baseline;
         try {
-            baseline = byId.get(toUuid(id));
+            baseline = byId.get(ValueConverter.toUuid(id));
         } catch (IllegalArgumentException invalid) {
             baseline = null;
         }
@@ -301,7 +302,7 @@ class EntityBodyMapper {
             if (!(field.getGenericType() instanceof ParameterizedType pt)) {
                 return KEEP_VALUE;
             }
-            typed = Ref.of((Class<?>) pt.getActualTypeArguments()[0], toUuid(value));
+            typed = Ref.of((Class<?>) pt.getActualTypeArguments()[0], ValueConverter.toUuid(value));
         } else if (type == BigDecimal.class) {
             typed = value instanceof BigDecimal bd ? bd : new BigDecimal(value.toString());
         } else if (type == String.class) {
@@ -325,7 +326,7 @@ class EntityBodyMapper {
         } else if (type == java.time.Instant.class) {
             typed = TemporalValues.toWriteInstant(value);
         } else if (type == UUID.class) {
-            typed = toUuid(value);
+            typed = ValueConverter.toUuid(value);
         } else if (type.isEnum()) {
             typed = enumConstant((Class<? extends Enum<?>>) type, attr, value);
         } else {
@@ -387,10 +388,6 @@ class EntityBodyMapper {
         InvalidValue(String message) {
             super(message);
         }
-    }
-
-    private static UUID toUuid(Object value) {
-        return value instanceof UUID u ? u : UUID.fromString(value.toString());
     }
 
     private static void set(Field field, Object target, Object value) {

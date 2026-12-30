@@ -1,5 +1,6 @@
 package su.onno.service;
 
+import su.onno.metadata.ValueConverter;
 import su.onno.query.TemporalRowMapper;
 
 import su.onno.access.AccessSubject;
@@ -614,6 +615,6 @@ public class CatalogQueryService {
 
     private static UUID parseUuid(Object value) {
         if (value == null || "".equals(value)) return null;
-        return value instanceof UUID uuid ? uuid : UUID.fromString(value.toString());
+        return ValueConverter.toUuid(value);
     }
 }

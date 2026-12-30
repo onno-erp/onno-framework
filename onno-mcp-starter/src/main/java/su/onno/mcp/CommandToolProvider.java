@@ -11,6 +11,7 @@ import su.onno.error.OnnoException;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.DocumentDescriptor;
 import su.onno.metadata.MetadataRegistry;
+import su.onno.metadata.ValueConverter;
 import su.onno.service.CommandService;
 
 import io.modelcontextprotocol.json.McpJsonMapper;
@@ -291,7 +292,7 @@ public class CommandToolProvider implements McpToolProvider {
             throw new IllegalArgumentException("Missing required argument: id");
         }
         try {
-            return UUID.fromString(v.toString());
+            return ValueConverter.toUuid(v);
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("Argument 'id' must be a UUID: " + v);
         }

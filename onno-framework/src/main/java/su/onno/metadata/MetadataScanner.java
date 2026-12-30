@@ -16,7 +16,6 @@ import su.onno.metadata.AttributeDescriptor.Constraints.Rule;
 import su.onno.validation.BeanValidation;
 
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.ParameterizedType;
@@ -228,8 +227,7 @@ public class MetadataScanner {
         List<EnumerationValueDescriptor> values = new ArrayList<>();
         for (int i = 0; i < constants.length; i++) {
             Enum<?> enumValue = (Enum<?>) constants[i];
-            UUID id = UUID.nameUUIDFromBytes(
-                    (clazz.getName() + "." + enumValue.name()).getBytes(StandardCharsets.UTF_8));
+            UUID id = ValueConverter.enumId(clazz, enumValue);
             values.add(new EnumerationValueDescriptor(
                     enumValue.name(), enumLabel(clazz, enumValue), enumColor(clazz, enumValue), id, i));
         }

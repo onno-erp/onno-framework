@@ -1,9 +1,8 @@
 package su.onno.service;
 
 import su.onno.metadata.AttributeDescriptor;
-import su.onno.metadata.EnumerationDescriptor;
-import su.onno.metadata.EnumerationValueDescriptor;
 import su.onno.metadata.MetadataRegistry;
+import su.onno.metadata.ValueConverter;
 import su.onno.repository.EnumerationPersistence;
 import su.onno.types.Ref;
 import su.onno.types.PolyRef;
@@ -107,7 +106,7 @@ final class NewEntityDefaults {
                 coerced = EnumerationPersistence.resolveId(enumType, constant.get());
             } else if (attr.isRef()) {
                 try {
-                    coerced = UUID.fromString(value.trim());
+                    coerced = ValueConverter.toUuid(value.trim());
                 } catch (IllegalArgumentException notAUuid) {
                     continue;
                 }
@@ -158,14 +157,8 @@ final class NewEntityDefaults {
         if (value == null) {
             return null;
         }
-        if (value instanceof Ref<?> ref) {
-            return ref.id();
-        }
-        if (value instanceof PolyRef ref) {
-            return ref.externalForm();
-        }
         if (value instanceof Enum<?> constant) {
-            return enumId(constant, registry);
+            return ValueConverter.registeredEnumId(registry, constant);
         }
         if (value instanceof LocalDate date) {
             return date.toString();
@@ -176,23 +169,7 @@ final class NewEntityDefaults {
         if (value instanceof java.time.LocalTime || value instanceof java.time.Instant) {
             return value.toString();
         }
-        return value;
-    }
-
-    /** The stored id of an enum constant (enums persist as the enumeration value's UUID). */
-    private static UUID enumId(Enum<?> constant, MetadataRegistry registry) {
-        EnumerationDescriptor desc = registry.allEnumerations().stream()
-                .filter(e -> e.javaClass().equals(constant.getDeclaringClass()))
-                .findFirst()
-                .orElse(null);
-        if (desc == null) {
-            return null;
-        }
-        return desc.values().stream()
-                .filter(v -> v.name().equals(constant.name()))
-                .map(EnumerationValueDescriptor::id)
-                .findFirst()
-                .orElse(null);
+        return ValueConverter.storedValue(value);
     }
 
     private static Object readField(Object target, String fieldName) {

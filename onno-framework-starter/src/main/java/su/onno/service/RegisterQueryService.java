@@ -1,5 +1,6 @@
 package su.onno.service;
 
+import su.onno.metadata.ValueConverter;
 import su.onno.query.TemporalRowMapper;
 
 import su.onno.access.AccessMode;
@@ -620,7 +621,7 @@ public class RegisterQueryService {
             return EnumValues.filterId(enumType, raw, "Invalid value for dimension " + dimension.fieldName());
         }
         if (dimension.isRef() || type == java.util.UUID.class) {
-            return java.util.UUID.fromString(raw);
+            return ValueConverter.toUuid(raw);
         }
         if (type == java.math.BigDecimal.class) return new java.math.BigDecimal(raw);
         if (type == Integer.class || type == int.class) return Integer.valueOf(raw);

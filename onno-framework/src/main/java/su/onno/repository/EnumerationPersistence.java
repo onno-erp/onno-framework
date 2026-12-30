@@ -1,6 +1,7 @@
 package su.onno.repository;
 
-import java.nio.charset.StandardCharsets;
+import su.onno.metadata.ValueConverter;
+
 import java.util.Optional;
 import java.util.UUID;
 
@@ -18,16 +19,14 @@ public final class EnumerationPersistence {
     }
 
     public static UUID resolveId(Class<? extends Enum<?>> enumClass, Enum<?> value) {
-        return UUID.nameUUIDFromBytes(
-                (enumClass.getName() + "." + value.name()).getBytes(StandardCharsets.UTF_8));
+        return ValueConverter.enumId(enumClass, value);
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static <E extends Enum<E>> E resolveValue(Class<?> enumClass, UUID id) {
         Class<E> ec = (Class<E>) enumClass;
         for (E constant : ec.getEnumConstants()) {
-            UUID candidateId = UUID.nameUUIDFromBytes(
-                    (enumClass.getName() + "." + constant.name()).getBytes(StandardCharsets.UTF_8));
+            UUID candidateId = ValueConverter.enumId(enumClass, constant);
             if (candidateId.equals(id)) {
                 return constant;
             }
@@ -54,13 +53,7 @@ public final class EnumerationPersistence {
         }
         UUID id = value instanceof UUID uuid ? uuid : null;
         String name = id == null ? value.toString().trim() : null;
-        if (id == null) {
-            try {
-                id = UUID.fromString(name);
-            } catch (IllegalArgumentException notAnId) {
-                // a constant name
-            }
-        }
+        if (id == null) id = ValueConverter.uuidOrNull(name);
         for (Enum<?> constant : enumClass.getEnumConstants()) {
             if (id != null ? resolveId(enumClass, constant).equals(id) : constant.name().equals(name)) {
                 return Optional.of(constant);

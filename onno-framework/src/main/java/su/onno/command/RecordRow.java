@@ -3,6 +3,7 @@ package su.onno.command;
 import su.onno.fields.Field;
 import su.onno.fields.Fields;
 import su.onno.metadata.AttributeDescriptor;
+import su.onno.metadata.ValueConverter;
 import su.onno.repository.EnumerationPersistence;
 
 import java.util.List;
@@ -63,18 +64,7 @@ public final class RecordRow<E> {
 
     /** This row's id ({@code _id}), or {@code null} if absent/unparseable. */
     public UUID id() {
-        Object v = get("_id");
-        if (v == null) {
-            return null;
-        }
-        if (v instanceof UUID u) {
-            return u;
-        }
-        try {
-            return UUID.fromString(v.toString());
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
+        return ValueConverter.uuidOrNull(get("_id"));
     }
 
     /** The raw stored value of {@code column} (a ref/enum reads back as its UUID), or {@code null}. */
@@ -146,16 +136,7 @@ public final class RecordRow<E> {
     public <V extends Enum<V>> V enumValue(String column, Class<V> enumType) {
         // 1) Raw UUID — how an enum value is actually stored (see EnumerationPersistence).
         Object raw = get(column);
-        UUID id = null;
-        if (raw instanceof UUID u) {
-            id = u;
-        } else if (raw != null) {
-            try {
-                id = UUID.fromString(raw.toString());
-            } catch (IllegalArgumentException ignored) {
-                return null;
-            }
-        }
+        UUID id = ValueConverter.uuidOrNull(raw);
         if (id != null) {
             for (V constant : enumType.getEnumConstants()) {
                 if (EnumerationPersistence.resolveId(enumType, constant).equals(id)) {

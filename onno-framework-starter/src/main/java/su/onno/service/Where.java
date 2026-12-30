@@ -1,6 +1,7 @@
 package su.onno.service;
 
 import su.onno.metadata.AttributeDescriptor;
+import su.onno.metadata.ValueConverter;
 import su.onno.types.PolyRef;
 import su.onno.types.Ref;
 
@@ -457,7 +458,7 @@ public final class Where {
             return EnumValues.filterId(column.enumType(), raw, "where field " + column.name());
         }
         try {
-            return UUID.fromString(raw);
+            return ValueConverter.toUuid(raw);
         } catch (IllegalArgumentException notAUuid) {
             throw invalid("where field " + column.name() + ": expected a UUID, got '" + raw + "'");
         }

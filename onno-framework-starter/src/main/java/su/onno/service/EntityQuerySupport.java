@@ -1,5 +1,6 @@
 package su.onno.service;
 
+import su.onno.metadata.ValueConverter;
 import su.onno.query.TemporalRowMapper;
 
 import su.onno.access.AccessMode;
@@ -248,7 +249,7 @@ final class EntityQuerySupport {
         java.util.Set<UUID> parents = new java.util.HashSet<>();
         for (Map<String, Object> row : rows) {
             Object p = row.get("_parent");
-            if (p != null && !"".equals(p)) parents.add(p instanceof UUID u ? u : UUID.fromString(p.toString()));
+            if (p != null && !"".equals(p)) parents.add(ValueConverter.toUuid(p));
         }
         if (parents.isEmpty()) return;
         java.util.Set<UUID> visible = new java.util.HashSet<>(jdbi.withHandle(h -> scope.bind(h.createQuery(
@@ -258,7 +259,7 @@ final class EntityQuerySupport {
         for (Map<String, Object> row : rows) {
             Object p = row.get("_parent");
             if (p == null || "".equals(p)) continue;
-            UUID id = p instanceof UUID u ? u : UUID.fromString(p.toString());
+            UUID id = ValueConverter.toUuid(p);
             if (!visible.contains(id)) {
                 row.put("_parent", null);
                 row.put("_parent_restricted", true);

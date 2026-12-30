@@ -14,6 +14,7 @@ import su.onno.command.CommandResult;
 import su.onno.metadata.AttributeDescriptor;
 import su.onno.metadata.CatalogDescriptor;
 import su.onno.metadata.DocumentDescriptor;
+import su.onno.metadata.ValueConverter;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -251,7 +252,7 @@ public class CommandService {
         List<UUID> ids = new ArrayList<>(raw.size());
         for (Object o : raw) {
             try {
-                ids.add(UUID.fromString(String.valueOf(o)));
+                ids.add(ValueConverter.toUuid(o));
             } catch (IllegalArgumentException e) {
                 throw new ServiceException(ServiceException.Status.BAD_REQUEST, "Bad id: " + o);
             }

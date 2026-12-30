@@ -2,6 +2,7 @@ package su.onno.service;
 
 import su.onno.access.AccessSubject;
 import su.onno.metadata.*;
+import su.onno.metadata.ValueConverter;
 import su.onno.types.PolyRef;
 
 import org.jdbi.v3.core.Jdbi;
@@ -421,6 +422,6 @@ public class RefResolver {
     }
 
     private static UUID toUUID(Object val) {
-        return val instanceof UUID u ? u : UUID.fromString(val.toString());
+        return ValueConverter.toUuid(val);
     }
 }

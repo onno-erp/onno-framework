@@ -1,5 +1,7 @@
 package su.onno.query;
 
+import su.onno.metadata.ValueConverter;
+
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
@@ -288,6 +290,6 @@ public record Cursor(String column, boolean descending, Object value, UUID id) {
 
     private static UUID asUuid(Object v) {
         if (v == null) return null;
-        return v instanceof UUID u ? u : UUID.fromString(v.toString());
+        return ValueConverter.toUuid(v);
     }
 }

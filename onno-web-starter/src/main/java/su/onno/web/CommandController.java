@@ -1,5 +1,6 @@
 package su.onno.web;
 
+import su.onno.metadata.ValueConverter;
 import su.onno.service.CommandService;
 import su.onno.access.AccessSubject;
 import su.onno.command.CommandDefaults;
@@ -76,7 +77,7 @@ public class CommandController {
             return null;
         }
         try {
-            return UUID.fromString(raw.toString());
+            return ValueConverter.toUuid(raw);
         } catch (IllegalArgumentException e) {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.BAD_REQUEST, "Bad id: " + raw);

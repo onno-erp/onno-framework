@@ -4,6 +4,7 @@ import su.onno.error.FrameworkException;
 import su.onno.error.InsufficientBalanceException;
 import su.onno.metadata.AccumulationRegisterDescriptor;
 import su.onno.metadata.AttributeDescriptor;
+import su.onno.metadata.ValueConverter;
 import su.onno.model.AccumulationRecord;
 import su.onno.model.AccumulationType;
 import su.onno.model.MovementType;
@@ -138,7 +139,7 @@ public class RegisterPersistence<T extends AccumulationRecord> {
 
     StoredKey totalsKey(T record) {
         List<Object> values = new ArrayList<>();
-        for (AttributeDescriptor dim : descriptor.dimensions()) values.add(toStoredValue(fieldValue(record, dim)));
+        for (AttributeDescriptor dim : descriptor.dimensions()) values.add(ValueConverter.storedValue(fieldValue(record, dim)));
         return new StoredKey(descriptor.dimensions(), values);
     }
 
@@ -359,7 +360,7 @@ public class RegisterPersistence<T extends AccumulationRecord> {
     /** The movement's values of the sequence key; an empty key when the register declares none. */
     StoredKey sequenceKey(T record) {
         List<Object> values = new ArrayList<>();
-        for (AttributeDescriptor dim : descriptor.sequenceKey()) values.add(toStoredValue(fieldValue(record, dim)));
+        for (AttributeDescriptor dim : descriptor.sequenceKey()) values.add(ValueConverter.storedValue(fieldValue(record, dim)));
         return new StoredKey(descriptor.sequenceKey(), values);
     }
 
@@ -378,7 +379,7 @@ public class RegisterPersistence<T extends AccumulationRecord> {
             List<String> tupleColumns = tuple.fieldNames().stream().map(this::fieldToColumn).toList();
             if (key.isEmpty() || !tupleColumns.containsAll(columns)) continue;
             return tuple.tuples().stream().map(row -> new StoredKey(key, columns.stream()
-                    .map(column -> toStoredValue(row.get(tupleColumns.indexOf(column)))).toList()))
+                    .map(column -> ValueConverter.storedValue(row.get(tupleColumns.indexOf(column)))).toList()))
                     .collect(Collectors.toSet());
         }
         List<List<Object>> keys = List.of(List.of());
@@ -395,7 +396,7 @@ public class RegisterPersistence<T extends AccumulationRecord> {
             for (List<Object> prefix : keys) {
                 for (Object value : values) {
                     List<Object> next = new ArrayList<>(prefix);
-                    next.add(toStoredValue(value));
+                    next.add(ValueConverter.storedValue(value));
                     longer.add(next);
                 }
             }
@@ -577,12 +578,12 @@ public class RegisterPersistence<T extends AccumulationRecord> {
             if (fromDate != null) query.bind("fromDate", fromDate);
             if (toDate != null) query.bind("toDate", toDate);
             if (resolvedFilters != null) {
-                resolvedFilters.forEach((col, val) -> query.bind("f_" + col, toStoredValue(val)));
+                resolvedFilters.forEach((col, val) -> query.bind("f_" + col, ValueConverter.storedValue(val)));
             }
             resolvedInFilters.forEach((col, values) -> {
                 int i = 0;
                 for (Object value : values) {
-                    query.bind("fin_" + col + "_" + i++, toStoredValue(value));
+                    query.bind("fin_" + col + "_" + i++, ValueConverter.storedValue(value));
                 }
             });
             for (int t = 0; t < tupleFilters.size(); t++) {
@@ -590,7 +591,7 @@ public class RegisterPersistence<T extends AccumulationRecord> {
                 for (int r = 0; r < rows.size(); r++) {
                     List<Object> row = rows.get(r);
                     for (int c = 0; c < row.size(); c++) {
-                        query.bind("tup_" + t + "_" + r + "_" + c, toStoredValue(row.get(c)));
+                        query.bind("tup_" + t + "_" + r + "_" + c, ValueConverter.storedValue(row.get(c)));
                     }
                 }
             }
@@ -679,12 +680,12 @@ public class RegisterPersistence<T extends AccumulationRecord> {
             }
             // A Ref dimension is stored as a bare UUID column; JDBC cannot materialize a Ref
             // itself, so rebuild it against the field's declared target type.
-            return raw == null ? null : Ref.of(refTargetClass(field), UUID.fromString(raw));
+            return raw == null ? null : Ref.of(refTargetClass(field), ValueConverter.toUuid(raw));
         }
         if (field.getType().isEnum()) {
             String raw = rs.getString(dim.columnName());
             return raw == null ? null
-                    : EnumerationPersistence.resolveValue(field.getType(), UUID.fromString(raw));
+                    : EnumerationPersistence.resolveValue(field.getType(), ValueConverter.toUuid(raw));
         }
         return rs.getObject(dim.columnName(), field.getType());
     }
@@ -773,10 +774,10 @@ public class RegisterPersistence<T extends AccumulationRecord> {
             if (entry.getValue() instanceof Collection<?> values) {
                 int i = 0;
                 for (Object value : values) {
-                    query.bind(col + "_" + i++, toStoredValue(value));
+                    query.bind(col + "_" + i++, ValueConverter.storedValue(value));
                 }
             } else {
-                query.bind(col, toStoredValue(entry.getValue()));
+                query.bind(col, ValueConverter.storedValue(entry.getValue()));
             }
         }
     }
@@ -809,16 +810,6 @@ public class RegisterPersistence<T extends AccumulationRecord> {
             rows.append(")");
         }
         return "(" + String.join(", ", columns) + ") IN (" + rows + ")";
-    }
-
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    private static Object toStoredValue(Object value) {
-        if (value instanceof Ref<?> ref) return ref.id();
-        if (value instanceof PolyRef ref) return ref.externalForm();
-        if (value instanceof Enum<?> enumValue) {
-            return EnumerationPersistence.resolveId((Class) enumValue.getDeclaringClass(), enumValue);
-        }
-        return value;
     }
 
     private List<Map<String, Object>> queryMap(String sql, Consumer<org.jdbi.v3.core.statement.Query> binder) {
@@ -865,7 +856,7 @@ public class RegisterPersistence<T extends AccumulationRecord> {
     private void bindFields(org.jdbi.v3.core.statement.SqlStatement<?> stmt,
                             Object record, List<AttributeDescriptor> attrs) {
         for (AttributeDescriptor attr : attrs) {
-            stmt.bind(attr.fieldName(), toStoredValue(fieldValue(record, attr)));
+            stmt.bind(attr.fieldName(), ValueConverter.storedValue(fieldValue(record, attr)));
         }
     }
 
